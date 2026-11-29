@@ -1,18 +1,13 @@
 name: Publish Wiki
 
-# Mirrors docs/*.md to the repository's GitHub wiki whenever they change on main.
-# docs/ is the source of truth; the wiki is generated output. Page names map 1:1
-# from filenames (WorldFormat.md -> "WorldFormat", Home.md -> the landing page,
-# _Sidebar.md -> the nav sidebar).
+# Mirrors docs/*.md to the repository's GitHub wiki. A push to main publishes the
+# container image and does not publish the wiki; run this workflow by hand when a
+# wiki sync is wanted. docs/ is the source of truth; the wiki is generated output.
+# Page names map 1:1 from filenames (WorldFormat.md -> "WorldFormat", Home.md -> the
+# landing page, _Sidebar.md -> the nav sidebar).
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'docs/**'
-      - '!docs/agents/**' # agent config, not wiki content — the sync is top-level only anyway
-      - '.github/workflows/publish-wiki.yml'
-  workflow_dispatch: # allow a manual re-sync from the Actions tab
+  workflow_dispatch:
 
 # Let an in-flight publish finish before the next one starts (don't cancel a push).
 concurrency:

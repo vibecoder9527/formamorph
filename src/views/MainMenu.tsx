@@ -106,7 +106,8 @@ import { importedDefaultPersona, isJsonFile, isStPersonaBackupFile, readStPerson
 import { useDownscalePrompt } from '@/lib/useDownscalePrompt';
 import { useWorldExport } from '@/lib/useWorldExport';
 import { IMAGE_CAPS, applyWorldOptimize, applyEntityImagesOptimize, countWorldImages } from '@/lib/imageOptim';
-import { entityImageData, entityImages, primaryImage } from '@/lib/entityImages';
+import { embeddedImageFiles } from '@/lib/entityImages';
+import { entityPicture } from '@/lib/entityLook';
 import { withOptimizeProgress } from '@/lib/optimizeProgress';
 import { remoteWorldImages } from '@/lib/embedRemoteImages';
 import { warmCachedImages } from '@/lib/remoteImageCache';
@@ -495,7 +496,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
     if (devRoute?.modal === 'profile') setShowProfileDialog(true);
     if (devRoute?.modal === 'feedbackHub') setShowFeedback(true);
     if (devRoute?.modal === 'adminPanel') setShowAdminPanel(true);
-    if (['worldEditor', 'replaceSource', 'imageReplace', 'codeRename', 'replaceAll', 'savedElsewhere', 'deletedElsewhere', 'deleteWorldAvatar', 'deleteMediaEntry', 'appearancePreview', 'statAppearancePreview'].includes(devRoute?.modal ?? '')) setShowWorldEditor(true);
+    if (['worldEditor', 'replaceSource', 'imageReplace', 'codeRename', 'replaceAll', 'savedElsewhere', 'deletedElsewhere', 'deleteWorldAvatar', 'deleteMediaEntry', 'weatherMaskEditor', 'appearancePreview', 'statAppearancePreview'].includes(devRoute?.modal ?? '')) setShowWorldEditor(true);
     if (devRoute?.modal === 'avatar') setShowCharacterCustomization(true);
     if (devRoute?.modal === 'aiSetup') setGate({ reason: 'firstRun' });
     if (devRoute?.modal === 'firstRun') setDevFirstRun(true);
@@ -564,6 +565,19 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
   useEffect(() => {
     if (devRoute?.modal === 'worldEditor' && devRoute.tour) loadWorldData(newBlankWorld(), true);
   }, [devRoute?.modal, devRoute?.tour, loadWorldData]);
+
+  // DEV: the Layered Image editor opens on a new world that holds a rig.
+  useEffect(() => {
+    if (devRoute?.modal !== 'layeredEditor') return;
+    setShowWorldEditor(true);
+    let live = true;
+    // `fixture=layeredPerf` opens the eight-Layer full-size rig the mobile probe measures.
+    const world = devRoute.fixture === 'layeredPerf'
+      ? import('@/lib/devLayeredPerf').then(({ devLayeredPerfWorld }) => devLayeredPerfWorld(newBlankWorld()))
+      : import('@/lib/devFixtures').then(({ devLayeredWorld }) => devLayeredWorld(newBlankWorld()));
+    void world.then((w) => { if (live) loadWorldData(w, true); });
+    return () => { live = false; };
+  }, [devRoute?.modal, devRoute?.fixture, loadWorldData]);
 
   // DEV: open the World Editor on a *stored* world. The `worldEditor` modal route opens a blank draft, so
   // authoring an existing world otherwise means clicking through the library grid.
@@ -731,7 +745,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
   const publishEntity = async (entity: Entity, libraryDetails?: { author?: string }) => {
     if (supporterCopyBlock(entities.find((record) => record.id === entity.id), 'publish')) return;
     openPublish(
-      entityPublishPayload(await withCarriedVrm(await promptEntity(entity)), libraryDetails),
+      await entityPublishPayload(await withCarriedVrm(await promptEntity(entity)), libraryDetails),
       entity.id,
       entities.find((record) => record.id === entity.id)?.sourceId,
     );
@@ -1328,17 +1342,17 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
     // A lone card that carries relationships is reviewed. Its portrait still goes through the downscale
     // offer first, so the review stores the same picture an ordinary import would.
     if (parsed.length === 1 && !skipped.length && hasComponentLinks(parsed[0].links)) {
-      const mode = await promptImagesBatch(entityImageData(parsed[0].entity), IMAGE_CAPS.entity);
+      const mode = await promptImagesBatch(embeddedImageFiles(parsed[0].entity), IMAGE_CAPS.entity);
       const record = await applyEntityImagesOptimize(parsed[0].entity, mode, () => {});
       await reviewComponentFile('entity', record, parsed[0].links, parsed[0].libraryDetails);
       return;
     }
 
     if (parsed.length) {
-      const mode = await promptImagesBatch(parsed.flatMap((p) => entityImageData(p.entity)), IMAGE_CAPS.entity);
+      const mode = await promptImagesBatch(parsed.flatMap((p) => embeddedImageFiles(p.entity)), IMAGE_CAPS.entity);
       const now = new Date().toISOString();
       let stored = 0;
-      const total = mode === 'off' ? 0 : parsed.reduce((n, p) => n + entityImages(p.entity).length, 0);
+      const total = mode === 'off' ? 0 : parsed.reduce((n, p) => n + embeddedImageFiles(p.entity).length, 0);
       const storeAll = async (tick: (done: number) => void) => {
         let done = 0;
         for (const { entity, book, links, libraryDetails, fileName } of parsed) {
@@ -1352,7 +1366,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
               await refreshEntities();
             } else {
               await EntityStorageService.storeEntity({ id: record.id, name: record.name, createdAt: now, lastAccessed: now, data: record, libraryDetails });
-              setEntities(prev => [...prev, { id: record.id, name: record.name, image: primaryImage(record), createdAt: now, lastAccessed: now, tags: libraryDetails?.tags ?? record.tags, author: libraryDetails?.author, libraryDetails }]);
+              setEntities(prev => [...prev, { id: record.id, name: record.name, image: entityPicture(record), createdAt: now, lastAccessed: now, tags: libraryDetails?.tags ?? record.tags, author: libraryDetails?.author, libraryDetails }]);
             }
             stored++;
           } catch (error) {
@@ -1387,7 +1401,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       toastError(err, 'Could not read that persona backup.');
       return;
     }
-    const mode = await promptImagesBatch(backup.personas.flatMap((p) => entityImageData(p.entity)), IMAGE_CAPS.entity);
+    const mode = await promptImagesBatch(backup.personas.flatMap((p) => embeddedImageFiles(p.entity)), IMAGE_CAPS.entity);
     const now = new Date().toISOString();
     const failed = new Set<string>();
     const total = mode === 'off' ? 0 : backup.personas.filter((p) => p.entity.images?.length).length;

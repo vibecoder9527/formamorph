@@ -28,7 +28,8 @@ import {
   ownerOfHome, PENDING_PERSONA_ID, snapshotOf, type SandboxSnapshot, type ScriptRunUnit, type SnapshotOptions, type UnitHome,
 } from '@/lib/sandboxSnapshot';
 import type { MediaList, ScriptTiming, Stat, Trait, World } from '@/types';
-import type { MediaWrite } from '@/lib/mediaOverrides';
+import { isLayerWrite, type MediaWrite } from '@/lib/mediaOverrides';
+import { drawnOpeningSourcesOf, withDrawnOpening, type OpeningKey } from '@/lib/drawnOpening';
 
 /** Test Code names each bound a run wrote with its Details field label. */
 const BOUND_LABELS: Record<CodeBoundField, string> = { min: 'Min', max: 'Max', regen: 'Regen' };
@@ -137,6 +138,8 @@ export interface TestRunOptions {
   prompts?: ScriptPromptHost;
   /** A World Tool's call arguments. Given, `args` exists and the report carries the script's `reply`. */
   args?: ToolArgs;
+  /** The Opening picked beside Test Code, which `opening` reads. Absent, None. */
+  opening?: OpeningKey | null;
 }
 
 /** The keys of a missing name from its map's root, `persona` first under `persona`. */
@@ -202,6 +205,7 @@ const worldWriteLines = (
   return [
     ...(location === undefined ? [] : [`location.move: ${placeName(location)}`]),
     ...(minutes === undefined ? [] : [`clock.advance: ${minutes} minutes`]),
+    ...(writes.weather === undefined ? [] : [`world.weather: ${writes.weather}`]),
     ...discover.map(({ name, description }) => `discover: ${name}${description === undefined ? '' : ', described'}`),
     ...memory.map((line) => `memories.append: ${line}`),
     ...pins.map((line) => `memories.pin: ${line}`),
@@ -211,16 +215,22 @@ const worldWriteLines = (
   ];
 };
 
-/** One line per media assignment, as code would write it. */
+/** One line per media assignment, as code would write it: a Layer write names its Layer, field and value. */
 const mediaWriteLines = (
   writes: readonly MediaWrite[], list: MediaList | undefined, locations: readonly SandboxPlace[], entityNames: ReadonlyMap<string, string>,
-): string[] => writes.map(({ owner, field, mediaId }) => {
+): string[] => writes.map((write) => {
+  const { owner } = write;
   const entity = (id: string) => (id ? memberPath('entities', entityNames.get(id) ?? id) : 'persona');
   const at = owner.kind === 'entity' ? entity(owner.id)
     : owner.kind === 'instance' ? `${entity(owner.entityId)}.instances`
       : owner.kind === 'location' ? memberPath('locations', locations.find((place) => place.id === owner.id)?.name ?? owner.id)
         : owner.kind === 'item' ? 'instance' : 'world';
-  return `${at}.${field} = ${mediaId === null ? 'null' : JSON.stringify(list?.[mediaId]?.name ?? mediaId)}`;
+  const named = (id: string) => JSON.stringify(list?.[id]?.name ?? id);
+  if (!isLayerWrite(write)) return `${at}.${write.field} = ${write.mediaId === null ? 'null' : named(write.mediaId)}`;
+  const rig = list?.[write.entryId];
+  const layer = rig?.kind === 'layered' ? rig.layers.find((one) => one.id === write.layerId)?.name ?? write.layerId : write.layerId;
+  const value = write.value === null ? 'null' : write.field === 'variant' ? named(String(write.value)) : JSON.stringify(write.value);
+  return `${at}.layers[${JSON.stringify(layer)}].${write.field} = ${value}`;
 });
 
 /** One line per `pay` call as code names its Currency: the amount and parties, and why a refused one failed. */
@@ -238,11 +248,11 @@ const paymentLines = (
  *  rolls (Q3). The editor holds no discovered cast, so a `diary` name it lacks is a warning (Q46). */
 export const testCodeSnapshotOf = (
   world: OpeningFoldWorld & LivePlacesWorld, timing: ScriptTiming,
-  { persona, ...overlays }: Pick<SnapshotOptions, 'pendingPersona' | 'assumedStats'> & { persona?: OpeningPersona } = {},
-): SandboxSnapshot => snapshotOf({
+  { persona, opening, ...overlays }: Pick<SnapshotOptions, 'pendingPersona' | 'assumedStats'> & { persona?: OpeningPersona; opening?: OpeningKey | null } = {},
+): SandboxSnapshot => snapshotOf(withDrawnOpening({
   ...(world.livePlaces ? liveStateOf(world, persona, world.livePlaces) : authoringStateOf(world, undefined, persona)),
   clock: turnOneClock(timing), turn: sampleTurn(world.worldOverview, timing),
-}, { openCast: true, ...overlays });
+}, opening, drawnOpeningSourcesOf(world)), { openCast: true, ...overlays });
 
 /**
  * Runs `code` from the `timing` box of `home` on `world` at turn one. Applies nothing. With `pendingPersona`, a
@@ -250,7 +260,7 @@ export const testCodeSnapshotOf = (
  */
 export async function runTestCode(
   code: string, timing: ScriptTiming, home: UnitHome, world: OpeningFoldWorld & LivePlacesWorld,
-  { pendingPersona: pending = false, persona, missing, sentence, prompts, args }: TestRunOptions = {},
+  { pendingPersona: pending = false, persona, missing, sentence, prompts, args, opening }: TestRunOptions = {},
 ): Promise<TestCodeReport> {
   const seeded = openingHomeOf(home);
   const stat = 'stat' in seeded ? seeded.stat : null;
@@ -259,7 +269,7 @@ export async function runTestCode(
   const { locations } = codeLocationsOf(world.locations ?? [], list);
   const currencyName = (id: string) => statCodeName(world.currencies?.find((currency) => currency.id === id)?.name ?? id, list);
   const assumed = [...new Set((missing ?? []).filter(({ kind }) => kind === 'stat').map(({ segments }) => segments[0]))];
-  const snapshot = testCodeSnapshotOf(world, timing, { pendingPersona: pending, persona, ...(assumed.length && { assumedStats: assumed }) });
+  const snapshot = testCodeSnapshotOf(world, timing, { pendingPersona: pending, persona, opening, ...(assumed.length && { assumedStats: assumed }) });
   const unit: ScriptRunUnit = {
     home: seeded, timing, code,
     ...(timing === 'output' && { narration: sentence ?? '' }),

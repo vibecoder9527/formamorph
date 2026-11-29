@@ -27,6 +27,7 @@ import { firstRoutine } from './entityKind';
 import { migrateGalleriesToMediaList } from './mediaGallery';
 import { migrateOtherImagesToMediaList } from './mediaImages';
 import { migrateSoundsToMediaList } from './mediaSounds';
+import { foldMemoryChanges, type TextRewrite } from './turnTextEdits';
 
 /** Current app version, derived from package.json (see vite.config.js `define`). User-managed. */
 export const APP_VERSION = __APP_VERSION__;
@@ -407,6 +408,23 @@ function migratePlayerSetting(world: Record<string, unknown>): void {
   const playable = Array.isArray(world.entities) && world.entities.some((e) => (e as Record<string, unknown>)?.persona === true);
   if (playerSetting === 'cast') next.allowedPersonas = 'world';
   if (playerSetting === 'fixed' || (playerSetting === 'cast' && !playable)) next.startPersona = { source: 'none' };
+  world.worldOverview = next;
+}
+
+/**
+ * Drop the 3.7 `allowedPersonas`. A World Only world whose start it did not offer started on its first
+ * persona, so that persona becomes its `startPersona`. Idempotent: the field never comes back.
+ */
+function migrateAllowedPersonas(world: Record<string, unknown>): void {
+  const ov = world.worldOverview as Record<string, unknown> | undefined;
+  if (!ov || typeof ov !== 'object' || !('allowedPersonas' in ov)) return;
+  const { allowedPersonas, ...next } = ov;
+  const entities = (Array.isArray(world.entities) ? world.entities : []) as Record<string, unknown>[];
+  const personas = entities.filter((e) => e?.persona === true && !e.customPersona).map((e) => e.id);
+  const hasCustom = entities.some((e) => !!e?.customPersona);
+  const start = next.startPersona as { source?: unknown; entityId?: unknown } | undefined;
+  const offered = start?.source === 'none' ? hasCustom : start?.source === 'world' && personas.includes(start.entityId);
+  if (allowedPersonas === 'world' && !offered && personas.length) next.startPersona = { source: 'world', entityId: personas[0] };
   world.worldOverview = next;
 }
 
@@ -918,6 +936,7 @@ export function migrateWorld(raw: unknown): World {
   migrateWorldPlaceholders(world);
   migrateOpeningCue(world);
   migratePlayerSetting(world);
+  migrateAllowedPersonas(world);
   migrateExclusiveGroups(world);
   migrateRequirementRows(world);
   dropRootTraitLinks(world);
@@ -1096,7 +1115,23 @@ function migrateSnapshotMorphBindings(state: GameState): GameState {
   return { ...state, globalStats, ...(entityStats ? { entityStats } : {}) };
 }
 
-export function migrateSave(save: SaveObject): SaveObject {
+/** The memory-editing fields saves wrote before the shared text edit layer. */
+interface ReleasedMemoryFields {
+  memoryEdits?: Record<string, TextRewrite>;
+  memoryDeleted?: string[];
+}
+
+/** `save` with its released `memoryEdits` and `memoryDeleted` folded into `turnTextEdits` and dropped. */
+function migrateMemoryChanges(save: SaveObject): SaveObject {
+  const { memoryEdits, memoryDeleted, ...rest }: SaveObject & ReleasedMemoryFields = save;
+  if (memoryEdits === undefined && memoryDeleted === undefined) return save;
+  const turnTextEdits = foldMemoryChanges(rest.turnTextEdits, memoryEdits, memoryDeleted);
+  const { turnTextEdits: _was, ...others } = rest;
+  return Object.keys(turnTextEdits).length ? { ...others, turnTextEdits } : others;
+}
+
+export function migrateSave(input: SaveObject): SaveObject {
+  const save = migrateMemoryChanges(input);
   const isLegacy = typeof save.version === 'number';
   const migratedCurrent = isLegacy ? migrateLegacySaveState(save.currentState) : save.currentState;
   const migratedHistory = isLegacy ? save.stateHistory.map(migrateLegacySaveState) : save.stateHistory;

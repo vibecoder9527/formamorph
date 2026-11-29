@@ -169,15 +169,15 @@ describe('requirements across owners', () => {
     const { ctx } = renderTraitsTab(WORLD, 'advanced');
     fireEvent.click(treeRow('Beast Tamer')!);
     openTraitFieldsTab('Availability');
-    fireEvent.click(screen.getByRole('button', { name: 'Add Requirement' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a requirement…' }));
     const list = await screen.findByRole('listbox');
-    const tamed = within(list).getByRole('option', { name: /^Tamed/ });
+    // Tamed sits on Ash's page; its section heading tells it from any other page's row.
+    const tamed = within(within(list).getByRole('group', { name: 'Ash Traits' })).getByRole('option', { name: /^Tamed/ });
     expect(tamed).toHaveTextContent('TamedAsh › Bond');
     fireEvent.click(tamed);
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Same OwnerWhoever has the trait', 'Persona', 'Ash']);
-    fireEvent.click(screen.getByRole('option', { name: /^Ash/ }));
+    // A trait picked from Ash's tree names Ash at once (Q40).
     expect(ctx().traits.find((t) => t.id === 't-tamer')?.requires)
       .toEqual([{ all: [{ kind: 'trait', id: 't-tamed', owner: { kind: 'entity', id: 'ash', name: 'Ash' } }] }]);
-    expect(screen.getByRole('button', { name: 'Ash: Tamed' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Owner: Ash' })).toBeInTheDocument();
   });
 });

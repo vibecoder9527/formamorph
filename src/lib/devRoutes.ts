@@ -46,7 +46,8 @@ export type DevPaneModal = (typeof DEV_PANE_MODALS)[number];
  *  does nothing on an empty library. `community` opens Community Creations from MainMenu,
  *  in the modal the app raises; `mode=page` swaps it for the full-page shell a site entry would use.
  *  `memoryManager` is
- *  in-game (GameViewer) and opens on an empty ledger before any turn has been summarized. `profile` opens
+ *  in-game (GameViewer) and opens on an empty ledger before any turn has been summarized; `diary=<name>` opens
+ *  that character's diary, and `fixture=diaries` seeds a save with diaries. `profile` opens
  *  the account dialog (Messages/Manage), `feedbackHub` the reader's side of bugs and suggestions, and
  *  `adminPanel` the admin tools (Users/Broadcasts). All three need a signed-in session, and `adminPanel`
  *  an admin one, so they open empty otherwise rather than failing. `location` is in game (GameViewer) and
@@ -107,7 +108,11 @@ export type DevPaneModal = (typeof DEV_PANE_MODALS)[number];
  *  the question another tab's save or delete of the open world asks. Either answer closes it and writes nothing.
  *  `deleteWorldAvatar` opens the World Editor and raises an Avatar store delete on canned entities, which
  *  writes nothing; add `tab=media` to show the Media tab's Avatars section under it. `deleteMediaEntry` opens the
- *  World Editor and raises Delete From World for an image on canned uses, which writes nothing. `appearancePreview` opens the
+ *  World Editor and raises Delete From World for an image on canned uses, which writes nothing. `layeredEditor` opens the
+ *  World Editor on a new world holding a three-Layer rig and two entities, with the rig's full-screen editor open
+ *  (on mobile, its pane). Edits write that unsaved world only. Add `fixture=layeredPerf` for an eight-Layer 1024 × 1536 rig
+ *  that `e2e/perf` measures; `view=gameViewer&fixture=layeredPerf` puts it on a scout and the White Room backdrop. `weatherMaskEditor` opens the
+ *  World Editor and the Weather Mask brush editor over a canned picture; `tab=edit` opens it on a canned mask shared by three images that switch under it; `tab=plain` opens that mask over a plain surface. Save and Cancel close it and write nothing. `appearancePreview` opens the
  *  World Editor and a trait's Preview on canned rows and the library's first Avatar, or the bundled one. `statAppearancePreview` opens a stat's Preview the same way. Save closes it and writes nothing. `demoAI` is in game (GameViewer) and opens the Demo AI dialog whatever the
   narration endpoint and the seen-key say, so it is reachable on a build that overrides the default endpoint.
  *  `persona` is in game (GameViewer) and opens the right panel's Change Persona picker. On mobile that panel
@@ -129,8 +134,8 @@ export type DevPaneModal = (typeof DEV_PANE_MODALS)[number];
  *  and the compare view over it, on a canned edit of the Narration prompt. `chipOptions` opens Settings and
  *  Chip Options over it, on a canned Entities chip. `scriptPrompt` is in game (GameViewer) and fires one
  *  canned `player.*` request through the live prompt store once the game has a turn; `tab=…` picks the shape
- *  (`devScriptPromptSamples.ts`). Pair it with `fixture=…`. `item` opens the first Item Instance's popup; pair it with `fixture=items&tab=inventory`. `road` opens the levels scene over any view, and `tab=<tier>` picks its level. `storyCard` is in game (GameViewer) and shows the Formamorph AI card whatever the turn count and seen record say; `tab=engine` shows the built-in engine card, `tab=mentions` the Character Mentions card, `tab=mentionsAsk` that card after Turn On with the Contribute Corrections question, `tab=mentionsPreview` that card with its larger preview open. `profileMerge` raises the AppData merge dialog on MainMenu at the step `tab=…` names, on canned rows (`devProfileMergeSample.ts`); its buttons close it and write nothing. `DEV_PANE_MODALS` follow. */
-export const DEV_MODALS = ['settings', 'entity', 'export', 'menu', 'worldEditor', 'intro', 'firstRun', 'avatar', 'backup', 'aiSetup', 'entityEditor', 'dictionaryEditor', 'modelDetails', 'community', 'memoryManager', 'profile', 'auth', 'feedbackHub', 'adminPanel', 'editText', 'location', 'whatsNew', 'eventAck', 'publish', 'worldPrompts', 'aiContext', 'mentionReading', 'ageGate', 'likers', 'privacyPolicy', 'deleteAccount', 'deletionCancelled', 'updateRequired', 'usernameRename', 'exitApp', 'designSystem', 'enterWorld', 'connectReferences', 'manageAddons', 'componentUpdates', 'worldUpdate', 'importComponent', 'replaceSource', 'imageReplace', 'codeRename', 'replaceAll', 'savedElsewhere', 'deletedElsewhere', 'deleteWorldAvatar', 'deleteMediaEntry', 'appearancePreview', 'statAppearancePreview', 'demoAI', 'persona', 'likePrompt', 'errorDetails', 'imageSetup', 'formaquestion', 'formaquestionSettings', 'formaquestionCompare', 'formaquestionAiContext', 'formaquestionWikiConfirm', 'settingsCompare', 'chipOptions', 'scriptPrompt', 'stranger', 'item', 'credits', 'unreadableWorlds', 'tts', 'road', 'storyCard', 'profileMerge', ...DEV_PANE_MODALS] as const;
+ *  (`devScriptPromptSamples.ts`). Pair it with `fixture=…`. `item` opens the first Item Instance's popup; pair it with `fixture=items&tab=inventory`. `road` opens the levels scene over any view, and `tab=<tier>` picks its level. `storyCard` is in game (GameViewer) and shows the Formamorph AI card whatever the turn count and seen record say; `tab=engine` shows the built-in engine card, `tab=mentions` the Character Mentions card, `tab=mentionsAsk` that card after Turn On with the Contribute Corrections question, `tab=mentionsPreview` that card with its larger preview open. `profileMerge` raises the AppData merge dialog on MainMenu at the step `tab=…` names, on canned rows (`devProfileMergeSample.ts`); its buttons close it and write nothing. `avatarEdit` is in game (GameViewer) and opens the played Avatar's editor once the entity view shows it; Save writes the live look. `DEV_PANE_MODALS` follow. */
+export const DEV_MODALS = ['settings', 'entity', 'export', 'menu', 'worldEditor', 'intro', 'firstRun', 'avatar', 'backup', 'aiSetup', 'entityEditor', 'dictionaryEditor', 'modelDetails', 'community', 'memoryManager', 'profile', 'auth', 'feedbackHub', 'adminPanel', 'editText', 'location', 'whatsNew', 'eventAck', 'publish', 'worldPrompts', 'aiContext', 'mentionReading', 'ageGate', 'likers', 'privacyPolicy', 'deleteAccount', 'deletionCancelled', 'updateRequired', 'usernameRename', 'exitApp', 'designSystem', 'enterWorld', 'connectReferences', 'manageAddons', 'componentUpdates', 'worldUpdate', 'importComponent', 'replaceSource', 'imageReplace', 'codeRename', 'replaceAll', 'savedElsewhere', 'deletedElsewhere', 'deleteWorldAvatar', 'deleteMediaEntry', 'layeredEditor', 'weatherMaskEditor', 'appearancePreview', 'statAppearancePreview', 'demoAI', 'persona', 'likePrompt', 'errorDetails', 'imageSetup', 'formaquestion', 'formaquestionSettings', 'formaquestionCompare', 'formaquestionAiContext', 'formaquestionWikiConfirm', 'settingsCompare', 'chipOptions', 'scriptPrompt', 'stranger', 'item', 'credits', 'unreadableWorlds', 'tts', 'road', 'storyCard', 'profileMerge', 'avatarEdit', ...DEV_PANE_MODALS] as const;
 export type DevModal = (typeof DEV_MODALS)[number];
 
 /** The `attach=…` value that stages sample attachments on the game view. */
@@ -285,7 +290,7 @@ export const DEV_MODAL_TABS = {
   // A prompt whose feature is off is not in the rail, and the panel lands on Narration.
   settingsPrompts: [
     'narration', 'thinking', 'director', 'character', 'discover', 'storyboard', 'choices',
-    'statupdates', 'inventory', 'location', 'narratedmove', 'entitylocation', 'timepassed', 'timeopening', 'summary', 'milestone', 'diary', 'scenetags',
+    'statupdates', 'inventory', 'location', 'narratedmove', 'entitylocation', 'timepassed', 'timeopening', 'weather', 'summary', 'milestone', 'diary', 'scenetags',
   ],
   // Settings → Prompts has a THIRD level: which surface of the open prompt is on show, reached with
   // `surface=…` (`#dev?modal=settings&tab=prompts&subtab=narration&surface=anatomy`). `anatomy` is the

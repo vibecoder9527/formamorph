@@ -34,6 +34,7 @@ import { settleItemEffects, withoutOrphanInstances, withoutOrphanTimedTraits, ty
 import { heldEntityIds, withHeldOwners } from '../lib/ownedTraitState';
 import { pageAssistantIndex, pageNextActionIndex, placeSnapshot } from '../lib/turnHistory';
 import { backfillGameStateStats, refreshGameStateBindings } from '../lib/statBackfill';
+import { isWeatherKind, savedWeather } from '@/lib/weather';
 import { liveAppliedValues, migrateGlobalFields, savedAppliedValues, savedCascadeOff } from '../lib/globalSaveFields';
 import { backfillEntityStats, backfillGameStateEntityStats, entityStatDeltas, withEntityStatValue, withoutEntityCodeBounds } from '../lib/entityStats';
 import { positionedCast } from '../lib/entityPresence';
@@ -55,7 +56,8 @@ import { addedCharacters } from '../lib/ownedTraitsInPlay';
 import { libraryBooksInPlay } from '../lib/dictionarySelection';
 import type { WorldCalendar } from '../lib/gameClock';
 import type { MemoryPinMap } from '../lib/milestoneMemory';
-import type { MemoryEditMap, MemoryNote } from '../lib/memoryOverrides';
+import type { MemoryNote } from '../lib/memoryOverrides';
+import type { TurnTextEdits } from '../lib/turnTextEdits';
 import type {
   CharacterData,
   CodePins,
@@ -83,6 +85,7 @@ import type {
   Trait,
   ChatMessage,
   GameState,
+  WeatherKind,
   SaveObject,
   SaveRecord,
   Choice,
@@ -98,6 +101,7 @@ import type {
   SupporterCopyMarker,
 } from '@/types';
 import { remapChosenVrm } from '../lib/legacyVrm';
+import { readOpeningKey, type OpeningKey } from '../lib/drawnOpening';
 import WorldStorageService from '../services/WorldStorageService';
 
 const historyFree = (snapshot: ActionSnapshot): ActionSnapshot => ({ ...snapshot, state: stripSnapshotHistory(snapshot.state) });
@@ -140,6 +144,8 @@ function useProvideGameplay() {
   // Hour of day the story opened at (see GameState.startHour). Null until the opening-time pass answers,
   // and null forever for a game that started without it — both read as DEFAULT_START_HOUR downstream.
   const [startHour, setStartHour] = useState<number | null>(null);
+  // The World Weather (see GameState.weather). Clear until a start or a later turn sets it.
+  const [weather, setWeather] = useState<WeatherKind>('clear');
   // Where the player began (see GameState.playerStartLocationId). Set once at New Game.
   const [playerStartLocationId, setPlayerStartLocationId] = useState<string | undefined>(undefined);
   // Where the cast stood when the game opened (see GameState.openingPlacement). Set once at New Game.
@@ -325,15 +331,23 @@ function useProvideGameplay() {
     if (!import.meta.env.DEV) return;
     return registerDevHook('setPersona', (ref: PersonaRef | undefined) => setPersonaRef(ref));
   }, []);
+  // DEV: `__fmDev.weather()` reads the World Weather; `__fmDev.weather('storm')` sets it.
+  const weatherRef = useRef(weather);
+  weatherRef.current = weather;
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    return registerDevHook('weather', (next?: WeatherKind) => {
+      if (next !== undefined && isWeatherKind(next)) setWeather(next);
+      return next ?? weatherRef.current;
+    });
+  }, []);
   // The accumulated milestone verdicts (T4: incremental, sticky): which candidate turn ids the
   // selector has judged and which it kept (`selected` null = a legacy malformed full-vote → keep
   // everything). Persisted in the save envelope so verdicts survive load.
   const [milestoneSelection, setMilestoneSelection] = useState<{ seen: string[]; selected: string[] | null } | null>(null);
-  // The player's memory override layer (see lib/memoryOverrides): rewrites, tombstones and hand-written
-  // memories. The AI's own summaries stay untouched on their turns, so every override is reversible.
-  // All three persist in the save envelope.
-  const [memoryEdits, setMemoryEdits] = useState<MemoryEditMap>({});
-  const [memoryDeleted, setMemoryDeleted] = useState<string[]>([]);
+  // The player's changes to AI-written turn text (lib/turnTextEdits) and hand-written memories. The AI's own
+  // text stays untouched on its turn, so every change is reversible. Both persist in the save envelope.
+  const [turnTextEdits, setTurnTextEdits] = useState<TurnTextEdits>({});
   const [memoryNotes, setMemoryNotes] = useState<MemoryNote[]>([]);
   // Scene images by turn id. Held beside the history rather than inside the turns: everything that walks
   // the message list parses it, and a megabyte of base64 in a turn made the narration reveal crawl for the
@@ -356,6 +370,8 @@ function useProvideGameplay() {
   const [sentActions, setSentActions] = useState<SentActionMap<ActionSnapshot>>({});
   // The opening turn's `turn.action`; null until a playthrough opens, and on a save that lacks it.
   const [openingAction, setOpeningAction] = useState<string | null>(null);
+  // The Drawn Opening's key; null for the default opening and on a save that lacks it.
+  const [drawnOpening, setDrawnOpening] = useState<OpeningKey | null>(null);
   // The books in play: the save's, plus the world's shipped-off books a script may switch on.
   const playthroughDictionaries = useMemo(() => playthroughBooks(runtimeDictionaries, worldBooks), [runtimeDictionaries, worldBooks]);
   // The enabled entries the injection pipeline reads, with the lore overlay applied.
@@ -473,6 +489,7 @@ function useProvideGameplay() {
       locationId: currentLocation?.id,
       gameTime,
       ...(startHour !== null ? { startHour } : {}),
+      ...(savedWeather(weather) ? { weather: savedWeather(weather) } : {}),
       ...(playerStartLocationId !== undefined ? { playerStartLocationId } : {}),
       ...(openingPlacement !== undefined ? { openingPlacement } : {}),
       fullMessageHistory,
@@ -488,7 +505,7 @@ function useProvideGameplay() {
       stateVersion: 2
     };
   }, [globalStats, globalTraits, disabledTraitIds, appliedTraitValues, cascadeOffTraitIds, ownedTraits, entityStats, entityPositions, uniqueStates, genericStates, metEntities, strangerAliases, entityStatChanges, codePins, loreToggles, mediaOverrides, worldOptionValues, itemInstances, runtimeItems, itemEffects, bodies, visibleEntities, discoveredEntities, suppressedCharacterNames, logEntries,
-      currentLocation, gameTime, startHour, playerStartLocationId, openingPlacement, fullMessageHistory, characterData, choices, isGameStarted, playerNotes, currentPage]);
+      currentLocation, gameTime, startHour, weather, playerStartLocationId, openingPlacement, fullMessageHistory, characterData, choices, isGameStarted, playerNotes, currentPage]);
   /** Snapshot the live gameplay state into a single `GameState` (stamped `stateVersion: 2`), deliberately
    *  omitting the `gameStates` history array and instead recording `previousStateIndex`; `worldName` is left
    *  null for the caller (GameViewer) to fill at save time.
@@ -548,6 +565,7 @@ function useProvideGameplay() {
       setGameplayText(gameState.gameplayText);
       setGameTime(gameState.gameTime);
       setStartHour(gameState.startHour ?? null);
+      setWeather(isWeatherKind(gameState.weather) ? gameState.weather : 'clear');
       setPlayerStartLocationId(gameState.playerStartLocationId);
       setOpeningPlacement(gameState.openingPlacement);
       // Rollback / regenerate keep the live narration + notes (they carry the player's post-turn edits) and
@@ -555,7 +573,10 @@ function useProvideGameplay() {
       if (!opts?.keepLiveHistory) {
         setFullMessageHistory(gameState.fullMessageHistory ?? []);
       }
-      setCharacterData(gameState.characterData);
+      // The look is a viewing preference: rollback / regenerate keep the live one, a loaded save restores its own.
+      if (!opts?.keepLiveHistory) {
+        setCharacterData(gameState.characterData);
+      }
       setChoices(gameState.choices);
       setIsGameStarted(gameState.isGameStarted);
 
@@ -641,8 +662,7 @@ function useProvideGameplay() {
         ...(Object.keys(entityVisualPreference).length ? { entityVisualPreference } : {}),
         ...(personaRef ? { persona: personaRef } : {}),
         ...(milestoneSelection ? { milestoneSelection } : {}),
-        ...(Object.keys(memoryEdits).length ? { memoryEdits } : {}),
-        ...(memoryDeleted.length ? { memoryDeleted } : {}),
+        ...(Object.keys(turnTextEdits).length ? { turnTextEdits } : {}),
         ...(memoryNotes.length ? { memoryNotes } : {}),
         ...(keepSceneImages && Object.keys(sceneImages).length ? { sceneImages } : {}),
         ...(Object.keys(actionAttachments).length ? { actionAttachments } : {}),
@@ -652,6 +672,7 @@ function useProvideGameplay() {
         ...(Object.keys(sentActions).length ? { sentActions: mapSentSnapshots(sentActions, historyFree) } : {}),
         ...(actionList.length ? { actionList: mapLiveSnapshots(actionList, historyFree) } : {}),
         ...(openingAction !== null ? { openingAction } : {}),
+        ...(drawnOpening ? { drawnOpening } : {}),
         ...(isAutosave ? { isAutosave: true } : {}),
       };
     } catch (error) {
@@ -678,7 +699,7 @@ function useProvideGameplay() {
         return failed(error);
       }
     };
-  }, [saveCurrentGameState, gameStates, runtimeDictionaries, placeholderRolls, memoryPins, entityVisualPreference, personaRef, milestoneSelection, memoryEdits, memoryDeleted, memoryNotes, sceneImages, actionAttachments, scriptTells, mentionReadings, mentionCorrections, sentActions, actionList, openingAction, addSystemLogEntry, worldSupporterCopy, openWorldId]);
+  }, [saveCurrentGameState, gameStates, runtimeDictionaries, placeholderRolls, memoryPins, entityVisualPreference, personaRef, milestoneSelection, turnTextEdits, memoryNotes, sceneImages, actionAttachments, scriptTells, mentionReadings, mentionCorrections, sentActions, actionList, openingAction, drawnOpening, addSystemLogEntry, worldSupporterCopy, openWorldId]);
 
   const saveGame = useCallback(async (...args: Parameters<typeof prepareSave>) => (await prepareSave(...args)()).ok, [prepareSave]);
 
@@ -844,9 +865,8 @@ function useProvideGameplay() {
           // Restore accumulated verdicts (T4: sticky, never re-voted); older saves lack the field —
           // the loaded history is then judged fresh in one incremental batch on the next idle tick.
           setMilestoneSelection(migrated.milestoneSelection ?? null);
-          // The player's override layer; older saves lack all three ⇒ pure AI memory, unchanged behavior.
-          setMemoryEdits(migrated.memoryEdits ?? {});
-          setMemoryDeleted(migrated.memoryDeleted ?? []);
+          // Older saves lack both ⇒ pure AI memory, unchanged behavior.
+          setTurnTextEdits(migrated.turnTextEdits ?? {});
           setMemoryNotes(migrated.memoryNotes ?? []);
           // Absent whenever the save was written without images — the story loads with its tag lines and
           // no pictures, which is the default.
@@ -862,6 +882,7 @@ function useProvideGameplay() {
           });
           setSentActions(mapSentSnapshots(restoreSent(migrated.sentActions, isActionSnapshot), loadedSnapshot));
           setOpeningAction(typeof migrated.openingAction === 'string' ? migrated.openingAction : null);
+          setDrawnOpening(readOpeningKey(migrated.drawnOpening));
           setPendingAttachments([]);
           setActionList(mapLiveSnapshots(restoreLive(migrated.actionList, isActionSnapshot), loadedSnapshot));
           addSystemLogEntry(`Game loaded from "${saveName}"`);
@@ -919,6 +940,7 @@ function useProvideGameplay() {
             setMentionCorrections({});
             setSentActions({});
             setOpeningAction(null);
+            setDrawnOpening(null);
             setPendingAttachments([]);
             setActionList([]);
             addSystemLogEntry(`Game loaded from "${saveName}"`);
@@ -1003,6 +1025,8 @@ function useProvideGameplay() {
     [viewedSnapshot, visibleEntities],
   );
   const viewGameTime = viewedSnapshot?.gameTime ?? gameTime;
+  // A past page shows the World Weather its turn recorded; a snapshot omits Clear.
+  const viewWeather: WeatherKind = viewedSnapshot ? (viewedSnapshot.weather ?? 'clear') : weather;
   const viewLocationId = viewedSnapshot?.locationId ?? currentLocation?.id;
   // Parse the paged turn's assistant message once — choices and notes both live on it.
   const viewedTurn = useMemo(
@@ -1124,6 +1148,8 @@ function useProvideGameplay() {
     setGameTime,
     startHour,
     setStartHour,
+    weather,
+    setWeather,
     playerStartLocationId,
     setPlayerStartLocationId,
     openingPlacement,
@@ -1202,6 +1228,8 @@ function useProvideGameplay() {
     correctedReadings,
     openingAction,
     setOpeningAction,
+    drawnOpening,
+    setDrawnOpening,
     pendingAttachments,
     setPendingAttachments,
     actionList,
@@ -1222,10 +1250,8 @@ function useProvideGameplay() {
     personaPending,
     milestoneSelection,
     setMilestoneSelection,
-    memoryEdits,
-    setMemoryEdits,
-    memoryDeleted,
-    setMemoryDeleted,
+    turnTextEdits,
+    setTurnTextEdits,
     memoryNotes,
     setMemoryNotes,
     runtimeDictionary,
@@ -1277,6 +1303,7 @@ function useProvideGameplay() {
     viewCharacterData,
     viewVisibleEntities,
     viewGameTime,
+    viewWeather,
     viewLocationId,
     viewChoices,
     viewSelectedChoice,

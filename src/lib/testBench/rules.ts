@@ -6,6 +6,7 @@
  * Everything here is pure: no React, no storage, no world mutation. A rule diagnoses; where the repair is
  * unambiguous it also carries a `fix`, which returns a new world rather than editing the one it was given.
  */
+import type { OpeningKey } from '@/lib/drawnOpening';
 import {
   collectPlaceholderPlacements, decodePlaceholderToken, describePlaceholders, encodePlaceholderToken,
   hasPlaceholders, lonePlaceholderToken, parsePlaceholderText, placeholderChildren, placeholderIsChoice,
@@ -61,12 +62,15 @@ import {
   broughtIds, canBePlayer, editorGateInput, linksInTreeOrder, originalOf, resolveOwners, type GlobalTree, type Owner,
   type OwnerWorld,
 } from '@/lib/owners';
-import { partOf, scopedEntries, scopeKey, type OwnerId } from '@/lib/scope';
+import { partOf, playedEntityIds, scopedEntries, scopeKey, type OwnerId } from '@/lib/scope';
 import {
   NO_ACTIVE, activeOf, alwaysOnOverMax, gateTrees, gateTreeOf, complementary, deadRows, gateOf, gateStates, globalItems, groupPickState, neverUnlockable, sameRequirement, settleDefaults,
-  unstableCycles, type GateScopeTree, type GateInput, type GateOwner, type GateState, type GateStat, type GateStatSet, type GateStates, type GateStats, type GateTraitRef,
+  unstableCycles, ruleStates, type RowState, type GateScopeTree, type GateInput, type GateOwner, type GateState, type GateStat, type GateStatSet, type GateStates, type GateStats, type GateTraitRef,
 } from '@/lib/traitGates';
 import { startingGateStats } from '@/lib/gateStats';
+import { locationRuleStates } from '@/lib/imageVisibility';
+import { mediaEntry } from '@/lib/mediaList';
+import { allowedWeatherKinds, weatherChanges, WEATHER_LABELS } from '@/lib/weather';
 import { setupStatsOf } from '@/lib/setupGateStats';
 import { ruleText, rowText } from '@/lib/traitGateLine';
 import { conditionsOf } from '@/lib/requirementRows';
@@ -75,7 +79,8 @@ import { blueprintItemIds, offeredWorldTraits, statRows, statRowSide, type StatR
 import { globalStatsOf, resolvedEntityStats } from '@/lib/statLinks';
 import type {
   DictionaryEntry, Entity, GalleryImage, GalleryLink, GameLocation, PersonaRef, Placeholder, PlaceholderPin, PlaceholderValue, Script, Stat, StatDescriptor,
-  StatRequirement, Trait, TraitGroup, TraitLink, TraitRequirement, TraitRequirementRow, World,
+  StatRequirement, Trait, TraitGroup, TraitLink, TraitRequirement, TraitRequirementRow, World, Opening, WeatherKind, WeatherRequirement,
+  LayeredMediaEntry, LayerVariant, MediaLayer,
 } from '@/types';
 
 /**
@@ -2168,7 +2173,10 @@ const traitGroupTooSmall: Rule = {
 // ── Trait gates ───────────────────────────────────────────────────────────────────────────────────────────
 
 /** The slices the owner resolver reads. */
-export type OwnerSource = Partial<Pick<RuleWorld, 'traits' | 'traitGroups' | 'entities' | 'items' | 'options'>>;
+export type OwnerSource = Partial<Pick<RuleWorld, 'traits' | 'traitGroups' | 'entities' | 'items' | 'options' | 'worldOverview'>> & {
+  /** The Test Bench's Opening pick, which an Opening Condition reads. Absent ⇒ none. */
+  benchOpening?: OpeningKey | null;
+};
 
 const pairKey = (a: OwnerId, b: string) => `${scopeKey(a)}\u0000${b}`;
 
@@ -2194,6 +2202,8 @@ export function ownerWorldOf(world: OwnerSource, open: OpenGates = NONE_OPEN): O
     traitGroups: world.traitGroups ?? [],
     ...(world.items ? { items: world.items } : {}),
     ...(world.options ? { options: world.options } : {}),
+    ...(world.worldOverview?.weather ? { weather: world.worldOverview.weather } : {}),
+    ...(world.benchOpening ? { opening: world.benchOpening } : {}),
     entities: (world.entities ?? []).map((e) => ({
       ...e, name: e.name ?? '',
       ...(e.traits ? { traits: e.traits.map(opened) } : {}),
@@ -2334,7 +2344,7 @@ const gateReportOf = (world: RuleWorld): GateReport => {
   if (report) return report;
   const traits = world.traits ?? [];
   const rowsOf = (gate: GateState | undefined): string[][] =>
-    (gate?.rows ?? []).map((row) => row.conditions.map((c) => labelOf(c.text, world)));
+    (gate?.rows ?? []).map((row) => row.conditions.map((c) => labelOf(c.clause, world)));
   const quotedRules = (rows: string[][]) => ruleText(rows.map((row) => row.map(quote)));
 
   // Stat Conditions read each stat's authored start, as the editor's authoring readers do (Q31).
@@ -2560,7 +2570,7 @@ const gateReportOf = (world: RuleWorld): GateReport => {
     : req.kind !== 'playingAs' && req.kind !== 'item' && editor.owners.some((o) => (req.kind === 'trait' ? o.traits : o.groups).some((x) => x.id === req.id)));
   const crossings = held.filter((gate) => gate.owner.id === null && global.traits.some((t) => t.id === gate.trait.id))
     .flatMap((gate) => (gate.trait.requires ?? []).flatMap((row, i) => row.all.flatMap((req, j) => {
-      if (req.kind === 'playingAs' || req.kind === 'time' || req.kind === 'item' || req.kind === 'option' || req.owner) return [];
+      if (req.kind === 'playingAs' || req.kind === 'time' || req.kind === 'weather' || req.kind === 'opening' || req.kind === 'item' || req.kind === 'option' || req.owner) return [];
       const isGlobal = req.kind === 'stat' ? !!stats.global[req.id] : globalIds.has(req.id);
       return !isGlobal && entityHolds(req) ? [{ gate, condition: quote(gate.rows[i][j]) }] : [];
     })));
@@ -2771,6 +2781,37 @@ interface ImageRuleReport {
 /** The most pick combinations the all-hideable check walks before it gives up and reports. */
 const MAX_PICK_COMBINATIONS = 4096;
 
+/** Whether every way to fill the required groups the rows name leaves a row holding. A row counts when each
+ *  Condition is a plain same-owner trait placed directly in a group with a minimum and maximum of one. */
+export const picksCoveredBy = (
+  input: GateInput, owners: readonly GateOwner[], ownerId: OwnerId, images: readonly { requires?: TraitRequirementRow[] }[],
+): boolean => {
+  const globals = globalItems(input).traits;
+  const own = owners.find((o) => o.id === ownerId);
+  const picks = new Map<string, string[]>();
+  const rows: string[][] = [];
+  for (const row of images.flatMap((img) => img.requires ?? [])) {
+    const found = row.all.map((req) => {
+      if (req.kind !== 'trait' || req.not || req.owner) return null;
+      // Same Owner reads the entity's own trait, else a global one (Q10).
+      const tree = own?.traits.some((t) => t.id === req.id) ? own : globals.has(req.id) ? gateTreeOf(input, null) : undefined;
+      const groupId = tree?.traits.find((t) => t.id === req.id)?.groupId;
+      const group = tree?.groups.find((g) => g.id === groupId);
+      return tree && group?.minPicks === 1 && group.maxPicks === 1 ? { tree, group, id: req.id } : null;
+    });
+    // Any other row only adds showings, so the cover must come without it.
+    if (found.some((f) => !f)) continue;
+    for (const f of found) picks.set(`${scopeKey(f!.tree.id)} ${f!.group.id}`, f!.tree.traits.filter((t) => t.groupId === f!.group.id).map((t) => t.id));
+    rows.push(found.map((f) => f!.id));
+  }
+  const groups = [...picks.values()];
+  if (!rows.length || groups.reduce((n, g) => n * g.length, 1) > MAX_PICK_COMBINATIONS) return false;
+  const holds = (chosen: string[], rest: string[][]): boolean => (rest.length === 0
+    ? rows.some((ids) => ids.every((id) => chosen.includes(id)))
+    : rest[0].every((pick) => holds([...chosen, pick], rest.slice(1))));
+  return holds([], groups);
+};
+
 const imageReportsByWorld = new WeakMap<RuleWorld, ImageRuleReport>();
 const imageReportOf = (world: RuleWorld): ImageRuleReport => {
   let report = imageReportsByWorld.get(world);
@@ -2791,34 +2832,7 @@ const imageReportOf = (world: RuleWorld): ImageRuleReport => {
   const owners = [...input.owners.map((o) => swapped.get(o.id) ?? o), ...[...swapped.values()].filter((o) => !input.owners.some((x) => x.id === o.id))];
   const states = gateStates({ ...input, owners, stats });
   const readFrom = (entity: Entity, req: StatRequirement): OwnerId[] => statReadOwners(world, stats, entity.id, req);
-  const globals = globalItems(input).traits;
-  /** Whether every way to fill the required groups the rows name leaves a row holding. A row counts when each
-   *  Condition is a plain same-owner trait placed directly in a group with a minimum and maximum of one. */
-  const picksCovered = (ownerId: string, images: readonly GalleryImage[]): boolean => {
-    const own = owners.find((o) => o.id === ownerId);
-    const picks = new Map<string, string[]>();
-    const rows: string[][] = [];
-    for (const row of images.flatMap((img) => img.requires ?? [])) {
-      const found = row.all.map((req) => {
-        if (req.kind !== 'trait' || req.not || req.owner) return null;
-        // Same Owner reads the entity's own trait, else a global one (Q10).
-        const tree = own?.traits.some((t) => t.id === req.id) ? own : globals.has(req.id) ? gateTreeOf(input, null) : undefined;
-        const groupId = tree?.traits.find((t) => t.id === req.id)?.groupId;
-        const group = tree?.groups.find((g) => g.id === groupId);
-        return tree && group?.minPicks === 1 && group.maxPicks === 1 ? { tree, group, id: req.id } : null;
-      });
-      // Any other row only adds showings, so the cover must come without it.
-      if (found.some((f) => !f)) continue;
-      for (const f of found) picks.set(`${scopeKey(f!.tree.id)} ${f!.group.id}`, f!.tree.traits.filter((t) => t.groupId === f!.group.id).map((t) => t.id));
-      rows.push(found.map((f) => f!.id));
-    }
-    const groups = [...picks.values()];
-    if (!rows.length || groups.reduce((n, g) => n * g.length, 1) > MAX_PICK_COMBINATIONS) return false;
-    const holds = (chosen: string[], rest: string[][]): boolean => (rest.length === 0
-      ? rows.some((ids) => ids.every((id) => chosen.includes(id)))
-      : rest[0].every((pick) => holds([...chosen, pick], rest.slice(1))));
-    return holds([], groups);
-  };
+  const picksCovered = (ownerId: string, images: readonly GalleryImage[]): boolean => picksCoveredBy(input, owners, ownerId, images);
 
   const missing: DeadImageCondition[] = [];
   const hideable: Entity[] = [];
@@ -2830,13 +2844,13 @@ const imageReportOf = (world: RuleWorld): ImageRuleReport => {
       if (req.kind === 'stat' && req.unit === 'percent' && !state?.unresolved) {
         const read = readFrom(entity, req).flatMap((id) => statSetOf(stats, id)?.[req.id] ?? []);
         if (read.length > 0 && read.every((s) => s.min === s.max)) {
-          zeroSpans.push({ entity, position: i + 1, condition: quote(labelOf(state!.text, world)), stat: labelOf(read[0].name, world) });
+          zeroSpans.push({ entity, position: i + 1, condition: quote(labelOf(state!.clause, world)), stat: labelOf(read[0].name, world) });
         }
       }
       if (!state?.unresolved) return;
       // A switched-off stat is not missing: the stats rules judge it.
       if (req.kind === 'stat' && readFrom(entity, req).some((id) => statSetOf(stats, id)?.[req.id]?.inert)) return;
-      const texts = stateOf(i)!.rows[r].conditions.map((cond) => labelOf(cond.text, world));
+      const texts = stateOf(i)!.rows[r].conditions.map((cond) => labelOf(cond.clause, world));
       missing.push({
         entity, position: i + 1, condition: quote(texts[c]), row: row.all.length > 1 ? quote(rowText(texts)) : null, stat: req.kind === 'stat',
       });
@@ -2901,6 +2915,172 @@ const imageRulePercentZeroSpan: Rule = {
       [item],
     );
   }),
+};
+
+// ── Layered Image rules ───────────────────────────────────────────────────────────────────────────────────
+
+/** What a rig's Variant rules read: an entity, a location (the persona), or any subject (an item, or a rig no slot links). */
+interface RigSubject { owner: OwnerId; kind: 'entity' | 'location' | 'anywhere'; name?: string }
+
+/** `whose` is who lacks the target: an entity's name, else the world. */
+interface RigMissing { rig: LayeredMediaEntry; layer: MediaLayer; variant: LayerVariant; condition: string; row: string | null; whose: string; stat: boolean }
+interface RigReport {
+  missing: RigMissing[];
+  /** Rigs whose bottom Layer can resolve empty, with the reason after "the bottom Layer". */
+  emptyBottom: Array<{ rig: LayeredMediaEntry; layer: MediaLayer; why: string }>;
+  noLayers: LayeredMediaEntry[];
+}
+
+const rigReportsByWorld = new WeakMap<RuleWorld, RigReport>();
+const rigReportOf = (world: RuleWorld): RigReport => {
+  let report = rigReportsByWorld.get(world);
+  if (report) return report;
+  report = { missing: [], emptyBottom: [], noLayers: [] };
+  const media = world.worldOverview?.mediaList;
+  const rigs = Object.values(media ?? {}).filter((e): e is LayeredMediaEntry => e.kind === 'layered');
+  if (rigs.length === 0) { rigReportsByWorld.set(world, report); return report; }
+  const stats = startingGateStats({ stats: world.stats, statGroups: world.statGroups, entities: world.entities ?? [] });
+  const input = editorGateInput(ownerWorldOf(world), stats);
+  const entityIds = (world.entities ?? []).map((e) => e.id);
+  const subjectsOf = (rig: LayeredMediaEntry): RigSubject[] => {
+    const links = (list: GalleryLink[]) => list.some((l) => 'mediaId' in l && l.mediaId === rig.id);
+    const found: RigSubject[] = [
+      ...(world.entities ?? []).filter((e) => links(galleryLinks(e))).map((e): RigSubject => ({ owner: e.id, kind: 'entity', name: e.name })),
+      ...((world.locations ?? []).some((l) => links(locationLinks(l))) ? [{ owner: null, kind: 'location' } as RigSubject] : []),
+      ...((world.items ?? []).some((i) => links(galleryLinks(i))) ? [{ owner: null, kind: 'anywhere' } as RigSubject] : []),
+    ];
+    return found.length ? found : [{ owner: null, kind: 'anywhere' }];
+  };
+  /** Each Condition's state for the subject. A subject with no one owner holds a Condition unresolved only when no owner resolves it. */
+  const statesFor = (subject: RigSubject, rows: TraitRequirementRow[]): RowState[] => {
+    if (subject.kind === 'entity') return ruleStates(input, subject.owner, rows);
+    // A location reads the persona, and any persona the world can play may read it (Q7). An item reads its
+    // instance's owner, so any owner may; a rig no slot links reads any subject.
+    const tries = subject.kind === 'location'
+      ? personaChoices(world).map((persona) => locationRuleStates({ ...input, persona }, rows))
+      : [null, ...entityIds].map((id) => ruleStates(input, id, rows));
+    return tries[0].map((row, r) => ({
+      ...row, conditions: row.conditions.map((c, k) => ({ ...c, unresolved: tries.every((t) => t[r].conditions[k].unresolved) })),
+    }));
+  };
+  /** The owners whose tree a Condition with no owner reads: the played entity for each persona of a location, else the subject. */
+  const readers = (subject: RigSubject): OwnerId[] => (subject.kind === 'location'
+    ? personaChoices(world).map((persona) => playedEntityIds(persona, world.entities)[0] ?? null)
+    : [subject.owner]);
+  const inertFor = (subject: RigSubject, req: StatRequirement): boolean =>
+    (subject.kind === 'entity' ? statReadOwners(world, stats, subject.owner, req) : [null, ...entityIds])
+      .some((id) => statSetOf(stats, id)?.[req.id]?.inert);
+
+  for (const rig of rigs) {
+    const subjects = subjectsOf(rig);
+    if (rig.layers.length === 0) { report.noLayers.push(rig); continue; }
+    const seen = new Set<string>();
+    rig.layers.forEach((layer) => layer.variants.forEach((variant, v) => {
+      // A Variant whose image is gone shows nothing; deleting an image removes it from every Layer (Q28).
+      if (!mediaEntry(media, variant.mediaId, 'image') || !variant.requires?.length) return;
+      for (const subject of subjects) {
+        const states = statesFor(subject, variant.requires!);
+        variant.requires!.forEach((row, r) => row.all.forEach((req, c) => {
+          const state = states[r]?.conditions[c];
+          const key = `${layer.id}\n${v}\n${r}\n${c}\n${subject.kind === 'entity' ? subject.owner : ''}`;
+          if (!state?.unresolved || seen.has(key)) return;
+          if (req.kind === 'stat' && inertFor(subject, req)) return;
+          seen.add(key);
+          const texts = states[r].conditions.map((cond) => labelOf(cond.clause, world));
+          report!.missing.push({
+            rig, layer, variant, condition: quote(texts[c]), row: row.all.length > 1 ? quote(rowText(texts)) : null,
+            whose: subject.name ? quote(subject.name) : 'this world', stat: req.kind === 'stat',
+          });
+        }));
+      }
+    }));
+    const bottom = rig.layers[0];
+    const shows = bottom.variants.filter((variant) => mediaEntry(media, variant.mediaId, 'image'));
+    if (shows.length === 0) {
+      report.emptyBottom.push({ rig, layer: bottom, why: 'has no Variant with an image, so it shows nothing' });
+      continue;
+    }
+    // An empty rule or an empty row always holds, so that Variant never hides.
+    if (!shows.every((variant) => variant.requires?.length && variant.requires.every((row) => row.all.length))) continue;
+    const uncovered = subjects.some((subject) => {
+      const single = shows.flatMap((variant) => {
+        const req = variant.requires!.length === 1 && variant.requires![0].all.length === 1 ? variant.requires![0].all[0] : null;
+        return req && !statesFor(subject, variant.requires!)[0]?.conditions[0]?.unresolved ? [req] : [];
+      });
+      return !(single.some((a, i) => single.some((b, j) => j > i && complementary(a, b)))
+        || readers(subject).some((owner) => picksCoveredBy(input, input.owners, owner, shows)));
+    });
+    if (uncovered) {
+      report.emptyBottom.push({
+        rig, layer: bottom,
+        why: 'can show nothing. Every Variant has a Visibility Rule, and the rules cover neither a Condition and its opposite nor every pick of a required one-pick group',
+      });
+    }
+  }
+  rigReportsByWorld.set(world, report);
+  return report;
+};
+
+/** A Layered Image's Media card as a finding opens it. */
+export const rigItem = (rig: Pick<LayeredMediaEntry, 'id' | 'name'>): FindingItem => ({ id: rig.id, name: rig.name, section: 'media' });
+
+/** "“Rig · Layer”", the way a finding names one Layer of a rig. */
+export const layerRef = (rig: Pick<LayeredMediaEntry, 'name'>, layer: Pick<MediaLayer, 'name'>): string => quote(`${rig.name} · ${layer.name}`);
+
+const layeredRuleMissingTarget: Rule = {
+  id: 'layered-rule-missing-target',
+  severity: 'error',
+  section: 'media',
+  summary: (count) => `${count} Layered Image rules name something their subject doesn’t have`,
+  check: (world) => rigReportOf(world).missing.map(({ rig, layer, variant, condition, row, whose, stat }) => finding(
+    layeredRuleMissingTarget,
+    `${layerRef(rig, layer)}, ${quote(world.worldOverview?.mediaList?.[variant.mediaId]?.name || 'Unnamed')} requires ${condition}, `
+    + `${stat ? 'a stat' : 'something'} that ${whose} doesn’t have${row ? `, so ${row} never holds` : ''}`,
+    [rigItem(rig)],
+  )),
+};
+
+const layeredBottomEmpty: Rule = {
+  id: 'layered-bottom-empty',
+  severity: 'warning',
+  section: 'media',
+  summary: (count) => `${count} Layered Images can lose the bottom Layer`,
+  check: (world) => rigReportOf(world).emptyBottom.map(({ rig, layer, why }) => finding(
+    layeredBottomEmpty, `${layerRef(rig, layer)} is the bottom Layer and ${why}`, [rigItem(rig)],
+  )),
+};
+
+const layeredNoLayers: Rule = {
+  id: 'layered-no-layers',
+  severity: 'warning',
+  section: 'media',
+  summary: (count) => `${count} Layered Images have no Layers`,
+  check: (world) => rigReportOf(world).noLayers.map((rig) => finding(
+    layeredNoLayers, `${quote(rig.name)} has no Layers, so it draws nothing`, [rigItem(rig)],
+  )),
+};
+
+/**
+ * The size-mismatch row. A head without a `check` because pixel sizes come from decoding the images, which
+ * the synchronous pass can't do; `lib/testBench/layeredSizes` raises its findings from the decoded sizes.
+ */
+export const LAYERED_SIZE_MISMATCH: RuleHead = {
+  id: 'layered-size-mismatch',
+  severity: 'warning',
+  section: 'media',
+  summary: (count) => `${count} Layered Image Variants differ in size from their canvas`,
+};
+
+/**
+ * The Weather Mask aspect row. A head without a `check` for the same reason as the size row; the findings come
+ * from `lib/testBench/maskAspects`.
+ */
+export const MASK_ASPECT_MISMATCH: RuleHead = {
+  id: 'mask-aspect-mismatch',
+  severity: 'warning',
+  section: 'locations',
+  advanced: true,
+  summary: (count) => `${count} Weather Masks differ in shape from their picture`,
 };
 
 // ── Trait links ───────────────────────────────────────────────────────────────────────────────────────────
@@ -3772,6 +3952,75 @@ const worldNoReadme: Rule = {
   )],
 };
 
+const weatherNotAllowed: Rule = {
+  id: 'weather-not-allowed',
+  severity: 'warning',
+  section: 'overview',
+  summary: (count) => `${count} starting weathers are not on the allowed list`,
+  // A kind taken off the allowed list after a pick is skipped at start; the game reads the next level instead.
+  check: (world) => {
+    const weather = world.worldOverview?.weather;
+    // A world with one kind starts in it, whatever a row picks.
+    if (!weather || !weatherChanges(weather)) return [];
+    const allowed = allowedWeatherKinds(weather);
+    const outside = (kind: WeatherKind | undefined): kind is WeatherKind => !!kind && !allowed.includes(kind);
+    const out: Finding[] = [];
+    const flag = (kind: WeatherKind, whose: string, item: FindingItem) => out.push(finding(
+      weatherNotAllowed,
+      `${whose} is ${WEATHER_LABELS[kind]}, which the world does not allow, so a game ignores it`,
+      [item],
+    ));
+    if (outside(weather.defaultWeather)) flag(weather.defaultWeather, 'Default Weather', worldItem(world));
+    const owners: Array<{ item: FindingItem; openings: Opening[] | undefined }> = [
+      { item: worldItem(world), openings: world.worldOverview?.openings },
+      ...(world.locations ?? []).map((l) => ({ item: namedItem(l.id, l.name, world, 'locations' as const), openings: l.openings })),
+      ...(world.entities ?? []).map((e) => ({ item: asItem(e, world), openings: e.openings })),
+    ];
+    owners.forEach(({ item, openings }) => (openings ?? []).forEach((opening, i) => {
+      if (outside(opening.weather)) flag(opening.weather, `Opening ${i + 1} of ${quote(item.name)}`, item);
+    }));
+    return out;
+  },
+};
+
+/** Every weather Condition under `node`, wherever a rule sits in it: a trait's gate, a link's override, an image's rule. */
+const weatherConditionsIn = (node: unknown, out: WeatherRequirement[] = []): WeatherRequirement[] => {
+  if (Array.isArray(node)) node.forEach((child) => weatherConditionsIn(child, out));
+  else if (node && typeof node === 'object') {
+    const record = node as Record<string, unknown>;
+    // The shape is checked above; no typed walk reaches every host's rules (traits, links, images).
+    if (record.kind === 'weather' && Array.isArray(record.kinds)) out.push(record as unknown as WeatherRequirement);
+    else Object.values(record).forEach((child) => weatherConditionsIn(child, out));
+  }
+  return out;
+};
+
+const weatherConditionNotAllowed: Rule = {
+  id: 'weather-condition-not-allowed',
+  severity: 'warning',
+  section: 'overview',
+  summary: (count) => `${count} weather Conditions name a weather the world does not allow`,
+  // A kind taken off the allowed list leaves its Condition holding for no weather; the other kinds in it still work.
+  check: (world) => {
+    const allowed = allowedWeatherKinds(world.worldOverview?.weather);
+    const hosts: Array<{ item: FindingItem; node: unknown }> = [
+      { item: worldItem(world), node: world.worldOverview },
+      ...(world.traits ?? []).map((t) => ({ item: traitItem(t.id, world), node: t })),
+      ...(world.entities ?? []).map((e) => ({ item: asItem(e, world), node: e })),
+      ...(world.locations ?? []).map((l) => ({ item: namedItem(l.id, l.name, world, 'locations' as const), node: l })),
+      ...(world.items ?? []).map((i) => ({ item: namedItem(i.id, i.name, world, 'items' as const), node: i })),
+    ];
+    return hosts.flatMap(({ item, node }) => weatherConditionsIn(node).flatMap((req) => {
+      const outside = req.kinds.filter((kind) => !allowed.includes(kind));
+      return outside.length ? [finding(
+        weatherConditionNotAllowed,
+        `A weather Condition of ${quote(item.name)} names ${outside.map((kind) => WEATHER_LABELS[kind]).join(' and ')}, which the world does not allow, so it never holds for ${outside.length > 1 ? 'them' : 'it'}`,
+        [item],
+      )] : [];
+    }));
+  },
+};
+
 /** Every image with its display budget and the Media tab's Over Budget flag — the same slots the Optimize
  *  Images action walks. Only the byte budget is checked: measuring pixels needs a decode the live pass can't
  *  afford, so anything this flags, that action also flags — never the reverse. */
@@ -3891,7 +4140,8 @@ export const RULES: readonly Rule[] = [
   placeholderDuplicateSlot,
   placeholderSharedWeightUnknownValue, placeholderOwnerOrphan, placeholderOwnerDropped,
   dictionaryKeywordSubstring, dictionaryDisabled,
-  worldEmptySystemPrompt, worldNoReadme, worldOversizedImages, imageNotWebp, imageMislabeled,
+  worldEmptySystemPrompt, worldNoReadme, weatherNotAllowed, weatherConditionNotAllowed, worldOversizedImages, imageNotWebp, imageMislabeled,
+  layeredNoLayers, layeredBottomEmpty, layeredRuleMissingTarget,
 ];
 
 /**
@@ -3959,7 +4209,7 @@ export const SOURCE_UNAVAILABLE: RuleHead = {
 /** Everything that can put a row in the Issues list — the live rules plus the on-demand checks. */
 const RULE_HEADS: readonly RuleHead[] = [
   ...RULES, SCRIPT_EXECUTION, SCRIPT_UNKNOWN_NAME, WORLD_TOO_LARGE,
-  SOURCE_NOT_FOUND, SOURCE_UNAVAILABLE,
+  SOURCE_NOT_FOUND, SOURCE_UNAVAILABLE, LAYERED_SIZE_MISMATCH, MASK_ASPECT_MISMATCH,
 ];
 
 /** The one lookup from a finding's rule id back to what raised it. */

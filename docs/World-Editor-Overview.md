@@ -26,6 +26,31 @@ Each location's background is on its **Media** tab. See [World Editor: Locations
 2. Under **Background Music**, select **Import** and pick an audio file. **Choose** picks a sound the world already has, and **Or paste a sound URL** links one.
 3. Select **Save**.
 
+## Weather
+<!-- keywords: rain, snow, storm, blizzard, hail, fog, sandstorm, dust storm, ash, leaves, sun, bright sun, clear, sheltered, indoors, default weather, allowed weather, permanent rain, start weather -->
+<!-- route: worldEditor.overview#weather -->
+
+Every world has one weather at a time: **Clear**, **Rain**, **Snow**, **Storm**, **Blizzard**, **Hail**, **Fog**, **Sandstorm**, **Ashfall**, **Falling Leaves** or **Bright Sun**. A new world allows Clear alone, so its sky stays clear. A save keeps the current weather.
+
+| You pick | What happens |
+| --- | --- |
+| One kind | That is the weather all story long. Pick only Rain for a world where it always rains. |
+| Two or more | The story changes the weather. After each turn, the AI reads what happened and picks the new weather from your kinds. |
+| Nothing | The same as Clear alone. |
+
+A storm in a figure of speech or a memory changes nothing. Bright Sun turns Clear when night falls. The AI narrator is told the current weather every turn, unless the world allows Clear alone.
+
+1. Open the **Overview** tab.
+2. Under **Weather**, pick the kinds the world can have.
+3. With two or more kinds, you can pick a **Default Weather** to start games in. Leave it blank to let the AI read the weather from page one.
+4. Select **Save**.
+
+To mark a place indoors, check **Sheltered** on the location's **Details** tab. It shows once the world allows a kind other than Clear. A child location is not Sheltered unless you check it too.
+
+To show the weather through a window, or keep it off the ground under an overhang, give the background image a [Weather Mask](World-Editor-Locations#weather-mask).
+
+An [opening](World-Editor-Openings#start-weather) can set its own weather.
+
 ## The left column: how your world is listed
 <!-- keywords: rename my world, title, creator credit, byline, genre labels, categories, restrict who player is, default hero -->
 
@@ -37,8 +62,7 @@ The world's Avatars are on the **Media** tab. See [World Editor: Media](World-Ed
 | **Author** | Your name on the card. |
 | **Tags** | The words the community browser filters on. |
 | **Thumbnail** | The card's image. **Generate with AI** under the frame makes one from your Player-Facing Description, or from the AI-Facing Description when that is empty. |
-| **Allowed Personas** | **Advanced mode only.** Decides which personas the player can pick: **Any** or **World Only**. See [Personas for Authors](Persona-Authoring#persona-rules). |
-| **Starts On** | **Advanced mode only.** Decides which persona a new player starts on. See [Personas for Authors](Persona-Authoring#persona-rules). |
+| **Starting Persona** | **Advanced mode only.** Decides which persona a new player starts on. The player can still pick any persona. See [Personas for Authors](Persona-Authoring#starting-persona). |
 | **Background Music** | The track the world plays. A [sound slot](World-Editor-Entities#sound-slots): **Import**, **Choose** or paste a sound URL. **Remove From Slot** clears it. |
 
 ## The right column: Details

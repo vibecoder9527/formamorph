@@ -103,7 +103,7 @@ describe('trait cards', () => {
     const card = cardAt('return traits.Br|ave.enabled;', worldBox);
     expect(card?.rows).toEqual([
       { label: 'Mode', value: 'Optional' },
-      { label: 'Requires', value: 'Courage >= 50 and not Shy\nor playing as Tom' },
+      { label: 'Requires', value: 'Courage is at least 50 and Shy is not active\nor the player is Tom' },
       { label: 'Changes', value: 'Stamina max +10, Fatigue regen −1%, Fatigue off' },
     ]);
     expect(card?.signature.scope).toBe('global');
@@ -289,8 +289,8 @@ describe('entity, dictionary and persona cards', () => {
   it('completes a dictionary’s entry names and an entry’s fields', () => {
     expect(labels('return dictionaries.Fauna.entries.|', worldBox)).toEqual(['Heron', 'Eel', 'Bittern']);
     expect(labels('return dictionaries.Fauna.entries["|', worldBox)).toEqual(expect.arrayContaining(['Heron', 'Eel', 'Marsh Hen']));
-    expect(labels('return dictionaries.Fauna.entries.Heron.|', worldBox)).toEqual(['id', 'name', 'keys', 'value', 'enabled', 'constant']);
-    expect(labels('return dictionaries.Fauna.|', worldBox)).toEqual(['id', 'name', 'enabled', 'entries', 'placeholders']);
+    expect(labels('return dictionaries.Fauna.entries.Heron.|', worldBox)).toEqual(['id', 'category', 'name', 'keys', 'value', 'enabled', 'constant']);
+    expect(labels('return dictionaries.Fauna.|', worldBox)).toEqual(['id', 'category', 'name', 'enabled', 'entries', 'placeholders']);
   });
 
   it('lists who the player can play on `persona`, and how code reaches the Custom Persona', () => {

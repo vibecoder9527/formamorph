@@ -88,6 +88,7 @@ const benchProps = (groups: FindingGroup[], over: BenchOver = {}): TestBenchProp
     onLocationChange: vi.fn(),
     worldOptions: [],
     onOptionChange: vi.fn(),
+    openingPick: { pick: null, groups: [], setPick: vi.fn() },
     ...over.lens,
   },
   triggers: {
@@ -270,13 +271,6 @@ describe('TestBench lens bar', () => {
     expect(screen.getByRole('option', { name: 'Wren' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Sable' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Sedge-Born' })).toBeNull();
-  });
-
-  it('drops the None row when the world does not offer it', async () => {
-    renderLens({ personaId: 'e-wren', locationId: null }, { noneLabel: null });
-    await userEvent.click(pcSelector());
-    expect(screen.queryByRole('option', { name: 'None' })).toBeNull();
-    expect(screen.getByRole('option', { name: 'Wren' })).toBeInTheDocument();
   });
 
   it('reports a pick as the id of the thing picked', async () => {

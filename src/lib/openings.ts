@@ -1,11 +1,13 @@
 import { OPENING_SCENE_CUE } from '@/components/game/GamePrompts';
+import { daypartAt, daypartStartHour } from '@/lib/gameClock';
+import { authoredStartWeather, fallbackWeather, type ResolvedStart } from '@/lib/weather';
 import { idsAt, idsAtAny, startPlacesOf, type PlacesOf } from '@/lib/entityPlaces';
 import { playsOnlyWhenPicked } from '@/lib/entityRelationships';
 import { locationRows } from '@/lib/locationTree';
 import { startCandidates } from '@/lib/startingLocation';
 import { randomUUID } from '@/lib/uuid';
 import type { ResolvedPersona } from '@/lib/persona';
-import type { Entity, GameLocation, Opening, OpeningKind, WorldOverview } from '@/types';
+import type { Daypart, WeatherKind, Entity, GameLocation, Opening, OpeningKind, WorldOverview } from '@/types';
 
 /**
  * Openings: the weighted list a playthrough starts from. Every rule lives here — which rows can be drawn,
@@ -15,6 +17,40 @@ import type { Entity, GameLocation, Opening, OpeningKind, WorldOverview } from '
 
 /** What a world with nothing to draw opens on. */
 export const DEFAULT_OPENING: Opening = { id: 'default', text: OPENING_SCENE_CUE, kind: 'action' };
+
+/** The hour a story drawn from `opening` starts at when the author set one: the row's Time, else the world's
+ *  Default Time, stored as that daypart's start hour. Null leaves the opening-time pass to read page one. */
+export function authoredStartHour(opening: Opening | null | undefined, overview: Overview): number | null {
+  const part = opening?.time ?? overview?.defaultTime;
+  return part ? daypartStartHour(part) : null;
+}
+
+/** Everything a New Game or a page-one redraw takes from the drawn Opening and the world: the authored start
+ *  hour and weather. Each is null when nothing is authored. One function, so both callers resolve alike. */
+export function resolveStart(opening: Opening | null | undefined, overview: Overview): ResolvedStart {
+  return { startHour: authoredStartHour(opening, overview), weather: authoredStartWeather(opening, overview) };
+}
+
+/** The daypart and weather a Condition reads at the start of a story: the drawn Opening's, else the world's
+ *  defaults, else the shipped start hour and the world's fallback weather (Q31). */
+export function startRead(opening: Opening | null | undefined, overview: Overview): { daypart: Daypart; weather: WeatherKind } {
+  const { startHour, weather } = resolveStart(opening, overview);
+  return { daypart: daypartAt(0, startHour === null ? undefined : { startHour }), weather: weather ?? fallbackWeather(overview?.weather) };
+}
+
+/** Resolves the start and writes it into the game: the hour as authored (or null), the weather as authored (or
+ *  the world's fallback until the page-one read decides), and whether a weather was authored, which the page-one read plans
+ *  from. New Game and a redraw both go through this one call. */
+export function applyResolvedStart(
+  opening: Opening | null | undefined, overview: Overview,
+  set: { setStartHour: (hour: number | null) => void; setWeather: (weather: WeatherKind) => void; setStartWeatherSet: (set: boolean) => void },
+): ResolvedStart {
+  const start = resolveStart(opening, overview);
+  set.setStartHour(start.startHour);
+  set.setWeather(start.weather ?? fallbackWeather(overview?.weather));
+  set.setStartWeatherSet(start.weather !== null);
+  return start;
+}
 
 /** Anything that carries openings: the world overview or an entity. An opening id is unique within its
  *  owner only, since a library entity added twice keeps its ids. */
@@ -140,13 +176,15 @@ export function poolChances(pool: readonly PoolEntry[]): number[] {
 }
 
 /** A drawn row, without the weight that drew it. */
-export type DrawnOpening = Pick<PoolEntry, 'ownerId' | 'opening'>;
+export type DrawnOpening = Pick<PoolEntry, 'ownerId' | 'opening' | 'locationId'>;
+
+const drawnRow = ({ ownerId, opening, locationId }: PoolEntry): DrawnOpening =>
+  ({ ownerId, opening, ...(locationId !== undefined && { locationId }) });
 
 /** One row by weight, or the default when the pool is empty. `random` returns a number in [0, 1). */
 export function drawPoolEntry(pool: readonly PoolEntry[], random: () => number): DrawnOpening {
   if (poolWeight(pool) <= 0) return { ownerId: null, opening: DEFAULT_OPENING };
-  const { ownerId, opening } = drawEntry(pool, random);
-  return { ownerId, opening };
+  return drawnRow(drawEntry(pool, random));
 }
 
 /** One opening by weight, or the default when the pool is empty. `random` returns a number in [0, 1). */
@@ -197,10 +235,10 @@ export function drawUnseenOpening(pool: readonly PoolEntry[], shown: readonly st
   if (unseen.length === 0) {
     seen = seen.slice(-1);
     unseen = pool.filter((e) => !seen.includes(poolKey(e)));
-    if (unseen.length === 0) return { ownerId: pool[0].ownerId, opening: pool[0].opening, shown: seen };
+    if (unseen.length === 0) return { ...drawnRow(pool[0]), shown: seen };
   }
   const entry = drawEntry(unseen, random);
-  return { ownerId: entry.ownerId, opening: entry.opening, shown: [...seen, poolKey(entry)] };
+  return { ...drawnRow(entry), shown: [...seen, poolKey(entry)] };
 }
 
 /** The world's own row an editor run opens on: its heaviest Opening Action, the first on a tie. Null when the
@@ -275,23 +313,20 @@ export interface OpeningsEditorSources {
   locations: readonly GameLocation[];
 }
 
-/** The rows an editor lists: Self rows only with `showSelf`. */
-const shownOpenings = (owner: OpeningOwner, showSelf: boolean): Opening[] =>
-  (owner.openings ?? []).filter((o) => showSelf || !o.self);
-
-/** The owner's shown rows, each numbered by its place among them. */
+/** The owner's shown rows (Self rows only with `showSelf`), each numbered by its place among every row. */
 const editorRows = (
   owner: OpeningOwner, chanceOf: (opening: Opening) => number | null, showSelf = false,
 ): EditorOpeningRow[] =>
-  shownOpenings(owner, showSelf).map((opening, index) => {
+  (owner.openings ?? []).flatMap((opening, index) => {
+    if (opening.self && !showSelf) return [];
     const neverDraws = othersNeverDraw(owner) && !opening.self;
-    return {
+    return [{
       opening,
       index,
       weight: openingWeight(owner.openingWeights, opening.id),
       chance: neverDraws ? null : chanceOf(opening),
       neverDraws,
-    };
+    }];
   });
 
 /** One owner's rows with chances within its own list, for an entity's Openings tab. Self rows show only
@@ -379,14 +414,17 @@ export function openingTexts(owner: MaybeOwner): string[] {
 }
 
 /** The owner's rows under fresh ids, with the weights re-keyed to follow them. Empty for an owner with none. */
-export function remintOpenings(owner: OpeningOwner): OpeningOwner {
-  if (!owner.openings?.length) return {};
+export const remintOpenings = (owner: OpeningOwner): OpeningOwner => remintOpeningIds(owner).carried;
+
+/** {@link remintOpenings}, with each old Opening id's new one, so an Opening Condition on them can follow. */
+export function remintOpeningIds(owner: OpeningOwner): { carried: OpeningOwner; ids: ReadonlyMap<string, string> } {
+  if (!owner.openings?.length) return { carried: {}, ids: new Map() };
   const idMap = new Map(owner.openings.map((o) => [o.id, randomUUID()] as const));
   const weights = Object.fromEntries(Object.entries(owner.openingWeights ?? {})
     .flatMap(([id, w]) => (idMap.has(id) ? [[idMap.get(id) as string, w]] : [])));
   return {
-    openings: owner.openings.map((o) => ({ ...o, id: idMap.get(o.id) as string })),
-    openingWeights: weightsOrAbsent(weights),
+    carried: { openings: owner.openings.map((o) => ({ ...o, id: idMap.get(o.id) as string })), openingWeights: weightsOrAbsent(weights) },
+    ids: idMap,
   };
 }
 
@@ -417,6 +455,33 @@ export function removeOpening(owner: OpeningOwner, id: string): OpeningOwner {
   };
 }
 
+/** The name of a row, or null where it has none: absent and blank read alike. */
+export const openingName = (opening: Pick<Opening, 'name'>): string | null => opening.name?.trim() || null;
+
+/** A row's label in the editor: its name, else "Owner · Opening N", N being its place in the owner's list from 1.
+ *  `ownerName` is the entity's or location's name, "World" for the world's own. Code never sees the fallback. */
+export const openingLabel = (opening: Pick<Opening, 'name'>, ownerName: string, index: number): string =>
+  openingName(opening) ?? `${ownerName.trim() || 'Unnamed'} · Opening ${index + 1}`;
+
+/** Whether another row of this owner, Self rows included, already has `name`. Case-sensitive; blank never clashes. */
+export function openingNameTaken(owner: OpeningOwner, id: string, name: string): boolean {
+  const wanted = name.trim();
+  return wanted !== '' && (owner.openings ?? []).some((o) => o.id !== id && openingName(o) === wanted);
+}
+
+/** Sets one row's name, trimmed; blank is stored as absent. A name another row of the owner has changes nothing. */
+export function setOpeningName(owner: OpeningOwner, id: string, name: string): OpeningOwner {
+  const next = name.trim();
+  if (openingNameTaken(owner, id, next)) return { openings: owner.openings ?? [] };
+  return {
+    openings: (owner.openings ?? []).map((o) => {
+      if (o.id !== id) return o;
+      const { name: _drop, ...rest } = o;
+      return next ? { ...rest, name: next } : rest;
+    }),
+  };
+}
+
 /** Replaces one row's text. */
 export function setOpeningText(owner: OpeningOwner, id: string, text: string): OpeningOwner {
   return { openings: (owner.openings ?? []).map((o) => (o.id === id ? { ...o, text } : o)) };
@@ -425,6 +490,28 @@ export function setOpeningText(owner: OpeningOwner, id: string, text: string): O
 /** Sets whether one row opens as a Player Action or as Narration. */
 export function setOpeningKind(owner: OpeningOwner, id: string, kind: OpeningKind): OpeningOwner {
   return { openings: (owner.openings ?? []).map((o) => (o.id === id ? { ...o, kind } : o)) };
+}
+
+/** Sets one row's Time; absent is stored as absent, which reads the world's Default Time. */
+export function setOpeningTime(owner: OpeningOwner, id: string, time: Daypart | null): OpeningOwner {
+  return {
+    openings: (owner.openings ?? []).map((o) => {
+      if (o.id !== id) return o;
+      const { time: _drop, ...rest } = o;
+      return time ? { ...rest, time } : rest;
+    }),
+  };
+}
+
+/** Sets one row's Weather; absent is stored as absent, which reads the world's Default Weather. */
+export function setOpeningWeather(owner: OpeningOwner, id: string, weather: WeatherKind | null): OpeningOwner {
+  return {
+    openings: (owner.openings ?? []).map((o) => {
+      if (o.id !== id) return o;
+      const { weather: _drop, ...rest } = o;
+      return weather ? { ...rest, weather } : rest;
+    }),
+  };
 }
 
 /** Marks one row Self or Others; Others is stored as absent. */

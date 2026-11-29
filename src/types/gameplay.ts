@@ -1,9 +1,11 @@
 import type { MentionReadingMap } from '@/lib/coref/mentionReadings';
 import type { MentionCorrectionMap } from '@/lib/coref/mentionCorrections';
-import type { Stat, Trait, Entity, Dictionary, CommunityLink, PlacementWhere, BodyPick, WorldOptionValueOf, SupporterCopyMarker, LibrarySupporterCopyMarker } from './world';
+import type { Stat, Trait, Entity, Dictionary, CommunityLink, PlacementWhere, BodyPick, AllowedWeatherKind, WorldOptionValueOf, SupporterCopyMarker, LibrarySupporterCopyMarker } from './world';
 import type { ChatMessage } from './ai';
 import type { ActionSnapshot, ListedAction, SentActionList } from '@/lib/actionList';
 import type { ScriptTell } from '@/lib/scriptTells';
+import type { OpeningKey } from '@/lib/drawnOpening';
+import type { TurnTextEdits } from '@/lib/turnTextEdits';
 
 /** A director-invented character promoted to a persisted, per-playthrough entity (runtime characters,
  *  Slice 2). Save-only: it rolls back with the turn and is never written to the world export. */
@@ -437,8 +439,34 @@ export interface LocationMediaOverride {
   ambience?: string;
 }
 
+/** One Layer's script-set values. Absent fields read the rules or the authored value (Q10). */
+export interface LayerSetting {
+  /** The shown Variant's image entry id. One the Layer no longer holds reads as unset (Q32). */
+  variant?: string;
+  /** 0 to 1. */
+  opacity?: number;
+  /** A lowercase `#rrggbb` color (Q34). */
+  tint?: string;
+}
+
+/** One subject's Layer settings: Layered Image entry id → Layer id → its setting. */
+export type LayerSettings = Record<string, Record<string, LayerSetting>>;
+
+/** The Layer settings scripts set, by subject, keyed as the media overrides are. */
+export interface MediaLayerSettings {
+  /** Entity id → its settings; the empty key is the played persona. */
+  entities?: Record<string, LayerSettings>;
+  /** Generic entity id → Start id → that Generic Entity Instance's settings, which beat the entity's field by field. */
+  instances?: Record<string, Record<string, LayerSettings>>;
+  locations?: Record<string, LayerSettings>;
+  /** Item Instance id → its settings. */
+  items?: Record<string, LayerSettings>;
+}
+
 /** The Media Entries scripts set, by owner. An id the Media List lacks reads as unset (Q19). */
 export interface MediaOverrides {
+  /** The Layer settings scripts set. Absent ⇒ none. */
+  layers?: MediaLayerSettings;
   /** Entity id → its override; the empty key is the played persona. */
   entities?: Record<string, EntityMediaOverride>;
   /** Generic entity id → Start id → that Generic Entity Instance's override, which beats the entity's (Q50). */
@@ -516,6 +544,8 @@ export interface GameState {
    *  `DEFAULT_START_HOUR`, which is exactly how the game behaved before. Never re-asked for an existing
    *  save: a retroactive answer would shift every memory stamp already written. */
   startHour?: number;
+  /** The World Weather. Absent reads as Clear. */
+  weather?: AllowedWeatherKind;
   /** Where the player began, resolved once at New Game: the place of every Start at `PLAYER_START`. */
   playerStartLocationId?: string;
   /** Where the cast stood when the game opened, which a redraw of page one reads. Absent, the redraw reads the
@@ -596,15 +626,9 @@ export interface SaveObject {
    *  full-vote, treated as keep-everything-seen). Absent on older saves ⇒ the loaded history is
    *  judged fresh in one incremental batch. */
   milestoneSelection?: { seen: string[]; selected: string[] | null };
-  /** v2.x memory editing: the player's rewrites, keyed by turn id. `source` separates a hand-written
-   *  rewrite (intent — force-kept and top-ranked) from a regeneration (fresher AI text under the usual
-   *  verdict). The turn's own `summary` is never overwritten, so clearing an edit restores the original.
-   *  Absent (or empty) on older saves ⇒ no rewrites. */
-  memoryEdits?: Record<string, { text: string; source: 'player' | 'ai' }>;
-  /** v2.x memory editing: tombstoned memories — turn ids and manual-memory ids the player removed. A
-   *  tombstone hides the memory and keeps it out of context everywhere, but the underlying summary
-   *  survives, so it is restorable. Absent (or empty) on older saves ⇒ nothing deleted. */
-  memoryDeleted?: string[];
+  /** The player's changes to AI-written turn text (lib/turnTextEdits), keyed by turn id or written memory id.
+   *  The turn's own text is never overwritten, so clearing a change restores the original. Absent ⇒ none. */
+  turnTextEdits?: TurnTextEdits;
   /** Scene images by turn id (data URLs), written only when the player opts in on the Save dialog — one
    *  image is over a megabyte. Kept out of the messages on purpose: everything that walks the history
    *  parses those, and a megabyte in one made the narration reveal crawl (see lib/sceneImages). */
@@ -630,6 +654,9 @@ export interface SaveObject {
   /** The opening turn's `turn.action`: the Opening Action the player sent, or empty for an Opening Narration.
    *  History holds the "START GAME" stand-in instead. Absent ⇒ a page-one re-roll reads the drawn opening. */
   openingAction?: string;
+  /** The Drawn Opening's key, set at New Game and on a page-one re-roll that draws another row. Read live
+   *  against the cast in play, so a deleted Opening reads as none. Absent ⇒ none, as for the default opening. */
+  drawnOpening?: OpeningKey;
   /** v2.x memory editing: memories the player wrote by hand. `anchorTurn` is the message-history length
    *  at creation, which places the note chronologically among the digests. Never judged by the selector —
    *  a player-written memory rides until deleted. Absent (or empty) on older saves ⇒ none. A named memory adds

@@ -1,7 +1,8 @@
 // Owners: who has which traits. Global scope holds the root traits no one owns; an owner is an entity whose
 // tree holds a trait, directly or through a link. This module is the one place that expands a link to its original's live subtree.
 
-import type { Entity, PersonaRef, Trait, TraitGroup, TraitLink, TreePlacement, TraitRequirement } from '@/types';
+import type { Daypart, Entity, PersonaRef, Trait, TraitGroup, TraitLink, TreePlacement, TraitRequirement, WorldWeather } from '@/types';
+import { weatherGate } from './weather';
 import { NO_ACTIVE, type GateInput, type GateOwner, type GateTree } from './traitGates';
 import { groupsBelow, offeredWorldTraits, ownsTraits } from './traitTree';
 import { nodePlacement, ownerLinksInTreeOrder, placeableGroupIds } from './ownerTree';
@@ -19,6 +20,14 @@ export interface OwnerWorld {
   options?: GateInput['worldOptions'];
   /** The Option values gates read. Absent, each Option's default (Q25). */
   optionValues?: GateInput['optionValues'];
+  /** The world's Weather block. A weather Condition reads its start weather outside play; the editor offers the allowed kinds while they can change. */
+  weather?: WorldWeather;
+  /** The world's Default Time, the daypart a time Condition reads outside play. Absent ⇒ the shipped start hour's. */
+  defaultTime?: Daypart;
+  /** The Opening an Opening Condition reads outside play: the shared Opening pick. Absent ⇒ none. */
+  opening?: GateInput['opening'];
+  /** Every Opening an Opening Condition can name, grouped by owner. Absent ⇒ the editor offers none. */
+  openings?: GateInput['openings'];
 }
 
 /** One owner's effective tree: its own items plus each link's original and live subtree, in the places the
@@ -229,6 +238,10 @@ export function resolveOwners(
       ...(world.items ? { worldItems: world.items } : {}),
       ...(world.options ? { worldOptions: world.options } : {}),
       ...(world.optionValues ? { optionValues: world.optionValues } : {}),
+      ...weatherGate(world.weather),
+      ...(world.defaultTime && { daypart: world.defaultTime }),
+      ...(world.opening && { opening: world.opening }),
+      ...(world.openings?.length ? { openings: world.openings } : {}),
     },
   };
 }
@@ -238,7 +251,7 @@ export function resolveOwners(
  * reads its gate, then each entity owner with its links expanded, a persona-only one included since the
  * author sees every tree. Nothing is active and there is no persona. `stats` are what a stat Condition reads.
  */
-export function editorGateInput(world: OwnerWorld, stats?: GateInput['stats']): GateInput {
+export function editorGateInput(world: OwnerWorld, stats?: GateInput['stats'], blueprintStats?: GateInput['blueprintStats']): GateInput {
   const { owners, gate } = resolveOwners(world, undefined);
   const placeable = placeableGroupIds(world.traitGroups);
   const whole: GateTree = { traits: world.traits, groups: world.traitGroups };
@@ -248,6 +261,7 @@ export function editorGateInput(world: OwnerWorld, stats?: GateInput['stats']): 
     owners: owners.map((o) => gateOwner(o, nodePlacement(o.entity.traitPlacement, o.entity, placeable)?.groupId ?? null)),
     active: NO_ACTIVE,
     ...(stats ? { stats } : {}),
+    ...(blueprintStats && Object.keys(blueprintStats).length ? { blueprintStats } : {}),
   };
 }
 

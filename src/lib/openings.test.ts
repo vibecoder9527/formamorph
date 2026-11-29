@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { OPENING_SCENE_CUE } from '@/components/game/GamePrompts';
-import { PLAYER_START, type Entity, type GameLocation, type Opening, type WorldOverview } from '@/types';
+import { PLAYER_START, type Entity, type GameLocation, type Opening, type WeatherKind, type WorldOverview } from '@/types';
 import {
   addOpening, DEFAULT_OPENING, drawOpening, drawPoolEntry, openingOwner, isOpeningFieldKey, moveOpening, openingChances, openingFieldKey, openingsEditorView,
   drawUnseenOpening, hasAuthoredOpenings, openingPool, poolKey, remintOpenings, openingTexts, removeOpening, resolveOpening, setOpeningKind,
-  othersNeverDraw, ownerOpeningRows, setOpeningText, setOpeningWeight,
+  othersNeverDraw, ownerOpeningRows, setOpeningText, setOpeningWeight, authoredStartHour, setOpeningTime,
+  applyResolvedStart, resolveStart, setOpeningWeather,
 } from './openings';
 import { AS_LISTED } from '@/test/asListed';
 import { oneRoutine } from '@/test/routines';
@@ -18,6 +19,88 @@ const seeded = (seed: number) => () => {
 };
 
 const action = (id: string, text = `Opening ${id}.`): Opening => ({ id, text, kind: 'action' });
+
+describe('the start hour an author sets', () => {
+  const timed: Opening = { ...action('t'), time: 'night' };
+
+  it('takes the drawn opening first, stored as the daypart start hour', () => {
+    expect(authoredStartHour(timed, overview({ defaultTime: 'morning' }))).toBe(20);
+  });
+
+  it('falls back to the world Default Time when the opening sets none', () => {
+    expect(authoredStartHour(action('a'), overview({ defaultTime: 'morning' }))).toBe(8);
+    expect(authoredStartHour(DEFAULT_OPENING, overview({ defaultTime: 'dawn' }))).toBe(6);
+  });
+
+  it('is null with neither, leaving the opening-time pass to read page one', () => {
+    expect(authoredStartHour(action('a'), overview())).toBeNull();
+    expect(authoredStartHour(null, undefined)).toBeNull();
+  });
+
+  describe('the start New Game and a redraw both resolve', () => {
+    const world = (extra: Partial<WorldOverview> = {}) =>
+      overview({ weather: { allowed: ['clear', 'rain', 'storm'] }, ...extra });
+    /** The game's setters, recording what a start wrote. */
+    const game = (hour: number | null = null, weather: WeatherKind = 'clear') => {
+      const state: { hour: number | null; weather: WeatherKind; weatherSet?: boolean } = { hour, weather };
+      return {
+        state,
+        set: { setStartHour: (h: number | null) => { state.hour = h; }, setWeather: (w: WeatherKind) => { state.weather = w; }, setStartWeatherSet: (s: boolean) => { state.weatherSet = s; } },
+      };
+    };
+
+    it('saves the Opening Weather, then Default Weather, then Clear', () => {
+      const storm: Opening = { ...action('s'), weather: 'storm' };
+      const ov = world({ weather: { allowed: ['clear', 'rain', 'storm'], defaultWeather: 'rain' } });
+      const a = game();
+      applyResolvedStart(storm, ov, a.set);
+      expect(a.state.weather).toBe('storm');
+      const b = game();
+      applyResolvedStart(action('plain'), ov, b.set);
+      expect(b.state.weather).toBe('rain');
+      const c = game();
+      applyResolvedStart(action('plain'), world(), c.set);
+      expect(c.state.weather).toBe('clear');
+    });
+
+    it('returns an unset weather as null, so the page-one read can plan from it', () => {
+      expect(resolveStart(action('plain'), world())).toEqual({ startHour: null, weather: null });
+      expect(resolveStart({ ...action('t'), time: 'night', weather: 'rain' }, world()))
+        .toEqual({ startHour: 20, weather: 'rain' });
+    });
+
+    it('resolves a redraw again, so the old page one weather and hour never carry over', () => {
+      const ov = world({ defaultTime: undefined });
+      const g = game();
+      applyResolvedStart({ ...action('first'), weather: 'storm', time: 'night' }, ov, g.set);
+      expect(g.state).toEqual({ hour: 20, weather: 'storm', weatherSet: true });
+      applyResolvedStart(action('second'), ov, g.set);
+      expect(g.state).toEqual({ hour: null, weather: 'clear', weatherSet: false });
+    });
+
+    it('writes Clear while Weather is off, whatever an Opening still holds', () => {
+      const g = game(null, 'rain');
+      applyResolvedStart({ ...action('s'), weather: 'storm' }, overview(), g.set);
+      expect(g.state.weather).toBe('clear');
+    });
+  });
+
+  it('sets and clears one row weather, leaving the other rows alone', () => {
+    const owner = { openings: [action('a'), action('b')] };
+    const set = setOpeningWeather(owner, 'a', 'snow').openings ?? [];
+    expect(set.map((o) => o.weather)).toEqual(['snow', undefined]);
+    const cleared = setOpeningWeather({ openings: set }, 'a', null).openings ?? [];
+    expect('weather' in cleared[0]).toBe(false);
+  });
+
+  it('sets and clears one row time, leaving the other rows alone', () => {
+    const owner = { openings: [action('a'), action('b')] };
+    const set = setOpeningTime(owner, 'a', 'evening').openings ?? [];
+    expect(set.map((o) => o.time)).toEqual(['evening', undefined]);
+    const cleared = setOpeningTime({ openings: set }, 'a', null).openings ?? [];
+    expect('time' in cleared[0]).toBe(false);
+  });
+});
 
 const overview = (over: Partial<WorldOverview> = {}): WorldOverview => ({
   name: 'W', description: '', author: '', thumbnail: null, bgm: null,
@@ -492,6 +575,15 @@ describe('the editor view', () => {
         ['c1', null, true], ['cs1', 25, false], ['cs2', 75, false],
       ]);
       expect(ownerOpeningRows(ent('g', ['dock'], [action('g1')])).map((r) => [r.chance, r.neverDraws])).toEqual([[100, false]]);
+    });
+  });
+
+  describe('the number in an unnamed row’s label', () => {
+    const owner = (): Entity => ent('g', ['dock'], [selfRow('s1'), action('a1'), action('a2')]);
+
+    it('counts the hidden Self row ahead, and keeps the number when the shown set changes', () => {
+      expect(ownerOpeningRows(owner(), false).map((r) => [r.opening.id, r.index])).toEqual([['a1', 1], ['a2', 2]]);
+      expect(ownerOpeningRows(owner(), true).map((r) => [r.opening.id, r.index])).toEqual([['s1', 0], ['a1', 1], ['a2', 2]]);
     });
   });
 

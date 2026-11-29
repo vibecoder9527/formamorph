@@ -47,7 +47,7 @@ export function memberRenameKey(member: SyntaxNode, object: SyntaxNode, code: st
 
 /** A plain string literal's name and quote, or null for one an escape hides: only a run could evaluate that, so the
  *  step cannot be proven to be this one. */
-function stringText(literal: SyntaxNode, code: string): { name: string; quote: string } | null {
+export function stringText(literal: SyntaxNode, code: string): { name: string; quote: string } | null {
   if (literal.to - literal.from < 2) return null;
   const quote = code[literal.from];
   if (code[literal.to - 1] !== quote || (quote !== '"' && quote !== "'")) return null;
@@ -106,19 +106,113 @@ const MEDIA_ROOTS: ReadonlySet<string> = new Set(['entities', 'persona', 'owner'
 /** Entry members whose own entries are no media owner, so a `sound` or `image` key under one is no media member. */
 const NOT_MEDIA_PATHS: ReadonlySet<string> = new Set(['stats', 'traits', 'placeholders', 'memories', 'dictionaries']);
 
-/** The global a media member's chain starts at, or null where `node` is no media member of one. */
-function mediaMemberRoot(node: SyntaxNode | null, code: string): string | null {
-  if (node?.name !== 'MemberExpression') return null;
-  const object = node.firstChild;
-  const key = object && memberRenameKey(node, object, code);
-  if (!key || !Object.hasOwn(MEDIA_MEMBER_KIND, key.name)) return null;
-  let at: SyntaxNode | null = object;
+/** The global the chain ending at `node` starts at, or null where a step leaves the media owners. */
+function mediaChainRoot(node: SyntaxNode | null, code: string): string | null {
+  let at = node;
   while (at?.name === 'MemberExpression') {
     const step = at.firstChild && memberRenameKey(at, at.firstChild, code);
     if (step && NOT_MEDIA_PATHS.has(step.name)) return null;
     at = at.firstChild;
   }
   return at?.name === 'VariableName' ? code.slice(at.from, at.to) : null;
+}
+
+/** Whether `node` is a step under a `layers` member: `<owner>.layers.<Layer>`. */
+const isLayerStep = (node: SyntaxNode | null, code: string): node is SyntaxNode => {
+  const object = node?.name === 'MemberExpression' ? node.firstChild : null;
+  return object?.name === 'MemberExpression' && !!object.firstChild && memberRenameKey(object, object.firstChild, code)?.name === 'layers';
+};
+
+/** The global a media member's chain starts at, or null where `node` is no media member of one. A Layer's
+ *  `variant` takes an image's name too. */
+function mediaMemberRoot(node: SyntaxNode | null, code: string): string | null {
+  if (node?.name !== 'MemberExpression') return null;
+  const object = node.firstChild;
+  const key = object && memberRenameKey(node, object, code);
+  if (!key || !(Object.hasOwn(MEDIA_MEMBER_KIND, key.name) || (key.name === 'variant' && isLayerStep(object, code)))) return null;
+  return mediaChainRoot(object, code);
+}
+
+/** The media owner code names outright: an entity (a Generic copy included), a location, or an item's instance,
+ *  by code name. Null where only a run could say whose it is. */
+export type MediaSubject = { kind: 'entity' | 'location' | 'item'; name: string } | null;
+
+/** The chain ending at `node`: its first name and each key after, null for a key only a run names. Null where a
+ *  step leaves the media owners, such as `stats`. */
+function subjectChain(node: SyntaxNode | null, code: string): { root: string | null; steps: (string | null)[] } | null {
+  const steps: (string | null)[] = [];
+  let at = node;
+  while (at?.name === 'MemberExpression') {
+    const step = at.firstChild && memberRenameKey(at, at.firstChild, code);
+    if (step && NOT_MEDIA_PATHS.has(step.name)) return null;
+    steps.unshift(step?.name ?? null);
+    at = at.firstChild;
+  }
+  return { root: at?.name === 'VariableName' ? code.slice(at.from, at.to) : null, steps };
+}
+
+/** The owner a chain off a sandbox global resolves to: `entities.<E>`, `entities.<E>.instances[i]`, `locations.<L>`
+ *  or `items.<I>.instances[i]`. */
+function subjectOf(root: string, [name, ...rest]: readonly (string | null)[]): MediaSubject {
+  if (!name) return null;
+  const copy = rest.length === 2 && rest[0] === 'instances';
+  if (root === 'entities' && (!rest.length || copy)) return { kind: 'entity', name };
+  if (root === 'locations' && !rest.length) return { kind: 'location', name };
+  return root === 'items' && copy ? { kind: 'item', name } : null;
+}
+
+/** One Layer key a script spells under some `layers`, and whose it is where the code says. */
+export interface LayerNameReference {
+  key: CodeRenameKey;
+  subject: MediaSubject;
+  /** The reference as written, from its first name through the Layer key. */
+  text: string;
+}
+
+/** Every Layer name a script spells as a key under a `layers` member: `entities.X.layers.Hat`,
+ *  `layers["Hair (Back)"]`, or a local's `guard.layers.Helmet`. A computed Layer key is no key. */
+export function layerNameReferences(code: string): LayerNameReference[] {
+  if (!code || !code.includes('layers')) return [];
+  const found: { key: CodeRenameKey; chain: NonNullable<ReturnType<typeof subjectChain>>; text: string }[] = [];
+  const shadowed = new Set<string>();
+  const cursor = javascriptLanguage.parser.parse(code).cursor();
+  do {
+    if (cursor.type.name === 'VariableDefinition') shadowed.add(code.slice(cursor.from, cursor.to));
+    if (cursor.type.name !== 'MemberExpression' || !isLayerStep(cursor.node, code)) continue;
+    const layers = cursor.node.firstChild;
+    const key = layers && memberRenameKey(cursor.node, layers, code);
+    const chain = layers && subjectChain(layers.firstChild, code);
+    if (key && chain) found.push({ key, chain, text: code.slice(cursor.from, cursor.to) });
+  } while (cursor.next());
+  return found.map(({ key, chain, text }) => ({ key, text, subject: resolvedSubject(chain, shadowed) }));
+}
+
+/** The owner a chain names, once the whole script shows which globals it declares over. */
+const resolvedSubject = ({ root, steps }: { root: string | null; steps: (string | null)[] }, shadowed: ReadonlySet<string>): MediaSubject =>
+  (root && MEDIA_ROOTS.has(root) && !shadowed.has(root) ? subjectOf(root, steps) : null);
+
+/** Every image name a script assigns to a named owner's `image`, such as `entities.Wren.image = "Rig B"`. */
+export function namedImageWrites(code: string): { subject: NonNullable<MediaSubject>; name: string }[] {
+  if (!code || !code.includes('image')) return [];
+  const found: { chain: NonNullable<ReturnType<typeof subjectChain>>; name: string }[] = [];
+  const shadowed = new Set<string>();
+  const cursor = javascriptLanguage.parser.parse(code).cursor();
+  do {
+    if (cursor.type.name === 'VariableDefinition') shadowed.add(code.slice(cursor.from, cursor.to));
+    if (cursor.type.name !== 'String') continue;
+    const parent = cursor.node.parent;
+    const op = cursor.node.prevSibling;
+    const target = parent?.name === 'AssignmentExpression' ? parent.firstChild : null;
+    if (!op || !['=', '??='].includes(code.slice(op.from, op.to)) || target?.name !== 'MemberExpression') continue;
+    const member = target.firstChild && memberRenameKey(target, target.firstChild, code);
+    const chain = member?.name === 'image' ? subjectChain(target.firstChild, code) : null;
+    const text = chain && stringText(cursor.node, code);
+    if (chain && text) found.push({ chain, name: text.name });
+  } while (cursor.next());
+  return found.flatMap(({ chain, name }) => {
+    const subject = resolvedSubject(chain, shadowed);
+    return subject ? [{ subject, name }] : [];
+  });
 }
 
 /** The media member a plain string literal is assigned to or compared with, as the root it hangs off. */

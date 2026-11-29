@@ -24,6 +24,7 @@ import type { LensBarProps, TestBenchProps } from '@/lib/testBench/benchProps';
 import { AiContextInstrument } from './AiContextInstrument';
 import { IssuesInstrument } from './IssuesInstrument';
 import { OpeningInstrument } from './OpeningInstrument';
+import { OpeningPickSelect } from './OpeningPickSelect';
 import { TriggersInstrument } from './TriggersInstrument';
 import { Tip } from '@/components/ui/tooltip';
 import { Meta } from '@/components/ui/typography';
@@ -85,7 +86,7 @@ export function TestBench({
         />
         {/* Below the strip, and only on the instruments that read it — the selection itself is Bench-level
             state, so it survives visits to a tab that hides the bar. */}
-        {parts && (parts.persona || parts.location) && <LensBar {...lens} parts={parts} />}
+        {parts && (parts.persona || parts.location || parts.opening) && <LensBar {...lens} parts={parts} />}
         {/* One panel per trigger so every `aria-controls` resolves. */}
         {BENCH_TABS.map((t) => (
           <TabsContent key={t.value} value={t.value} className="mt-0 min-h-0 flex-grow">
@@ -127,8 +128,8 @@ const NO_SELECTION = '__none__';
 const LensSelect = ({ icon: Icon, label, none, value, options, onChange }: {
   icon: LucideIcon;
   label: string;
-  /** What the no-selection row reads as — also what the trigger shows while nothing is picked. Null drops the row. */
-  none: string | null;
+  /** What the no-selection row reads as — also what the trigger shows while nothing is picked. */
+  none: string;
   value: string | null;
   options: LensOption[];
   onChange: (id: string | null) => void;
@@ -140,10 +141,10 @@ const LensSelect = ({ icon: Icon, label, none, value, options, onChange }: {
   >
     <SelectTrigger size="sm" aria-label={label} className="min-w-0 flex-grow gap-1">
       <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-      <SelectValue placeholder={none ?? undefined} />
+      <SelectValue placeholder={none} />
     </SelectTrigger>
     <SelectContent>
-      {none !== null && <SelectItem value={NO_SELECTION}>{none}</SelectItem>}
+      <SelectItem value={NO_SELECTION}>{none}</SelectItem>
       {options.map((option) => (
         <SelectItem key={option.id} value={option.id}>{option.name}</SelectItem>
       ))}
@@ -182,10 +183,10 @@ const LensWorldOptions = ({ options, values, onChange }: {
 /** The Bench-level lens: who is being played, and at which location, as far as the open instrument reads. Its notes go
  *  under it because both follow from the picks directly above them. */
 const LensBar = ({
-  lens, personaOptions, noneLabel, locationOptions, statOverrides, onPersonaChange, onLocationChange, worldOptions, onOptionChange, parts,
+  lens, personaOptions, noneLabel, locationOptions, statOverrides, onPersonaChange, onLocationChange, worldOptions, onOptionChange, openingPick, parts,
 }: LensBarProps & {
   /** The lens parts the open instrument reads. */
-  parts: { persona: boolean; location: boolean };
+  parts: { persona: boolean; location: boolean; opening: boolean };
 }) => (
   <div className="flex flex-col gap-1">
     <div className="flex items-center gap-1.5">
@@ -213,6 +214,12 @@ const LensBar = ({
             options={locationOptions}
             onChange={onLocationChange}
           />
+        </>
+      )}
+      {parts.opening && (
+        <>
+          <Meta className="shrink-0">Opening</Meta>
+          <OpeningPickSelect {...openingPick} className="flex-grow" />
         </>
       )}
       {worldOptions.some((o) => !isPreset(o)) && <LensWorldOptions options={valuedOptions(worldOptions)} values={lens.state.optionValues} onChange={onOptionChange} />}

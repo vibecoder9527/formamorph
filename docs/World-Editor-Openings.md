@@ -71,6 +71,17 @@ A Self opening starts the game for a player who plays as the entity.
 
 See [Self Openings](#self-openings) for when a Self opening draws.
 
+## Name an opening
+<!-- keywords: code name, opening name, label, unnamed opening, script name, duplicate name -->
+
+Each opening can have a name. Open the card and type in the **Name** box above the text.
+
+- The name is optional. Leave it blank and the card shows the owner and the opening's place, such as **Aki · Opening 2**. Openings on **This World** read **World · Opening 1**. The label follows the card when you drag it to a new place.
+- A name is plain text. Spaces at the start and end are removed, and capital letters count.
+- No two openings of the same entity, location or world can share a name, Self openings included. If you type a name another one has, the box shows an error and the name isn't saved. Click out of the box to go back to the saved name.
+- Different entities, locations and the world can use the same name. Each can have an opening named "ambush".
+- The name is for scripts and Conditions, and players never see it.
+
 ## Weights and chances
 <!-- keywords: odds, probability, frequency, rarity, randomize beginning, percentage, keep as draft, more often -->
 
@@ -82,12 +93,44 @@ See [Self Openings](#self-openings) for when a Self opening draws.
 
 Drag a row by its handle to change its place in the list. Order doesn't change the chances.
 
+## Start time
+<!-- keywords: time of day, start at night, daypart, midnight opening, default time, what time does the story start, clock at start -->
+
+An opening can set the time of day the story starts at. The **Time** picker sits on its own line above the text of an expanded card. A collapsed card shows the time as an icon instead, and shows nothing when the opening uses the world default. The picker offers **World Default**, then **Night**, **Dawn**, **Morning**, **Midday**, **Afternoon** and **Evening**.
+
+**Default Time** sits at the top of the **This World** pane. It sets the start time for every opening with no Time of its own, and for the default opening. It also works when the clock is off.
+
+The game picks the start time in this order. The first one that is set wins:
+
+1. The Time of the opening that was drawn.
+2. The world's **Default Time**.
+3. The AI reads the time from page one. This step needs the AI Clock setting on.
+4. 8 in the morning.
+
+When a time is set, the AI doesn't read it from page one. Page one is written at that time of day. **Regenerate Narration** on page one picks the time again from the new opening.
+
+Each daypart starts at a fixed hour, and the story starts at that hour. Night starts at 8 in the evening.
+
+## Start weather
+<!-- keywords: starting weather, storm opening, rain at start, default weather, opening weather -->
+
+While the world's [Weather](World-Editor-Overview#weather) is on, an expanded card shows a **Weather** picker beside **Time**. It offers **World Default**, **Clear** and the kinds the world allows.
+
+The game picks the start weather in this order. The first one that is set wins:
+
+1. The Weather of the opening that was drawn.
+2. The world's **Default Weather**.
+3. The weather the AI reads from page one.
+4. Clear.
+
+**Regenerate Narration** on page one picks the weather again from the new opening. If you take a kind off the world's allowed list, the [Test Bench](Test-Bench) flags an opening or Default Weather that still names it.
+
 ## Collapse the Cards
 <!-- keywords: fold, minimize, shrink rows, hide long text, expand all, too much scrolling, compact list -->
 
 Each opening is a card. A collapsed card is one line. It holds the handle, "Opening N", the first line of the text, the switches, the weight, the chance and **Remove opening**.
 
-Every control works while the card is collapsed. You can drag cards and tune weights without scrolling past the text.
+Every control in the header works while the card is collapsed. You can drag cards and tune weights without scrolling past the text.
 
 | Rule | Effect |
 |---|---|

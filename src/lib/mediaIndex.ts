@@ -2,7 +2,7 @@
  * Every media item a world holds, with its stored size, and the sections the Media tab lays them out in.
  * DOM-free: sizes come from string lengths, so nothing decodes to list.
  */
-import type { Body, Entity, GalleryImage, GalleryLink, GameLocation, MediaList, TraitRequirementRow, World } from '@/types';
+import type { Body, Entity, GalleryImage, GalleryLink, GameLocation, LayeredMediaEntry, MediaList, TraitRequirementRow, World } from '@/types';
 import { bodyLabel } from './bodies';
 import { entityImages, galleryLinks } from './entityImages';
 import { galleryView, locationLinks } from './mediaGallery';
@@ -15,12 +15,12 @@ import type { ImageCap } from './imageSlots';
 import type { ThumbAspect } from './thumbAspect';
 import { mediaParentSpec } from './mediaParents';
 import { dataUrlBytes, isRemoteImage } from './imageBytes';
-import { galleryLinkData, isMediaRef } from './mediaList';
+import { galleryLinkData, isFileEntry, isMediaRef, layeredEntry } from './mediaList';
 import { resolveSound, type SoundValue } from './mediaSounds';
-import type { MediaUse } from './mediaUsage';
+import type { MediaUse, VariantUse } from './mediaUsage';
 import { IMAGE_CAPS } from './imageSlots';
 
-export type MediaKind = 'image' | 'sound' | 'model' | 'avatar';
+export type MediaKind = 'image' | 'sound' | 'model' | 'avatar' | 'layered' | 'mask';
 export type MediaParentKind = 'world' | 'map' | 'entity' | 'location' | 'dictionary' | 'body' | 'item';
 
 /** What holds a media item. Its name is what copy calls it; world media has the world as its parent. */
@@ -63,8 +63,12 @@ export interface MediaItem {
   blank?: true;
   /** A Media List entry's card (`mediaEntryItems`): every place that links it, in world order. */
   uses?: MediaUse[];
+  /** An image entry's card: every Layer that holds it as a Variant. */
+  variantUses?: VariantUse[];
   /** An entry nothing links (Q7). */
   unused?: true;
+  /** A gallery slot's Layered Image: how many Layers it has. */
+  layerCount?: number;
 }
 
 export type MediaWorld = Pick<World, 'worldOverview' | 'entities' | 'locations' | 'dictionaries'> & Pick<Partial<World>, 'entityGroups' | 'bodies' | 'items'>;
@@ -140,10 +144,26 @@ const galleryMedia = (parent: MediaParent, images: readonly GalleryImage[], link
     });
   });
 
-/** A stored gallery's items, links resolved through `media`. */
+/** The stored bytes of a Layered Image's part images, each part counted once however many Layers hold it. */
+export function layeredBytes(entry: LayeredMediaEntry, media: MediaList | undefined): number {
+  const parts = new Set(entry.layers.flatMap((layer) => layer.variants.map((v) => v.mediaId)));
+  let bytes = 0;
+  for (const id of parts) {
+    const part = media?.[id];
+    if (part && isFileEntry(part)) bytes += storedBytes(part.data);
+  }
+  return bytes;
+}
+
+/** A stored gallery's items, links resolved through `media`. A Layered Image link is a file-less `layered` item named and sized by its rig. */
 const linkedGalleryMedia = (parent: MediaParent, links: GalleryLink[], media: MediaList | undefined): MediaItem[] => {
   const view = galleryView(links, media);
-  return galleryMedia(parent, view.images, view.links);
+  return galleryMedia(parent, view.images, view.links).map((item) => {
+    const rig = item.mediaId ? layeredEntry(media, item.mediaId) : undefined;
+    if (!rig) return item;
+    const { budget: _none, ...rest } = item;
+    return { ...rest, kind: 'layered', slot: rig.name, value: '', bytes: layeredBytes(rig, media), layerCount: rig.layers.length, overBudget: false };
+  });
 };
 
 /** One entity's media: its gallery, then its sound, then its 3D Model. */
@@ -341,7 +361,10 @@ export function worldOptimizeTargets(w: Partial<MediaWorld>): { slots: (MediaIte
   for (const entry of Object.values(list)) if (entry.kind === 'image' && !budgets.has(entry.id)) budgets.set(entry.id, UNUSED_IMAGE_CAP);
   return {
     slots: items.filter((item) => !item.mediaId),
-    entries: [...budgets].flatMap(([id, budget]) => (list[id] ? [{ id, data: list[id].data, budget }] : [])),
+    entries: [...budgets].flatMap(([id, budget]) => {
+      const entry = list[id];
+      return entry && isFileEntry(entry) ? [{ id, data: entry.data, budget }] : [];
+    }),
   };
 }
 
@@ -372,19 +395,22 @@ export function withAvatarsSection(sections: readonly MediaSection[], grouping: 
 export function mediaHolds(w: MediaWorld, id: string): boolean {
   return AVATAR_SECTION_IDS.some((s) => sectionSelection(s) === id)
     || sectionSelection(UNUSED_SECTION_ID) === id
+    || sectionSelection(MASKS_SECTION_ID) === id
     || (id.startsWith(ENTRY_ITEM_PREFIX) && !!w.worldOverview.mediaList?.[id.slice(ENTRY_ITEM_PREFIX.length)])
     || mediaSections(w).some((s) => sectionSelection(s.id) === id || s.items.some((i) => i.id === id));
 }
 
 export const totalBytes = (items: readonly MediaItem[]): number => items.reduce((n, i) => n + i.bytes, 0);
 
-const MEDIA_KINDS: readonly MediaKind[] = ['image', 'sound', 'model', 'avatar'];
+const MEDIA_KINDS: readonly MediaKind[] = ['image', 'layered', 'mask', 'sound', 'model', 'avatar'];
 
 export const MEDIA_KIND_LABELS: Record<MediaKind, { one: string; many: string }> = {
   image: { one: 'Image', many: 'Images' },
   sound: { one: 'Sound', many: 'Sounds' },
   model: { one: '3D Model', many: '3D Models' },
   avatar: { one: 'Avatar', many: 'Avatars' },
+  layered: { one: 'Layered Image', many: 'Layered Images' },
+  mask: { one: 'Mask', many: 'Masks' },
 };
 
 /** Count and bytes per kind, in kind order, kinds with no items left out. */
@@ -400,7 +426,7 @@ export const largestItems = (items: readonly MediaItem[], count: number): MediaI
   [...items].sort((a, b) => b.bytes - a.bytes).slice(0, count);
 
 /** Only a gallery's images stack (an entity's, a location's, the Map Background's); every other item is its own card. */
-export const canStack = (item: MediaItem): boolean => item.kind === 'image' && mediaParentSpec(item.parent.kind).stacks;
+export const canStack = (item: MediaItem): boolean => (item.kind === 'image' || item.kind === 'layered') && mediaParentSpec(item.parent.kind).stacks;
 
 /** A section's cards: one parent's images stack when there are two or more, and every other item is its own card. */
 export interface MediaCardGroup {
@@ -439,6 +465,10 @@ export function typeSections(sections: readonly MediaSection[]): MediaSection[] 
 export const ENTRY_ITEM_PREFIX = 'entry:';
 /** The default view's last section: the entries nothing links. */
 export const UNUSED_SECTION_ID = 'unused';
+/** The default view's section of the Masks a slot links; no record holds them as media of its own. */
+export const MASKS_SECTION_ID = 'masks';
+/** An image entry only Layers use: no field links it, so both groupings leave it out and its Layered Image shows it. */
+export const isPartOnly = (item: Pick<MediaItem, 'uses' | 'variantUses'>): boolean => !item.uses?.length && !!item.variantUses?.length;
 
 /** Each use of a Media List entry folded into the entry's one card, at its first use; entries with no card in the sections follow. */
 function entriesOnce(sections: readonly MediaSection[], entries: readonly MediaItem[]): MediaItem[] {
@@ -461,12 +491,18 @@ function entriesOnce(sections: readonly MediaSection[], entries: readonly MediaI
 
 /**
  * By type (Q15), each Media List entry shows once in its kind's section, and media off the list keeps one card per use.
- * By parent, the sections stay as they are, with the Unused entries in a last section.
+ * By parent, the sections stay as they are, then the Masks in use, then the Unused entries. Images only Layers use show in neither.
  */
 export function groupSections(sections: MediaSection[], grouping: MediaGrouping, entries: readonly MediaItem[] = []): MediaSection[] {
-  if (grouping === 'type') return typeSections([{ id: 'all', path: [], items: entriesOnce(sections, entries) }]);
+  if (grouping === 'type') return typeSections([{ id: 'all', path: [], items: entriesOnce(sections, entries.filter((e) => !isPartOnly(e))) }]);
+  const masks = entries.filter((e) => e.kind === 'mask' && !e.unused);
   const unused = entries.filter((e) => e.unused);
-  return unused.length ? [...sections, { id: UNUSED_SECTION_ID, path: ['Unused'], items: unused }] : sections;
+  if (!masks.length && !unused.length) return sections;
+  return [
+    ...sections,
+    ...(masks.length ? [{ id: MASKS_SECTION_ID, path: [MEDIA_KIND_LABELS.mask.many], items: masks }] : []),
+    ...(unused.length ? [{ id: UNUSED_SECTION_ID, path: ['Unused'], items: unused }] : []),
+  ];
 }
 
 export type MediaFilter = 'all' | 'linked' | 'embedded' | 'rules' | 'overBudget' | 'unused' | 'noImages';
@@ -535,10 +571,10 @@ const EXTENSIONS: Record<string, string> = {
 
 /**
  * The name Download saves an embedded item under: the parent's name and the slot ("Bram Image 2.webp"), or an
- * Avatar's own name.
+ * Avatar's or a Layered Image's own name.
  */
 export function mediaFileName(item: MediaItem, parentName: string): string {
-  const base = namedBySlot(item) ? item.slot : `${parentName} ${item.slot}`;
+  const base = namedBySlot(item) || item.kind === 'layered' ? item.slot : `${parentName} ${item.slot}`;
   const fromName = item.fileName && /\.([a-z0-9]{1,5})$/i.exec(item.fileName)?.[1];
   const mime = /^data:([^;,]+)/.exec(item.value)?.[1]?.toLowerCase() ?? '';
   // The data's type wins, since a downscale changes it; an Avatar's .vrm and .glb share one type, so its name wins.

@@ -1,3 +1,6 @@
+import type { MascotTransition } from '@/lib/formaquestion/mascotTransition';
+import type { Picture } from '@/lib/layeredImages';
+import type { OpeningKey } from '@/lib/drawnOpening';
 import type { ChatMessage, Tool } from './ai';
 
 /** A base64 data-URL string, e.g. "data:image/png;base64,...". */
@@ -251,7 +254,21 @@ export type TraitRequirement =
   | StatRequirement
   | ItemRequirement
   | TimeRequirement
+  | WeatherRequirement
+  | OpeningRequirement
   | OptionRequirement;
+
+/** An Opening Condition: it holds while the Drawn Opening is one of `openings`, or is none of them under Not.
+ *  With no Drawn Opening it holds only under Not. An empty list never holds, Not or not. It names no owner. */
+export interface OpeningRequirement {
+  kind: 'opening';
+  openings: OpeningKey[];
+  // Absent, so code that reads any Condition's target finds none here.
+  id?: undefined;
+  name?: undefined;
+  owner?: undefined;
+  not?: true;
+}
 
 /** A World Option Condition. It names no owner. A choice Option holds `valueId`; a boolean holds on; Not flips
  *  either. A number compares by `operator` to `value` and takes no Not. Fields that do not fit the Option's
@@ -286,8 +303,8 @@ export interface ItemRequirement {
 /** A coarse time of day, as the story clock splits its day by fractions. */
 export type Daypart = 'night' | 'dawn' | 'morning' | 'midday' | 'afternoon' | 'evening';
 
-/** A time Condition: it holds while the story clock's daypart is one of `dayparts`. It names no target and
- *  no owner. */
+/** A time Condition: it holds while the story clock's daypart is one of `dayparts`, or is none of them under
+ *  Not. An empty list never holds, Not or not. It names no target and no owner. */
 export interface TimeRequirement {
   kind: 'time';
   dayparts: Daypart[];
@@ -295,7 +312,20 @@ export interface TimeRequirement {
   id?: undefined;
   name?: undefined;
   owner?: undefined;
-  not?: undefined;
+  not?: true;
+}
+
+/** A weather Condition: it holds while the World Weather is one of `kinds`, Clear included, or is none of them
+ *  under Not. Not complements over every kind, never just the world's allowed ones. An empty list never holds,
+ *  Not or not. It names no target and no owner, and reads the World Weather, not what a Sheltered player feels. */
+export interface WeatherRequirement {
+  kind: 'weather';
+  kinds: WeatherKind[];
+  // Absent, so code that reads any Condition's target finds none here.
+  id?: undefined;
+  name?: undefined;
+  owner?: undefined;
+  not?: true;
 }
 
 /** A stat Condition: see {@link TraitRequirement}. */
@@ -434,27 +464,58 @@ export interface GalleryImage {
   name?: string;
   /** The Visibility rule: in play any one row that holds shows the image. Absent or empty = always shown. */
   requires?: TraitRequirementRow[];
+  /** A location slot's Weather Mask: the id of a Mask entry. Only location galleries carry it. Absent = no mask. */
+  weatherMask?: string;
 }
 
 /** One gallery picture that links a Media Entry. */
 export interface LinkedGalleryImage extends MediaRef {
   /** The Visibility rule, as on an embedded picture. */
   requires?: TraitRequirementRow[];
+  /** As on an embedded picture. */
+  weatherMask?: string;
 }
 
-/** One stored gallery picture: embedded, or a link to a Media Entry. Read it through `lib/entityImages`. */
-export type GalleryLink = GalleryImage | LinkedGalleryImage;
+/** One Variant as it travels outside a world: its image embedded and named as its entry. */
+export interface PortableLayerVariant {
+  data: Base64Data;
+  name?: string;
+  requires?: TraitRequirementRow[];
+}
+
+/** One Layer as it travels outside a world: every Layer field, its Variants embedded. */
+export interface PortableLayer extends Omit<MediaLayer, 'variants'> {
+  variants: PortableLayerVariant[];
+}
+
+/** A Layered Image as it travels outside a world (library, card, publish). */
+export interface PortableLayered {
+  name: string;
+  layers: PortableLayer[];
+}
+
+/** One gallery slot holding an embedded Layered Image, the portable form of a link to one. */
+export interface EmbeddedLayeredImage {
+  layered: PortableLayered;
+  /** The Visibility rule, as on an embedded picture. */
+  requires?: TraitRequirementRow[];
+  /** As on an embedded picture. */
+  weatherMask?: string;
+}
+
+/** One stored gallery picture: embedded, a link to a Media Entry, or an embedded Layered Image. Read it through `lib/entityImages`. */
+export type GalleryLink = GalleryImage | LinkedGalleryImage | EmbeddedLayeredImage;
 
 /** A single media field's link to a Media Entry. */
 export interface MediaRef {
   mediaId: string;
 }
 
-/** One named image or sound in a world's Media List. */
-export interface MediaEntry {
+/** One named image, sound or Mask in a world's Media List. A Mask is a grayscale PNG: white shows weather, black hides it. */
+export interface MediaFileEntry {
   id: string;
   name: string;
-  kind: 'image' | 'sound';
+  kind: 'image' | 'sound' | 'mask';
   /** A data URL, or an http(s) URL for a linked entry. */
   data: string;
   /** The MIME type of the placed file. */
@@ -462,6 +523,43 @@ export interface MediaEntry {
   /** The embedded bytes' content hash (`lib/mediaList`). Absent on a linked entry. */
   hash?: string;
 }
+
+/** One choice on a Layer: a link to an image entry and the rule that shows it. */
+export interface LayerVariant {
+  mediaId: string;
+  /** The Visibility rule, as on a gallery picture. Absent or empty = always visible. */
+  requires?: TraitRequirementRow[];
+}
+
+/** How a Layer draws over the Layers below it. Add is `plus-lighter`. */
+export type LayerBlend = 'normal' | 'multiply' | 'screen' | 'add';
+
+/** One slot in a Layered Image's stack. It shows its first visible Variant, or nothing. */
+export interface MediaLayer {
+  id: string;
+  /** Unique within its Layered Image. */
+  name: string;
+  /** 0 to 1. Absent = 1. */
+  opacity?: number;
+  /** `#rrggbb`. The Layer's pixels multiply by it and keep their alpha. Absent = no tint. */
+  tint?: string;
+  /** Absent = Normal. */
+  blend?: LayerBlend;
+  /** How a change of the shown Variant plays, in the Mascot's shape. Absent = Dissolve at the Mascot's default tuning. */
+  transition?: MascotTransition;
+  variants: LayerVariant[];
+}
+
+/** A Media List picture built from Layers, bottom first. */
+export interface LayeredMediaEntry {
+  id: string;
+  name: string;
+  kind: 'layered';
+  layers: MediaLayer[];
+}
+
+/** One named entry in a world's Media List. */
+export type MediaEntry = MediaFileEntry | LayeredMediaEntry;
 
 /** A world's Media List, keyed by entry id. */
 export type MediaList = Record<string, MediaEntry>;
@@ -892,6 +990,9 @@ export interface GameLocation {
   /** Parent location id for sub-location nesting; null/absent = top-level. Editor-only for now — not
    *  sent to the AI (excluded in buildLocationContext). Sibling order is the `locations` array order. */
   parentId?: string | null;
+  /** Indoors: the player feels no weather here. Read only while the world allows a kind besides Clear, and inherited by no
+   *  child location. Absent = open to the weather. */
+  sheltered?: true;
   /** The Enabled gate: on while any row holds; absent or empty = always on. A Condition with no owner reads the
    *  played persona. Off in play, the location and its subtree are absent. */
   enabledWhen?: TraitRequirementRow[];
@@ -1069,6 +1170,21 @@ export type WorldVrmStore = Record<string, WorldVrm>;
  *  Avatar library (library entities). Absent = none. */
 export type VrmPick = { kind: 'default' } | { kind: 'world'; id: string } | { kind: 'library'; id: string };
 
+/** A kind of weather. */
+export type WeatherKind =
+  | 'clear' | 'rain' | 'snow' | 'storm' | 'blizzard' | 'hail' | 'fog' | 'sandstorm' | 'ashfall' | 'fallingLeaves' | 'brightSun';
+
+/** A kind with something to show: every kind but Clear. */
+export type AllowedWeatherKind = Exclude<WeatherKind, 'clear'>;
+
+/** The world's Weather: which kinds it allows and the weather a story starts in when its opening sets none. */
+export interface WorldWeather {
+  /** Empty = Clear alone. One kind is the world's fixed weather; two or more let the story change it. */
+  allowed: WeatherKind[];
+  /** Absent = the page-one read decides the start weather. */
+  defaultWeather?: WeatherKind;
+}
+
 /** World-level metadata and global settings (system prompt, media, Avatars) shared across all saves. */
 export interface WorldOverview {
   name: string;
@@ -1098,8 +1214,11 @@ export interface WorldOverview {
   openings?: Opening[];
   /** Relative draw weight per opening id; an opening absent from the map weighs 1, and 0 benches it. */
   openingWeights?: Record<string, number>;
-  /** Which personas the player can pick. Absent = any. */
-  allowedPersonas?: AllowedPersonas;
+  /** The time of day a story starts at when the drawn opening sets none. Absent = the opening-time pass reads
+   *  page one. */
+  defaultTime?: Daypart;
+  /** Absent = Clear alone. */
+  weather?: WorldWeather;
   /** The persona a new player starts on. Absent = the player's default persona. */
   startPersona?: StartPersona;
   /** The picture behind the Locations canvas and the player's Map. Absent = none. */
@@ -1127,9 +1246,6 @@ export interface MapBackground {
   opacity: number;
 }
 
-/** `world` limits the pickers to this world's personas and its Custom Persona. Applied by lib/personaPick. */
-export type AllowedPersonas = 'any' | 'world';
-
 /** None (or the Custom Persona, which stands in its place), or one of this world's personas. */
 export type StartPersona = { source: 'none' } | { source: 'world'; entityId: string };
 
@@ -1140,11 +1256,17 @@ export type OpeningKind = 'action' | 'narration';
  *  the author rewriting the text. Placeholder chips in `text` resolve against the opening pins. */
 export interface Opening {
   id: string;
+  /** The code name scripts compare against. Unique within one owner's openings; absent or blank = no name. */
+  name?: string;
   text: string;
   kind: OpeningKind;
   /** A Self opening: a start written for playing as its owner, drawn only while the player plays it. Absent =
    *  Others, the owner greeting the player. Read only on an owner with the Persona mark. */
   self?: true;
+  /** The time of day a story drawn from this row starts at. Absent = the world's Default Time. */
+  time?: Daypart;
+  /** The weather a story drawn from this row starts in. Absent = the world's Default Weather. */
+  weather?: WeatherKind;
 }
 
 /** A complete authored world: overview plus all stats, locations, entities, traits, and updates. */
@@ -1488,7 +1610,8 @@ export interface EntityMetadata extends CommunityLink {
   author?: string;
   /** The player-facing blurb, shown on the detailed library card — the same one a listing publishes. */
   description?: string;
-  image?: Base64Data;
+  /** The outside-play picture: an image's data, or a Layered Image's first-Variant stack (Q5). */
+  image?: Picture;
   createdAt?: string;
   lastAccessed?: string;
   /** Listing tags, shown on the library card the way a world's are. */

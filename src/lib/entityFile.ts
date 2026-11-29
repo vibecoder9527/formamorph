@@ -1,11 +1,12 @@
 import { randomUUID } from "@/lib/uuid";
 import type {
-  Base64Data, BlueprintOverride, VrmPick, WorldVrmStore, Entity, GalleryImage, Opening, Placeholder, PlaceholderPin, LibraryDetails, RequirementOwner, Stat, StatChange, StatComparison, StatGroup,
+  Base64Data, BlueprintOverride, VrmPick, WorldVrmStore, EmbeddedLayeredImage, Entity, GalleryImage, Opening, PortableLayered, Placeholder, PlaceholderPin, LibraryDetails, RequirementOwner, Stat, StatChange, StatComparison, StatGroup,
   StatLink, Trait, TraitGroup,
   TraitLink, TraitLinkOverrides, TraitRequirement, TraitRequirementRow, TraitStatToggle,
 } from '@/types';
 import { readLibraryDetails } from './contentAuthor';
-import { remintOpenings } from './openings';
+import { remintOpeningIds } from './openings';
+import { readOpeningKey } from './drawnOpening';
 import { migrateEntityScriptText } from './scriptTextMigration';
 import { WrittenImportError } from './writtenImportError';
 import { APP_VERSION, WORLD_FILE_KIND, SAVE_FILE_KIND, conditionWithOwnerKey, globalRowTarget, migrateCarriedPlaceholders, migrateEntityMorphBindings, migrateEntityStatFields, migrateEntityStatScripts } from './version';
@@ -20,14 +21,18 @@ import { storedOnMap } from './onMap';
 import { embedEntityCard, readEntityCard } from './entityCard';
 import { readTavernCard, readTavernJson } from './tavernCard';
 import { IMAGE_CAPS, bytesToDataUrl, dataUrlMime, measureDataUrl, optimizeImageDataUrl, optimizeToWebpDataUrl } from './imageOptim';
-import { primaryImage } from './entityImages';
+import { entityPicture } from './entityLook';
+import { FLAT_LOSSLESS, pictureFile } from './layeredFlatten';
+import { isEmbeddedLayered, mapVariants, readPortableLayered } from './portableLayered';
 import { fetchAsDataUrl, isRemoteImage } from './imageSource';
 import { morphCardImage } from './morphArtCanvas';
 import { portableOwnedStats, type OwnedStatFields } from './portableStats';
-import { portableEnabledGate, portableImages, portableOwnedTraits, type TraitWorld } from './portableTraits';
+import { SELF_ENTITY, portableEnabledGate, portableImages, portableOwnedTraits, type TraitWorld } from './portableTraits';
 import { carriedBlueprints } from './blueprintTravel';
-import { notFlag } from './requirementRows';
+import { mapConditions, notFlag } from './requirementRows';
+import { withEntityRules } from './entityRules';
 import { daypartSet, isDaypart } from './gameClock';
+import { isWeatherKind, weatherKindSet } from './weather';
 import { isQuoteSwatch } from './coref/speakerPalette';
 import { itemIdentity } from './items';
 import { adoptCarriedVrm, withCarriedVrm, type CarriedVrm, type PortableEntity } from './entityVrmCarry';
@@ -59,11 +64,13 @@ export interface EntityCardData {
   /** Gallery slots past the first. The primary is the card's own pixels, so only these need carrying in the
    *  text — which is also why a multi-picture card is a much bigger file. A card written before Visibility
    *  rules holds data-URL strings here. */
-  extraImages?: GalleryImage[];
+  extraImages?: (GalleryImage | EmbeddedLayeredImage)[];
   /** The primary's Visibility rule, which has no other home since the primary travels as the card's pixels. */
   primaryImageRequires?: TraitRequirementRow[];
   /** The primary's Media Entry name, for the same reason. */
   primaryImageName?: string;
+  /** The primary's rig when it is a Layered Image. The card's pixels then show only its default look (Q12). */
+  primaryLayered?: PortableLayered;
   /** The entity's Enabled gate. */
   enabledWhen?: TraitRequirementRow[];
   /** The entity's own placeholders, as they are (see lib/placeholders). A card with no
@@ -138,7 +145,7 @@ export function buildEntityCardData(
     ...(entity.imageTags ? { imageTags: entity.imageTags } : {}),
     ...(extras.length ? { extraImages: extras } : {}),
     ...(primary?.requires?.length ? { primaryImageRequires: primary.requires } : {}),
-    ...(primary?.name ? { primaryImageName: primary.name } : {}),
+    ...(primary && isEmbeddedLayered(primary) ? { primaryLayered: primary.layered } : primary?.name ? { primaryImageName: primary.name } : {}),
     ...(enabledWhen ? { enabledWhen } : {}),
     ...(owned.length ? { placeholders: owned } : {}),
     ...(shared.length ? { sharedPlaceholders: shared } : {}),
@@ -192,15 +199,20 @@ export function parseEntityCardData(raw: unknown, pixels?: Base64Data): Entity {
   const extras = Array.isArray(obj.extraImages) ? (obj.extraImages as unknown[]).flatMap(cardImage) : [];
   const primaryRows = Array.isArray(obj.primaryImageRequires) ? cardRows(obj.primaryImageRequires) : [];
   const primaryName = typeof obj.primaryImageName === 'string' && obj.primaryImageName.trim() ? { name: obj.primaryImageName } : {};
-  const images = pixels ? [{ data: pixels, ...primaryName, ...(primaryRows.length ? { requires: primaryRows } : {}) }, ...extras] : extras;
+  const primaryRule = primaryRows.length ? { requires: primaryRows } : {};
+  // A layered primary rebuilds from its rig; the pixels are only its default look (Q12).
+  const rig = cardLayered(obj.primaryLayered);
+  const primary: (GalleryImage | EmbeddedLayeredImage)[] = rig ? [{ layered: rig, ...primaryRule }]
+    : pixels ? [{ data: pixels, ...primaryName, ...primaryRule }] : [];
+  const images = [...primary, ...extras];
   const enabledWhen = Array.isArray(obj.enabledWhen) ? cardRows(obj.enabledWhen) : [];
   const openings = Array.isArray(obj.openings) ? (obj.openings as unknown[]).flatMap(cardOpening) : [];
   const weights = obj.openingWeights && typeof obj.openingWeights === 'object' && !Array.isArray(obj.openingWeights)
     ? Object.fromEntries(Object.entries(obj.openingWeights as Record<string, unknown>)
       .filter((e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1])))
     : undefined;
-  const carried = remintOpenings({ openings, openingWeights: weights });
-  return {
+  const { carried, ids: openingIds } = remintOpeningIds({ openings, openingWeights: weights });
+  return withSelfOpeningIds({
     id: randomUUID(),
     name: typeof obj.name === 'string' && obj.name ? obj.name : 'Imported Character',
     ...(aliases.length ? { aliases } : {}),
@@ -225,7 +237,17 @@ export function parseEntityCardData(raw: unknown, pixels?: Base64Data): Entity {
     ...(carried.openingWeights ? { openingWeights: carried.openingWeights } : {}),
     ...cardOwnedTraits(obj),
     ...cardOwnedStats(obj),
-  };
+  }, openingIds);
+}
+
+/** The entity with each Opening Condition on its own Openings following their fresh ids. */
+function withSelfOpeningIds(entity: Entity, ids: ReadonlyMap<string, string>): Entity {
+  if (!ids.size) return entity;
+  const follow = (req: TraitRequirement): TraitRequirement => (req.kind === 'opening'
+    ? { ...req, openings: req.openings.map((k) => (k.ownerId === SELF_ENTITY ? { ...k, openingId: ids.get(k.openingId) ?? k.openingId } : k)) }
+    : req);
+  const traits = entity.traits?.map((t) => (t.requires ? { ...t, requires: mapConditions(t.requires, follow) } : t));
+  return withEntityRules(traits ? { ...entity, traits } : entity, follow);
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -248,7 +270,16 @@ function cardRequirement(condition: unknown): TraitRequirement[] {
   const raw = conditionWithOwnerKey(condition);
   if (isRecord(raw) && raw.kind === 'time') {
     const dayparts = Array.isArray(raw.dayparts) ? daypartSet(raw.dayparts.filter(isDaypart)) : [];
-    return dayparts.length ? [{ kind: 'time', dayparts }] : [];
+    return dayparts.length ? [{ kind: 'time', dayparts, ...notFlag(raw.not) }] : [];
+  }
+  if (isRecord(raw) && raw.kind === 'weather') {
+    const kinds = Array.isArray(raw.kinds) ? weatherKindSet(raw.kinds.filter(isWeatherKind)) : [];
+    return kinds.length ? [{ kind: 'weather', kinds, ...notFlag(raw.not) }] : [];
+  }
+  // A card carries only keys on its own Openings. One left with none stays, unresolved, so an import never widens a gate.
+  if (isRecord(raw) && raw.kind === 'opening') {
+    const openings = Array.isArray(raw.openings) ? raw.openings.flatMap((k) => { const key = readOpeningKey(k); return key?.ownerId === SELF_ENTITY ? [{ ownerId: SELF_ENTITY, openingId: key.openingId }] : []; }) : [];
+    return [{ kind: 'opening', openings, ...notFlag(raw.not) }];
   }
   if (!isRecord(raw) || typeof raw.id !== 'string') return [];
   const not = notFlag(raw.not);
@@ -280,11 +311,23 @@ function cardRequirement(condition: unknown): TraitRequirement[] {
   return [{ kind: raw.kind, id: raw.id, ...nameOf(raw), ...cardOwner(raw.owner), ...not }];
 }
 
-/** One carried gallery slot: a data-URL string, or an image whose rule reads as the card's rows do. */
-function cardImage(raw: unknown): GalleryImage[] {
+/** A carried rig with each Variant rule read as card rows; null when it is no rig. */
+function cardLayered(raw: unknown): PortableLayered | null {
+  const rig = raw === undefined ? null : readPortableLayered(raw);
+  return rig && mapVariants(rig, ({ requires, ...variant }) => {
+    const rows = requires ? cardRows(requires) : [];
+    return rows.length ? { ...variant, requires: rows } : variant;
+  });
+}
+
+/** One carried gallery slot: a data-URL string, a rig, or an image whose rule reads as the card's rows do. */
+function cardImage(raw: unknown): (GalleryImage | EmbeddedLayeredImage)[] {
   if (typeof raw === 'string') return raw ? [{ data: raw }] : [];
-  if (!isRecord(raw) || typeof raw.data !== 'string' || !raw.data) return [];
+  if (!isRecord(raw)) return [];
   const requires = Array.isArray(raw.requires) ? cardRows(raw.requires) : [];
+  const rig = cardLayered(raw.layered);
+  if (rig) return [{ layered: rig, ...(requires.length ? { requires } : {}) }];
+  if (typeof raw.data !== 'string' || !raw.data) return [];
   const name = typeof raw.name === 'string' && raw.name.trim() ? { name: raw.name } : {};
   return [{ data: raw.data, ...name, ...(requires.length ? { requires } : {}) }];
 }
@@ -436,6 +479,7 @@ function cardOpening(raw: unknown): Opening[] {
   if (typeof row.text !== 'string') return [];
   return [{
     id: typeof row.id === 'string' && row.id ? row.id : randomUUID(),
+    ...(typeof row.name === 'string' && row.name.trim() ? { name: row.name.trim() } : {}),
     text: row.text,
     kind: row.kind === 'narration' ? 'narration' : 'action',
     ...(row.self === true ? { self: true } : {}),
@@ -452,7 +496,8 @@ export async function exportEntityCard(
   vrmStore?: WorldVrmStore, media?: MediaList,
 ): Promise<Blob> {
   // The art follows the listing, else the library item, so a card matches the tile it came from.
-  let imageUrl = primaryImage(entity, media) || await morphCardImage(
+  const primary = entityPicture(entity, media);
+  let imageUrl = (primary && await pictureFile(primary, undefined, FLAT_LOSSLESS)) || await morphCardImage(
     links.source?.sourceId || links.source?.libraryId || entity.id,
     entity.name,
     available ?? carriedPlaceholders(entity),

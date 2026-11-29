@@ -5,6 +5,7 @@ import {
   underfills, withRequirementOwner, type GateInput, type GateOwner, type GateTree,
 } from './traitGates';
 import { playedEntityIds, scoped, withPart, type OwnerId } from './scope';
+import { requirementTargets } from './requirementTargets';
 
 const T = (id: string, extra: Partial<Trait> = {}): Trait => ({ id, name: id, statChanges: [], ...extra });
 const G = (id: string, extra: Partial<TraitGroup> = {}): TraitGroup => ({ id, name: id, parentId: null, ...extra });
@@ -28,7 +29,7 @@ const world = (
 
 const unlocked = (input: GateInput, id: string, owner: OwnerId = null) => gateOf(gateStates(input), owner, id)?.unlocked;
 const reason = (input: GateInput, id: string, owner: OwnerId = null) =>
-  gateOf(gateStates(input), owner, id)?.rows.flatMap((row) => row.conditions).map((c) => c.text);
+  gateOf(gateStates(input), owner, id)?.rows.flatMap((row) => row.conditions).map((c) => c.clause);
 
 describe('gate states', () => {
   const classes = [T('Paladin'), T('Knight'), T('Plate Armor', { requires: [{ all: [trait('Paladin')] }, { all: [trait('Knight')] }] })];
@@ -45,7 +46,7 @@ describe('gate states', () => {
   });
 
   it('names every requirement of a locked trait', () => {
-    expect(reason(world(classes), 'Plate Armor')).toEqual(['Paladin', 'Knight']);
+    expect(reason(world(classes), 'Plate Armor')).toEqual(['Paladin is active', 'Knight is active']);
   });
 
   it('reports each owner’s gates under that owner', () => {
@@ -60,8 +61,8 @@ describe('gate states', () => {
   it('flags a requirement on a Hidden trait, in the owner’s tree or only in the originals', () => {
     const traits = [T('Bond', { mode: 'hidden' }), T('Rite', { requires: [{ all: [trait('Bond')] }, { all: [trait('Omen')] }, { all: [trait('Knight')] }] }), T('Knight')];
     const input = world(traits, [], [], { originals: { traits: [T('Omen', { mode: 'hidden' })], groups: [] } });
-    expect(gateOf(gateStates(input), null, 'Rite')?.rows.flatMap((row) => row.conditions).map((c) => [c.text, c.hidden])).toEqual([
-      ['Bond', true], ['Omen', true], ['Knight', false],
+    expect(gateOf(gateStates(input), null, 'Rite')?.rows.flatMap((row) => row.conditions).map((c) => [c.clause, c.hidden])).toEqual([
+      ['Bond is active', true], ['Omen is active', true], ['Knight is active', false],
     ]);
   });
 
@@ -92,9 +93,9 @@ describe('requirement rows', () => {
 
   it('reports each row and each Condition in it, in authored order', () => {
     const state = gateOf(gateStates(world(traits, [], ['Knight', 'Merc'])), null, 'Banner')!;
-    expect(state.rows.map((row) => [row.holds, row.conditions.map((c) => [c.text, c.holds])])).toEqual([
-      [false, [['Knight', true], ['Heavy', false]]],
-      [true, [['Merc', true]]],
+    expect(state.rows.map((row) => [row.holds, row.conditions.map((c) => [c.clause, c.holds])])).toEqual([
+      [false, [['Knight is active', true], ['Heavy is active', false]]],
+      [true, [['Merc is active', true]]],
     ]);
     expect(gateOf(gateStates(world(traits)), null, 'Knight')).toEqual({ unlocked: true, rows: [] });
   });
@@ -161,7 +162,7 @@ describe('requirement kinds', () => {
     expect(unlocked(world(traits, groups, ['Loose']), 'Cant')).toBe(false);
     expect(unlocked(world(traits, groups, ['Mage']), 'Cant')).toBe(true);
     expect(unlocked(world(traits, groups, ['Spellblade']), 'Cant')).toBe(true);
-    expect(reason(world(traits, groups), 'Cant')).toEqual(['any Class']);
+    expect(reason(world(traits, groups), 'Cant')).toEqual(['a trait in Class is active']);
   });
 
   // Q6: a world group counts global items only, so a placed entity node never holds it up, played or not.
@@ -184,7 +185,7 @@ describe('requirement kinds', () => {
     expect(unlocked(as({ source: 'none' }), 'Royal Plate')).toBe(false);
     expect(unlocked(as({ source: 'library', entityId: 'aldric' }), 'Royal Plate')).toBe(false);
     expect(unlocked(as({ source: 'world', entityId: 'aldric' }), 'Royal Plate')).toBe(true);
-    expect(reason(as({ source: 'none' }), 'Royal Plate')).toEqual(['playing as Sir Aldric']);
+    expect(reason(as({ source: 'none' }), 'Royal Plate')).toEqual(['the player is Sir Aldric']);
   });
 
   it('never holds an unresolved requirement, and names it by its stored name or its kind', () => {
@@ -201,9 +202,9 @@ describe('requirement kinds', () => {
     const input = world(gated, [], ['gone', 'gone-2'], { persona: { source: 'world', entityId: 'gone-entity' } });
     const state = gateOf(gateStates(input), null, 'Guild Mark')!;
     expect(state.unlocked).toBe(false);
-    expect(state.rows.flatMap((row) => row.conditions).map((c) => c.text)).toEqual([
-      'Thief', 'any Guilds', 'playing as Mara',
-      'a missing trait', 'any trait in a missing group', 'playing as a missing persona',
+    expect(state.rows.flatMap((row) => row.conditions).map((c) => c.clause)).toEqual([
+      'Thief is active', 'a trait in Guilds is active', 'the player is Mara',
+      'a missing trait is active', 'a trait in a missing group is active', 'the player is a missing persona',
     ]);
     expect(state.rows.every((row) => row.conditions.every((c) => c.unresolved))).toBe(true);
   });
@@ -231,7 +232,7 @@ describe('requirements per owner', () => {
       owners: dormant.owners.map((o) => (o.id === 'albus' ? { ...o, traits: [...o.traits, lucky] } : o)),
       originals: { traits: [T('Halfling'), lucky], groups: [] },
     };
-    expect(reason(withLucky, 'Lucky Step', 'albus')).toEqual(['Halfling']);
+    expect(reason(withLucky, 'Lucky Step', 'albus')).toEqual(['Halfling is active']);
     expect(unlocked(withLucky, 'Lucky Step', 'albus')).toBe(false);
     expect(switchTrait(withLucky, 'albus', 'Lucky Step')).toBeNull();
   });
@@ -240,7 +241,7 @@ describe('requirements per owner', () => {
     const albusOnly = input(scoped([], { albus: ['Paladin'] }));
     expect(unlocked(albusOnly, 'Smite', 'albus')).toBe(true);
     expect(unlocked(albusOnly, 'Smite', null)).toBe(false);
-    expect(reason(albusOnly, 'Smite', null)).toEqual(['Paladin']);
+    expect(reason(albusOnly, 'Smite', null)).toEqual(['Paladin is active']);
     const globalOnly = input(scoped(['Paladin']));
     expect(unlocked(globalOnly, 'Smite', null)).toBe(true);
     expect(unlocked(globalOnly, 'Smite', 'albus')).toBe(false);
@@ -251,7 +252,7 @@ describe('requirements per owner', () => {
     const owners = [albus, gated];
     expect(unlocked({ ...input(scoped([], { albus: ['Paladin'] })), owners }, 'Squire', 'mira')).toBe(true);
     expect(unlocked({ ...input(scoped(['Paladin'], { mira: ['Paladin'] })), owners }, 'Squire', 'mira')).toBe(false);
-    expect(reason({ ...input(NO_ACTIVE), owners }, 'Squire', 'mira')).toEqual(['Albus: Paladin']);
+    expect(reason({ ...input(NO_ACTIVE), owners }, 'Squire', 'mira')).toEqual(['Albus has Paladin']);
   });
 
   it('holds a You requirement through the player’s set, which a persona switch changes', () => {
@@ -259,37 +260,37 @@ describe('requirements per owner', () => {
     expect(unlocked(input(scoped([], { albus: ['Paladin'] })), 'Squire', 'mira')).toBe(false);
     expect(unlocked(input(scoped(['Paladin'])), 'Squire', 'mira')).toBe(true);
     expect(unlocked(input(scoped([], { albus: ['Paladin'] }), { source: 'world', entityId: 'albus' }), 'Squire', 'mira')).toBe(true);
-    expect(reason(input(NO_ACTIVE), 'Squire', 'mira')).toEqual(['Persona: Paladin']);
+    expect(reason(input(NO_ACTIVE), 'Squire', 'mira')).toEqual(['the player has Paladin']);
   });
 
-  // Q7, Q11: the author reads the persona owner as Persona; the player reads the played persona's name.
+  // Q18: chip text reads the persona owner as Persona; the player's clause reads "you", whoever is played.
   describe('the persona owner by reader', () => {
     const state = (gate: GateInput) => gateOf(gateStates(gate), 'mira', 'Squire')!.rows[0].conditions[0];
     const player = (persona: PersonaRef, extra: Partial<GateInput> = {}): GateInput => ({ ...input(NO_ACTIVE, persona), reader: 'player', ...extra });
 
     it('reads Persona to the author, whoever is played', () => {
-      expect(reason(input(NO_ACTIVE, { source: 'world', entityId: 'albus' }), 'Squire', 'mira')).toEqual(['Persona: Paladin']);
-      expect(state(input(NO_ACTIVE, { source: 'world', entityId: 'albus' })).persona).toBeUndefined();
+      expect(reason(input(NO_ACTIVE, { source: 'world', entityId: 'albus' }), 'Squire', 'mira')).toEqual(['the player has Paladin']);
+      expect(state(input(NO_ACTIVE, { source: 'world', entityId: 'albus' })).clause).toBe('the player has Paladin');
     });
 
-    it("reads the played world persona's name to the player, and names it for the mark", () => {
-      expect(state(player({ source: 'world', entityId: 'albus' }))).toEqual({ text: 'Albus: Paladin', persona: 'Albus', holds: false, unresolved: false, hidden: false });
+    it('reads "you" to the player when a world persona is played', () => {
+      expect(state(player({ source: 'world', entityId: 'albus' }))).toEqual({ clause: 'you have Paladin', holds: false, unresolved: false, hidden: false });
     });
 
-    it('keeps Persona for a player with no played owner', () => {
-      expect(state(player({ source: 'none' }))).toEqual({ text: 'Persona: Paladin', holds: false, unresolved: false, hidden: false });
+    it('reads "you" to the player when no one is played', () => {
+      expect(state(player({ source: 'none' }))).toEqual({ clause: 'you have Paladin', holds: false, unresolved: false, hidden: false });
     });
 
-    it("reads the Custom Persona entity under None by its owner's name, the one the player entered", () => {
+    it('reads "you" for the Custom Persona entity under None', () => {
       const custom: GateOwner = { id: 'cp', name: 'Ash Vale', groups: [], traits: [] };
       const gate = player({ source: 'none' }, { owners: [albus, mira, custom], entities: [...entities, { id: 'cp', name: 'Wanderer', customPersona: true }] });
-      expect(state(gate)).toMatchObject({ text: 'Ash Vale: Paladin', persona: 'Ash Vale' });
+      expect(state(gate)).toMatchObject({ clause: 'you have Paladin' });
     });
 
-    it("reads a library persona's name, not the Custom Persona entity's, when both are played", () => {
+    it('reads "you" for a library persona when the Custom Persona entity is also played', () => {
       const lib: GateOwner = { id: 'lib', name: 'Kate', groups: [], traits: [] };
       const gate = player({ source: 'library', entityId: 'lib' }, { owners: [albus, mira, lib], entities: [...entities, { id: 'cp', name: 'Wanderer', customPersona: true }] });
-      expect(state(gate)).toMatchObject({ text: 'Kate: Paladin', persona: 'Kate' });
+      expect(state(gate)).toMatchObject({ clause: 'you have Paladin' });
     });
   });
 
@@ -313,10 +314,10 @@ describe('requirements per owner', () => {
     const owners = [{ ...mira, traits: [squire] }];
     const state = gateOf(gateStates({ ...input(NO_ACTIVE), owners, originals: { traits: [T('Cleric')], groups: [] } }), 'mira', 'Squire')!;
     expect(state.rows).toEqual([
-      { holds: false, conditions: [{ text: 'Persona: Cleric', holds: false, unresolved: false, hidden: false }] },
-      { holds: false, conditions: [{ text: 'Old Albus: Paladin', holds: false, unresolved: true, hidden: false }] },
+      { holds: false, conditions: [{ clause: 'the player has Cleric', holds: false, unresolved: false, hidden: false }] },
+      { holds: false, conditions: [{ clause: 'Old Albus has Paladin', holds: false, unresolved: true, hidden: false }] },
     ]);
-    expect(reason({ ...input(NO_ACTIVE), owners }, 'Squire', 'mira')?.[0]).toBe('Persona: a missing trait');
+    expect(reason({ ...input(NO_ACTIVE), owners }, 'Squire', 'mira')?.[0]).toBe('the player has a missing trait');
   });
 
   it('holds a named group requirement through that owner’s traits below the group', () => {
@@ -330,7 +331,7 @@ describe('requirements per owner', () => {
     const at = (active: GateInput['active']) => ({ ...input(active), global, owners });
     expect(unlocked(at(scoped([], { albus: ['Knight'] })), 'Squire', 'mira')).toBe(true);
     expect(unlocked(at(scoped([], { mira: ['Knight'] })), 'Squire', 'mira')).toBe(false);
-    expect(reason(at(NO_ACTIVE), 'Squire', 'mira')).toEqual(['Albus: any Classes']);
+    expect(reason(at(NO_ACTIVE), 'Squire', 'mira')).toEqual(['Albus has a trait in Classes']);
   });
 });
 
@@ -836,37 +837,39 @@ describe('requirement options', () => {
     entities: [{ id: 'aldric', name: 'Sir Aldric', persona: true }, { id: 'odd', name: 'Odd Wick' }],
   };
   const rows = (list: { label: string; breadcrumb: string[] }[]) => list.map((o) => `${o.label} @ ${o.breadcrumb.join(' › ')}`);
+  /** The swap list of `kind` on a Global Trait's field for `traitId`: each target once, in tree order. */
+  const listed = (gate: Omit<GateInput, 'active' | 'persona'>, traitId: string, kind: 'trait' | 'group') =>
+    requirementTargets(gate, { kind: 'world' }, traitId).swapList.filter((o) => o.requirement.kind === kind);
 
   it('lists every trait in tree order with where it lives, leaving out the trait itself', () => {
-    expect(rows(requirementOptions(input, 'Plate Armor').traits)).toEqual([
-      'Paladin @ Class', 'Knight @ Class', 'Loose @ World', 'Tamed @ Ash › Bond',
+    expect(rows(listed(input, 'Plate Armor', 'trait'))).toEqual([
+      'Paladin @ Class', 'Knight @ Class', 'Loose @ Global', 'Tamed @ Ash › Bond',
     ]);
   });
 
   it('leaves out an exclusive sibling, which can never hold the trait up', () => {
-    expect(rows(requirementOptions(input, 'Paladin').traits)).toEqual([
-      'Plate Armor @ Gear › Heavy', 'Loose @ World', 'Tamed @ Ash › Bond',
+    expect(rows(listed(input, 'Paladin', 'trait'))).toEqual([
+      'Plate Armor @ Gear › Heavy', 'Loose @ Global', 'Tamed @ Ash › Bond',
     ]);
   });
 
-  // Q10: a global target offers no owner; an entity's target offers You and every entity that owns it.
-  it('lists a target once, where the first owner holds it, with owners for an entity target only', () => {
+  // Q10, Q43: a global target offers only no owner; an entity's target offers the entities that hold it.
+  it('lists a target once, where the first owner holds it, with named owners for an entity target only', () => {
     const albus: GateOwner = { id: 'albus', name: 'Albus', groups: [G('Class', { maxPicks: 1 })], traits: [T('Paladin', { groupId: 'Class' }), T('Oath')] };
-    const options = requirementOptions({ ...input, owners: [...input.owners, albus] }, 'Loose');
-    expect(rows(options.traits)).toEqual(['Paladin @ Class', 'Knight @ Class', 'Plate Armor @ Gear › Heavy', 'Tamed @ Ash › Bond', 'Oath @ Albus']);
-    const owners = (label: string) => options.traits.find((o) => o.label === label)?.owners.map((b) => b.name);
-    expect(owners('Paladin')).toEqual([]);
-    expect(owners('Knight')).toEqual([]);
-    expect(owners('Tamed')).toEqual(['Persona', 'Ash']);
-    expect(owners('Oath')).toEqual(['Persona', 'Albus']);
-    expect(options.traits.find((o) => o.label === 'Oath')?.owners[1].owner).toEqual({ kind: 'entity', id: 'albus', name: 'Albus' });
-    expect(options.groups.find((o) => o.label === 'any Class')?.owners).toEqual([]);
+    const gate = { ...input, owners: [...input.owners, albus] };
+    expect(rows(listed(gate, 'Loose', 'trait'))).toEqual(['Paladin @ Class', 'Knight @ Class', 'Plate Armor @ Gear › Heavy', 'Tamed @ Ash › Bond', 'Oath @ Albus']);
+    const { owners } = requirementTargets(gate, { kind: 'world' }, 'Loose');
+    expect(owners.get('trait:Paladin')).toEqual([undefined]);
+    expect(owners.get('trait:Knight')).toEqual([undefined]);
+    expect(owners.get('trait:Tamed')).toEqual([{ kind: 'entity', id: 'wolf', name: 'Ash' }]);
+    expect(owners.get('trait:Oath')).toEqual([{ kind: 'entity', id: 'albus', name: 'Albus' }]);
+    expect(owners.get('group:Class')).toEqual([undefined]);
   });
 
   it('leaves out a group that holds only the trait and its exclusive siblings, and keeps one with another way in', () => {
-    const labels = requirementOptions(input, 'Paladin').groups.map((o) => o.label);
-    expect(labels).not.toContain('any Class');
-    expect(labels).toContain('any Gear');
+    const labels = listed(input, 'Paladin', 'group').map((o) => o.label);
+    expect(labels).not.toContain('Class');
+    expect(labels).toContain('Gear');
     // A parent group holds the exclusive one plus a trait of its own, so it can still unlock Paladin.
     const nested = {
       ...input,
@@ -876,31 +879,31 @@ describe('requirement options', () => {
       },
       owners: [wolf],
     };
-    expect(requirementOptions(nested, 'Paladin').groups.map((o) => o.label)).toContain('any Martial');
+    expect(listed(nested, 'Paladin', 'group').map((o) => o.label)).toContain('Martial');
     // An empty group is offered: it can open the trait once the author fills it.
     const empty = { ...input, global: { ...input.global, groups: [...groups, G('Oaths')] }, owners: [wolf] };
-    expect(requirementOptions(empty, 'Paladin').groups.map((o) => o.label)).toContain('any Oaths');
+    expect(listed(empty, 'Paladin', 'group').map((o) => o.label)).toContain('Oaths');
   });
 
   it('lists every group as "any" with its parent path', () => {
-    expect(rows(requirementOptions(input, 'Loose').groups)).toEqual([
-      'any Class @ World', 'any Gear @ World', 'any Heavy @ Gear', 'any Bond @ Ash',
+    expect(rows(listed(input, 'Loose', 'group'))).toEqual([
+      'Class @ Global', 'Gear @ Global', 'Heavy @ Gear', 'Bond @ Ash',
     ]);
   });
 
   it('lists only the world personas under playing as', () => {
-    expect(requirementOptions(input, 'Loose').personas).toEqual([
-      { requirement: { kind: 'playingAs', id: 'aldric' }, label: 'playing as Sir Aldric', breadcrumb: ['Persona'], owners: [] },
+    expect(requirementOptions(input).personas).toEqual([
+      { requirement: { kind: 'playingAs', id: 'aldric' }, label: 'Sir Aldric', breadcrumb: ['Persona'] },
     ]);
   });
 
   it('carries the requirement each row adds, and scopes it to a picked owner', () => {
-    const options = requirementOptions(input, 'Loose');
-    expect(options.traits[0].requirement).toEqual({ kind: 'trait', id: 'Paladin' });
-    expect(options.groups[0].requirement).toEqual({ kind: 'group', id: 'Class' });
-    expect(withRequirementOwner(options.traits[0].requirement, { kind: 'you' })).toEqual({ kind: 'trait', id: 'Paladin', owner: { kind: 'you' } });
-    expect(withRequirementOwner(options.traits[0].requirement)).toEqual({ kind: 'trait', id: 'Paladin' });
-    expect(withRequirementOwner(options.personas[0].requirement, { kind: 'you' })).toEqual({ kind: 'playingAs', id: 'aldric' });
+    const [paladin] = listed(input, 'Loose', 'trait');
+    expect(paladin.requirement).toEqual({ kind: 'trait', id: 'Paladin' });
+    expect(listed(input, 'Loose', 'group')[0].requirement).toEqual({ kind: 'group', id: 'Class' });
+    expect(withRequirementOwner(paladin.requirement, { kind: 'you' })).toEqual({ kind: 'trait', id: 'Paladin', owner: { kind: 'you' } });
+    expect(withRequirementOwner(paladin.requirement)).toEqual({ kind: 'trait', id: 'Paladin' });
+    expect(withRequirementOwner(requirementOptions(input).personas[0].requirement, { kind: 'you' })).toEqual({ kind: 'playingAs', id: 'aldric' });
   });
 });
 
@@ -1109,7 +1112,7 @@ describe('Not Conditions', () => {
       const traits = [T('Paladin'), T('Street Smarts', { requires: only(not(trait('Paladin'))) })];
       expect(unlocked(world(traits), 'Street Smarts')).toBe(true);
       expect(unlocked(world(traits, [], ['Paladin']), 'Street Smarts')).toBe(false);
-      expect(reason(world(traits), 'Street Smarts')).toEqual(['not Paladin']);
+      expect(reason(world(traits), 'Street Smarts')).toEqual(['Paladin is not active']);
     });
 
     it('holds a Not group Condition only while no trait below the group is active', () => {
@@ -1118,7 +1121,7 @@ describe('Not Conditions', () => {
         T('Drifter', { requires: only(not({ kind: 'group', id: 'Class' })) })];
       expect(unlocked(world(traits, groups, ['Loose']), 'Drifter')).toBe(true);
       expect(unlocked(world(traits, groups, ['Spellblade']), 'Drifter')).toBe(false);
-      expect(reason(world(traits, groups), 'Drifter')).toEqual(['not any Class']);
+      expect(reason(world(traits, groups), 'Drifter')).toEqual(['no trait in Class is active']);
     });
 
     it('holds a Not playing-as Condition under every persona but that one', () => {
@@ -1128,7 +1131,7 @@ describe('Not Conditions', () => {
       expect(unlocked(as({ source: 'none' }), 'Commoner')).toBe(true);
       expect(unlocked(as({ source: 'world', entityId: 'mara' }), 'Commoner')).toBe(true);
       expect(unlocked(as({ source: 'world', entityId: 'aldric' }), 'Commoner')).toBe(false);
-      expect(reason(as({ source: 'none' }), 'Commoner')).toEqual(['not playing as Sir Aldric']);
+      expect(reason(as({ source: 'none' }), 'Commoner')).toEqual(['the player is not Sir Aldric']);
     });
 
     it('holds a Not Condition with an owner through that owner’s set alone', () => {
@@ -1141,8 +1144,8 @@ describe('Not Conditions', () => {
       expect(unlocked(at(scoped([], { wolf: ['Tamed'] })), 'Hunt')).toBe(false);
       expect(unlocked(at(scoped([], { wolf: ['Paladin'] })), 'Rebel')).toBe(true);
       expect(unlocked(at(scoped(['Paladin'])), 'Rebel')).toBe(false);
-      expect(reason(at(NO_ACTIVE), 'Hunt')).toEqual(['Ash: not Tamed']);
-      expect(reason(at(NO_ACTIVE), 'Rebel')).toEqual(['Persona: not Paladin']);
+      expect(reason(at(NO_ACTIVE), 'Hunt')).toEqual(["Ash doesn't have Tamed"]);
+      expect(reason(at(NO_ACTIVE), 'Rebel')).toEqual(["the player doesn't have Paladin"]);
     });
 
     it('counts an exclusive sibling as off for a Not Condition', () => {
@@ -1181,7 +1184,7 @@ describe('Not Conditions', () => {
       const traits = [T('Rogue', { requires: only(not({ kind: 'trait', id: 'gone', name: 'Paladin' })) })];
       const state = gateOf(gateStates(world(traits)), null, 'Rogue')!;
       expect(state.unlocked).toBe(false);
-      expect(state.rows[0].conditions[0]).toMatchObject({ text: 'not Paladin', unresolved: true, holds: false });
+      expect(state.rows[0].conditions[0]).toMatchObject({ clause: 'Paladin is not active', unresolved: true, holds: false });
       expect(settle(world(traits, [], ['Rogue'])).active.global).toEqual([]);
     });
 

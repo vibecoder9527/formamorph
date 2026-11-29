@@ -19,6 +19,7 @@ import { LOCAL_MODELS, VRAM_TIERS, downloadBytes, projectorFileName, formatModel
 import { useCatalogDownloads } from '@/lib/useCatalogDownloads';
 import { useLocalLlmStatus } from '@/lib/useLocalLlmStatus';
 import { useSettings } from '@/contexts/SettingsContext';
+import { applyInstalledOrder, saveInstalledOrder } from '@/lib/installedModelOrder';
 import { useVramStats, resolveOwnVram } from '@/lib/useVramStats';
 import type { LocalLlmState } from '@/lib/imageGen/desktop';
 import { EngineStatusLine, GpuMemoryBox } from '@/components/LocalModelStatus';
@@ -53,8 +54,6 @@ import { FieldError, Hint, Meta } from '@/components/ui/typography';
 /** Catalog display name keyed by GGUF filename, for labeling installed files we recognize. */
 const CATALOG_BY_FILE = new Map(LOCAL_MODELS.map((m) => [m.fileName, m.name]));
 
-/** localStorage key for the user's manual ordering of the Installed list (model refs, in order). */
-const INSTALLED_ORDER_KEY = 'formamorph:installedModelOrder';
 const COPIED_LABEL_MS = 2000;
 
 /** A small capability tag on a model row (Reasoning, Vision). */
@@ -62,18 +61,12 @@ function InfoTag({ className, children }: { className?: string; children: ReactN
   return <span className={cn('rounded bg-info/15 px-1.5 py-0.5 align-middle text-[10px] font-medium text-info', className)}>{children}</span>;
 }
 
-/** Sort installed models by the saved manual order; unranked (new) files keep their input order at the end. */
-function applyInstalledOrder(list: LocalInstalledModel[]): LocalInstalledModel[] {
-  let order: string[] = [];
-  try { order = JSON.parse(localStorage.getItem(INSTALLED_ORDER_KEY) || '[]'); } catch { /* ignore */ }
-  const rank = (id: string) => { const i = order.indexOf(id); return i === -1 ? Number.MAX_SAFE_INTEGER : i; };
-  return [...list].sort((a, b) => rank(a.id) - rank(b.id));
-}
-
 /** A reorderable Installed-list row: grip handle · name · size · load/unload · delete. Models found in the
  *  user's external folder show where they came from and can't be deleted from here — they're another app's. */
-function InstalledRow({ item, engine, busyFile, onLoad, onUnload, onDelete }: {
+function InstalledRow({ item, autoLoads, engine, busyFile, onLoad, onUnload, onDelete }: {
   item: LocalInstalledModel;
+  /** This row is the one Auto-Load picks. */
+  autoLoads: boolean;
   engine: LocalLlmState;
   busyFile: string | null;
   onLoad: (id: string) => void;
@@ -103,6 +96,11 @@ function InstalledRow({ item, engine, busyFile, onLoad, onUnload, onDelete }: {
           {name}
           {isLoaded && <span className="rounded bg-success px-1.5 py-0.5 text-meta text-success-foreground">Loaded</span>}
           {item.projector && <InfoTag>Vision</InfoTag>}
+          {autoLoads && (
+            <Tip tip="Loads on its own when the engine starts. Drag another model to the top to change it." labelsChild={false}>
+              <span><InfoTag>Auto-Load</InfoTag></span>
+            </Tip>
+          )}
         </div>
         {known && <div className="truncate text-meta text-muted-foreground">{item.fileName}</div>}
         {external && (
@@ -507,7 +505,7 @@ export function LocalModelModal({ open, onOpenChange }: { open: boolean; onOpenC
       const newI = prev.findIndex((i) => i.id === over.id);
       if (oldI === -1 || newI === -1) return prev;
       const next = arrayMove(prev, oldI, newI);
-      localStorage.setItem(INSTALLED_ORDER_KEY, JSON.stringify(next.map((i) => i.id)));
+      saveInstalledOrder(next);
       return next;
     });
   };
@@ -676,10 +674,11 @@ export function LocalModelModal({ open, onOpenChange }: { open: boolean; onOpenC
                 onDragEnd={handleDragEnd}
               >
                 <StableSortableContext items={installed} strategy={verticalListSortingStrategy}>
-                  {installed.map((item) => (
+                  {installed.map((item, i) => (
                     <InstalledRow
                       key={item.id}
                       item={item}
+                      autoLoads={localAutoLoad && i === 0}
                       engine={engine}
                       busyFile={busyFile}
                       onLoad={load}

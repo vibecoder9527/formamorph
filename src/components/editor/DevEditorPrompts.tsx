@@ -6,6 +6,7 @@ import { ReplaceImageDialog } from '@/managers/ImageTagsField';
 import { DeleteVrmConfirm } from '@/managers/AvatarStore';
 import { DeleteMediaConfirm } from '@/managers/MediaPicker';
 import { AppearancePreviewDialog } from '@/components/editor/AppearancePreviewDialog';
+import { WeatherMaskEditor } from '@/managers/weatherMaskEditor/WeatherMaskEditor';
 import type { RowAvatar } from '@/lib/useSliderPicker';
 import ModelStorageService from '@/services/ModelStorageService';
 import { useMountedRef } from '@/lib/useMountedRef';
@@ -29,6 +30,28 @@ const PLAN: CodeRenamePlan = {
     { home: { kind: 'stat', statId: 'dev-mood' }, name: 'Mood', scripts: {} },
   ],
   references: 3,
+};
+
+// A Layer rename where another Layered Image shares the name: two sure references and three to pick.
+const SPLICE = { from: 0, to: 0, insert: '' };
+const LAYER_PLAN: CodeRenamePlan = {
+  root: 'layers',
+  oldName: 'Hat',
+  newName: 'Helmet',
+  edits: [
+    { home: { kind: 'stat', statId: 'dev-stamina' }, name: 'Stamina', scripts: {} },
+    { home: { kind: 'world' }, name: 'World', scripts: { b: '' } },
+  ],
+  references: 2,
+  pickBoxes: [
+    { home: { kind: 'entityTrait', entityId: 'dev-wren', traitId: 'dev-rain' }, name: 'Caught in Rain', entity: 'Wren', id: 'a', code: '', sure: [], unsure: [
+      { id: '1', text: 'persona.layers.Hat', line: 4, splice: SPLICE },
+    ] },
+    { home: { kind: 'world' }, name: 'World', scriptNumber: 2, id: 'b', code: '', sure: [], unsure: [
+      { id: '2', text: 'guard.layers.Hat', line: 12, splice: SPLICE },
+      { id: '3', text: 'entities.Marsh.layers.Hat', line: 15, splice: SPLICE },
+    ] },
+  ],
 };
 
 // An Elf-style trait: pointed ears where the Avatar has them, and silver hair.
@@ -63,8 +86,26 @@ function DevAppearancePreview({ onClose, stat }: { onClose: () => void; stat: bo
     : <AppearancePreviewDialog name="Elf" avatars={avatars} rows={PREVIEW_ROWS} onSave={() => {}} onClose={onClose} />;
 }
 
-/** DEV: the questions an edit asks partway through, raised on canned text. Every answer closes it and writes nothing. */
-export function DevEditorPrompts({ modal }: { modal: string | undefined }) {
+/** A room with a tall window, for the brush editor's route. */
+const MASK_ROOM = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#6b5844"/><rect y="700" width="1600" height="200" fill="#4a3a2c"/><rect x="560" y="140" width="480" height="460" fill="#7d8fa3" stroke="#3b2f25" stroke-width="24"/><path d="M800 140v460M560 370h480" stroke="#3b2f25" stroke-width="14"/></svg>')}`;
+
+/** The window of `MASK_ROOM` as a white-on-black PNG, the mask `tab=edit` opens on. */
+function windowMask(): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = 800;
+  canvas.height = 450;
+  const context = canvas.getContext('2d');
+  if (!context) return '';
+  context.fillStyle = '#000';
+  context.fillRect(0, 0, 800, 450);
+  context.fillStyle = '#fff';
+  context.fillRect(286, 76, 228, 218);
+  return canvas.toDataURL('image/png');
+}
+
+/** DEV: the questions an edit asks partway through, raised on canned text. Every answer closes it and writes nothing.
+ *  `codeRename` with `fixture=layers` shows a Layer rename with references to pick. */
+export function DevEditorPrompts({ modal, fixture, tab }: { modal: string | undefined; fixture?: string; tab?: string }) {
   const [done, setDone] = useState(false);
   const [slot, setSlot] = useState(0);
   const close = () => setDone(true);
@@ -72,8 +113,13 @@ export function DevEditorPrompts({ modal }: { modal: string | undefined }) {
   if (modal === 'imageReplace') {
     return <ReplaceImageDialog open images={IMAGES} slot={slot} onSlotChange={setSlot} idPrefix="dev-image" onClose={close} />;
   }
+  if (modal === 'weatherMaskEditor') {
+    const edit = tab === 'edit';
+    const pictures = tab === 'plain' ? [] : [{ key: 'room', label: 'Room', picture: MASK_ROOM }, ...(tab === 'edit' ? [{ key: 'room2', label: 'Room at Night', picture: MASK_ROOM }] : [])];
+    return <WeatherMaskEditor open pictures={pictures} mask={edit || tab === 'plain' ? windowMask() : undefined} sharedCount={edit ? 3 : 1} onSave={close} onClose={close} />;
+  }
   if (modal === 'appearancePreview' || modal === 'statAppearancePreview') return <DevAppearancePreview onClose={close} stat={modal === 'statAppearancePreview'} />;
-  if (modal === 'codeRename') return <CodeRenameDialog open plan={PLAN} onApply={close} onSettle={close} />;
+  if (modal === 'codeRename') return <CodeRenameDialog open plan={fixture === 'layers' ? LAYER_PLAN : PLAN} onApply={close} onSettle={close} />;
   if (modal === 'savedElsewhere' || modal === 'deletedElsewhere') {
     return <ChangedElsewhereDialog change={modal === 'savedElsewhere' ? 'saved' : 'deleted'} onLeave={close} onKeepMine={close} />;
   }

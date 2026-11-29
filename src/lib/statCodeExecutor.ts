@@ -1,6 +1,6 @@
 import type {
-  BodyPick, CodeBounds, CurrencyBacking, EntityKind, ItemInstanceWhere, ItemScriptTiming, MediaEntry, MediaOverrides, ScheduleAction, Stat, ValuedWorldOption, WorldOption,
-  WorldOptionValueOf, WorldOptionValues,
+  BodyPick, CodeBounds, CurrencyBacking, Daypart, EntityKind, ItemInstanceWhere, ItemScriptTiming, MediaEntry, MediaOverrides, OpeningKind, ScheduleAction, Stat,
+  ValuedWorldOption, WorldOption, WeatherKind, WorldOptionValueOf, WorldOptionValues,
 } from '@/types';
 import { MEDIA_MEMBER_KIND, MEDIA_NAME_MEMBERS, type MediaWrite } from './mediaOverrides';
 import { optionValue, snapNumber, valuedOptions } from './worldOptions';
@@ -193,6 +193,26 @@ export interface SandboxPlaces {
   location: SandboxPlace | null;
 }
 
+/** The World Weather a run reads and the kinds `world.weather` can be set to. A run without it has Weather off. */
+export interface SandboxWeather {
+  current: WeatherKind;
+  /** Clear first, then each kind the world allows. */
+  allowed: readonly WeatherKind[];
+}
+
+/** The Drawn Opening as `opening` reads it. `owner` names the entity or location whose entry `opening.owner` is. */
+export interface SandboxOpening {
+  id: string;
+  name: string | null;
+  kind: OpeningKind;
+  self: boolean;
+  time: Daypart | null;
+  weather: WeatherKind | null;
+  /** The text with its placeholders filled in. */
+  text: string;
+  owner: { category: 'entity' | 'location'; id: string } | null;
+}
+
 /** One entry of `memories`: a Memory panel row as a script reads it. */
 export interface SandboxMemory {
   id: string;
@@ -214,7 +234,7 @@ export interface SandboxMemory {
 
 /** `row` with only the fields an entry reads, so nothing else a caller holds crosses into the VM; its text as a host slot. */
 const memoryData = (row: SandboxMemory, reads: HostReads) => ({
-  id: row.id, turn: row.turn, timestamp: row.timestamp, day: row.day, daypart: row.daypart, text: reads.text(row.text),
+  id: row.id, category: 'memory', turn: row.turn, timestamp: row.timestamp, day: row.day, daypart: row.daypart, text: reads.text(row.text),
   name: row.name ?? '', custom: row.custom, kept: row.kept, inContext: row.inContext, pinned: row.pinned, forgotten: row.forgotten,
 });
 
@@ -231,6 +251,8 @@ export interface WorldWrites {
   location?: string;
   /** Every `clock.advance` of the run, added up. */
   minutes?: number;
+  /** The last `world.weather` the run set. */
+  weather?: WeatherKind;
   /** Once per name, in first-call order; a call with a description fills in one without. */
   discover?: DiscoverWrite[];
   /** Every `memories.append` line, in call order. */
@@ -439,6 +461,7 @@ export interface ValueAndMax {
  *  What `previous` marshals down to. */
 export interface StatSnapshot {
   id: string;
+  category: 'stat';
   name: string;
   type: string;
   description: string;
@@ -476,6 +499,7 @@ const fieldwise = (read: (field: keyof StatNumbers) => number): StatNumbers =>
 // Only whitelisted plain data crosses into the VM (never `code`/`descriptors`).
 const marshalSnapshot = (stat: Stat): StatSnapshot => ({
   id: String(stat.id),
+  category: 'stat',
   name: stat.name || '',
   type: stat.type || 'number',
   description: stat.description || '',
@@ -528,8 +552,11 @@ function keyedStatEntries(entries: readonly StatEntry[]): StatEntry[] {
   return entries.filter((entry) => owner.get(entry.name) === entry);
 }
 
-/** A `stats` entry for a name no stat has: every field blank, so off and shown. */
-const blankStatEntry = (template: StatEntry): unknown => blankOf(template);
+/** A `stats` entry for a name no stat has: every field blank, so off and shown. Its `category` still reads "stat". */
+const blankStatEntry = (template: StatEntry): unknown => {
+  const blank = blankOf(template) as StatEntry;
+  return { ...blank, category: 'stat', previous: { ...blank.previous, category: 'stat' } };
+};
 
 /** One entry of the sandbox's `placeholders` map. `roll` runs on the host; the rest rides in as data.
  *  A list `value` marks an Object, and is what `pin` takes on that entry. */
@@ -1056,7 +1083,7 @@ const placeholdersPrelude = ({ top, nodes, indexOf, roots }: FlatPlaceholderMap,
 };
 
 /** The fields on a trait entry that a write never reaches. A write to one is recorded and dropped. */
-const TRAIT_READ_ONLY_FIELDS = ['id', 'name', 'mode', 'available', 'group', 'playerToggle'] as const;
+const TRAIT_READ_ONLY_FIELDS = ['id', 'category', 'name', 'mode', 'available', 'group', 'playerToggle'] as const;
 
 /** A trait map, `traits` or an entity's; only `enabled` takes a write. Rows are
  *  `[name, enabled, assigned, acquiredWritten, readOnlyFields]`. */
@@ -1071,22 +1098,22 @@ const TRAIT_MAP: TrackedMapKind = {
       ${B}.define(entry, field, { enumerable: true, get: () => value, set: () => (${ADD_ONCE})(state.readOnly, field) });
     });
   }`,
-  blank: `{ enabled: false, acquired: false, id: '', name: '', mode: '', available: false, group: '', playerToggle: false }`,
+  blank: `{ enabled: false, acquired: false, id: '', category: 'trait', name: '', mode: '', available: false, group: '', playerToggle: false }`,
   row: `(name, state) => state.assigned || state.acquiredWritten || state.readOnly.length ? [name, state.enabled, state.assigned, state.acquiredWritten, state.readOnly] : null`,
   replaced: `(name, entry) => [name, typeof entry === 'object' && entry !== null ? entry.enabled : entry, true, false, []]`,
 };
 
 const traitData = (entries: readonly SandboxTrait[]) =>
   Object.fromEntries(entries.map(({ name, enabled, acquired, id = '', mode = 'optional', available = true, group = '', playerToggle = false }) =>
-    [name, { enabled, acquired, id, name, mode, available, group, playerToggle }]));
+    [name, { enabled, acquired, id, category: 'trait', name, mode, available, group, playerToggle }]));
 
 /** An entity entry's verbs, in the order its `moves` holds them. */
 const ENTITY_VERBS = ['move', 'follow', 'unfollow', 'meet', 'diary'] as const;
 
 /** The fields on an entity entry that a write never reaches. */
 const ENTITY_READ_ONLY_FIELDS = [
-  'id', 'name', 'type', 'pronouns', 'inScene', 'met', 'location', 'following', 'waiting', 'kind', 'action', 'held', 'knownIn', 'knownInPlaces', 'description', 'summary', 'aliases', 'traits', 'placeholders',
-  'stats', 'items', 'body', ...MEDIA_NAME_MEMBERS.entity, 'instances', 'move', 'follow', 'unfollow', 'meet', 'diary',
+  'id', 'category', 'name', 'type', 'pronouns', 'inScene', 'met', 'location', 'following', 'waiting', 'kind', 'action', 'held', 'knownIn', 'knownInPlaces', 'description', 'summary', 'aliases', 'traits', 'placeholders',
+  'stats', 'items', 'body', ...MEDIA_NAME_MEMBERS.entity, 'layers', 'instances', 'move', 'follow', 'unfollow', 'meet', 'diary',
 ] as const;
 
 /** Each Generic entity's Generic Entity Instances as its `instances` reads them: `[Start id, location code name]`. */
@@ -1315,7 +1342,7 @@ const entitiesPrelude = (
     `  const write = (kind) => (target) => { ${ENTITY_WRITE}(who, kind, target); if (kind === 'meet') meets.add(who.id || who.name); };`,
     `  const moves = ${B}.create(null);`,
     `  ${B}.each(${JSON.stringify(ENTITY_VERBS)}, (verb) => { moves[verb] = write(verb); });`,
-    `  const blank = { id: '', type: '', pronouns: '', inScene: false, met: false, location: '', following: false, waiting: false, kind: '', action: '', held: false, knownIn: '', knownInPlaces: [], description: -1, summary: -1 };`,
+    `  const blank = { id: '', category: 'entity', type: '', pronouns: '', inScene: false, met: false, location: '', following: false, waiting: false, kind: '', action: '', held: false, knownIn: '', knownInPlaces: [], description: -1, summary: -1 };`,
     `  const aliases = freeze(${B}.map(data.aliases || [], (alias) => alias));`,
     `  const knownInPlaces = freeze(${B}.map(data.knownInPlaces || [], (name) => name));`,
     `  const itemsKey = data.played ? 'you' : 'entity:' + who.id;`,
@@ -1352,6 +1379,9 @@ const entitiesPrelude = (
     `      ${MEDIA}.set(mediaKey, mediaOwner, field, next);`,
     `    };`,
     `  });`,
+    `  const entityPath = who.played ? 'persona' : 'entities.' + who.name;`,
+    `  let layerMap = null;`,
+    `  define(values, 'layers', { enumerable: true, get: () => layerMap || (layerMap = ${MEDIA}.layers([mediaKey], mediaOwner, entityPath)) });`,
     // One entry per Generic Entity Instance, whose override beats the entity's (Q50).
     `  let generic = null;`,
     `  const instanceEntry = (row, at) => {`,
@@ -1365,6 +1395,7 @@ const entitiesPrelude = (
     `    ${B}.each(${JSON.stringify(MEDIA_NAME_MEMBERS.entity)}, (field) => {`,
     `      define(out, field, { enumerable: true, get: () => ${MEDIA}.get([key, mediaKey], field), set: (next) => ${MEDIA}.set(key, owner, field, next) });`,
     `    });`,
+    `    define(out, 'layers', { enumerable: true, value: ${MEDIA}.layers([key, mediaKey], owner, ${MEDIA}.parent(path)) });`,
     `    return freeze(out);`,
     `  };`,
     `  define(values, 'instances', { enumerable: true, get: () => generic || (generic = freeze(${B}.map(data.generic || [], instanceEntry))) });`,
@@ -1386,13 +1417,13 @@ const ownerIndex = (indexOf: FlatPlaceholderMap['indexOf'], node: SandboxPlaceho
   (node ? indexOf.get(node) ?? -1 : -1);
 
 /** The fields on a dictionary entry. Only `DICTIONARY_WRITABLE_FIELD` takes a write. */
-const DICTIONARY_KEYS = ['id', 'name', 'enabled', 'entries', 'placeholders'] as const;
+const DICTIONARY_KEYS = ['id', 'category', 'name', 'enabled', 'entries', 'placeholders'] as const;
 
 /** The book field a write sets, through the lore overlay. */
 export const DICTIONARY_WRITABLE_FIELD = 'enabled' satisfies keyof SandboxDictionary;
 
 /** The fields on an entry of a book's `entries`. Only `DICTIONARY_ENTRY_WRITABLE_FIELDS` take a write. */
-const DICTIONARY_ENTRY_KEYS = ['id', 'name', 'keys', 'value', 'enabled', 'constant'] as const;
+const DICTIONARY_ENTRY_KEYS = ['id', 'category', 'name', 'keys', 'value', 'enabled', 'constant'] as const;
 
 /** The entry fields a write sets, through the lore overlay. */
 export const DICTIONARY_ENTRY_WRITABLE_FIELDS = ['enabled', 'constant'] as const satisfies readonly (keyof SandboxDictionaryEntry)[];
@@ -1424,14 +1455,14 @@ const dictionariesPrelude = (
     `  let built = null;`,
     `  const entries = () => built || (built = entryMap(${JSON.stringify(DICTIONARY_ENTRY_KEYS)},`,
     `    data.entries < 0 ? [] : ${HOST_READ}(data.entries), blankEntry, (name, entry, stray) => {`,
-    `      const values = lazy({ id: entry.id, name: stray ? '' : name, keys: freeze(${B}.map(entry.keys, (k) => k)), value: entry.value,`,
+    `      const values = lazy({ id: entry.id, category: 'dictionaryEntry', name: stray ? '' : name, keys: freeze(${B}.map(entry.keys, (k) => k)), value: entry.value,`,
     `        enabled: entry.enabled, constant: entry.constant }, ['value'], '', ${NO_NOTE});`,
     `      const assigned = [];`,
     `      const setters = {};`,
     `      ${B}.each(${JSON.stringify(DICTIONARY_ENTRY_WRITABLE_FIELDS)}, (field) => { setters[field] = (next) => { values[field] = next; assigned.push([field, next]); }; });`,
     `      return [values, () => assigned, [], setters];`,
     `    }));`,
-    `  const values = { id: data.id, name: unknown ? '' : key, enabled: data.on, placeholders: ${OWNER_VIEW}(data.ph, ['dictionary', key], unknown, reserved.scan) };`,
+    `  const values = { id: data.id, category: 'dictionary', name: unknown ? '' : key, enabled: data.on, placeholders: ${OWNER_VIEW}(data.ph, ['dictionary', key], unknown, reserved.scan) };`,
     `  define(values, 'entries', { get: () => entries()[0] });`,
     `  const assigned = [];`,
     `  const setters = { ${DICTIONARY_WRITABLE_FIELD}: (next) => { values.${DICTIONARY_WRITABLE_FIELD} = next; assigned.push(next); } };`,
@@ -1488,7 +1519,7 @@ export interface SandboxItemEvent {
 }
 
 /** The fields on an Item Instance entry; none takes a write. */
-const ITEM_INSTANCE_KEYS = ['id', 'item', 'owner', 'location', 'quantity', 'equipped', 'slot', 'hidden', 'unidentified', 'uses', 'state'] as const;
+const ITEM_INSTANCE_KEYS = ['id', 'category', 'item', 'owner', 'location', 'quantity', 'equipped', 'slot', 'hidden', 'unidentified', 'uses', 'state'] as const;
 
 // The prelude's reader of the Item Instances at one owner or location, which entity and location entries call.
 const ITEMS_AT = '__formamorphItemsAt';
@@ -1496,7 +1527,7 @@ const ITEMS_AT = '__formamorphItemsAt';
 const GONE_INSTANCE = '__formamorphGoneInstance';
 
 /** The fields of an `items` entry, in the order its keys list them; `give` is left out of the keys. */
-const ITEM_FIELDS = ['id', 'name', 'unidentifiedName', 'unidentifiedDescription', 'placeholders', 'instances', 'give'] as const;
+const ITEM_FIELDS = ['id', 'category', 'name', 'unidentifiedName', 'unidentifiedDescription', 'placeholders', 'instances', 'give'] as const;
 const ITEM_VERBS = ['give'] as const;
 
 /** An item under the code name `items` reads it by. */
@@ -1564,7 +1595,7 @@ const itemsPrelude = (
   const ownerName = (where: ItemInstanceWhere) =>
     (where.kind === 'you' ? personaName : where.kind === 'entity' ? nameById.get(where.id) ?? '' : '');
   const instanceData = (item: SandboxItem, instance: SandboxItemInstance) => ({
-    id: instance.id, item: item.name, owner: ownerName(instance.where), location: instance.where.kind === 'location' ? placeName.get(instance.where.id) ?? '' : '',
+    id: instance.id, category: 'itemInstance', item: item.name, owner: ownerName(instance.where), location: instance.where.kind === 'location' ? placeName.get(instance.where.id) ?? '' : '',
     quantity: instance.quantity, equipped: instance.equipped, slot: instance.slot, occupies: instance.occupies, allowed: instance.allowed, hidden: instance.hidden, unidentified: instance.unidentified === true, uses: instance.uses ?? null, state: instance.state ?? null,
     at: whereKey(instance.where),
   });
@@ -1665,6 +1696,7 @@ const itemsPrelude = (
     `      enumerable: true, get: () => ${MEDIA}.get([mediaKey], 'image'),`,
     `      set: (next) => ${MEDIA}.set(mediaKey, { kind: 'item', id: instanceId }, 'image', next),`,
     `    });`,
+    `    ${B}.define(out, 'layers', { enumerable: true, value: ${MEDIA}.layers([mediaKey], { kind: 'item', id: instanceId }, ${MEDIA}.parent(path)) });`,
     `    return ${B}.freeze(out);`,
     `  };`,
     `  const fields = ${JSON.stringify(ITEM_FIELDS)};`,
@@ -1677,7 +1709,7 @@ const itemsPrelude = (
     `    const path = unknown ? (/^[A-Za-z_$][\\w$]*$/.test(key) ? 'items.' + key : 'items[' + JSON.stringify(key) + ']') + '.' : data.path;`,
     `    const rows = ${B}.map(data.instances, (instance, at) => [instanceEntry(instance, path + 'instances[' + at + '].'), instance]);`,
     `    if (!unknown) loaded[index[key]] = rows;`,
-    `    const out = lock({ id: data.id, name: unknown ? '' : key, unidentifiedName: data.unidentifiedName || '', unidentifiedDescription: data.unidentifiedDescription || '', placeholders: view(data.ph, ['item', key], unknown, reserved.scan), instances: ${B}.freeze(${B}.map(rows, (row) => row[0])) }, ${JSON.stringify(ITEM_FIELDS.filter((field) => !(ITEM_VERBS as readonly string[]).includes(field)))}, path, note);`,
+    `    const out = lock({ id: data.id, category: 'item', name: unknown ? '' : key, unidentifiedName: data.unidentifiedName || '', unidentifiedDescription: data.unidentifiedDescription || '', placeholders: view(data.ph, ['item', key], unknown, reserved.scan), instances: ${B}.freeze(${B}.map(rows, (row) => row[0])) }, ${JSON.stringify(ITEM_FIELDS.filter((field) => !(ITEM_VERBS as readonly string[]).includes(field)))}, path, note);`,
     // An unknown name reads as a blank entry, whose give stops the script.
     `    verb(out, path, 'give', (to, quantity) => {`,
     `      if (unknown) fail('The world has no item named "' + key + '"');`,
@@ -1765,7 +1797,7 @@ export interface SandboxMoney {
 const MONEY_HOOK = '__formamorphMoney';
 
 /** The fields of a `currencies` entry, then its verbs, which its keys leave out. */
-const CURRENCY_FIELDS = ['id', 'name', 'kind'] as const;
+const CURRENCY_FIELDS = ['id', 'category', 'name', 'kind'] as const;
 const CURRENCY_VERBS = ['balance', 'pay'] as const;
 
 /** The `currencies` prelude: `balance` and a run's `pay` ask the host, and a read-only run's `pay` stops it. An unknown name is a blank entry that stops the script. */
@@ -1812,7 +1844,7 @@ const currenciesPrelude = (
     `  const noRows = () => [];`,
     `  const build = (key, data, unknown) => {`,
     `    const path = unknown ? (/^[A-Za-z_$][\\w$]*$/.test(key) ? 'currencies.' + key : 'currencies[' + JSON.stringify(key) + ']') + '.' : data.path;`,
-    `    const out = lock({ id: data.id, name: unknown ? '' : key, kind: data.kind }, ${JSON.stringify(CURRENCY_FIELDS)}, path, note);`,
+    `    const out = lock({ id: data.id, category: 'currency', name: unknown ? '' : key, kind: data.kind }, ${JSON.stringify(CURRENCY_FIELDS)}, path, note);`,
     `    verb(out, path, 'balance', (owner) => {`,
     `      if (unknown) fail('The world has no Currency named "' + key + '"');`,
     `      return ask('balance', data.id, partyOf(owner, path + 'balance', false));`,
@@ -2275,27 +2307,58 @@ export interface StatCodeRunOptions {
   bodies?: readonly SandboxBodyDef[];
   /** What the media members read and name. Absent, they read null and no name is an entry. */
   media?: SandboxMedia;
+  /** What `world.weather` reads and can be set to. Absent, Weather is off: it reads null and a set fails. */
+  weather?: SandboxWeather;
+  /** What `opening` reads. Absent, it reads null. */
+  opening?: SandboxOpening | null;
 }
+
+/** A Media List entry as scripts see it. */
+export type ScriptMediaEntry = { id: string; name: string; kind: Exclude<MediaEntry['kind'], 'mask'> };
 
 /** What the media members read: each entry's name, the overrides in force, each owner's media with none, and each
  *  Generic entity's Generic Entity Instances. */
 export interface SandboxMedia {
-  entries: readonly Pick<MediaEntry, 'id' | 'name' | 'kind'>[];
+  /** Every entry but the Masks, which no script reads. */
+  entries: readonly ScriptMediaEntry[];
   overrides: MediaOverrides;
   /** The entries each owner shows with no override (Q52), keyed as overrides are. Built on the first read. */
   defaults: () => Omit<MediaOverrides, 'instances'>;
   /** Generic entity id → its Generic Entity Instances in Start order. Absent ⇒ none. */
   instances?: Readonly<Record<string, readonly { id: string; locationId?: string }[]>>;
+  /** The drawable Layered Images' Layers, which `layers` names. Absent ⇒ none. */
+  layered?: readonly SandboxLayeredImage[];
+  /** Per subject, keyed as overrides are (`e:`, `l:`, `t:`): Layered Image id → Layer id → the image entry id its
+   *  rules show, or null. Built on the subject's first `layers` read. */
+  layerRules?: Readonly<Record<string, () => Record<string, Record<string, string | null>>>>;
+}
+
+/** One Layered Image as `layers` reads it. */
+export interface SandboxLayeredImage {
+  id: string;
+  layers: readonly { id: string; name: string; opacity: number; tint?: string; variants: readonly string[] }[];
+}
+
+type FlatMap<T> = Record<string, T>;
+
+/** Keys `entities`, `instances`, `locations` and `items` maps as the media prelude reads them. */
+function flatKeys(
+  { entities, instances, locations, items }: { entities?: FlatMap<unknown>; instances?: FlatMap<FlatMap<unknown>>; locations?: FlatMap<unknown>; items?: FlatMap<unknown> },
+  copy: (value: unknown) => unknown,
+): Record<string, unknown> {
+  return {
+    ...Object.fromEntries(Object.entries(entities ?? {}).map(([id, row]) => [`e:${id}`, copy(row)])),
+    ...Object.fromEntries(Object.entries(instances ?? {}).flatMap(([id, starts]) =>
+      Object.entries(starts).map(([startId, row]) => [`i:${id}:${startId}`, copy(row)]))),
+    ...Object.fromEntries(Object.entries(locations ?? {}).map(([id, row]) => [`l:${id}`, copy(row)])),
+    ...Object.fromEntries(Object.entries(items ?? {}).map(([id, row]) => [`t:${id}`, copy(row)])),
+  };
 }
 
 /** Overrides keyed as the media prelude reads them: `e:<entity>`, `i:<entity>:<start>`, `l:<location>`, `t:<instance>`, `w`. */
-function flatMedia({ entities, instances, locations, items, music }: MediaOverrides): Record<string, Record<string, string>> {
+function flatMedia({ entities, instances, locations, items, music }: Omit<MediaOverrides, 'layers'>): Record<string, unknown> {
   return {
-    ...Object.fromEntries(Object.entries(entities ?? {}).map(([id, row]) => [`e:${id}`, { ...row }])),
-    ...Object.fromEntries(Object.entries(instances ?? {}).flatMap(([id, starts]) =>
-      Object.entries(starts).map(([startId, row]) => [`i:${id}:${startId}`, { ...row }]))),
-    ...Object.fromEntries(Object.entries(locations ?? {}).map(([id, row]) => [`l:${id}`, { ...row }])),
-    ...Object.fromEntries(Object.entries(items ?? {}).map(([id, image]) => [`t:${id}`, { image }])),
+    ...flatKeys({ entities, instances, locations, items }, (row) => (typeof row === 'string' ? { image: row } : { ...(row as object) })),
     ...(music ? { w: { music } } : {}),
   };
 }
@@ -2306,13 +2369,16 @@ const MEDIA = '__formamorphMedia';
 /** The media prelude, after the world prelude, and `world`. `get(keys, field)` reads the first override in force
  *  along `keys`, else what the last key shows with none; `set` checks the name and lists the write, which reads
  *  back in the run; `image(name)` is the id `set` would write. A name of the wrong kind is a missing name (Q53). */
-const mediaPrelude = (media: SandboxMedia | undefined, reads: HostReads): string => {
+const mediaPrelude = (media: SandboxMedia | undefined, reads: HostReads, weather: SandboxWeather | undefined): string => {
   const entries = media?.entries ?? [];
-  const byName: Record<MediaEntry['kind'], Record<string, string>> = { image: {}, sound: {} };
+  const byName: Record<ScriptMediaEntry['kind'], Record<string, string>> = { image: {}, sound: {}, layered: {} };
   for (const { id, name, kind } of entries) byName[kind][name] ??= id;
   const spec = {
     entries: Object.fromEntries(entries.map(({ id, name, kind }) => [id, { name, kind }])), byName, kinds: MEDIA_MEMBER_KIND,
     overrides: flatMedia(media?.overrides ?? {}), defaults: media ? reads.deferred(() => flatMedia(media.defaults())) : -1,
+    layered: Object.fromEntries((media?.layered ?? []).map((entry) => [entry.id, entry.layers])),
+    layerHeld: flatKeys(media?.overrides.layers ?? {}, (settings) => settings),
+    layerRules: Object.fromEntries(Object.entries(media?.layerRules ?? {}).map(([key, build]) => [key, reads.deferred(build)])),
   };
   return [
     `const ${MEDIA} = ((spec, writes, read) => {`,
@@ -2327,18 +2393,25 @@ const mediaPrelude = (media: SandboxMedia | undefined, reads: HostReads): string
     `    if (!shown) shown = spec.defaults < 0 ? {} : read(spec.defaults);`,
     `    return own(shown, key) ? shown[key][field] : undefined;`,
     `  };`,
-    `  const nameOf = (id, kind) => (typeof id === 'string' && own(spec.entries, id) && spec.entries[id].kind === kind ? spec.entries[id].name : null);`,
-    `  const get = (keys, field) => {`,
+    // An image member also takes a Layered Image (Q24).
+    `  const fits = (kind, wanted) => kind === wanted || (wanted === 'image' && kind === 'layered');`,
+    `  const live = (id, kind) => typeof id === 'string' && own(spec.entries, id) && fits(spec.entries[id].kind, kind);`,
+    `  const nameOf = (id, kind) => (live(id, kind) ? spec.entries[id].name : null);`,
+    `  const idOf = (keys, field) => {`,
     `    const kind = spec.kinds[field];`,
     `    for (const key of keys) {`,
-    `      const name = own(held, key) ? nameOf(held[key][field], kind) : null;`,
-    `      if (name !== null) return name;`,
+    `      const id = own(held, key) ? held[key][field] : undefined;`,
+    `      if (live(id, kind)) return id;`,
     `    }`,
-    `    return nameOf(fallback(keys[keys.length - 1], field), kind);`,
+    `    const id = fallback(keys[keys.length - 1], field);`,
+    `    return live(id, kind) ? id : null;`,
     `  };`,
+    `  const get = (keys, field) => nameOf(idOf(keys, field), spec.kinds[field]);`,
+    `  const named = (kind, name) => (typeof name !== 'string' ? undefined : own(spec.byName[kind], name) ? spec.byName[kind][name]`,
+    `    : kind === 'image' && own(spec.byName.layered, name) ? spec.byName.layered[name] : undefined);`,
     `  const set = (key, owner, field, target) => {`,
     `    const kind = spec.kinds[field];`,
-    `    const id = target === null ? null : typeof target === 'string' && own(spec.byName[kind], target) ? spec.byName[kind][target] : undefined;`,
+    `    const id = target === null ? null : named(kind, target);`,
     `    if (id === undefined) fail('The world has no ' + kind + ' named "' + String(target) + '"');`,
     `    const row = own(held, key) ? held[key] : (held[key] = {});`,
     `    if (id === null) delete row[field];`,
@@ -2346,11 +2419,123 @@ const mediaPrelude = (media: SandboxMedia | undefined, reads: HostReads): string
     `    writes.media.push({ owner, field, mediaId: id });`,
     `  };`,
     `  const image = (name) => (own(spec.byName.image, name) ? spec.byName.image[name] : fail('The world has no image named "' + name + '"'));`,
-    `  return { get, set, fail, image };`,
+    // Layer settings by subject key, Layered Image id and Layer id; `keys` run from the subject's own to the
+    // entity-wide, and the last key reads the rules (Q31).
+    `  const layerHeld = spec.layerHeld;`,
+    `  const rules = {};`,
+    `  const rulePick = (key, entryId, layerId) => {`,
+    `    if (!own(spec.layerRules, key)) return null;`,
+    `    if (!own(rules, key)) rules[key] = read(spec.layerRules[key]) || {};`,
+    `    const byLayer = own(rules[key], entryId) ? rules[key][entryId] : null;`,
+    `    return byLayer && own(byLayer, layerId) ? byLayer[layerId] : null;`,
+    `  };`,
+    `  const settingOf = (key, entryId, layerId) => (own(layerHeld, key) && own(layerHeld[key], entryId) && own(layerHeld[key][entryId], layerId)`,
+    `    ? layerHeld[key][entryId][layerId] : null);`,
+    `  const setting = (keys, entryId, layerId, field, valid) => {`,
+    `    let out;`,
+    `    ${B}.each(keys, (key) => {`,
+    `      const held = out === undefined ? settingOf(key, entryId, layerId) : null;`,
+    `      if (held && own(held, field) && valid(held[field])) out = held[field];`,
+    `    });`,
+    `    return out;`,
+    `  };`,
+      // Captured before the script runs, which can replace String and RegExp methods.
+  `  const TINT = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;`,
+  `  const { test } = RegExp.prototype;`,
+  `  const { slice, toLowerCase } = String.prototype;`,
+  `  const isTint = (text) => ${B}.apply(test, TINT, [text]);`,
+  `  const parent = (path) => ${B}.apply(slice, path, [0, -1]);`,
+    `  const layerView = (keys, owner, entryId, layer, path) => {`,
+    `    const write = (field, value) => {`,
+    `      const key = keys[0];`,
+    `      const byEntry = own(layerHeld, key) ? layerHeld[key] : (layerHeld[key] = {});`,
+    `      const byLayer = own(byEntry, entryId) ? byEntry[entryId] : (byEntry[entryId] = {});`,
+    `      const row = own(byLayer, layer.id) ? byLayer[layer.id] : (byLayer[layer.id] = {});`,
+    `      if (value === null) delete row[field];`,
+    `      else row[field] = value;`,
+    `      writes.media.push({ owner, entryId, layerId: layer.id, field, value });`,
+    `    };`,
+    // A set Variant the Layer no longer holds reads as unset (Q32).
+    `    const holds = (id) => ${B}.includes(layer.variants, id) && live(id, 'image');`,
+    `    const out = {};`,
+    `    ${B}.define(out, 'variant', {`,
+    `      enumerable: true,`,
+    `      get: () => nameOf(setting(keys, entryId, layer.id, 'variant', holds) ?? rulePick(keys[keys.length - 1], entryId, layer.id), 'image'),`,
+    `      set: (next) => {`,
+    `        if (next === null) return write('variant', null);`,
+    `        let id;`,
+    `        ${B}.each(layer.variants, (one) => { if (id === undefined && nameOf(one, 'image') === next) id = one; });`,
+    `        if (id === undefined) fail('The Layer "' + layer.name + '" has no image named "' + String(next) + '"');`,
+    `        write('variant', id);`,
+    `      },`,
+    `    });`,
+    `    ${B}.define(out, 'opacity', {`,
+    `      enumerable: true,`,
+    `      get: () => setting(keys, entryId, layer.id, 'opacity', (v) => typeof v === 'number') ?? layer.opacity,`,
+    `      set: (next) => {`,
+    `        if (next !== null && (typeof next !== 'number' || !(next >= 0 && next <= 1))) throw new TypeError(path + '.opacity must be a number from 0 to 1, not ' + ${B}.stringify(next));`,
+    `        write('opacity', next);`,
+    `      },`,
+    `    });`,
+    `    ${B}.define(out, 'tint', {`,
+    `      enumerable: true,`,
+    `      get: () => setting(keys, entryId, layer.id, 'tint', (v) => typeof v === 'string') ?? layer.tint ?? null,`,
+    `      set: (next) => {`,
+    `        if (next !== null && (typeof next !== 'string' || !isTint(next))) throw new TypeError(path + '.tint must be a color like "#ff8800", not ' + ${B}.stringify(next));`,
+    // Stored as lowercase `#rrggbb`, the form the Layer's own tint takes (Q34).
+    `        const hex = next === null ? null : next.length === 4 ? '#' + next[1] + next[1] + next[2] + next[2] + next[3] + next[3] : next;`,
+    `        write('tint', hex === null ? null : ${B}.apply(toLowerCase, hex, []));`,
+    `      },`,
+    `    });`,
+    `    return ${B}.freeze(out);`,
+    `  };`,
+    // `layers` names the Layers of the Layered Image the subject shows now, a same-run `image` write included (Q31).
+    `  const layers = (keys, owner, path) => {`,
+  `    const layerPath = (name) => path + '.layers[' + ${B}.stringify(name) + ']';`,
+    `    const shownEntry = () => {`,
+    `      const id = idOf(keys, 'image');`,
+    `      return id !== null && own(spec.layered, id) ? id : null;`,
+    `    };`,
+    `    const layerOf = (entryId, name) => {`,
+    `      let found = null;`,
+    `      ${B}.each(spec.layered[entryId], (layer) => { if (found === null && layer.name === name) found = layer; });`,
+    `      return found;`,
+    `    };`,
+    `    return new ${B}.Proxy(${B}.create(null), {`,
+    `      get: (_, name) => {`,
+    `        if (typeof name !== 'string' || name === 'toJSON') return undefined;`,
+    `        const entryId = shownEntry();`,
+    `        if (entryId === null) fail(path + ' shows no Layered Image, so it has no Layer "' + name + '"');`,
+    `        const layer = layerOf(entryId, name);`,
+    `        if (!layer) fail('The Layered Image "' + spec.entries[entryId].name + '" has no Layer "' + name + '"');`,
+    `        return layerView(keys, owner, entryId, layer, layerPath(name));`,
+    `      },`,
+    `      set: (_, name) => { throw new TypeError(path + '.layers[' + ${B}.stringify(String(name)) + '] cannot be assigned'); },`,
+    `      has: (_, name) => { const entryId = shownEntry(); return typeof name === 'string' && entryId !== null && !!layerOf(entryId, name); },`,
+    `      ownKeys: () => { const entryId = shownEntry(); const names = []; if (entryId !== null) ${B}.each(spec.layered[entryId], (layer) => { ${B}.push(names, layer.name); }); return names; },`,
+    `      getOwnPropertyDescriptor: (_, name) => {`,
+    `        const entryId = shownEntry();`,
+    `        const layer = typeof name === 'string' && entryId !== null ? layerOf(entryId, name) : null;`,
+    `        return layer ? { enumerable: true, configurable: true, value: layerView(keys, owner, entryId, layer, layerPath(name)) } : undefined;`,
+    `      },`,
+    `    });`,
+    `  };`,
+    `  return { get, set, fail, image, layers, parent };`,
     `})(JSON.parse(${JSON.stringify(JSON.stringify(spec))}), ${WORLD_WRITES}, ${HOST_READ});`,
-    `const world = Object.freeze(Object.defineProperty({}, 'music', {`,
+    // `weather` reads what the run set last, else the World Weather; null while Weather is off.
+    `const world = ((weather, writes) => ${B}.freeze(${B}.define(${B}.define({}, 'music', {`,
     `  enumerable: true, get: () => ${MEDIA}.get(['w'], 'music'), set: (next) => ${MEDIA}.set('w', { kind: 'world' }, 'music', next),`,
-    `}));`,
+    `}), 'weather', {`,
+    `  enumerable: true,`,
+    `  get: () => (weather ? (writes.weather === null ? weather.current : writes.weather) : null),`,
+    `  set: (next) => {`,
+    `    if (!weather) ${MEDIA}.fail('Weather is off in this world, so world.weather cannot be set');`,
+    `    if (typeof next !== 'string' || !${B}.includes(weather.allowed, next)) {`,
+    `      ${MEDIA}.fail('This world does not allow the weather ' + ${B}.stringify(next) + '. It allows ' + ${B}.map(weather.allowed, (kind) => '"' + kind + '"').join(', '));`,
+    `    }`,
+    `    writes.weather = next;`,
+    `  },`,
+    `})))(${JSON.stringify(weather ?? null)}, ${WORLD_WRITES});`,
   ].join('\n');
 };
 
@@ -2361,7 +2546,9 @@ const ADVANCE_CLOCK = '__formamorphAdvanceClock';
 const MOVE_TURN = '__formamorphMoveTurn';
 
 /** The globals a read-only run reads through its view, the surface of a user Tool (Q24). */
-const READ_ONLY_GLOBALS = ['entities', 'persona', 'locations', 'location', 'memories', 'clock', 'turn', 'stats', 'traits', 'placeholders', 'dictionaries', 'items', 'options', 'world'] as const;
+const READ_ONLY_GLOBALS = [
+  'entities', 'persona', 'locations', 'location', 'memories', 'clock', 'turn', 'opening', 'stats', 'traits', 'placeholders', 'dictionaries', 'items', 'options', 'world',
+] as const;
 
 const READ_ONLY_VIEW_OF = '__formamorphReadOnlyView';
 
@@ -2446,7 +2633,7 @@ const worldPrelude = (
   bodies: readonly SandboxBodyDef[],
 ): string => [
   `const [${MOVE_TURN}, discover, memories, ${ADVANCE_CLOCK}, ${ENTITY_WRITE}, ${WORLD_WRITES}] = ((places, cast, open, rows, lockEntry, note, bodies) => {`,
-  `  const writes = { location: null, minutes: 0, advanced: false, discover: [], memory: [], pins: [], namedWrites: [], diary: [], entities: [], memoryWrites: [], inventory: [], bodies: [], media: [], unknown: [], maybe: [], unknownMemories: [] };`,
+  `  const writes = { location: null, minutes: 0, advanced: false, weather: null, discover: [], memory: [], pins: [], namedWrites: [], diary: [], entities: [], memoryWrites: [], inventory: [], bodies: [], media: [], unknown: [], maybe: [], unknownMemories: [] };`,
   `  const fail = (message) => {`,
   `    writes.unknown.push(message);`,
   `    throw new Error(message);`,
@@ -2528,7 +2715,7 @@ const worldPrelude = (
   // An unknown name reads as a blank entry whose verbs are ignored and listed (Q12).
   `  const blank = (key) => {`,
   `    const path = 'memories[' + JSON.stringify(key) + '].';`,
-  `    const entry = lockEntry({ id: '', turn: 0, timestamp: 0, day: 0, daypart: '', text: '', name: '', custom: false, kept: false, inContext: false, pinned: false, forgotten: false }, [], path, note);`,
+  `    const entry = lockEntry({ id: '', category: 'memory', turn: 0, timestamp: 0, day: 0, daypart: '', text: '', name: '', custom: false, kept: false, inContext: false, pinned: false, forgotten: false }, [], path, note);`,
   `    const ignored = () => { if (!writes.unknownMemories.includes(key)) writes.unknownMemories.push(key); };`,
   `    for (const kind of ['pin', 'forget', 'edit', 'remove']) verb(entry, path, kind, ignored);`,
   `    return Object.freeze(entry);`,
@@ -2617,7 +2804,7 @@ const LINK_FIELDS = ['parent', 'children', 'exits'] as const satisfies readonly 
 const NO_LINKS: SandboxLocationLinks = { parent: '', children: [], exits: [] };
 
 /** The fields of a `locations` entry, in the order its keys list them. */
-const LOCATION_FIELDS = ['id', 'name', 'description', 'summary', 'starting', 'present', ...LINK_FIELDS, 'items', ...MEDIA_NAME_MEMBERS.location] as const;
+const LOCATION_FIELDS = ['id', 'category', 'name', 'description', 'summary', 'starting', 'present', ...LINK_FIELDS, 'items', ...MEDIA_NAME_MEMBERS.location, 'layers'] as const;
 
 /** The `locations` and `location` prelude, after the entities prelude: `present` holds its entries. The later of
  *  two locations sharing a name wins the key. Each `locations` entry loads on its first read (Q1); `location` is
@@ -2682,7 +2869,7 @@ const locationsPrelude = ({ locations, location: here }: SandboxPlaces, standing
     `    const present = [];`,
     `    if (data.persona) ${B}.push(present, persona);`,
     `    ${B}.each(data.keys, (key) => { ${B}.push(present, entities[key]); });`,
-    `    const out = { id: data.id, name: data.name, description: data.description, summary: data.summary, starting: data.starting, present: ${B}.freeze(present) };`,
+    `    const out = { id: data.id, category: 'location', name: data.name, description: data.description, summary: data.summary, starting: data.starting, present: ${B}.freeze(present) };`,
     `    const read = linked(lockEntry(out, ['description', 'summary'], data.prefix, note), data.links, data.prefix);`,
     `    ${B}.define(read, 'items', { enumerable: true, get: () => ${ITEMS_AT}('location:' + data.id, data.holding), set: () => note(data.prefix + 'items') });`,
     `    const mediaKey = 'l:' + data.id;`,
@@ -2695,6 +2882,8 @@ const locationsPrelude = ({ locations, location: here }: SandboxPlaces, standing
     `        },`,
     `      });`,
     `    });`,
+    `    let layerMap = null;`,
+    `    ${B}.define(read, 'layers', { enumerable: true, get: () => layerMap || (layerMap = ${MEDIA}.layers([mediaKey], { kind: 'location', id: data.id }, ${MEDIA}.parent(data.prefix))) });`,
     `    ${B}.each(${B}.keys(extra), (field) => {`,
     `      const held = extra[field];`,
     `      ${B}.define(read, field, { enumerable: true, get: () => held, set: () => note(data.prefix + field) });`,
@@ -2714,12 +2903,27 @@ const locationsPrelude = ({ locations, location: here }: SandboxPlaces, standing
   ].join('\n');
 };
 
+/** JS source of the `opening` global, after the entity and location preludes: frozen, every field read-only, its
+ *  `owner` the very entry `persona`, `entities` or `locations` holds. */
+const openingPrelude = (opening: SandboxOpening | null, keyed: KeyedEntities, { locations }: SandboxPlaces): string => {
+  if (!opening) return 'const opening = null;';
+  const { owner, ...fields } = opening;
+  const entityName = owner?.category === 'entity' && [...keyed.byName].find(([, entity]) => entity.id === owner.id)?.[0];
+  const locationName = owner?.category === 'location' && namedLocations(locations).find(([, place]) => place.id === owner.id)?.[0];
+  const ownerEntry = owner?.category === 'entity' && keyed.persona.id === owner.id ? 'persona'
+    : entityName ? `entities[${JSON.stringify(entityName)}]`
+      : locationName ? `locations[${JSON.stringify(locationName)}]` : 'null';
+  const entry = { category: 'opening', ...fields };
+  return `const opening = Object.freeze((${LOCK_FIELDS})(Object.assign(${JSON.stringify(entry)}, { owner: ${ownerEntry} }), `
+    + `${JSON.stringify([...Object.keys(entry), 'owner'])}, 'opening.', ${LOOSE_NOTE}));`;
+};
+
 /** The world writes a run's dump holds, or the error of the first unknown name it named. */
 function readWorldWrites(dump: string): { writes?: WorldWrites; maybeDiary?: string[]; unknownMemories?: string[]; media?: MediaWrite[] } | { error: string } {
   const parsed: unknown = JSON.parse(dump);
   if (!parsed || typeof parsed !== 'object') return {};
-  const { location, minutes, advanced, discover, memory, pins, namedWrites, diary, entities, memoryWrites, inventory, bodies, media, unknown, maybe, unknownMemories } = parsed as {
-    location: string | null; minutes: number; advanced: boolean; discover: DiscoverWrite[]; memory: string[]; pins: string[]; namedWrites: NamedWrite[];
+  const { location, minutes, advanced, weather, discover, memory, pins, namedWrites, diary, entities, memoryWrites, inventory, bodies, media, unknown, maybe, unknownMemories } = parsed as {
+    location: string | null; minutes: number; advanced: boolean; weather: WeatherKind | null; discover: DiscoverWrite[]; memory: string[]; pins: string[]; namedWrites: NamedWrite[];
     diary: DiaryWrite[]; entities: EntityCodeWrite[]; memoryWrites: MemoryWrite[]; inventory: InventoryOp[]; bodies: BodyWrite[]; media: MediaWrite[];
     unknown: string[]; maybe: string[]; unknownMemories: string[];
   };
@@ -2727,6 +2931,7 @@ function readWorldWrites(dump: string): { writes?: WorldWrites; maybeDiary?: str
   const writes: WorldWrites = {
     ...(location === null ? {} : { location }),
     ...(advanced ? { minutes } : {}),
+    ...(weather === null ? {} : { weather }),
     ...(discover.length ? { discover } : {}),
     ...(memory.length ? { memory } : {}),
     ...(pins.length ? { pins } : {}),
@@ -2843,7 +3048,7 @@ export const executeStatCode = async (
     clock, readings, turn = NO_TURN, choicesWritable = false, worldOptions = [], optionValues, enabled, placeholders = [], traits = [], entities = [], persona = EMPTY_PERSONA, owner,
     dictionaries = [], resolveEntryValue, narration, selfTrait, switchedTrait, prompts = scriptPrompts, places = NO_PLACES, discovered = [], args,
     openCast = false, memories = [], notes = '', readOnly = false, items = [], itemEvent, bodies = [], randomSeed,
-    currencies = [], money, media,
+    currencies = [], money, media, weather, opening = null,
   }: StatCodeRunOptions = {},
 ): Promise<StatCodeResult> => {
   // If code is empty, return null (use the manually set value)
@@ -2964,7 +3169,7 @@ export const executeStatCode = async (
       ...(selfMap || !currentStat ? [] : [`(${LOCK_STAT})(self, ${SELF_ASSIGNED}, (path) => ${LOOSE_NOTE}('self.' + path));`]),
       ...(!currentStat && selfTrait ? [`Object.freeze((${LOCK_FIELDS})(self, Object.keys(self), 'self.', ${LOOSE_NOTE}));`] : []),
       worldPrelude(places, diaryCast(entities, persona, discovered), openCast, memories, reads, bodies),
-      mediaPrelude(media, reads),
+      mediaPrelude(media, reads, weather),
       `const clock = ((lock, advance) => {`,
       `  const clock = ${JSON.stringify(clockObject(clock))};`,
       `  Object.freeze(lock(clock.previous, ['day', 'daypart', 'hour', 'minute'], 'clock.previous.', ${LOOSE_NOTE}));`,
@@ -3004,6 +3209,7 @@ export const executeStatCode = async (
       trackedMapPrelude({ ...TRAIT_MAP, root: 'traits', reader: TRAIT_WRITES, data: traitData(traits) }),
       entitiesPrelude(keyed, placeholderMap, blankStat, place, statEntriesOf, standing, reads, bodies, instanceRowsOf(media, places), heldBy),
       locationsPrelude(places, standing, reads, heldBy),
+      openingPrelude(opening, keyed, places),
       dictionariesPrelude(dictionaries, placeholderMap, reads, resolveEntryValue),
       itemsPrelude(items, named, keyed, places, placeholderMap, itemEvent, reads),
       currenciesPrelude(

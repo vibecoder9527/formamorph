@@ -50,6 +50,14 @@ export function MediaFacts({ item, className, children }: { item: MediaItem; cla
   return (
     <div className={cn('flex flex-wrap items-center gap-2 text-meta text-muted-foreground', className)}>
       {children}
+      {item.layerCount !== undefined && (
+        <>
+          <span>{MEDIA_KIND_LABELS.layered.one}</span>
+          <span aria-hidden>·</span>
+          <span>{item.layerCount} {item.layerCount === 1 ? 'Layer' : 'Layers'}</span>
+          <span aria-hidden>·</span>
+        </>
+      )}
       <MediaSize item={item} />
       {item.budget && !item.linked && <span>· Up to {item.budget.maxDim} px on the long edge, {formatMediaBytes(item.budget.maxBytes)}</span>}
       {item.overBudget && <Badge variant="outline" className="border-warning text-warning">Over Budget</Badge>}
@@ -69,6 +77,7 @@ function AvatarPreview({ value }: { value: string }) {
 export function Preview({ item }: { item: MediaItem }) {
   switch (item.kind) {
     case 'image':
+    case 'mask':
       return <RemoteImg src={item.value} alt="" className="mx-auto max-h-[50vh] max-w-full rounded object-contain" />;
     case 'sound':
       return <AudioPlayer src={item.value} className="w-full" />;
@@ -78,6 +87,8 @@ export function Preview({ item }: { item: MediaItem }) {
     }
     case 'avatar':
       return <div className="flex h-72 w-full"><AvatarPreview value={item.value} /></div>;
+    case 'layered':
+      return <MediaThumb item={item} className="h-32 w-32 rounded" />;
   }
 }
 

@@ -6,16 +6,18 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 import { BlockedActionTip } from '@/components/BlockedActionTip';
 import { Hint } from '@/components/ui/typography';
-import { THUMB_FRAME, THUMB_INTRINSIC, thumbFit } from '@/lib/thumbAspect';
+import { THUMB_FRAME, THUMB_INTRINSIC } from '@/lib/thumbAspect';
 import { cn } from '@/lib/utils';
 import type { NoneRef } from '@/lib/persona';
 import type { PersonaRef } from '@/types';
+import { ThumbPicture } from '@/components/PictureImg';
+import type { Picture } from '@/lib/layeredImages';
 
 /** One persona the picker offers. */
 export interface PersonaOption {
   id: string;
   name: string;
-  image?: string;
+  image?: Picture;
   /** The player-facing description, placeholders resolved. */
   description?: string;
   /** The name of the location a world persona names as its start. */
@@ -49,14 +51,14 @@ const rowClass = (selected: boolean) => cn(
 );
 
 /** An entity's picture in the 2:3 portrait frame, or a user glyph when it has none. */
-export function PersonaPortrait({ image }: { image?: string }) {
+export function PersonaPortrait({ image }: { image?: Picture }) {
   return (
     <span
       data-testid="persona-portrait"
       className={cn('flex w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted', THUMB_FRAME.portrait)}
     >
       {image
-        ? <img src={image} alt="" {...THUMB_INTRINSIC.portrait} className={cn('h-full w-full', thumbFit('portrait'))} />
+        ? <ThumbPicture src={image} aspect="portrait" alt="" {...THUMB_INTRINSIC.portrait} className="h-full w-full" />
         : <PersonaIcon aria-hidden className="h-6 w-6 text-muted-foreground" />}
     </span>
   );
@@ -69,11 +71,9 @@ const groupHeading = (label: string) => (
 /** The persona choice: None when offered, then the world's own personas, then the library personas, each group under its
  *  own heading and each persona with its portrait and name. With a Custom Persona entity, its row stands in None's place
  *  and, once picked, takes the player's name and description; the ref carries both. */
-export function PersonaPicker({ world = [], library, none = true, custom, value, onChange }: {
+export function PersonaPicker({ world = [], library, custom, value, onChange }: {
   world?: PersonaOption[];
   library: PersonaOption[];
-  /** Offer None. A Cast world does not. */
-  none?: boolean;
   /** The Custom Persona entity, which stands in None's place. */
   custom?: PersonaOption;
   value: PersonaRef;
@@ -155,8 +155,8 @@ export function PersonaPicker({ world = [], library, none = true, custom, value,
       onValueChange={(key) => onChange(refOf(key, custom ? lastEntry.current : {}))}
       className="grid min-w-0 gap-3 xl:grid-cols-2"
     >
-      {none && custom && customRow(custom)}
-      {none && !custom && row('none', 'None', (
+      {custom && customRow(custom)}
+      {!custom && row('none', 'None', (
         <span className="min-w-0">
           <strong className="block text-label font-semibold">None</strong>
           <Hint as="span" className="mt-1 block">Play as the world describes the player</Hint>

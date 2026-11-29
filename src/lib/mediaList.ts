@@ -2,12 +2,30 @@
  * The world's Media List: named images and sounds that media fields link by id. Pure helpers for naming,
  * resolving, placing and comparing; the one async step is `mediaHash`.
  */
-import type { GalleryImage, GalleryLink, MediaAsset, MediaEntry, MediaList, MediaRef } from '@/types';
+import type { GalleryImage, GalleryLink, LayeredMediaEntry, LayerVariant, MediaAsset, MediaLayer, MediaEntry, MediaFileEntry, MediaList, MediaRef } from '@/types';
 import { randomUUID } from '@/lib/uuid';
 import { blobHash } from '@/lib/blobHash';
 import { dataUrlMime, dataUrlToBuffer, isRemoteImage } from '@/lib/imageBytes';
 
 export type MediaEntryKind = MediaEntry['kind'];
+
+/** The kinds that hold one file of their own. */
+export type MediaFileKind = MediaFileEntry['kind'];
+
+/** Whether an entry holds one file of its own, so it has data. */
+export const isFileEntry = (entry: MediaEntry): entry is MediaFileEntry => entry.kind !== 'layered';
+
+/** The list's entries that hold a file, for readers of bytes. */
+export const fileEntries = (list: MediaList | undefined): MediaFileEntry[] => Object.values(list ?? {}).filter(isFileEntry);
+
+/** A slot's own fields that travel with its picture: the Visibility rule and the Weather Mask. Empty ones drop. */
+export const slotFields = (link: Pick<GalleryImage, 'requires' | 'weatherMask'>): Pick<GalleryImage, 'requires' | 'weatherMask'> => ({
+  ...(link.requires?.length ? { requires: link.requires } : {}),
+  ...(link.weatherMask ? { weatherMask: link.weatherMask } : {}),
+});
+
+/** Whether a gallery slot embeds one image's data, not a link or an embedded Layered Image. */
+export const isEmbeddedImage = (link: GalleryLink): link is GalleryImage => 'data' in link;
 
 /** Whether a stored value links a Media Entry. */
 export const isMediaRef = (value: unknown): value is MediaRef =>
@@ -56,6 +74,8 @@ export function uniqueMediaName(name: string, list: MediaList | undefined, excep
 export const MEDIA_KIND_WORDS: Record<MediaEntryKind, { one: string; many: string }> = {
   image: { one: 'Image', many: 'Images' },
   sound: { one: 'Sound', many: 'Sounds' },
+  layered: { one: 'Layered Image', many: 'Layered Images' },
+  mask: { one: 'Mask', many: 'Masks' },
 };
 
 /** The subject's name plus the next free number, starting at 1 (Q10). A blank subject reads as the kind. */
@@ -92,10 +112,20 @@ export async function mediaHashes(values: Iterable<string>): Promise<Map<string,
 // ── Resolver ─────────────────────────────────────────────────────────────────
 
 /** The entry `id` names, when it is of `kind` (any kind when unset). */
-export function mediaEntry(list: MediaList | undefined, id: string, kind?: MediaEntryKind): MediaEntry | undefined {
+export function mediaEntry(list: MediaList | undefined, id: string, kind?: MediaFileKind): MediaFileEntry | undefined {
   const entry = list?.[id];
-  return entry && entry.data && (!kind || entry.kind === kind) ? entry : undefined;
+  return entry && isFileEntry(entry) && entry.data && (!kind || entry.kind === kind) ? entry : undefined;
 }
+
+/** The Layered Image `id` names, or undefined. */
+export function layeredEntry(list: MediaList | undefined, id: string): LayeredMediaEntry | undefined {
+  const entry = list?.[id];
+  return entry?.kind === 'layered' ? entry : undefined;
+}
+
+/** The Variant of `layer` that `mediaId` names while the Layer still holds it and it names an image (Q32). */
+export const heldVariant = (layer: MediaLayer, list: MediaList | undefined, mediaId: string): LayerVariant | undefined =>
+  layer.variants.find((variant) => variant.mediaId === mediaId && mediaEntry(list, variant.mediaId, 'image'));
 
 /** A single media field's value: a link, an embedded file, or embedded data. */
 export type MediaValue = MediaRef | MediaAsset | string | null | undefined;
@@ -104,7 +134,7 @@ export type MediaValue = MediaRef | MediaAsset | string | null | undefined;
  * The one resolver: a link or an embedded value in, the displayable file out. An id with no entry, or an
  * entry of another kind, resolves to nothing.
  */
-export function resolveMedia(value: MediaValue, list: MediaList | undefined, kind?: MediaEntryKind): MediaAsset | undefined {
+export function resolveMedia(value: MediaValue, list: MediaList | undefined, kind?: MediaFileKind): MediaAsset | undefined {
   if (!value) return undefined;
   if (typeof value === 'string') return { data: value, type: dataUrlMime(value) };
   if (isMediaRef(value)) {
@@ -114,12 +144,14 @@ export function resolveMedia(value: MediaValue, list: MediaList | undefined, kin
   return value.data ? value : undefined;
 }
 
-/** A gallery link as an embedded picture, its rule kept; an entry's name rides along. Missing id = null. */
+/** A gallery link as an embedded picture, its rule and Weather Mask kept; an entry's name rides along. Missing id, or a Layered
+ *  Image in either form, = null. */
 export function resolveGalleryImage(link: GalleryLink, list: MediaList | undefined): GalleryImage | null {
-  const rules = link.requires?.length ? { requires: link.requires } : {};
-  if (!('mediaId' in link)) return link.data ? { data: link.data, ...(link.name ? { name: link.name } : {}), ...rules } : null;
+  const fields = slotFields(link);
+  if ('layered' in link) return null;
+  if (!('mediaId' in link)) return link.data ? { data: link.data, ...(link.name ? { name: link.name } : {}), ...fields } : null;
   const entry = mediaEntry(list, link.mediaId, 'image');
-  return entry ? { data: entry.data, name: entry.name, ...rules } : null;
+  return entry ? { data: entry.data, name: entry.name, ...fields } : null;
 }
 
 /** A gallery link's displayable data, or undefined for a missing id. */
@@ -135,7 +167,7 @@ export type PlacedFile = Pick<MediaAsset, 'data'> & Partial<Pick<MediaAsset, 'ty
 };
 
 export interface PlaceOptions {
-  kind: MediaEntryKind;
+  kind: MediaFileKind;
   /** Whose media this is, for the Q10 name when the file has none. */
   subject?: string;
   /** Hashes of embedded data, from `mediaHashes`. */
@@ -151,11 +183,11 @@ export function placeMedia(list: MediaList | undefined, file: PlacedFile, { kind
   const linked = isRemoteImage(file.data);
   const hash = linked ? undefined : hashes.get(file.data);
   if (!linked && !hash) throw new Error('placeMedia: embedded data has no hash in `hashes`');
-  const held = Object.values(list ?? {}).find((entry) => entry.kind === kind
+  const held = fileEntries(list).find((entry) => entry.kind === kind
     && (linked ? entry.data === file.data : !!hash && (entry.hash ?? hashes.get(entry.data)) === hash));
   if (held) return { list: list ?? {}, id: held.id };
   const id = randomUUID();
-  const entry: MediaEntry = {
+  const entry: MediaFileEntry = {
     id, name: file.entryName?.trim() ? uniqueMediaName(file.entryName, list) : newMediaName(file.name, subject, kind, list), kind, data: file.data,
     ...(file.type ? { type: file.type } : {}),
     ...(hash ? { hash } : {}),
@@ -184,7 +216,7 @@ export function mediaToken(value: MediaValue | GalleryLink, list: MediaList | un
     const entry = mediaEntry(list, value.mediaId);
     data = entry?.data;
     hash = entry?.hash;
-  } else data = value?.data;
+  } else if (value && 'data' in value) data = value.data;
   if (!data) return undefined;
   if (isRemoteImage(data)) return `url:${data}`;
   hash ??= hashes.get(data);
@@ -196,8 +228,9 @@ export function unhashedData(values: Iterable<MediaValue | GalleryLink>, list: M
   const out: string[] = [];
   for (const value of values) {
     if (typeof value === 'string') out.push(value);
-    else if (value && !('mediaId' in value) && value.data) out.push(value.data);
+    else if (value && 'layered' in value) out.push(...value.layered.layers.flatMap((layer) => layer.variants.map((v) => v.data)));
+    else if (value && 'data' in value && value.data) out.push(value.data);
   }
-  for (const entry of Object.values(list ?? {})) if (!entry.hash) out.push(entry.data);
+  for (const entry of fileEntries(list)) if (!entry.hash) out.push(entry.data);
   return out;
 }

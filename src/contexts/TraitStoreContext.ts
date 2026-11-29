@@ -1,7 +1,8 @@
 import { createContext, useContext, useMemo } from 'react';
 import { useGameDataOptional } from '@/contexts/GameDataContext';
+import { useOpeningPickContext } from '@/contexts/OpeningPickContext';
 import { editorGateInput } from '@/lib/owners';
-import { startingGateStats } from '@/lib/gateStats';
+import { blueprintGateStats, startingGateStats } from '@/lib/gateStats';
 import type { GateInput } from '@/lib/traitGates';
 import type { PinEditorWorld } from '@/lib/placeholderPins';
 import type { PlacementLetters } from '@/lib/placementLetters';
@@ -79,12 +80,19 @@ export function useOptionalTraitStore(): TraitStore | null {
   const statGroups = world?.statGroups;
   const items = world?.items;
   const options = world?.options;
+  const weather = world?.worldOverview?.weather;
+  const defaultTime = world?.worldOverview?.defaultTime;
+  // The World Editor's shared Opening pick: what an Opening Condition reads, and the Openings it offers.
+  const openingPick = useOpeningPickContext();
+  const opening = openingPick?.pick;
+  const openings = openingPick?.groups;
   const gateInput = useMemo(
     () => editorGateInput(
-      { traits: traits ?? [], traitGroups: traitGroups ?? [], entities: entities ?? [], items, options },
+      { traits: traits ?? [], traitGroups: traitGroups ?? [], entities: entities ?? [], items, options, weather, defaultTime, opening, openings },
       startingGateStats({ stats, statGroups, entities: entities ?? [] }),
+      blueprintGateStats({ stats, statGroups }),
     ),
-    [traits, traitGroups, entities, items, options, stats, statGroups],
+    [traits, traitGroups, entities, items, options, weather, defaultTime, opening, openings, stats, statGroups],
   );
   if (provided) return provided;
   if (!world) return null;

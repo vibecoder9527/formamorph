@@ -163,6 +163,24 @@ The menu lists these groups, in order:
 
 [Player](Scripts-Reference#player) lists the options and where each timing puts the image.
 
+## How to Change a Layer from a Script
+<!-- keywords: layered image, change a layer, swap outfit, hat on and off, fade a layer, tint a layer, dye hair, layers -->
+<!-- route: worldEditorStat.code -->
+
+1. Note the Layer's name in the Layered Image, and the name of the image it should show.
+2. Open a **Scripts** tab and select **Add Script**.
+3. Assign the image to the Layer's `variant`, for example `entities.Wren.layers.Hat.variant = "Cap"`. Set `opacity` to fade it, or `tint` to color it.
+4. Select **Test Code**. The run lists each change with the Layer, the member and the value.
+5. Assign `null` when the Layer should follow its Visibility rules again.
+
+[Layers](Scripts-Reference#layers) lists the members and what each one takes.
+
+**Renaming a Layer.** The **Edit Layers** dialog offers to update the scripts that name it.
+
+- When no other Layered Image has a Layer of the old name, every reference to it is updated.
+- When another one does, a reference is updated only when it names an entity, location or item that shows this Layered Image and not the other. It shows it when an image slot holds it, or when a script assigns it to `image`.
+- A reference whose owner resolves only at run time, such as `persona.layers.Hat` or a copy picked in a loop, is listed apart. Check the ones to update. The rest stay as they are.
+
 ## How to Let the AI Run a Script
 <!-- keywords: world tool, tool script, ai decides, ai calls my code, trigger, arm a script, on demand, filter on request, narration filter tool, reply, stack calls, timing, function calling script -->
 <!-- route: worldEditor.tools -->

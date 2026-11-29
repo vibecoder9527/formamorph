@@ -1,12 +1,14 @@
 // Visibility rules in play: which of an entity's, a location's or the Map Background's gallery images the story shows right now.
 
-import type { Base64Data, Entity, GalleryImage, GalleryLink, Item, ItemInstance, MediaList, RequirementOwner, TraitRequirement, TraitRequirementRow, WorldOverview } from '@/types';
-import { entityImages, galleryLinks } from './entityImages';
-import { locationImages, type LocationImageBearing } from './locationImages';
+import type { Base64Data, Entity, GalleryImage, GalleryLink, Item, ItemInstance, LayeredMediaEntry, LayerSettings, MediaList, RequirementOwner, TraitRequirement, TraitRequirementRow, WorldOverview } from '@/types';
+import { galleryLinks } from './entityImages';
+import { drawableLayered, pictureKey, resolveLayered, type Picture } from './layeredImages';
+import { resolveGalleryImage, slotFields } from './mediaList';
+import type { LocationImageBearing } from './locationImages';
 import { mapImages } from './mapBackground';
 import { mapConditions } from './requirementRows';
 import { globalItems, ruleStates, type GateInput, type RowState } from './traitGates';
-import { withImageOverride } from './mediaOverrides';
+import type { PictureOverride } from './mediaOverrides';
 
 /** One image visible in play, with its slot in the authored gallery. */
 export interface VisibleImage {
@@ -19,13 +21,65 @@ const visibleBy = (images: readonly GalleryImage[], statesOf: (rows: TraitRequir
   images.flatMap((img, slot) =>
     (!img.requires?.length || statesOf(img.requires).some((row) => row.holds) ? [{ slot, data: img.data }] : []));
 
+/** One picture visible in play, with its slot in the authored gallery. */
+export interface VisiblePicture {
+  slot: number;
+  data: Picture;
+  /** The Mask entry id the picture's slot links, location galleries only. */
+  weatherMask?: string;
+}
+
+/** A gallery slot that can show: an image's data or a Layered Image, with the link's rule and Weather Mask. */
+type GallerySlot = Pick<GalleryImage, 'requires' | 'weatherMask'> & ({ data: Base64Data } | { layered: LayeredMediaEntry });
+
+/** The gallery's slots that can show, in author order. A link naming no image or drawable Layered Image drops. */
+const gallerySlots = (links: readonly GalleryLink[], media: MediaList | undefined): GallerySlot[] =>
+  links.flatMap((link): GallerySlot[] => {
+    const layered = drawableLayered(link, media);
+    if (layered) return [{ layered, ...slotFields(link) }];
+    const image = resolveGalleryImage(link, media);
+    return image ? [image] : [];
+  });
+
+/** The slots of `links` that show, in author order, with their pictures: a Layered Image resolves through the same
+ *  reader as its link's rule, so an ownerless Condition reads that bearer (Q7). */
+const visiblePictures = (
+  links: readonly GalleryLink[], media: MediaList | undefined, statesOf: (rows: TraitRequirementRow[]) => RowState[], layers: LayerSettings | undefined,
+): VisiblePicture[] =>
+  gallerySlots(links, media).flatMap((slot, i): VisiblePicture[] => {
+    if (slot.requires?.length && !statesOf(slot.requires).some((row) => row.holds)) return [];
+    const data = 'layered' in slot ? resolveLayered(slot.layered, media, { statesOf }, layers?.[slot.layered.id]) : slot.data;
+    return data ? [{ slot: i, data, ...(slot.weatherMask ? { weatherMask: slot.weatherMask } : {}) }] : [];
+  });
+
+/** The slot an override's picture takes among the shown ones. */
+export const OVERRIDE_SLOT = -1;
+
+/** The gallery's pictures with a script's override first, an image or a Layered Image, and any rule-visible copy of
+ *  it dropped (Q51). Script Layer settings beat the rules (Q10). */
+function withPictureOverride(
+  links: readonly GalleryLink[], media: MediaList | undefined, statesOf: (rows: TraitRequirementRow[]) => RowState[], override: PictureOverride | undefined,
+): VisiblePicture[] {
+  const visible = visiblePictures(links, media, statesOf, override?.layers);
+  const entry = override?.id ? media?.[override.id] : undefined;
+  const data = entry?.kind === 'image' ? entry.data
+    : entry?.kind === 'layered' ? resolveLayered(entry, media, { statesOf }, override?.layers?.[entry.id]) : undefined;
+  if (!data) return visible;
+  const key = pictureKey(data);
+  // The first slot linking the override's entry lends its Weather Mask; none otherwise.
+  const weatherMask = links.find((link) => 'mediaId' in link && link.mediaId === override?.id)?.weatherMask;
+  return [{ slot: OVERRIDE_SLOT, data, ...(weatherMask ? { weatherMask } : {}) }, ...visible.filter((shown) => pictureKey(shown.data) !== key)];
+}
+
 /**
- * The entity's images visible in play, in author order, so the first is the primary. An image with no rule is
- * visible; one with a rule is visible while any row holds, and an unresolved Condition never holds (Q12). A script's
- * override, by entry id, shows first (Q51).
+ * The entity's pictures visible in play, in author order, so the first is the primary. A slot with no rule is
+ * visible; one with a rule is visible while any row holds, and an unresolved Condition never holds (Q12). A
+ * Layered Image resolves for the entity, so its ownerless Conditions read it (Q7). A script's override shows
+ * first (Q51).
  */
-export const visibleImages = (entity: Pick<Entity, 'id' | 'images'>, input: GateInput, media: MediaList | undefined, overrideId?: string): VisibleImage[] =>
-  withImageOverride(visibleBy(entityImages(entity, media), (rows) => ruleStates(input, entity.id, rows)), media, overrideId);
+export function visibleImages(entity: Pick<Entity, 'id' | 'images'>, input: GateInput, media: MediaList | undefined, override?: PictureOverride): VisiblePicture[] {
+  return withPictureOverride(galleryLinks(entity), media, (rows) => ruleStates(input, entity.id, rows), override);
+}
 
 /**
  * A location rule's rows as the gate module reads them: a Condition with no owner names the played persona
@@ -57,7 +111,7 @@ const instanceOwner = (where: ItemInstance['where']): RequirementOwner | null =>
  */
 export function itemRuleStates(input: GateInput, instance: Pick<ItemInstance, 'where'>, rows: readonly TraitRequirementRow[]): RowState[] {
   const owner = instanceOwner(instance.where);
-  const ownerless = (req: TraitRequirement) => req.kind !== 'playingAs' && req.kind !== 'time' && req.owner === undefined;
+  const ownerless = (req: TraitRequirement) => req.kind !== 'playingAs' && req.kind !== 'time' && req.kind !== 'weather' && req.kind !== 'opening' && req.owner === undefined;
   const states = ruleStates(input, null, mapConditions(rows, (req): TraitRequirement =>
     (owner && ownerless(req) ? { ...req, owner } as TraitRequirement : req)));
   if (owner) return states;
@@ -67,20 +121,25 @@ export function itemRuleStates(input: GateInput, instance: Pick<ItemInstance, 'w
   });
 }
 
-/** The item's first image visible for one Item Instance in play, or undefined when none shows. The instance's
- *  override, by entry id, wins (Q49). */
+/** The item's first picture visible for one Item Instance in play, or undefined when none shows. A Layered Image's
+ *  ownerless Conditions read the instance's owner (Q7). The instance's override wins (Q49). */
 export const visibleItemImage = (
-  item: Pick<Item, 'images'>, instance: Pick<ItemInstance, 'where'>, input: GateInput, media: MediaList | undefined, overrideId?: string,
-): Base64Data | undefined =>
-  withImageOverride(visibleBy(entityImages(item, media), (rows) => itemRuleStates(input, instance, rows)), media, overrideId)[0]?.data;
+  item: Pick<Item, 'images'>, instance: Pick<ItemInstance, 'where'>, input: GateInput, media: MediaList | undefined, override?: PictureOverride,
+): Picture | undefined =>
+  withPictureOverride(galleryLinks(item), media, (rows) => itemRuleStates(input, instance, rows), override)[0]?.data;
 
-/** The location's images visible in play, in author order, after a script's override. An unresolved Condition never holds. */
-export const visibleLocationImages = (location: LocationImageBearing, input: GateInput, media: MediaList | undefined, overrideId?: string): VisibleImage[] =>
-  withImageOverride(visibleBy(locationImages(location, media), (rows) => locationRuleStates(input, rows)), media, overrideId);
+/** The links a location's gallery stores, the pre-gallery background included. */
+const locationLinks = (location: LocationImageBearing): GalleryLink[] =>
+  galleryLinks(Array.isArray(location.images) ? { images: location.images } : { image: location.backgroundImage ?? undefined });
 
-/** The entry id of the first rule-visible link to an image entry in `links`, or undefined (Q52). */
+/** The location's pictures visible in play, in author order, after a script's override. An unresolved Condition never
+ *  holds. A Layered Image's ownerless Conditions read the persona (Q7). */
+export const visibleLocationImages = (location: LocationImageBearing, input: GateInput, media: MediaList | undefined, override?: PictureOverride): VisiblePicture[] =>
+  withPictureOverride(locationLinks(location), media, (rows) => locationRuleStates(input, rows), override);
+
+/** The entry id of the first rule-visible link to an image or a drawable Layered Image in `links`, or undefined (Q52). */
 const firstVisibleLink = (links: readonly GalleryLink[], media: MediaList | undefined, statesOf: (rows: TraitRequirementRow[]) => RowState[]): string | undefined =>
-  links.flatMap((link) => ('mediaId' in link && media?.[link.mediaId]?.kind === 'image'
+  links.flatMap((link) => ('mediaId' in link && (media?.[link.mediaId]?.kind === 'image' || !!drawableLayered(link, media))
     && (!link.requires?.length || statesOf(link.requires).some((row) => row.holds)) ? [link.mediaId] : []))[0];
 
 /** The entry the entity's rules show with no override, as a script's `image` reads it. */

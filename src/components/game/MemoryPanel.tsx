@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useDevRoute } from '@/lib/devRouter';
 import { useGameplay } from '@/contexts/GameplayContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { buildMemoryLedger, matchesMemoryFilter, MEMORY_FILTER_LABELS, MEMORY_FILTER_COUNT_LABELS, memorySentTip, CLEAR_PIN_LABEL, type MemoryFilter } from '@/lib/memoryView';
@@ -24,14 +23,24 @@ import { Hint, Meta } from '@/components/ui/typography';
 /** Ordered by how present a memory is. The Manager carries the rest. */
 const PANEL_FILTERS: MemoryFilter[] = ['all', 'verbatim', 'summary', 'held', 'custom'];
 
-export const MemoryPanel = ({ onRegenerateMemory }: {
-  onRegenerateMemory?: (turnId: string, signal: AbortSignal) => Promise<boolean | undefined>;
+/** A request to open Memories, on a diary when `diary` names one. A new `key` asks again. */
+export interface MemoriesRequest {
+  key: string;
+  diary?: string;
+}
+
+export const MemoryPanel = ({ onRegenerateMemory, onRegenerateDiary, memoriesRequest, onMemoriesOpened }: {
+  onRegenerateMemory?: (turnId: string, signal: AbortSignal) => Promise<string | null | undefined>;
+  onRegenerateDiary?: (turnId: string, name: string, signal: AbortSignal) => Promise<string | null | undefined>;
+  memoriesRequest?: MemoriesRequest | null;
+  /** The request opened the manager; the host clears it, so a later visit to the tab doesn't open it again. */
+  onMemoriesOpened?: () => void;
 }) => {
   const {
     fullMessageHistory,
     memoryPins, setMemoryPins,
     milestoneSelection,
-    memoryEdits, memoryDeleted, memoryNotes,
+    turnTextEdits, memoryNotes,
     gameTime, calendar,
     contextMemoryIds, rehydratedMemoryIds,
   } = useGameplay();
@@ -41,17 +50,26 @@ export const MemoryPanel = ({ onRegenerateMemory }: {
   // Editing states (Let Go, Edited, Deleted) belong to the Manager, where you can act on them.
   const [filter, setFilter] = useState<MemoryFilter>('all');
 
-  // DEV-only: land straight on the manager (`#dev?view=gameViewer&modal=memoryManager`).
-  const devRoute = useDevRoute();
+  const [managerDiary, setManagerDiary] = useState<string | undefined>(undefined);
+  const openManager = (diary?: string) => {
+    setManagerDiary(diary);
+    setManagerOpen(true);
+  };
+
+  // A request from outside the tab opens the manager once, then is spent.
+  const requestKey = memoriesRequest?.key;
   useEffect(() => {
-    if (!import.meta.env.DEV) return;
-    if (devRoute?.modal === 'memoryManager') setManagerOpen(true);
-  }, [devRoute?.modal]);
+    if (!memoriesRequest) return;
+    openManager(memoriesRequest.diary);
+    onMemoriesOpened?.();
+    // Keyed on the request alone; the callback changes identity each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestKey]);
 
   const ledger = useMemo(
     () => buildMemoryLedger({
       history: fullMessageHistory,
-      overrides: { edits: memoryEdits, deleted: memoryDeleted, notes: memoryNotes },
+      overrides: { textEdits: turnTextEdits, notes: memoryNotes },
       pins: memoryPins,
       selection: milestoneSelection,
       verbatimFloor: narrationVerbatimTurns,
@@ -59,7 +77,7 @@ export const MemoryPanel = ({ onRegenerateMemory }: {
       clock: aiClock ? { nowHours: gameTime, calendar } : undefined,
       context: { bandIds: contextMemoryIds, rehydratedIds: rehydratedMemoryIds },
     }),
-    [fullMessageHistory, memoryEdits, memoryDeleted, memoryNotes, memoryPins, milestoneSelection, narrationVerbatimTurns, aiClock, gameTime, calendar, contextMemoryIds, rehydratedMemoryIds],
+    [fullMessageHistory, turnTextEdits, memoryNotes, memoryPins, milestoneSelection, narrationVerbatimTurns, aiClock, gameTime, calendar, contextMemoryIds, rehydratedMemoryIds],
   );
 
   const setPin = (id: string, pin: 'keep' | 'drop' | null) => {
@@ -72,12 +90,12 @@ export const MemoryPanel = ({ onRegenerateMemory }: {
   };
 
   const manageButton = (
-    <Button variant="outline" size="sm" className="h-7 w-full text-meta" onClick={() => setManagerOpen(true)}>
+    <Button variant="outline" size="sm" className="h-7 w-full text-meta" onClick={() => openManager()}>
       <SlidersHorizontal className="mr-1 h-3.5 w-3.5" /> Manage Memories
     </Button>
   );
   const manager = (
-    <MemoryManagerModal isOpen={managerOpen} onOpenChange={setManagerOpen} onRegenerate={onRegenerateMemory} />
+    <MemoryManagerModal isOpen={managerOpen} onOpenChange={setManagerOpen} onRegenerate={onRegenerateMemory} onRegenerateDiary={onRegenerateDiary} initialDiary={managerDiary} />
   );
 
   const rows = ledger.rows.filter((r) => matchesMemoryFilter(r, filter));

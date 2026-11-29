@@ -12,7 +12,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog";
 import { Eye, Plus, Star, TriangleAlert } from "lucide-react";
-import { ImageRuleCog, ImageRuleSummary, useHasRuleSource, type RuleHost } from '@/components/editor/ImageRuleCog';
+import { ImageRuleButton, useHasRuleSource, type RuleHost } from '@/components/editor/ImageRuleCog';
 import AiGenerateButton from "@/components/AiGenerateButton";
 import TagField from "@/components/prompt/TagField";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -20,10 +20,12 @@ import { ImageUpload } from '../lib/UtilityComponents';
 import { fileToDataUrl } from '@/lib/imageDrop';
 import { followReorder } from '@/lib/imageGalleryOrder';
 import { withImageRule } from '@/lib/entityImages';
-import { mediaNameFromFile } from '@/lib/mediaList';
+import { mediaNameFromFile, slotFields } from '@/lib/mediaList';
 import { useStableIds } from '@/lib/useStableIds';
 import { useImageDropTarget } from '@/lib/useImageDropTarget';
 import { RemoteImg } from '@/lib/useRemoteImage';
+import { PictureImg } from '@/components/PictureImg';
+import type { LayeredPicture } from '@/lib/layeredImages';
 import { ImageConvertOverlay } from '@/components/ImageConvertOverlay';
 import { cn } from '@/lib/utils';
 import { useDownscalePrompt } from '@/lib/useDownscalePrompt';
@@ -33,8 +35,9 @@ import type { ImageCap } from '../lib/imageOptim';
 import type { ImageSubjectKind } from '@/lib/imagePrompt';
 import { useEditorMode } from '@/lib/editorMode';
 import type { GalleryImage, Placeholder, TraitRequirementRow } from '@/types';
-import type { GalleryMedia } from '@/lib/mediaGallery';
+import { layeredTile, type GalleryMedia } from '@/lib/mediaGallery';
 import { MediaChooseButton, MediaEntryBar } from './MediaPicker';
+import { EditLayersButton } from './LayeredImageEditor';
 import { Tip } from '@/components/ui/tooltip';
 import { fieldFrame } from '@/lib/historyField';
 
@@ -73,12 +76,20 @@ interface ImageWidgetProps {
   onFramedChange?: (index: number) => void;
   /** False hides the strip's rule cog and the framed rule's summary, for a host that edits the rule itself. */
   ruleCog?: boolean;
+  /** False leaves a Layered Image slot's Edit Layers to a host that draws the framed slot's actions. */
+  editLayers?: boolean;
   /** A gallery on the world's Media List: its slots offer Choose, and a filled one names its entry. */
   media?: GalleryMedia;
+  /** The composed picture behind each Layered Image tile, by the tile's data; the frame and strip draw it in the tile's place. */
+  pictures?: ReadonlyMap<string, LayeredPicture>;
+  /** A filled gallery slot's own frame button, drawn at the frame's bottom right. */
+  slotButton?: (index: number) => ReactNode;
+  /** Drawn over a filled gallery slot's picture, in the picture's box. */
+  slotOverlay?: (index: number) => ReactNode;
 }
 
 /** The inputs a host passes to control the gallery's frame and cog. */
-export type GalleryFrameProps = Pick<ImageWidgetProps, 'framed' | 'onFramedChange' | 'ruleCog'>;
+export type GalleryFrameProps = Pick<ImageWidgetProps, 'framed' | 'onFramedChange' | 'ruleCog' | 'editLayers'>;
 
 const WidgetContext = createContext<ImageWidgetProps | null>(null);
 
@@ -107,26 +118,29 @@ const FRAME_CLASS = {
  *  picture rather than the whole column. */
 const FRAME_WIDTH = { portrait: 'mx-auto max-w-[300px]', landscape: 'mx-auto max-w-[400px]' };
 
-/** One image's Visibility rule as a tile edits it. */
-interface TileRule {
+/** An icon button drawn over the framed picture. */
+const FRAME_BUTTON = 'bg-background/80 backdrop-blur';
+
+/** One image's Visibility rule as the frame edits it. */
+interface SlotRule {
   host: RuleHost;
   rows: TraitRequirementRow[];
   onChange: (rows: TraitRequirementRow[]) => void;
 }
 
 /** One picture in the strip. Click frames it; drag reorders it — position 0 is what stands in wherever a
- *  single picture is shown, so dragging to the front is the whole promote gesture. A cog on hover sets the
- *  picture's Visibility rule, and a badge marks one that has a rule. The cog sits beside the tile's button,
- *  not inside it, and the button alone drags. */
-const ImageTile = ({ id, url, index, framed, onSelect, ruled, rule }: {
+ *  single picture is shown, so dragging to the front is the whole promote gesture. A badge marks a picture
+ *  that has a Visibility rule; the frame edits it. */
+const ImageTile = ({ id, url, picture, index, framed, onSelect, ruled }: {
   id: string;
   url: string;
+  /** A Layered Image's composed picture, drawn in place of its tile. */
+  picture?: LayeredPicture;
   index: number;
   framed: boolean;
   onSelect: () => void;
-  /** Whether the image has a rule, badged even where the cog is hidden. */
+  /** Whether the image has a rule, badged even where the frame's rule button is hidden. */
   ruled: boolean;
-  rule?: TileRule;
 }) => {
   const { setNodeRef, setActivatorNodeRef, transform, transition, isDragging, attributes, listeners } = useSortable({ id });
   const primary = index === 0;
@@ -158,7 +172,9 @@ const ImageTile = ({ id, url, index, framed, onSelect, ruled, rule }: {
             framed ? 'border-primary' : 'border-border hover:border-muted-foreground',
           )}
         >
-          <RemoteImg src={url} alt="" className="h-full w-full object-cover" />
+          {picture
+            ? <PictureImg src={picture} crop center alt="" className="h-full w-full" />
+            : <RemoteImg src={url} alt="" className="h-full w-full object-cover" />}
           {primary && (
             <span className="absolute bottom-0 right-0 rounded-tl bg-overlay/70 p-0.5 text-white">
               <Star className="h-2.5 w-2.5 fill-current" />
@@ -171,7 +187,6 @@ const ImageTile = ({ id, url, index, framed, onSelect, ruled, rule }: {
           )}
         </button>
       </Tip>
-      {rule && <ImageRuleCog {...rule} className="absolute right-0.5 top-0.5" />}
     </div>
   );
 };
@@ -210,13 +225,13 @@ const AddTile = ({ htmlFor, selected, onSelect, onUrl, onFiles }: {
   );
 };
 
-/** `list` with slot `index` showing `data` under the slot's own rule; an empty `data` drops the slot and its rule. */
+/** `list` with slot `index` showing `data` under the slot's own rule and Weather Mask; an empty `data` drops the slot with both. */
 function withSlotData(list: readonly GalleryImage[], index: number, data: string, fileName?: string): GalleryImage[] {
   const next: (GalleryImage | undefined)[] = [...list];
-  // A new picture keeps the slot's rule; the old picture's name leaves with it.
-  const rules = list[index]?.requires ? { requires: list[index].requires } : {};
+  // A new picture keeps the slot's rule and Weather Mask; the old picture's name leaves with it.
+  const fields = list[index] ? slotFields(list[index]) : {};
   const name = mediaNameFromFile(fileName);
-  next[index] = data ? { data, ...(name ? { name } : {}), ...rules } : undefined;
+  next[index] = data ? { data, ...(name ? { name } : {}), ...fields } : undefined;
   return next.filter((img): img is GalleryImage => !!img);
 }
 
@@ -239,7 +254,7 @@ function withSlotData(list: readonly GalleryImage[], index: number, data: string
 export const ImageGallery = ({ tagsSlot }: { tagsSlot?: ReactNode }) => {
   const {
     label, images, onImagesChange, slots = 1, imageId, cap, description, kind, fileSubject, tags, onTagsChange, tourAnchor, ruleHost,
-    framed, onFramedChange, ruleCog = true, media,
+    framed, onFramedChange, ruleCog = true, editLayers = true, media, pictures, slotButton, slotOverlay,
   } = useImageWidget();
   const ruleSourced = useHasRuleSource();
   // SD prompt pulled from an uploaded image, pending the user's OK to use it as Image Tags.
@@ -287,10 +302,10 @@ export const ImageGallery = ({ tagsSlot }: { tagsSlot?: ReactNode }) => {
   /** Write one slot's Visibility rule; an emptied rule drops the field. */
   const setRule = (index: number, requires: TraitRequirementRow[]) => onImagesChange(withImageRule(shownImages, index, requires));
   const rulable = gallery && !!ruleHost;
-  const tileRule = (i: number): TileRule | undefined => (rulable && ruleSourced && ruleCog
+  /** A filled slot's rule as the frame edits it; none for the open slot. */
+  const slotRule = (i: number): SlotRule | undefined => (rulable && ruleSourced && ruleCog && shownImages[i]
     ? { host: ruleHost, rows: shownImages[i].requires ?? [], onChange: (rows) => setRule(i, rows) }
     : undefined);
-  const framedRule = rulable && ruleSourced && ruleCog ? shownImages[showing]?.requires : undefined;
   const tileRuled = (i: number) => rulable && ruleSourced && !!shownImages[i].requires?.length;
   // Only an entity's primary stands in outside play, where no rule reads.
   const coverRuled = rulable && ruleHost.kind === 'entity' && !!shownImages[0]?.requires?.length;
@@ -405,13 +420,17 @@ export const ImageGallery = ({ tagsSlot }: { tagsSlot?: ReactNode }) => {
         const entry = url ? entryAt(i) : undefined;
         return (
         <div key={url ? tileIds[i] : 'empty-slot'} className={cn('space-y-1', gallery && i !== showing && 'hidden')}>
+          {/* The framed picture's own actions sit over the frame, so stepping between slots never moves the strip. */}
+          <div className="relative" data-slot-frame="">
           <ImageUpload
             onChange={(value, fileName) => setSlot(i, value, fileName)}
             id={slotId(i)}
             value={url}
+            picture={url ? pictures?.get(url) : undefined}
             cap={cap}
             // The gallery gives the picture a frame worth looking at; a single slot keeps its compact box.
             previewClassName={gallery ? FRAME_CLASS[shape] : undefined}
+            frameOverlay={gallery && url ? slotOverlay?.(i) : undefined}
             // Only the primary offers its embedded prompt as the tags: the tags describe the subject, and a
             // later slot overwriting them would undo the choice made for the picture that represents it.
             onPromptExtracted={i === 0 && advanced ? setPendingPrompt : undefined}
@@ -420,10 +439,26 @@ export const ImageGallery = ({ tagsSlot }: { tagsSlot?: ReactNode }) => {
             // A picked entry relinks by its content, so the slot links that entry rather than a copy. A filled
             // slot with no entry behind it keeps its plain remove button.
             choose={media && (!url || entry) && (
-              <MediaChooseButton list={media.list} linkedIds={linkedIds} onPick={(entry) => { setSlot(i, entry.data); setShowing(i); }} />
+              <MediaChooseButton
+                list={media.list}
+                linkedIds={linkedIds}
+                onPick={(entry) => { setSlot(i, entry.data); setShowing(i); }}
+                onPickLayered={media.layered ? (entry) => { setSlot(i, layeredTile(entry.id)); setShowing(i); } : undefined}
+              />
             )}
           />
-          {entry && <MediaEntryBar entry={entry} onUnlink={() => setSlot(i, '')} />}
+          {gallery && entry?.kind === 'layered' && editLayers && (
+            <EditLayersButton entryId={entry.id} previewAs={ruleHost?.kind === 'entity' ? ruleHost.id : undefined} iconOnly className={cn('absolute left-2 top-2', FRAME_BUTTON)} />
+          )}
+          {gallery && (() => {
+            const rule = slotRule(i);
+            return rule && <ImageRuleButton {...rule} className="absolute right-2 top-2" />;
+          })()}
+          {gallery && url && slotButton && <div className="absolute bottom-2 right-2">{slotButton(i)}</div>}
+          </div>
+          {/* A gallery keeps the name row on every slot, disabled on the open one, so it never comes and goes. */}
+          {(entry || (gallery && media)) && <MediaEntryBar entry={entry} onUnlink={() => setSlot(i, '')} />}
+          {!gallery && entry?.kind === 'layered' && editLayers && <EditLayersButton entryId={entry.id} previewAs={ruleHost?.kind === 'entity' ? ruleHost.id : undefined} size="sm" />}
         </div>
         );
       })}
@@ -445,11 +480,11 @@ export const ImageGallery = ({ tagsSlot }: { tagsSlot?: ReactNode }) => {
                   key={tileIds[i]}
                   id={tileIds[i]}
                   url={url}
+                  picture={pictures?.get(url)}
                   index={i}
                   framed={i === showing}
                   onSelect={() => setShowing(i)}
                   ruled={tileRuled(i)}
-                  rule={tileRule(i)}
                 />
               ))}
             </StableSortableContext>
@@ -466,7 +501,6 @@ export const ImageGallery = ({ tagsSlot }: { tagsSlot?: ReactNode }) => {
           )}
         </div>
       )}
-      {ruleHost && framedRule?.length ? <ImageRuleSummary host={ruleHost} rows={framedRule} /> : null}
       {coverRuled && (
         <p data-image-rule-cover-warning="" className="flex items-start gap-1 text-helper text-warning">
           <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />

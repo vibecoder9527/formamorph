@@ -27,9 +27,10 @@ import { openingPersonaOf } from '@/lib/openingState';
 import { inPlayWorldOf } from '@/lib/inPlayWorld';
 import { checkedScriptCount, checkScripts } from './scriptCheck';
 import { useEditorPromptRun } from '@/lib/useEditorPromptRun';
-import { lensPersonaRef, lensStatOverrides } from './lens';
+import { buildLens, lensPersonaRef, lensStatOverrides } from './lens';
 import { useBenchFindings } from './useBenchFindings';
 import { useBenchLens } from './useBenchLens';
+import { useOpeningPick, type OpeningPickHandle } from './useOpeningPick';
 import { useBenchTab } from './useBenchTab';
 import { useDebouncedTriggerReport } from './useTriggerReport';
 import { useTriggerSemantics } from './useTriggerSemantics';
@@ -38,6 +39,9 @@ import { hasSeenDownloadNote, markDownloadNoteSeen } from './downloadNote';
 import { useBenchPass } from './useBenchPass';
 import { useLatestRun } from './useLatestRun';
 import { checkWorldSize } from './worldTooLarge';
+import { checkLayeredSizes, layeredVariantSources } from './layeredSizes';
+import { checkMaskAspects, maskAspectSources } from './maskAspects';
+import { useImageFacts } from '@/lib/imageFacts';
 import { useSourceChecks } from './useSourceChecks';
 import { applyRepair, type MissingSource, type RepairAction, type ReplacementPick } from '@/lib/sourceChecks';
 import { loadMediaHashes } from '@/lib/libraryMedia';
@@ -92,6 +96,8 @@ export interface TestBenchHandle {
   onReplacePicked: (pick: ReplacementPick) => void;
   popoverProps: BenchPopoverProps;
   panelProps: TestBenchProps;
+  /** The Opening pick Test Code shares with the Bench. */
+  openingPick: OpeningPickHandle;
 }
 
 const NO_FINDINGS: Finding[] = [];
@@ -127,7 +133,11 @@ export function useTestBench({
   const benchWorld = useMemo(getWorldData, [getWorldData]);
   // The lens every instrument reads. It seeds from whatever location the author has open in the editor, so
   // opening the Bench mid-edit opens on the place they were already looking at.
-  const benchLens = useBenchLens(worldId, benchWorld, {
+  const openingPick = useOpeningPick(worldId, benchWorld);
+  const benchOpening = openingPick.pick;
+  // The world the instruments read under the lens: the authored world with the shared Opening pick beside it.
+  const lensWorld = useMemo(() => (benchOpening ? { ...benchWorld, benchOpening } : benchWorld), [benchWorld, benchOpening]);
+  const benchLens = useBenchLens(worldId, lensWorld, {
     open: panelShown,
     selectedLocationId,
   });
@@ -159,7 +169,7 @@ export function useTestBench({
       const world = getWorldData();
       // The lens persona, so `met` reads the start rule under it.
       const found = await checkScripts(world, {
-        prompts: prompts.host, persona: openingPersonaOf(lensPersona ? lensPersonaRef(lensPersona) : undefined),
+        prompts: prompts.host, persona: openingPersonaOf(lensPersona ? lensPersonaRef(lensPersona) : undefined), opening: benchOpening,
       });
       if (!stillCurrent()) return;
       setCodeFindings(found);
@@ -172,11 +182,20 @@ export function useTestBench({
     } finally {
       if (isCurrentCodeRun(prompts)) closeCodePrompts();
     }
-  }, [getWorldData, lensPersona, beginCodeRun, openCodePrompts, closeCodePrompts, isCurrentCodeRun]);
+  }, [getWorldData, lensPersona, benchOpening, beginCodeRun, openCodePrompts, closeCodePrompts, isCurrentCodeRun]);
   const scriptCount = useMemo(() => checkedScriptCount(benchWorld), [benchWorld]);
   // Out of the rule catalog, since its input is the measured byte count rather than the world.
   // Kept while it says the same thing: a keystroke in an over-limit world must not re-mark every finding.
   const sizeFindings = useSameFindings(useMemo(() => checkWorldSize(benchWorld, publishBytes), [benchWorld, publishBytes]));
+  // Out of band too: pixel sizes come from decoding each Variant's image. Nothing is raised until they load.
+  const variantFacts = useImageFacts(useMemo(() => layeredVariantSources(benchWorld.worldOverview?.mediaList), [benchWorld]));
+  const layeredSizeFindings = useSameFindings(useMemo(
+    () => checkLayeredSizes(benchWorld, (data) => variantFacts.get(data)?.size), [benchWorld, variantFacts],
+  ));
+  const maskFacts = useImageFacts(useMemo(() => maskAspectSources(benchWorld), [benchWorld]));
+  const maskAspectFindings = useSameFindings(useMemo(
+    () => checkMaskAspects(benchWorld, (data) => maskFacts.get(data)?.size), [benchWorld, maskFacts],
+  ));
   const benchWorldMeta = worldMetadata.find((m) => m.id === worldId);
   // Out of band for a third reason: the answers come from the server, and only when the author asks. The
   // record outlives the session, so these rows come back with the world rather than with the request.
@@ -185,10 +204,11 @@ export function useTestBench({
   const findings = useMemo(() => {
     const staticFindings = pass.findings;
     if (staticFindings === null) return NO_FINDINGS;
-    return codeFindings.length === 0 && sizeFindings.length === 0 && sourceFindings.length === 0
+    return codeFindings.length === 0 && sizeFindings.length === 0 && sourceFindings.length === 0 && layeredSizeFindings.length === 0
+      && maskAspectFindings.length === 0
       ? staticFindings
-      : [...staticFindings, ...codeFindings, ...sizeFindings, ...sourceFindings];
-  }, [pass.findings, codeFindings, sizeFindings, sourceFindings]);
+      : [...staticFindings, ...codeFindings, ...sizeFindings, ...layeredSizeFindings, ...maskAspectFindings, ...sourceFindings];
+  }, [pass.findings, codeFindings, sizeFindings, layeredSizeFindings, maskAspectFindings, sourceFindings]);
   // Semantic scoring is opt-in per session and never remembered: a toggle that came back on by itself would
   // let an author read a semantic firing as proof their keywords work.
   const [semanticOn, setSemanticOn] = useState(false);
@@ -200,8 +220,8 @@ export function useTestBench({
   const lensPersonaId = benchLens.lens.persona?.id ?? null;
   const lensOptionValues = benchLens.lens.state.optionValues;
   const benchPlay = useMemo(
-    () => inPlayWorldOf(benchWorld, lensPersonaId, lensOptionValues, lensStartPicks(benchWorld, benchLens.lens)),
-    [benchWorld, lensPersonaId, lensOptionValues, benchLens.lens],
+    () => inPlayWorldOf(lensWorld, lensPersonaId, lensOptionValues, lensStartPicks(lensWorld, benchLens.lens)),
+    [lensWorld, lensPersonaId, lensOptionValues, benchLens.lens],
   );
   const statOverrides = useMemo(
     () => lensStatOverrides(benchPlay, benchLens.lens),
@@ -222,13 +242,22 @@ export function useTestBench({
   // assembly itself — stat settling, the roll table, the whole first prompt — runs only while watched.
   const openingLive = panelShown && benchTab === 'opening';
   const openingRolls = useOpeningRolls(benchWorld, openingLive);
+  // The Opening instrument draws its own pool pick, so its lens and play read the world without the shared pick (Q22).
+  const openingLens = useMemo(
+    () => (openingLive ? buildLens(benchWorld, benchLens.lens.state) : benchLens.lens),
+    [openingLive, benchWorld, benchLens.lens],
+  );
+  const openingPlay = useMemo(
+    () => (openingLive ? inPlayWorldOf(benchWorld, lensPersonaId, lensOptionValues, lensStartPicks(benchWorld, openingLens)) : benchPlay),
+    [openingLive, benchWorld, lensPersonaId, lensOptionValues, openingLens, benchPlay],
+  );
   const opening = useMemo(
-    () => (openingLive ? buildOpening(benchPlay, benchLens.lens, openingRolls.rolls, openingChoice) : EMPTY_OPENING),
-    [openingLive, benchPlay, benchLens.lens, openingRolls.rolls, openingChoice],
+    () => (openingLive ? buildOpening(openingPlay, openingLens, openingRolls.rolls, openingChoice) : EMPTY_OPENING),
+    [openingLive, openingPlay, openingLens, openingRolls.rolls, openingChoice],
   );
   const rerollOpening = useCallback(
-    () => openingRolls.reroll(benchLens.lens, openingChoice.startLocationId),
-    [openingRolls, benchLens.lens, openingChoice.startLocationId],
+    () => openingRolls.reroll(openingLens, openingChoice.startLocationId),
+    [openingRolls, openingLens, openingChoice.startLocationId],
   );
   const chooseOpeningStart = useCallback(
     (startLocationId: string) => setOpeningChoice((prev) => ({ ...prev, startLocationId })),
@@ -452,6 +481,7 @@ export function useTestBench({
     count: bench.groups.length,
     newCount: bench.newCount,
     replaceSource,
+    openingPick,
     onReplaceCancel: () => setReplaceSource(null),
     onReplacePicked: replacePicked,
     popoverProps: {
@@ -479,6 +509,7 @@ export function useTestBench({
         onLocationChange: benchLens.setLocation,
         worldOptions: benchWorld.options ?? NO_OPTIONS,
         onOptionChange: benchLens.setOptionValue,
+        openingPick,
       },
       triggers: {
         text: triggerText,

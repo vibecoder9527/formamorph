@@ -187,7 +187,7 @@ A Schedule row flag: during the row the character can't be called over by narrat
 _Avoid_: locked, busy
 
 **Traversable**:
-The places a Unique entity may go beyond its Schedule, or Anywhere, set per Routine. Pulls and follows reach only its current row's places plus the applying Routine's list. An empty list means Schedule places only.
+The places a Unique entity may go beyond its Schedule, or Anywhere, set per Routine. Pulls and follows reach only the places its Start's Schedule uses, in any row, plus the applying Routine's list. An empty list means Schedule places only.
 _Avoid_: range, Can Follow
 
 **Look Around**:
@@ -286,8 +286,12 @@ The entity that fills the player slot for a playthrough. It comes from the playe
 _Avoid_: player character, user, the Mascot's Voice
 
 **Opening**:
-One authored way to start a playthrough, with a draw weight. A world holds an ordered list of them, and a new game draws one by weight. With nothing to draw, the shipped default opening applies. Each Opening is an Opening Action or an Opening Narration, and an Others Opening or a Self Opening.
+One authored way to start a playthrough, with a draw weight. A world holds an ordered list of them, and a new game draws one by weight. With nothing to draw, the shipped default opening applies. Each Opening is an Opening Action or an Opening Narration, and an Others Opening or a Self Opening. An Opening can carry an optional code name, unique within its owner. Unnamed, the editor shows the derived label "Owner · Opening N", and code sees no name.
 _Avoid_: cue, opening cue, greeting, first message (the SillyTavern term)
+
+**Drawn Opening**:
+The Opening a playthrough started from, recorded in the save by its owner and id. A page-one re-roll that draws another Opening replaces it. It reads against the current world, so a renamed Opening reads under its new name, and a deleted one, the shipped default opening, or a save without the record reads as none.
+_Avoid_: chosen opening, starting opening
 
 **Opening Action**:
 An Opening that fills the player's input box at Start Game. The player can edit it before they send it, and the AI writes page one from it.
@@ -690,15 +694,15 @@ A trait Mode. The trait is active exactly when its gate holds, and no one can sw
 _Avoid_: Always On (the old name), forced, mandatory, locked (a Locked trait is one whose gate fails), permanent
 
 **Requirement**:
-The gate on a trait: a list of Requirement Rows. The trait is available when it has no rows, or when any one row holds. The editor field is **Requires**; the player reads the same rule as the lock line, such as "Requires Knight and not Paladin, or Mercenary".
+The gate on a trait: a list of Requirement Rows. The trait is available when it has no rows, or when any one row holds. The editor field is **Requires**; the player reads the same rule as the lock line, such as "Requires: you have Knight and you don't have Paladin, or you have Mercenary."
 _Avoid_: prerequisite, lock (a Locked trait is one whose gate fails), rule (a rule is Test Bench's word)
 
 **Requirement Row**:
-One alternative in a Requirement. A row holds when every Condition in it holds ("and"). Rows join by "or". A row has at least one Condition; removing the last one removes the row. The editor adds a Condition to a row with **And** and a row with **Or Another Way**.
+One alternative in a Requirement. A row holds when every Condition in it holds ("and"). Rows join by "or". A row has at least one Condition; removing the last one removes the row. The editor reads each row as one sentence. The muted "and…" at the end of a sentence adds a Condition to that row, and the muted "or…" after the last row adds a row.
 _Avoid_: clause, branch, group (a group is a trait group)
 
 **Condition**:
-One check in a Requirement Row: a trait, any trait in a group, a persona the player plays as, a stat, or an item, with an optional owner, or the time of day, or a World Option. A Condition can carry the Not flag, and then it holds while its target is off. Not is a flag on a Condition, not a separate item. A Time Condition has no Not.
+One check in a Requirement Row: a trait, any trait in a group, a persona the player plays as, a stat, or an item, with an optional owner, or the time of day, or the weather, or a World Option. A Condition can carry the Not flag, and then it holds while its target is off. Not is a flag on a Condition, not a separate item. On a Time, Weather or Opening Condition it inverts the set test.
 _Avoid_: exclusion, negation, rule, requirement (a Requirement is the whole gate)
 
 **Stat Condition**:
@@ -710,8 +714,16 @@ A Condition that holds while an owner has an Item Instance of an item, owned (ca
 _Avoid_: item gate, inventory check
 
 **Time Condition**:
-A Condition that holds while the story clock's daypart is one of a set: night, dawn, morning, midday, afternoon, evening. Dayparts split the day by fraction, as the narration's do. It has no owner and no Not, and it never tests the day number or an hour. The game reads it once per turn commit, after the turn's time passes. Outside play it reads the opening hour, which is morning. Traits and image Visibility rules share it.
+A Condition that holds while the story clock's daypart is one of a set: night, dawn, morning, midday, afternoon, evening. Dayparts split the day by fraction, as the narration's do. With Not it holds in every other daypart. An empty set never holds, Not or not. It has no owner, and it never tests the day number or an hour. The game reads it once per turn commit, after the turn's time passes. Outside play it reads the opening hour, which is morning. Traits and image Visibility rules share it.
 _Avoid_: time gate, schedule, hour condition
+
+**Weather Condition**:
+A Condition that holds while the World Weather is one of a set of kinds, Clear included. With Not it holds under every other kind, over all kinds and not just the allowed ones. An empty set never holds, Not or not. It has no owner. It reads the World Weather, not the experienced weather, so a Sheltered player still holds it. The game reads it once per turn commit, after the Weather Pass, the nightfall rule and script sets. Outside play it reads Default Weather, or Clear when that is unset. The editor offers it only while Weather is on. Traits and image Visibility rules share it.
+_Avoid_: weather gate, climate condition
+
+**Opening Condition**:
+A Condition that holds while the Drawn Opening is one of a picked list of Openings, stored by owner and id. With Not it holds for every other Opening and with no Drawn Opening. An empty list never holds, Not or not. It has no owner. It holds for the whole game; a page-one re-roll settles the starting traits again under the new draw. Outside play it reads the shared Opening pick, else no Opening. The editor offers it only while the world has an Opening. Player lines leave it out. A listed key whose Opening is gone reads unresolved and drops on the next edit. A character card keeps only keys on its own Openings; one left with none stays unresolved, so an import never widens a gate. Traits and image Visibility rules share it.
+_Avoid_: route condition, start gate
 
 **World Option Condition**:
 A Condition on a World Option. On a choice it holds while the Option holds one value; on an On or Off it holds while the Option is on; Not flips either. On a number it compares with the six stat operators and has no Not. It has no owner. In play it reads the playthrough's value; at Enter World, the player's pick; in Test Bench, the author's pick; elsewhere outside play, the default. Player lines leave out a Condition on a hidden World Option. Traits and image Visibility rules share it.

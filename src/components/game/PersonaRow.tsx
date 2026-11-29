@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { PersonaIcon } from '@/lib/elementIcons';
+import { PictureImg } from '@/components/PictureImg';
 import { supporterCopyBlock } from '@/lib/supporterCopy';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -16,7 +17,7 @@ import { pickedAtStart } from '@/lib/runtimeCharacters';
 import { useEntityGallery } from '@/lib/useEntityGallery';
 import { thumbFit } from '@/lib/thumbAspect';
 import { cn } from '@/lib/utils';
-import { offeredPersonas, rememberWorldPersona, samePersonaRef, worldAllowedPersonas } from '@/lib/personaPick';
+import { rememberWorldPersona, samePersonaRef } from '@/lib/personaPick';
 import EntityStorageService from '@/services/EntityStorageService';
 import type { PersonaRef } from '@/types';
 
@@ -63,10 +64,10 @@ export function PersonaRow({ onChange, disabled = false }: {
 
   const showPicker = (next: boolean) => { setDraft(null); setOpen(next); };
 
-  const offer = offeredPersonas(worldAllowedPersonas(worldOverview), {
+  const offer = {
     world: worldPersonas.map(personaOption(resolveEntityText, worldOverview.mediaList)), library: options,
     custom: customPersona ? personaOption(resolveEntityText, worldOverview.mediaList)(customPersona) : undefined,
-  });
+  };
 
   const apply = () => {
     setPersonaRef(choice);
@@ -82,7 +83,7 @@ export function PersonaRow({ onChange, disabled = false }: {
     <div className="flex items-center gap-2 pl-2" data-testid="persona-row">
       <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted">
         {image
-          ? <img src={image} alt="" className={cn('h-full w-full', thumbFit('portrait'))} />
+          ? <PictureImg crop src={image} alt="" className={cn('h-full w-full', thumbFit('portrait'))} />
           : <PersonaIcon aria-hidden className="h-4 w-4 text-muted-foreground" />}
       </span>
       <span className="flex min-w-0 flex-1 items-center text-label">
@@ -101,7 +102,6 @@ export function PersonaRow({ onChange, disabled = false }: {
             <PersonaPicker
               world={offer.world}
               library={offer.library}
-              none={offer.none}
               custom={offer.custom}
               value={choice}
               onChange={setDraft}

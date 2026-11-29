@@ -13,6 +13,7 @@ import { Hint } from '@/components/ui/typography';
 import { useGameData } from '@/contexts/GameDataContext';
 import { EntityIcon, GroupIcon, LocationIcon, WorldIcon } from '@/lib/elementIcons';
 import { matchesListSearch, type ListSearchNames } from '@/lib/listSearch';
+import { weatherKindsOf } from '@/lib/weather';
 import {
   addOpening, hasAuthoredOpenings, openingsEditorView, type EditorOpeningRow, type OpeningOwner,
 } from '@/lib/openings';
@@ -23,7 +24,7 @@ import {
 import { labelPlaceholders } from '@/lib/placementLetters';
 import { cn } from '@/lib/utils';
 import {
-  DefaultOpeningNote, EntityOpeningsHint, LocationOpeningsHint, OpeningsList, WorldOpeningsHint,
+  DefaultOpeningNote, DefaultTimeField, EntityOpeningsHint, LocationOpeningsHint, OpeningsList, WorldOpeningsHint,
 } from './OpeningsPanel';
 import { OpeningsAddMenu } from './OpeningsAddMenu';
 
@@ -76,6 +77,7 @@ export function useWorldOpeningsEditor({ selectedId, onSelect, search, collapse,
   // Folded groups live in the World Editor's per-tab store, so they outlast a tab switch.
   const [searchFolds, setSearchFolds] = useState<{ query: string; collapsed: ReadonlySet<string> }>({ query: '', collapsed: NONE_COLLAPSED });
   const view = openingsEditorView({ overview: worldOverview, entities, locations });
+  const weatherKinds = weatherKindsOf(worldOverview);
   const names: ListSearchNames = { placeholders, letters: placementLetters, owners: placeholderOwners };
   const label = (name: string) => labelPlaceholders(name, placeholders, { letters: placementLetters, owners: placeholderOwners });
   const typed = search.typed;
@@ -230,6 +232,9 @@ export function useWorldOpeningsEditor({ selectedId, onSelect, search, collapse,
       onAdd={() => patchOwner(held, addOpening(ownerOf(held)))}
       noStart={held.group.atNoStart && held.kind !== 'world' ? NO_START_TIP[held.kind] : null}
     >
+      {held.kind === 'world' && (
+        <DefaultTimeField value={worldOverview.defaultTime} onChange={(defaultTime) => updateWorldOverview({ defaultTime })} />
+      )}
       {held.kind === 'world' && view.defaultOpening && !typed && <DefaultOpeningNote view={view} label={label} />}
       <OpeningsList
         owner={ownerOf(held)}
@@ -238,10 +243,15 @@ export function useWorldOpeningsEditor({ selectedId, onSelect, search, collapse,
         placeholders={placeholders}
         ownerId={held.group.entity?.id}
         ownerName={held.group.entity?.name}
+        renameOwner={held.kind === 'world' ? { kind: 'world' }
+          : held.group.location ? { kind: 'location', id: held.group.location.id }
+            : held.group.entity ? { kind: 'entity', id: held.group.entity.id } : undefined}
+        labelOwner={held.kind === 'world' ? 'World' : held.group.name}
         search={typed}
         names={names}
         addButton={false}
         selfSwitch={held.group.showSelf}
+        weatherKinds={weatherKinds}
         empty={held.kind === 'world' && view.defaultOpening ? null : <Hint>No openings yet</Hint>}
       />
       {held.kind === 'world'

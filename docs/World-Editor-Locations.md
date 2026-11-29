@@ -166,7 +166,7 @@ Select a location in the list to open its panel. The tab you pick stays open whe
 
 | Tab | Holds | Mode |
 |---|---|---|
-| **Details** | **Name**, **Starting Location** and the descriptions | Simple and Advanced |
+| **Details** | **Name**, **Starting Location**, **Sheltered** (while [Weather](World-Editor-Overview#weather) is on) and the descriptions | Simple and Advanced |
 | **Presence** | When the location is on ([Enabled](#enabled)), when the player may enter it ([Unlocked](#unlocked)), **Entities Here**, **Add an entity here** and **Known Here** | Simple and Advanced |
 | **Connections** | The location's [Connections](#connections), one row each | Simple and Advanced |
 | **Items** | The location's [Starting Items](World-Editor-Items#starting-items) | Simple and Advanced |
@@ -193,7 +193,7 @@ Simple mode also hides **AI-Facing Summary**.
 **Unlocked** decides when the player may enter the location. Add rows of conditions, the same kind a trait's **Requires** uses. The player may enter while any row holds. With no rows, it's never locked.
 
 - 🔒 **While it's locked,** the player still sees it on the list and the map, with a lock. Selecting it does nothing. The locations inside it are locked too.
-- 💬 **The line under it** is the **Locked Text** when you write one. Without it, the player reads what unlocks it, such as *Requires Alcove Open is on*. A hidden World Option never shows there; with nothing else to show, it reads *Locked*. A location inside shows its own **Locked Text**, or else the line of the lock around it.
+- 💬 **The line under it** is the **Locked Text** when you write one. Without it, the player reads what unlocks it, such as *Requires: Alcove Open is on.* A hidden World Option never shows there; with nothing else to show, it reads *Locked*. A location inside shows its own **Locked Text**, or else the line of the lock around it.
 - 🤖 **The AI never moves the player in,** and the *Move to …?* bar never offers it. The AI still reads the location and who is inside, so the story can describe the closed door.
 - 🧍 **A player already inside** moves freely within it and can leave.
 - 🗝️ **A script opens it** by setting the [World Option](World-Editor-Options) its rows read. A script's `location.move` moves the player in even while it's locked. See [Scripts](Scripts-Reference#location).
@@ -201,6 +201,7 @@ Simple mode also hides **AI-Facing Summary**.
 - 👤 **A condition with no owner** reads the **persona** the player plays.
 
 ### Media
+<!-- route: worldEditorLocation.media -->
 
 | Field | What it does |
 |---|---|
@@ -211,13 +212,84 @@ Simple mode also hides **AI-Facing Summary**.
 ### Background Visibility rules
 <!-- keywords: change background in game, wounded backdrop, night backdrop, conditional background, background per state, backdrop follows story -->
 
-Each background image can carry a [Visibility rule](World-Editor-Entities#visibility-rules), the same as an entity image. Select the cog on a thumbnail to set one.
+Each background image can carry a [Visibility rule](World-Editor-Entities#visibility-rules), the same as an entity image. Select a thumbnail, then the eye button on the large image, to set one.
 
 - 🖼️ During a game, the backdrop shows the **first visible image**, counting from the left.
 - 🧍 A condition with no owner reads the **persona** the player plays. A location has no traits or stats of its own. Pick an entity to read that entity instead. A global trait or stat needs no owner.
 - 🌫️ When no image is visible, the story shows no backdrop.
 
 Example: put a *wounded* backdrop first with the rule *Health < 20%*, and a calm one after it with no rule. The backdrop swaps while the persona is hurt.
+
+### Weather Mask
+<!-- keywords: weather mask, mask, rain through window, snow through window, weather indoors, overhang, covered porch, keep rain off -->
+
+**Advanced mode only.** Give a background image a **Weather Mask** to set where the [weather](World-Editor-Overview#weather) shows over it. The mask is a grayscale image. White shows the weather, black hides it, and gray shows it partly. Transparent pixels hide it too.
+
+- 🪟 **Sheltered location.** The weather shows only inside the mask, such as through a window. With no mask, a Sheltered location shows no weather.
+- ⛱️ **Open location.** The weather stays off what the mask hides, such as the ground under an overhang.
+
+In play:
+
+- 📱 **Any screen.** The mask lines up with the image on any screen shape, desktop or mobile.
+- 🖼️ **Image on screen.** The weather follows the mask of the image that shows now. On a past page, it follows the mask of that page's image.
+- 🌫️ **Background Fade.** The fade dims the weather with the image.
+- ⚡ **Weather change effect.** The short full-screen effect ignores masks. A Sheltered location still skips it.
+- 🚫 **Location Background off.** Masks do nothing. The weather shows as it does with no mask.
+
+Each background image has a ◐ **Weather Mask** button at its bottom right. Select it for the mask's menu:
+
+| With no mask | With a mask |
+| --- | --- |
+| **Paint** opens the image to [paint a new mask](#paint-a-weather-mask) | **Edit** opens the image to [paint over this mask](#paint-a-weather-mask) |
+| **Upload** stores a file as a new mask for this image | **Replace** uploads a new file into this mask |
+| **Choose** links a mask the world already has | **Choose** links a different mask the world has |
+| | **Show Mask** tints the image blue where the weather shows, and **Hide Mask** takes the tint off |
+| | **Remove** takes the mask off this image and keeps it in the world |
+
+- 👁️ **Show Mask** stays on as you select other images, so you can check each one's mask. It changes nothing in the world.
+- 🔁 **Shared masks.** Images can share one mask, such as a place's day and night images. The menu says how many images share it, and **Edit** and **Replace** change it for all of them.
+- 📐 **Shape.** Make the mask the same shape as its image. Upload saves it as a PNG, scaled down to 1920 pixels on its long edge.
+- 📦 **Where masks live.** The [Media tab](World-Editor-Media#masks) lists every mask and the images that use it.
+
+#### Paint a Weather Mask
+<!-- keywords: paint mask, brush, eraser, draw where rain shows, mask editor, soft edge, invert mask -->
+
+**Paint** or **Edit** opens the background image full screen. What you paint shows as a blue tint: blue is where the weather shows. **Hide Mask** hides the tint so you can see the image.
+
+Weather plays over the image through the mask as you paint, so you can judge the result before you save. Pick any weather from the **Weather Preview** list in the top-left card to check each one against the same mask. With reduced motion on, the weather moves slowly.
+
+| Tool | What it does |
+| --- | --- |
+| 🖌️ **Brush** | Paints where the weather shows |
+| 🧽 **Eraser** | Paints where the weather is hidden |
+| **Size** | Sets how wide the brush and eraser are, in image pixels. A stroke covers the same part of the image at any zoom |
+| **Soft Edge** | Fades the edge of each stroke, so the weather fades in instead of stopping at a line. It starts at 25% |
+| 🔍 **Fit** | Shows the zoom and goes back to the whole image. With a mouse only |
+| 🪣 **Fill** | Shows the weather over the whole image |
+| 🗑️ **Clear** | Hides the weather over the whole image |
+| ◐ **Invert** | Swaps where the weather shows and where it's hidden |
+| ↩️ **Undo** and **Redo** | Step back and forward through your strokes. Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y work too |
+
+With a mouse and keyboard:
+
+| Shortcut | What it does |
+| --- | --- |
+| **B** | Brush |
+| **E** | Eraser |
+| **Ctrl+mouse wheel** | Makes the brush bigger or smaller |
+| Mouse wheel | Zooms in or out where you point, up to 800% |
+| Middle-button drag | Moves around the zoomed image |
+| **0** | Goes back to the whole image |
+
+While Size or Soft Edge changes, its value shows over the slider. On a touch screen, one finger paints; there's no zoom.
+
+- 🪟 **A window.** Paint the glass with the Brush. A little Soft Edge keeps the rain from cutting off hard at the frame.
+- ⛱️ **An overhang.** Fill first, then paint the covered ground with the Eraser. Or paint the covered ground with the Brush and Invert.
+- 💾 **Save** stores the mask at the image's size. On a shared mask, the editor says how many images use it, and Save changes it for all of them.
+- ✖️ **Cancel** or Esc closes without saving. If you painted anything, it asks first.
+- 🖱️ **With a mouse**, the tools rest faded over the image. Point at them or Tab to them and they come back.
+- 📱 **On a touch screen or a narrow window**, the tools sit above and below the image.
+- 👁️ **While you paint**, every tool hides, so nothing covers the stroke.
 
 ## What reaches the AI
 <!-- keywords: random events list, choices ignore rules, narrator vs other steps, hidden room details, short form used, ai misses details -->

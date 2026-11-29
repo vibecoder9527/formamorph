@@ -81,6 +81,18 @@ export const SETTINGS_COPY = {
     description: 'Fades the location image toward the background for readability',
   },
 
+  // ── Display · Weather ───────────────────────────────────────────────────────
+  weatherBackground: {
+    label: 'Weather Background',
+    description: 'Shows the weather behind the game, in worlds that have weather',
+    info: 'If your device is set to reduce motion, the weather moves slowly and a storm shows no lightning.',
+  },
+  weatherForeground: {
+    label: 'Weather Foreground',
+    description: 'Plays a short effect over the game when the weather changes',
+    info: 'Nothing plays when you load a save or start a new game, or when your device is set to reduce motion.',
+  },
+
   // ── Display · Narration ─────────────────────────────────────────────────────
   narrationLayout: {
     label: 'Narration Layout',
@@ -626,7 +638,7 @@ The model never sees part of a message.`,
   },
   localAutoLoad: {
     label: 'Auto-Load',
-    description: 'Loads the first downloaded model when the engine is in use',
+    description: 'Loads the top Installed model when the engine is in use',
     info: 'Each download also loads when it finishes.\n\nWithout it, no model loads until you press **Load**, and the engine uses no VRAM until then.',
   },
   localTemperature: {

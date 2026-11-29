@@ -14,11 +14,35 @@ export interface MentionLink {
   entityId: string | null;
 }
 
-/** One quoted run of speech and who said it; `speaker` is null when no cast entity is the speaker. */
+/** Raised whenever the speaker or naming rules change; a contribution carries it so replays know which rules ran. */
+export const readingVersion = 3;
+
+/** A fallback that names a speaker the five rules left none for, from the quote itself or its paragraph. */
+export type QuoteFallback = 'own-first-person' | 'earlier-quote' | 'pronoun-subject' | 'named-subject';
+
+/** The rule that named a quote's speaker; `none` when no rule did. */
+export type QuoteRule = 'after-subject-verb' | 'after-verb-subject' | 'before-verb' | 'beat' | 'nearest-subject' | QuoteFallback | 'none';
+
+/** A span in the passage's text. */
+export interface ReadingSpan {
+  start: number;
+  end: number;
+}
+
+/** One quoted run of speech and who said it; `speaker` is null when no cast entity is the speaker. The record
+ *  fields come from a fresh reading; a corrected or restored quote has none. */
 export interface QuoteSpeaker {
   start: number;
   end: number;
   speaker: string | null;
+  /** The rule that found `mention`, or the fallback that picked `speaker` when no rule found one. */
+  rule?: QuoteRule;
+  /** The mention the rule used; null when none sat at its subject span. */
+  mention?: ReadingSpan | null;
+  /** The fallback that picked `speaker`; null when a rule did, or nothing did. */
+  fallback?: QuoteFallback | null;
+  /** The quote's own I, me, my, mine and myself, whether or not a cluster holds them. */
+  firstPerson?: ReadingSpan[];
 }
 
 export interface MentionReading {
@@ -30,7 +54,11 @@ export interface MentionReading {
 export interface MentionSceneContext {
   /** The played persona: its names, "you" and the narrator's "I" resolve to it (Q61). */
   player?: MentionPlayer;
+  learnedNames?: LearnedNames;
 }
+
+/** Head words the playthrough learned from speaker fixes, each to its entity id. */
+export type LearnedNames = ReadonlyMap<string, string>;
 
 /** The played persona as the reading sees it. */
 export interface MentionPlayer {
@@ -199,6 +227,7 @@ const BEFORE_VERB = new RegExp(String.raw`${VERB}(?:\s+\w+ly)?(?:\s+(?:to|at)\s+
 
 const SECOND_PERSON = /^(?:you|your|yours|yourself|yourselves)$/;
 const FIRST_PERSON = /^(?:i|me|my|mine|myself)$/;
+const FIRST_PERSON_WORD = /\b(?:i|me|my|mine|myself)\b/gi;
 
 /** The persona's name, its words minus any word a cast member's name also holds, and its aliases, lowercased. */
 const playerWords = (scene: MentionSceneContext, cast: CastEntity[]): Set<string> => {
@@ -211,10 +240,61 @@ const playerWords = (scene: MentionSceneContext, cast: CastEntity[]): Set<string
 /** A mention's text as the player test reads it: lowercased, past a possessive and a leading article. */
 const playerForm = (text: string) => text.replace(POSSESSIVE_RE, '').toLowerCase().replace(LEADING_ARTICLE_RE, '');
 
+// --- Learned speaker names --------------------------------------------------------------------------------
+
+const PRONOUN = /^(?:he|him|his|himself|she|her|hers|herself|they|them|their|theirs|themselves|it|its|itself|this|that|who|someone|one)$/;
+const DETERMINER = /^(?:a|an|the|this|that|these|those|his|her|their|its|my|your|our)$/i;
+
+/** Whether a mention's text is a player word: a you- or I-form, or one of the persona's words. */
+const isPlayerText = (text: string, player: ReadonlySet<string>) => {
+  const t = playerForm(text);
+  return SECOND_PERSON.test(t) || FIRST_PERSON.test(t) || player.has(t);
+};
+
+/** The head word a speaker mention teaches: a capitalized name whole, else its last word, lowercased; null for a
+ *  pronoun or a player word. */
+export function speakerHeadWord(mention: string, cast: MentionCast, scene: MentionSceneContext = {}): string | null {
+  const text = mention.trim().replace(POSSESSIVE_RE, '');
+  const words = text.split(/\s+/).filter(Boolean);
+  if (!words.length || isPlayerText(text, playerWords(scene, cast))) return null;
+  const name = !DETERMINER.test(words[0]) && words.every((w) => isUpper(w[0]));
+  const head = (name ? words.join(' ') : words[words.length - 1]).toLowerCase();
+  return PRONOUN.test(head) ? null : head;
+}
+
+/** Whether a mention's text, past a possessive and a leading article, is or ends with `head`. */
+const holdsHead = (mention: string, head: string) => {
+  const t = playerForm(mention.trim());
+  return t === head || t.endsWith(` ${head}`) || t.endsWith(`-${head}`);
+};
+
+/** What a fallback rule found: undefined `speaker` means the rule did not fire. */
+interface RuleResult {
+  speaker: string | null | undefined;
+  mention?: MentionLink;
+}
+
 interface Paragraph {
   start: number;
   end: number;
 }
+
+/** What the fallbacks read about one quote the rules left without a speaker. */
+interface FallbackInput {
+  run: Paragraph;
+  para: Paragraph;
+  runs: Paragraph[];
+  rule: QuoteRule;
+  used: MentionLink | undefined;
+  firstPerson: ReadingSpan[];
+  /** The paragraph's quotes before this one, with their final speakers. */
+  earlier: QuoteSpeaker[];
+}
+
+const UNNAMED_PRONOUN = /^(?:he|she|her)$/i;
+
+/** The fallbacks in the order they are tried; the first that names a speaker wins. */
+const FALLBACK_ORDER: readonly QuoteFallback[] = ['own-first-person', 'earlier-quote', 'pronoun-subject', 'named-subject'];
 
 function paragraphs(text: string): Paragraph[] {
   const out: Paragraph[] = [];
@@ -236,10 +316,13 @@ export function quoteSpans(text: string): { start: number; end: number; paragrap
 
 /**
  * The speaker of each quote: the mention at a speech verb attached to the quote, else (unless `verbOnly`) the
- * mention opening an action beat after it, else the nearest preceding subject mention in the paragraph.
+ * mention opening an action beat after it, else the nearest preceding subject mention in the paragraph. Unless
+ * `verbOnly`, the fallbacks then name a speaker the rules left none for. `mixed` holds the spans, as `start:end`,
+ * of clusters that merge player words with someone else's (Q67).
  */
 function quoteSpeakers(
-  text: string, mentions: MentionLink[], player: Set<string>, playerId: string | null, verbOnly = false,
+  text: string, mentions: MentionLink[], player: Set<string>, playerId: string | null,
+  { verbOnly = false, mixed = new Set<string>() }: { verbOnly?: boolean; mixed?: ReadonlySet<string> } = {},
 ): QuoteSpeaker[] {
   const isPlayer = (m: MentionLink) => {
     const t = playerForm(text.slice(m.start, m.end));
@@ -270,17 +353,25 @@ function quoteSpeakers(
       const nextStart = runs[r + 1]?.start ?? para.end;
       const after = text.slice(run.end, nextStart);
       let speaker: string | null | undefined;
+      let rule: QuoteRule = 'none';
+      let used: MentionLink | undefined;
       const sv = AFTER_SUBJECT_VERB.exec(after);
       if (sv) {
         const subjStart = run.end + sv.index + sv[0].indexOf(sv[1]);
-        speaker = playerSubject(sv[1]) ? playerId : speakerOf(mentionAt(subjStart, subjStart + sv[1].length));
+        used = mentionAt(subjStart, subjStart + sv[1].length);
+        speaker = playerSubject(sv[1]) ? playerId : speakerOf(used);
+        if (speaker !== undefined) rule = 'after-subject-verb';
       }
       if (speaker === undefined) {
         const vs = AFTER_VERB_SUBJECT.exec(after);
         if (vs) {
           const subjStart = run.end + vs[0].length;
           const word = /^[^\s.,!?"“”]+(?:\s+[^\s.,!?"“”]+){0,3}/.exec(after.slice(vs[0].length));
-          if (word) speaker = speakerOf(mentionAt(subjStart, subjStart + word[0].length));
+          if (word) {
+            used = mentionAt(subjStart, subjStart + word[0].length);
+            speaker = speakerOf(used);
+            if (speaker !== undefined) rule = 'after-verb-subject';
+          }
         }
       }
       if (speaker === undefined) {
@@ -296,33 +387,101 @@ function quoteSpeakers(
           if (wordBeforeVerb && playerSubject(wordBeforeVerb[1])) speaker = playerId;
           const candidates = mentions.filter((m) => m.end <= verbAt && m.start >= sentenceStart
             && /^\s*(?:\w+ly\s+)?$/.test(text.slice(m.end, verbAt)));
-          if (speaker === undefined) speaker = speakerOf(candidates.sort((a, b) => b.end - a.end)[0]);
+          used = candidates.sort((a, b) => b.end - a.end)[0];
+          if (speaker === undefined) speaker = speakerOf(used);
+          if (speaker !== undefined) rule = 'before-verb';
         }
       }
-      if (speaker === undefined && !verbOnly) speaker = beatSpeaker(run.end, after);
-      if (speaker === undefined && !verbOnly) speaker = nearestSubject(para, run.start, runs);
-      quotes.push({ start: run.start, end: run.end, speaker: speaker ?? null });
+      if (speaker === undefined && !verbOnly) {
+        const beat = beatSpeaker(run.end, after);
+        speaker = beat.speaker;
+        if (speaker !== undefined) { rule = 'beat'; used = beat.mention; }
+      }
+      if (speaker === undefined && !verbOnly) {
+        const subject = nearestSubject(para, run.start, runs);
+        speaker = subject.speaker;
+        if (speaker !== undefined) { rule = 'nearest-subject'; used = subject.mention; }
+      }
+      const firstPerson = firstPersonSpans(run);
+      let fallback: QuoteFallback | null = null;
+      if ((speaker ?? null) === null && !verbOnly) {
+        for (const name of FALLBACK_ORDER) {
+          const found = fallbackSpeaker(name, { run, para, runs, rule, used, firstPerson, earlier: quotes.filter((q) => q.start >= para.start) });
+          if (!found) continue;
+          [speaker, fallback] = [found.speaker, name];
+          // The rule's mention is the evidence; a fallback's stands in only where no rule found one.
+          if (rule === 'none' || !used) [rule, used] = [name, found.mention];
+          break;
+        }
+      }
+      quotes.push({
+        start: run.start, end: run.end, speaker: speaker ?? null,
+        rule, mention: rule === 'none' || !used ? null : { start: used.start, end: used.end },
+        fallback, firstPerson,
+      });
     });
   }
   return quotes;
 
+  // A fallback's speaker for a quote the rules left with none; undefined when it does not fire.
+  function fallbackSpeaker(name: QuoteFallback, q: FallbackInput): { speaker: string; mention?: MentionLink } | undefined {
+    switch (name) {
+      case 'own-first-person': {
+        const own = q.firstPerson.flatMap((s) => mentions.filter((m) => m.start === s.start && m.end === s.end && m.entityId
+          && !mixed.has(`${m.start}:${m.end}`)));
+        const ids = new Set(own.map((m) => m.entityId));
+        return ids.size === 1 ? { speaker: own[0].entityId!, mention: own[0] } : undefined;
+      }
+      case 'earlier-quote': {
+        // A tag or beat on someone unnamed is evidence against the earlier speaker.
+        if (q.used && q.rule !== 'nearest-subject') return undefined;
+        const speaker = q.earlier.findLast((e) => e.speaker)?.speaker;
+        return speaker ? { speaker } : undefined;
+      }
+      case 'pronoun-subject': {
+        const tagged = q.rule !== 'nearest-subject' && q.rule !== 'none' && q.used && !q.used.entityId;
+        return tagged && UNNAMED_PRONOUN.test(text.slice(q.used!.start, q.used!.end)) ? lastNamedSubject(q) : undefined;
+      }
+      case 'named-subject':
+        return q.rule === 'nearest-subject' ? lastNamedSubject(q) : undefined;
+    }
+  }
+
+  // The last clause subject before the quote in its paragraph that names someone other than the player.
+  function lastNamedSubject(q: FallbackInput): { speaker: string; mention: MentionLink } | undefined {
+    const last = clauseSubjects(q.para, q.run.start, q.runs).find((m) => m.entityId && m.entityId !== playerId);
+    return last ? { speaker: last.entityId!, mention: last } : undefined;
+  }
+
+  // The paragraph's prose mentions before `before` that open a clause, latest first, named before unnamed.
+  function clauseSubjects(within: Paragraph, before: number, quoteRuns: Paragraph[]): MentionLink[] {
+    const inQuote = (m: MentionLink) => quoteRuns.some((q) => m.start >= q.start && m.end <= q.end);
+    return mentions.filter((m) => m.start >= within.start && m.end <= before && !inQuote(m)
+      && /(?:^|[.!?;]["”]?\s+|["”]\s*|,\s+(?:and|but|then)\s+|\n)\s*$/.test(text.slice(within.start, m.start)))
+      .sort((a, b) => b.start - a.start || (b.entityId ? 1 : 0) - (a.entityId ? 1 : 0));
+  }
+
+  // The quote's own I, me, my, mine and myself, from its text.
+  function firstPersonSpans(run: ReadingSpan): ReadingSpan[] {
+    return [...text.slice(run.start, run.end).matchAll(FIRST_PERSON_WORD)]
+      .map((m) => ({ start: run.start + m.index, end: run.start + m.index + m[0].length }));
+  }
+
   // An action beat: the text right after the quote opens on its speaker (`"…" Mira grins.`).
-  function beatSpeaker(quoteEnd: number, after: string): string | null | undefined {
+  function beatSpeaker(quoteEnd: number, after: string): RuleResult {
     const lead = /^\s*[,.!?;—–-]?\s*/.exec(after)![0].length;
     const word = /^[^\s.,!?"“”]+/.exec(after.slice(lead));
-    if (!word) return undefined;
-    if (playerSubject(word[0])) return playerId;
-    const opening = mentions.filter((m) => m.start === quoteEnd + lead && m.end > m.start);
-    return speakerOf(opening.sort((a, b) => (b.entityId ? 1 : 0) - (a.entityId ? 1 : 0) || b.end - a.end)[0]);
+    if (!word) return { speaker: undefined };
+    const opening = mentions.filter((m) => m.start === quoteEnd + lead && m.end > m.start)
+      .sort((a, b) => (b.entityId ? 1 : 0) - (a.entityId ? 1 : 0) || b.end - a.end)[0];
+    if (playerSubject(word[0])) return { speaker: playerId, mention: opening };
+    return { speaker: speakerOf(opening), mention: opening };
   }
 
   // The last mention before the quote, in the paragraph's prose, that opens a clause.
-  function nearestSubject(within: Paragraph, before: number, quoteRuns: Paragraph[]): string | null | undefined {
-    const inQuote = (m: MentionLink) => quoteRuns.some((q) => m.start >= q.start && m.end <= q.end);
-    const subjects = mentions.filter((m) => m.start >= within.start && m.end <= before && !inQuote(m)
-      && /(?:^|[.!?;]["”]?\s+|["”]\s*|,\s+(?:and|but|then)\s+|\n)\s*$/.test(text.slice(within.start, m.start)));
-    const last = subjects.sort((a, b) => b.start - a.start || (b.entityId ? 1 : 0) - (a.entityId ? 1 : 0))[0];
-    return speakerOf(last);
+  function nearestSubject(within: Paragraph, before: number, quoteRuns: Paragraph[]): RuleResult {
+    const last = clauseSubjects(within, before, quoteRuns)[0];
+    return { speaker: speakerOf(last), mention: last };
   }
 }
 
@@ -336,7 +495,24 @@ export function quoteSpeakingClusters(text: string, clusters: readonly CorefClus
     seen.add(key);
     return [{ start, end, entityId: String(i) }];
   }));
-  return new Set(quoteSpeakers(text, mentions, new Set(), null, true).flatMap((q) => (q.speaker === null ? [] : [Number(q.speaker)])));
+  return new Set(quoteSpeakers(text, mentions, new Set(), null, { verbOnly: true }).flatMap((q) => (q.speaker === null ? [] : [Number(q.speaker)])));
+}
+
+/** Each span of a cluster the vote left unnamed that holds exactly one learned entity's head word, to that entity. */
+function learnedSpans(
+  text: string, clusters: CorefCluster[], named: (string | null)[], names: LearnedNames | undefined,
+): Map<string, string> {
+  const spans = new Map<string, string>();
+  if (!names?.size) return spans;
+  clusters.forEach((cluster, i) => {
+    if (named[i] !== null) return;
+    const ids = new Set<string>();
+    for (const [head, id] of names) if (cluster.some(([s, f]) => holdsHead(text.slice(s, f), head))) ids.add(id);
+    if (ids.size !== 1) return;
+    const [id] = ids;
+    for (const [s, f] of cluster) if (!spans.has(`${s}:${f}`)) spans.set(`${s}:${f}`, id);
+  });
+  return spans;
 }
 
 /** The Mention Reading of one finished passage. */
@@ -363,6 +539,11 @@ export function readPassageMentions(
     const narratorI = FIRST_PERSON.test(word) && prose.slice(start, end) === text.slice(start, end);
     return SECOND_PERSON.test(word) || player.has(word) || narratorI;
   };
+  // A cluster no cast member won, made only of player words, is the player's (Q67); a mixed one stays unnamed.
+  const named = playerId
+    ? clusterEntities.map((id, i) => id ?? (clusters[i].every(([start, end]) => isPlayerWord({ start, end })) ? playerId : null))
+    : clusterEntities;
+  const learned = learnedSpans(text, clusters, named, scene.learnedNames);
   // Deduped by span; the first assertion of a span wins, as the evaluation's scorer reads them.
   const seen = new Set<string>();
   const mentions = links.filter((m) => {
@@ -370,10 +551,10 @@ export function readPassageMentions(
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
-  }).map((m) => (isPlayerWord(m) ? { ...m, entityId: playerId } : m));
-  // A cluster no cast member won, made only of player words, is the player's (Q67); a mixed one stays unnamed.
-  const named = playerId
-    ? clusterEntities.map((id, i) => id ?? (clusters[i].every(([start, end]) => isPlayerWord({ start, end })) ? playerId : null))
-    : clusterEntities;
-  return { reading: { mentions, quotes: quoteSpeakers(text, mentions, player, playerId) }, clusterEntities: named };
+  }).map((m) => (isPlayerWord(m) ? { ...m, entityId: playerId }
+    : { ...m, entityId: learned.get(`${m.start}:${m.end}`) ?? m.entityId }));
+  // Player words merged into a cluster someone else won (Q67); the player's own cluster is not mixed.
+  const mixed = new Set(clusters.filter((c, i) => named[i] !== playerId && c.some(([start, end]) => isPlayerWord({ start, end })))
+    .flatMap((c) => c.map(([start, end]) => `${start}:${end}`)));
+  return { reading: { mentions, quotes: quoteSpeakers(text, mentions, player, playerId, { mixed }) }, clusterEntities: named };
 }

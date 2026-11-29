@@ -1,6 +1,6 @@
 import { resolveSound, type SoundValue } from '@/lib/mediaSounds';
 import { randomUUID } from "@/lib/uuid";
-import { openingFold, openingPersonaOf, standaloneStateOf } from '@/lib/openingState';
+import { idLog, openingFold, openingPersonaOf, standaloneStateOf } from '@/lib/openingState';
 import {
   applyInventoryOps, applyInventoryPass, passOwners, equipRequirement, settleInventory, settleTraitsWithItems, statEffectItems, traitPicksInPlay, timedEffectViews, type ItemUse, type InventoryOp, type ItemScriptEvent,
 } from '@/lib/inventory';
@@ -32,11 +32,13 @@ import { targetAttribute } from "@/lib/surface/surfaceTargets";
 import { EXIT_TO_MENU_PROMPT } from "@/lib/leavePrompts";
 import { useGameplay } from "@/contexts/GameplayContext";
 import { useAccountDeletion } from "@/contexts/AccountDeletionContext";
-import { EMPTY_REPLY, type SandboxMemory, type SandboxTurn, type StatClock, type WorldWrites } from "@/lib/statCodeExecutor";
+import { EMPTY_REPLY, type SandboxMemory, type SandboxOpening, type SandboxTurn, type StatClock, type WorldWrites } from "@/lib/statCodeExecutor";
 import { advancedClock, baseWritesOf, mergeWorldWrites } from "@/lib/worldWrites";
 import { addScriptPins, pruneScriptPins, withScriptPins } from "@/lib/scriptPins";
 import { addNamedWrites, pruneNamedMemories, withNamedWrites } from "@/lib/namedMemories";
-import { deletedAfter, editsAfter, notesAfter, pinsAfter } from "@/lib/memoryWrites";
+import { notesAfter, pinsAfter, textEditsAfter } from "@/lib/memoryWrites";
+import { deletedMemoryIds } from "@/lib/turnTextEdits";
+import { buildDiaries, readEntryCount } from "@/lib/diaryView";
 import {
   actionTotals, type ActionTotals, changedAnyStat, overlayStatCodeResult, playthroughPlaceholderSet, runItemScripts, runStatCodeTurn, runSwitchScripts, splitOwnerTurns, stateInventory, withoutInventory, withPinWrites, withoutBodies,
   type ChainedItems, type InventoryStep, type SandboxState, type ScriptTrigger, type StatCodeTurn, type StatCodeTurnResult,
@@ -82,7 +84,8 @@ import { isScriptPromptSample, SCRIPT_PROMPT_SAMPLES } from "@/lib/devScriptProm
 import { addTell, latestTurnId, NO_SHOWS, pruneTells, REROLLED_TIMINGS, setTurnTells, tellHost, turnTells, withoutTimings, type ScriptImageTell } from "@/lib/scriptTells";
 import { newestTurnNarration, pruneByNarration, turnMentionReading, turnNarration } from "@/lib/coref/mentionReadings";
 import { applyCardCorrection } from "@/lib/coref/mentionCorrections";
-import { contributeTurn, contributionNames } from "@/lib/coref/correctionContribution";
+import { learnSpeakerNames } from "@/lib/coref/learnedSpeakerNames";
+import { contributeTurn } from "@/lib/coref/correctionContribution";
 import { useCorrectionContribution } from "@/lib/coref/useContributeAsk";
 import { useContributeAccess } from "@/lib/coref/useContributeAccess";
 import { knownNameFor, memoryNarrationFor, readingNamesFor } from "@/lib/coref/mentionMemory";
@@ -103,8 +106,10 @@ import type { TTSModalHandle, TTSProgress } from "../components/game/TTSModal";
 const TTSModal = lazy(() => import("../components/game/TTSModal"));
 import ReadmeModal from "../components/game/ReadmeModal";
 import { useReadmeVisibility } from "@/lib/useReadmeVisibility";
-import { drawPoolEntry, drawUnseenOpening, openingOwner, openingPool, type DrawnOpening } from "@/lib/openings";
+import { applyResolvedStart, drawPoolEntry, drawUnseenOpening, openingOwner, openingPool, type DrawnOpening } from "@/lib/openings";
 import { drawNewGameOpening } from "@/lib/newGameOpening";
+import { drawnOpeningKey, resolveDrawnOpening, sameOpeningKey, sandboxOpeningOf } from "@/lib/drawnOpening";
+import { usePlayOpening } from "@/lib/usePlayOpening";
 import { customPersonaEntity } from "@/lib/blueprints";
 import { bodyPickEntities } from "@/lib/bodies";
 import { avatarLookTraits } from "@/lib/avatarLook";
@@ -123,7 +128,7 @@ import { FeedbackDialog } from "@/components/menu/FeedbackDialog";
 import { toastFeedbackNotify } from "@/lib/feedbackToast";
 import { COMMUNITY_ENABLED } from "@/lib/featureFlags";
 import AuthService from "@/services/AuthService";
-import { useDevRoute } from "../lib/devRouter";
+import { registerDevHook, useDevRoute } from "../lib/devRouter";
 import { DEV_ATTACH_SAMPLE } from "../lib/devRoutes";
 import { loadDevFixture, speakerQuotesPassage } from "../lib/devFixtures";
 import { putSaveRecord } from "../components/modals/dbUtils";
@@ -131,7 +136,7 @@ import WorldStorageService from "../services/WorldStorageService";
 import { MenuModal } from "../components/modals/MenuModal";
 import LlmSetupGuide from "../components/modals/LlmSetupGuide";
 import WorldEditor, { type EditorExit } from "./WorldEditor";
-import type { CharacterData, ChatMessage, ChatRole, ImageAttachment, AIRequestType, AITurnResult, GameLocation, Dictionary, DictionaryEntry, Entity, EntityStatValues, GameState, SaveRecord, World, PlayerStat, Trait, PersonaRef, OwnedTraitPicks, OwnedTraitStates, InventoryOwner, InventoryPassOp, ItemInstance, ItemEffectLedger, RuntimeItem, BodyRuntime, BodyPick, ValuedWorldOption, WorldOptionValueOf, WorldOptionValues } from "@/types";
+import type { CharacterData, ChatMessage, ChatRole, ImageAttachment, AIRequestType, AITurnResult, GameLocation, Dictionary, DictionaryEntry, Entity, EntityStatValues, GameState, SaveRecord, World, PlayerStat, Trait, PersonaRef, OwnedTraitPicks, OwnedTraitStates, InventoryOwner, InventoryPassOp, ItemInstance, ItemEffectLedger, RuntimeItem, BodyRuntime, BodyPick, ValuedWorldOption, WorldOptionValueOf, WorldOptionValues, WeatherKind } from "@/types";
 import { UnsavedChangesDialog } from "../components/UnsavedChangesDialog";
 import { estimateHistoryChars, estimateTokens } from "../lib/memoryUtils";
 import { narrationOf, storyText, stripReasoningLive, extractReasoning, extractReasoningLive } from "../lib/aiResponse";
@@ -213,7 +218,7 @@ import {
   OPENING_STAND_IN,
 } from "../lib/turnPipeline/turnPasses";
 import {
-  createBackgroundPassQueue, digestTarget,
+  createBackgroundPassQueue, diaryPassInput, digestTarget,
   type BackgroundPassKind, type BackgroundPassQueue, type DiaryTarget, type DigestTarget,
 } from "../lib/backgroundPassQueue/backgroundPassQueue";
 import { describeItemRequest, withItemDescription } from "@/lib/inventory/describe";
@@ -236,7 +241,7 @@ import {
 } from "../lib/entityFollowing";
 import { positionsIn } from "../lib/entityPlaces";
 import { classifyTurnError, type TurnErrorKind } from "../lib/turnPipeline/turnErrors";
-import { emptyTurnMaterial, type TurnMaterial, type TurnPassSubject, type TurnPlan, type TurnPlanInput, type TurnPrompts, type TurnSettings } from "../lib/turnPipeline/turnPlan";
+import { emptyTurnMaterial, type TurnMaterial, type TurnPassSubject, type TurnPlan, type TurnPlanInput, type TurnPrompts, type TurnSettings, type TurnWeatherInput } from "../lib/turnPipeline/turnPlan";
 import { parseTurns, buildVerbatimHistory, buildBandedHistory, extractKeywords, type BandCounts } from "../lib/turnBanding";
 import { anatomyRegions, toAnatomyBlocks, type AnatomyRun } from "../lib/requestAnatomy";
 import type { PromptJumpTarget } from "../lib/promptJump";
@@ -315,12 +320,19 @@ import {
   RightPanel,
   type CommandChoices,
 } from "../components/game/GamePanels";
+import type { MemoriesRequest } from "../components/game/MemoryPanel";
 import { EdgeToggle, EdgeToggleSpacer, GAME_VIEW_CONTAINER, GAME_VIEW_PROPS, NarrationColumn, PanelDrawer, PanelRail, RailAction, SideColumn, useHeaderWidthVar, useSideMotion, type PanelPlacement, type PanelSide } from "@/components/game/PanelRail";
 import { statusSignatures, useChangeDots } from "@/components/game/changeDots";
 import { GAME_LEFT_PANEL_TABS, GAME_RIGHT_PANEL_TABS, LEFT_PANEL_TABS } from "@/components/game/panelTabs";
 import { useGameLeftCollapsed, useGameRightCollapsed, useGameStoryWidth } from "@/lib/gamePanelPrefs";
 import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
 import { LocationBackdrop } from "../components/game/LocationBackdrop";
+import { WeatherBackground } from "../components/game/WeatherBackground";
+import { WeatherForeground } from "../components/game/WeatherForeground";
+import { DevWeatherBar, loadDevBackdrops } from "../components/dev/DevWeatherBar";
+import { weatherView } from "@/lib/weatherView";
+import { isLayeredPicture } from "@/lib/layeredImages";
+import { afterNightfall, allowedWeatherKinds, hasWeather, isDaylight, landedWeatherChange, offeredWeatherKinds, savedWeather, weatherChanges, type WeatherChange } from "@/lib/weather";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MusicOffIcon } from "../components/game/MusicOffIcon";
 import { AiSetupGate } from "../components/AiSetupGate";
@@ -730,6 +742,8 @@ const GameViewer = ({
     timePassedPrompt,
     openingTimePrompt,
     openingTimeUserPrompt,
+    weatherPrompt,
+    weatherUserPrompt,
     timePassedUserPrompt,
     concurrentTurnRequests,
     toolsEnabled,
@@ -780,6 +794,8 @@ const GameViewer = ({
     activeSectionStyle,
     statTextPrompts,
     locationBackground,
+    weatherBackground,
+    weatherForeground,
     backgroundOverlay,
     allTools,
     enabledTools,
@@ -856,6 +872,8 @@ const GameViewer = ({
     setGameTime,
     startHour,
     setStartHour,
+    weather,
+    setWeather,
     playerStartLocationId,
     setPlayerStartLocationId,
     openingPlacement,
@@ -916,10 +934,8 @@ const GameViewer = ({
     setPersonaRef,
     milestoneSelection,
     setMilestoneSelection,
-    memoryEdits,
-    setMemoryEdits,
-    memoryDeleted,
-    setMemoryDeleted,
+    turnTextEdits,
+    setTurnTextEdits,
     memoryNotes,
     setMemoryNotes,
     contextMemoryIds,
@@ -944,10 +960,57 @@ const GameViewer = ({
     correctedReadings,
     openingAction: openingTurnAction,
     setOpeningAction: setOpeningTurnAction,
+    drawnOpening,
+    setDrawnOpening,
     itemInstances: heldItemInstances,
     setActiveTab: setRightTab,
     carriedSupporterCopy,
+    viewWeather,
+    viewGameTime,
   } = useGameplay();
+  // Read by the location and landing sites between renders, so a move and a weather write in one batch agree.
+  const weatherRef = useRef(weather);
+  weatherRef.current = weather;
+  // The story clock a between-turn weather set reads for the nightfall rule.
+  const storyClockRef = useRef({ gameTime, calendar });
+  storyClockRef.current = { gameTime, calendar };
+  const weatherOn = hasWeather(worldOverview.weather);
+  // The drawn Opening or the world authored the start weather, so page one needs no Weather Pass. Not saved:
+  // only the opening turn reads it.
+  // The ref serves a turn sent in the same handler; the state renders the Weather chip.
+  const startWeatherSetRef = useRef(false);
+  const [startWeatherSet, setStartWeatherSetState] = useState(false);
+  const setStartWeatherSet = useCallback((authored: boolean) => {
+    startWeatherSetRef.current = authored;
+    setStartWeatherSetState(authored);
+  }, []);
+  // The latest Weather Change, numbered so the same change twice still reads as new. A null change is a
+  // load, New Game or redraw: it stops a playing foreground effect and starts none.
+  const [weatherChange, setWeatherChange] = useState<{ change: WeatherChange | null; seq: number } | null>(null);
+  const weatherSeqRef = useRef(0);
+  /** Reports a Weather Change when what the player experiences differs. */
+  const reportWeather = useCallback((change: WeatherChange | null) => {
+    if (!change) return;
+    weatherSeqRef.current += 1;
+    setWeatherChange({ change, seq: weatherSeqRef.current });
+  }, [worldOverview]);
+  const clearWeatherChange = useCallback(() => {
+    weatherSeqRef.current += 1;
+    setWeatherChange({ change: null, seq: weatherSeqRef.current });
+  }, []);
+  // DEV: `__fmDev.weatherChange()` reads the latest Weather Change.
+  const weatherChangeRef = useRef(weatherChange);
+  weatherChangeRef.current = weatherChange;
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    return registerDevHook('weatherChange', () => weatherChangeRef.current);
+  }, []);
+  // DEV: `__fmDev.fireWeather('storm')` sets the World Weather as a script set would, firing its foreground.
+  const fireWeatherRef = useRef<(kind: WeatherKind) => void>(() => {});
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    return registerDevHook('fireWeather', (kind: WeatherKind) => fireWeatherRef.current(kind));
+  }, []);
   const {
     show: showStatDeltas, add: addStatDeltas, hold: holdStatDeltas, settle: settleStatDeltas,
     drain: drainStatDeltas, drop: dropStatDeltas,
@@ -999,17 +1062,19 @@ const GameViewer = ({
   );
   // The per-turn settle reads this at the render that holds the turn's advanced clock.
   const daypart = daypartAt(gameTime, calendar);
+  // Every turn commit's gates read the Drawn Opening from the save record (Q11).
+  const playOpening = usePlayOpening();
   /** The authored world every owner's trait gates read: the traits, the groups, who the player is, each
    *  present owner's tree under that persona, and the story clock's daypart. */
   const gatedWorld = useCallback(
     (ref: PersonaRef | undefined = personaRef): TraitWorld => ({
-      traits: authoredTraits, groups: traitGroups, persona: ref ?? { source: 'none' }, daypart,
+      traits: authoredTraits, groups: traitGroups, persona: ref ?? { source: 'none' }, daypart, weather, opening: playOpening,
       items: worldItems, itemInstances: heldItemInstances, options: worldOptions, optionValues: worldOptionValues,
       // A persona change reads this before its render, so its entities and library are the ones under `ref`.
       entities: ref === personaRef ? worldEntitiesOf(entities, persona) : presentEntitiesUnder(ref),
       ...inPlayOwners(ownerWorld, ref, libraryUnder(traitLibrary, personaRef, ref)),
     }),
-    [authoredTraits, traitGroups, daypart, worldItems, heldItemInstances, worldOptions, worldOptionValues, entities, persona, personaRef, ownerWorld, traitLibrary, presentEntitiesUnder],
+    [authoredTraits, traitGroups, daypart, weather, playOpening, worldItems, heldItemInstances, worldOptions, worldOptionValues, entities, persona, personaRef, ownerWorld, traitLibrary, presentEntitiesUnder],
   );
   /** The gameplay slice the trait runtime reads and rewrites. */
   const traitState = useMemo<TraitRuntimeState>(
@@ -1541,6 +1606,17 @@ const GameViewer = ({
   }, [devRoute?.fixture, authoredLocations, stats, authoredEntities, loadGame, worldOverview.vrmStore, worldItems, authoredConnections, inPlay]);
   const imageAttachments = useImageAttachments();
   const mounted = useMountedRef();
+  // DEV: the weather bar's backdrop art, cycled past the location's own; null shows the location's.
+  const [devBackdrop, setDevBackdrop] = useState<{ name: string; data: string } | null>(null);
+  const nextDevBackdrop = useCallback(() => {
+    void loadDevBackdrops().then((all) => {
+      if (!mounted.current) return;
+      setDevBackdrop((cur) => {
+        const at = cur ? all.findIndex((b) => b.name === cur.name) : -1;
+        return at + 1 < all.length ? all[at + 1] : null;
+      });
+    });
+  }, [mounted]);
   // DEV dev-router: `attach=sample` stages attached images once the game has a committed turn, through the
   // real attach path. Tree-shaken in prod.
   const devAttachLoadedRef = useRef(false);
@@ -1587,8 +1663,12 @@ const GameViewer = ({
   const characterMentionsState = useCharacterMentionsState();
   const personaId = persona?.entity.id;
   const mentionPlayer = useMemo(() => (personaId ? { id: personaId, names: playerNames } : undefined), [personaId, playerNames]);
+  const learnedNames = useMemo(
+    () => learnSpeakerNames(fullMessageHistory, mentionReadings, mentionCorrections, allEntities, mentionPlayer ? { player: mentionPlayer } : {}),
+    [fullMessageHistory, mentionReadings, mentionCorrections, allEntities, mentionPlayer],
+  );
   quoteReadRef.current = fadeRevealActive && settings.characterMentions && characterMentionsState.status === 'ready'
-    ? (passage) => characterMentions().readPassage(passage, allEntities, mentionPlayer ? { player: mentionPlayer } : {})
+    ? (passage) => characterMentions().readPassage(passage, allEntities, { ...(mentionPlayer && { player: mentionPlayer }), learnedNames })
       .then((result) => result?.reading.quotes ?? null)
     : null;
   // The early quotes go once the newest turn's full-turn reading has shown and any recolor fade has played.
@@ -1608,6 +1688,7 @@ const GameViewer = ({
     setReadings: setMentionReadings,
     cast: allEntities,
     player: mentionPlayer,
+    learnedNames,
   });
   const [isEditingWorld, setIsEditingWorld] = useState(false);
   const [uiHidden, setUiHidden] = useState(false); // hide all panels/buttons to reveal the background image
@@ -1633,6 +1714,8 @@ const GameViewer = ({
   const [suggestedLocation, setSuggestedLocation] = useState<GameLocation | null>(null);
   // The entities whose "come along" waits on the offered move: Go brings them, Dismiss drops them.
   const entityOfferRef = useRef<EntityMoveOffer>(NO_ENTITY_OFFER);
+  // Go taken while the offering turn still commits: `pending` from the offer until the commit, `to` once Go lands.
+  const earlyGoRef = useRef<{ pending: boolean; to?: GameLocation }>({ pending: false });
   /** Where tracked entities and runtime characters stand, and their engine state. */
   const liveFollowerState = (): FollowerState => currentBook();
   // The story minute the clock reads now.
@@ -1748,6 +1831,27 @@ const GameViewer = ({
   }, [isDebugOpen, debugFindTerms, syncDebugTicks]);
   const isMobile = useIsMobile();
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>("game");
+  // Memories, waiting for the Memory tab to open it.
+  const [memoriesRequest, setMemoriesRequest] = useState<MemoriesRequest | null>(null);
+  const clearMemoriesRequest = useCallback(() => setMemoriesRequest(null), []);
+  /** Opens Memories from anywhere in the game, on a character's diary when `diary` names one. */
+  const openMemories = useCallback((target: { diary?: string } = {}) => {
+    setMemoriesRequest({ key: randomUUID(), ...target });
+    if (isMobile) setMobilePanel('character');
+    else if (leftCollapsed) openDrawer('left', 'memory');
+  }, [isMobile, leftCollapsed, openDrawer]);
+  // Read only while a character popup is open, so a turn does not rebuild every diary.
+  const popupDiaries = useMemo(
+    () => (isEntityModalOpen ? buildDiaries(fullMessageHistory, turnTextEdits) : []),
+    [isEntityModalOpen, fullMessageHistory, turnTextEdits],
+  );
+  // DEV dev-router: `modal=memoryManager`, with `diary=<name>` for a diary. Tree-shaken in prod.
+  useEffect(() => {
+    if (!import.meta.env.DEV || devRoute?.modal !== 'memoryManager') return;
+    openMemories({ diary: devRoute.diary });
+    // The route asks once per hash, not on each layout change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [devRoute?.modal, devRoute?.diary]);
   // The mobile panel strip's place while it moves; the tab pill follows it.
   const [mobileSwipe] = useState(createSwipeProgress);
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
@@ -1920,6 +2024,8 @@ const GameViewer = ({
   const openingActionRef = useRef<string>("");
   // A new game draws at seed; a loaded save draws on first need.
   const openingSessionRef = useRef<OpeningSession>(newOpeningSession());
+  /** The ids this new game's first fold minted, which the second settle replays. Null on a loaded save. */
+  const openingIdsRef = useRef<ReturnType<typeof idLog> | null>(null);
   // The Custom Persona entity carrying the player's entry, so a Self row it owns names the player.
   const customPersona = customPersonaEntity(traitEntities);
   /** The rows this playthrough draws from. The picked entities come off the initial-turn seed, so a loaded
@@ -1953,6 +2059,15 @@ const GameViewer = ({
   const resolveDrawn = (drawn: DrawnOpening): string => resolveOpening(drawn.opening.text, {
     owner: openingOwner(drawn.ownerId, [...entities, ...pickedAtStart(discoveredInPlay)], persona, customPersona),
   });
+  // The Drawn Opening as scripts read it, built from the render that runs them: its text filled in as `resolveDrawn` fills it.
+  const scriptOpeningRef = useRef<() => SandboxOpening | null>(() => null);
+  scriptOpeningRef.current = () => sandboxOpeningOf(
+    resolveDrawnOpening(drawnOpening, {
+      overview: worldOverview, locations,
+      entities: [...entities, ...pickedAtStart(discoveredInPlay), ...(persona ? [persona.entity] : []), ...(customPersona ? [customPersona] : [])],
+    }),
+    (text, owner) => resolveOpening(text, { owner }),
+  );
   /** The `turn.action` a re-rolled turn reads: history's "START GAME" proxy stands for the opening cue. */
   const rerolledAction = (action: string): string => {
     if (action !== OPENING_STAND_IN) return action.trim();
@@ -2045,6 +2160,23 @@ const GameViewer = ({
     setDebugTurns((prev) => markRegeneratedTurn(prev));
   };
 
+  /** Settles the starting traits again under the drawn row's Weather, Time and key, once the draw is known. It mints
+   *  the same ids as the first fold and draws nothing else, so only a weather, time or Opening Condition changes the
+   *  result. A loaded save has no new-game log and keeps its own traits. */
+  const settleStartUnder = (drawn: DrawnOpening) => {
+    const ids = openingIdsRef.current;
+    if (!ids) return;
+    const { traitState, itemEffects, bodies: openedBodies, entityStats: openedStats, state } = openingFold(
+      getWorldData(), { traits: initialTraits, owned: initialOwnedTraits, options: initialOptionValues },
+      { ...(initialPersona ?? { ref: { source: 'none' } }), characters: initialCharacters ?? [] }, ids.replay(), drawn.opening, drawnOpeningKey(drawn),
+    );
+    commitTraitState(traitState);
+    setItemInstances(state.itemInstances ?? []);
+    setItemEffects(itemEffects.ledger);
+    setBodies(openedBodies);
+    resetEntityStats(openedStats);
+  };
+
   /** Regenerate the turn on `page`, which Chat passes as the latest page. */
   const handleRegenerate = (page = currentPage) => {
     if (!canRegenerate(page, totalPages)) return;
@@ -2083,7 +2215,13 @@ const GameViewer = ({
       openingSessionRef.current = {
         ...session, drawn: { opening: redraw.opening, ownerId: redraw.ownerId }, shown: redraw.shown,
       };
+      const redrawnKey = drawnOpeningKey(redraw);
+      setDrawnOpening((prior) => (sameOpeningKey(prior, redrawnKey) ? prior : redrawnKey));
       setIsGameStarted(false);
+      // The new row's time and weather, or none: the restore above may hold what the pass read for the old page one.
+      applyResolvedStart(redraw.opening, worldOverview, { setStartHour, setWeather, setStartWeatherSet });
+      clearWeatherChange();
+      settleStartUnder(redraw);
       if (redraw.opening.kind === "narration") {
         pendingTurnRef.current = { action: OPENING_STAND_IN, writtenNarration: redrawText };
         setPendingTurnNonce((n) => n + 1);
@@ -2300,6 +2438,7 @@ const GameViewer = ({
 
   // Re-roll only the stat changes for the latest turn. Deltas are applied onto the pre-turn baseline
   // (not the current, already-changed stats), so repeated re-rolls don't stack.
+  // Named Turn Landing skip: a stat re-roll leaves the World Weather and reports no Weather Change.
   const handleRegenerateStats = (page = currentPage) => {
     const target = partialRegenTarget(page);
     if (!target || !statUpdatesEnabled || requestStatCount === 0) return;
@@ -2432,18 +2571,21 @@ const GameViewer = ({
   // it actually saw; unseen turns always survive) with the player's pins applied on top. Recomputed
   // cheaply — the AI call itself lives in the Background Pass Queue below. Only AGED candidates filter
   // context; a fresh turn's verdict is display-only until it leaves the narration verbatim floor.
-  // The player's memory override layer, applied at the single point every memory consumer reads through:
-  // rewrites replace the digest text, tombstoned turns lose their summary (so they leave the band, the
+  // The player's memory changes, applied at the single point every memory consumer reads through:
+  // rewrites replace the digest text, deleted turns lose their summary (so they leave the band, the
   // selector's input and semantic retrieval while their narration still rides the floor), and hand-written
-  // notes ride the recap at their anchor. Nothing here mutates the stored history — clearing an override
+  // notes ride the recap at their anchor. Nothing here mutates the stored history — clearing a change
   // restores the AI's original.
   const memoryOverrides = useMemo(
-    () => ({ edits: memoryEdits, deleted: memoryDeleted, notes: memoryNotes }),
-    [memoryEdits, memoryDeleted, memoryNotes],
+    () => ({ textEdits: turnTextEdits, notes: memoryNotes }),
+    [turnTextEdits, memoryNotes],
   );
   const effectiveNotes = useMemo(() => activeNotes(memoryOverrides), [memoryOverrides]);
-  const memoryDeletedRef = useRef(memoryDeleted);
-  memoryDeletedRef.current = memoryDeleted;
+  const deletedIds = useMemo(() => deletedMemoryIds(turnTextEdits), [turnTextEdits]);
+  const deletedIdsRef = useRef(deletedIds);
+  deletedIdsRef.current = deletedIds;
+  const turnTextEditsRef = useRef(turnTextEdits);
+  turnTextEditsRef.current = turnTextEdits;
   const parseEffectiveTurns = useCallback(
     (history: ChatMessage[]) => applyMemoryOverrides(parseTurns(history), memoryOverrides),
     [memoryOverrides],
@@ -2813,6 +2955,9 @@ const GameViewer = ({
     () => (timeContext && !openingHourPending ? { elapsed: gameTime, calendar } : null),
     [timeContext, openingHourPending, gameTime, calendar],
   );
+  // The World Weather as the Weather chip reads it: none in a Clear-only world, and none on page one while the
+  // Weather Pass is about to read it, so its answer is no restatement.
+  const chipWeather = weatherOn && (isGameStarted || startWeatherSet) ? weather : null;
   // Kept while the names hold, so a streamed sentence leaves the live scene and its readers alone.
   const participants = useKeepEqualList(useMemo(
     () => recentParticipants(fullMessageHistory, IN_SCENE_TURNS),
@@ -2870,6 +3015,7 @@ const GameViewer = ({
     participants,
     notes: playerNotes,
     time: chipTime,
+    weather: chipWeather,
     placeholders: sharedPlaceholders,
     items: worldItems,
     itemInstances,
@@ -3023,6 +3169,8 @@ const GameViewer = ({
     timePassedUser: timePassedUserPrompt,
     openingTime: openingTimePrompt,
     openingTimeUser: openingTimeUserPrompt,
+    weather: weatherPrompt,
+    weatherUser: weatherUserPrompt,
     diary: diaryPrompt,
     discoverEntity: discoverEntityPrompt,
     discoverEntityUser: discoverEntityUserPrompt,
@@ -3102,6 +3250,16 @@ const GameViewer = ({
   const buildDiaryRequestRef = useRef(buildDiaryRequest);
   buildDiaryRequestRef.current = buildDiaryRequest;
 
+  /** What the Weather Pass reads this turn, or nothing while the world's weather cannot change. Daylight is read at
+   *  the turn's start; on page one with the hour still unread, Bright Sun stays offered and the nightfall rule
+   *  corrects it. */
+  const turnWeather = (): TurnWeatherInput | undefined => {
+    const worldWeather = worldOverview.weather;
+    if (!weatherChanges(worldWeather)) return undefined;
+    const daylight = openingHourPending || isDaylight(gameTime, calendar);
+    return { current: weather, offered: offeredWeatherKinds(worldWeather, daylight), startWeatherSet: startWeatherSetRef.current };
+  };
+
   /** The settings-derived booleans this turn's shape depends on. */
   const turnSettings = (): TurnSettings => ({
     thinkingMode,
@@ -3120,6 +3278,7 @@ const GameViewer = ({
     inventoryTextPass: !schemaAccepted(resolveEndpointForKind("inventory").reasoning),
     entityLocationTextPass: !schemaAccepted(resolveEndpointForKind("entityLocation").reasoning),
     clockTextPass: !schemaAccepted(resolveEndpointForKind("timePassed").reasoning),
+    weatherTextPass: !schemaAccepted(resolveEndpointForKind("weather").reasoning),
     imageAttachments,
     promptAttachments,
     language,
@@ -3176,10 +3335,9 @@ const GameViewer = ({
     const verbs = writes?.memoryWrites;
     if (!verbs?.length) return;
     setMemoryPins((prev) => pinsAfter(prev, verbs));
-    setMemoryEdits((prev) => editsAfter(prev, verbs));
+    setTurnTextEdits((prev) => textEditsAfter(prev, verbs));
     setMemoryNotes((prev) => notesAfter(prev, verbs));
-    setMemoryDeleted((prev) => deletedAfter(prev, verbs));
-  }, [setMemoryPins, setMemoryEdits, setMemoryNotes, setMemoryDeleted]);
+  }, [setMemoryPins, setTurnTextEdits, setMemoryNotes]);
 
   /**
    * Apply one Turn Commit: thin setters, in the order the turn's presentation depends on. The turn's own
@@ -3214,7 +3372,10 @@ const GameViewer = ({
     const outputMoved = outputRunRef.current?.run.result()?.worldWrites?.location !== undefined;
     if (commit.suggestedLocation && !outputMoved) {
       const target = turn.destinations.find((loc) => loc.name === commit.suggestedLocation);
-      if (target) setSuggestedLocation(target);
+      if (target) {
+        earlyGoRef.current = { pending: true };
+        setSuggestedLocation(target);
+      }
     }
 
     // The turn's results wait for its end to land: the narration settled and its action row open, so the
@@ -3232,7 +3393,8 @@ const GameViewer = ({
 
     // Seed the story's opening hour. Only ever written on the opening turn; null reads downstream as the
     // shipped DEFAULT_START_HOUR, so an unreadable answer plays exactly as before this pass existed.
-    if (commit.isOpeningTurn) setStartHour(commit.openingHour);
+    // An authored hour was set when the opening was drawn, and the pass that would answer it did not run.
+    if (commit.isOpeningTurn && commit.openingHour !== null) setStartHour(commit.openingHour);
 
     // What the narration's During AI Output scripts wrote lands now, so the After batch starts from it. Its
     // bar share joins the before box's.
@@ -3324,10 +3486,24 @@ const GameViewer = ({
     else if (extraHours < 0) setGameTime((prev) => prev + extraHours);
     const codeTarget = final.codeMove && final.codeMove !== turn.location?.id ? locations.find((loc) => loc.id === final.codeMove) : undefined;
     if (codeTarget) {
-      changeLocation(codeTarget);
+      // The landing reports this move's Weather Change with the turn's weather below.
+      changeLocation(codeTarget, { reportWeather: false });
       addLogEntry(`Moved to location: ${codeTarget.name}`);
     }
-    const location = codeTarget ?? turn.location;
+    // A Go taken before this point is the turn's move, so "come along" joins it below.
+    const earlyGo = earlyGoRef.current.to;
+    earlyGoRef.current = { pending: false };
+    const location = codeTarget ?? earlyGo ?? turn.location;
+    // The World Weather the turn leaves, after the pass and the nightfall rule. The move up to
+    // here already reported its own change, so this one compares from where the code move started.
+    if (final.weather !== null) {
+      reportWeather(landedWeatherChange({
+        before: weatherRef.current, after: final.weather, from: earlyGo ?? turn.location, to: location,
+        isOpeningTurn: commit.isOpeningTurn, nightfall: final.nightfall,
+      }));
+      weatherRef.current = final.weather;
+      setWeather(final.weather);
+    }
     const meets = final.codeWrites?.entities?.flatMap((write) => (write.kind === 'meet' ? [write.entity] : []));
     if (meets?.length) setMetEntities((met) => withMet(met, meets));
     // Every Unique entity is placed for the turn's end, after the replies and the code moved who they name.
@@ -3365,7 +3541,7 @@ const GameViewer = ({
     const namedWrites = final.codeWrites?.namedWrites;
     if (committedTurnId && namedWrites?.length) {
       const anchor = fullMessageHistoryRef.current.length;
-      setMemoryNotes((prev) => withNamedWrites(prev, memoryDeletedRef.current, committedTurnId, namedWrites, anchor));
+      setMemoryNotes((prev) => withNamedWrites(prev, deletedIdsRef.current, committedTurnId, namedWrites, anchor));
     }
     landMemoryWrites(final.codeWrites);
 
@@ -3469,6 +3645,8 @@ const GameViewer = ({
       destinationCount: destinations.length,
       locationCount: locations.length,
       hasCurrentLocation: !!currentLocation,
+      startHourSet: startHour !== null,
+      weather: turnWeather(),
       writtenNarration,
       attachments: resentAttachments ?? attachments,
       toldActions: told,
@@ -3570,6 +3748,7 @@ const GameViewer = ({
       setChoicesReady(false);
       setSuggestedLocation(null);
       entityOfferRef.current = NO_ENTITY_OFFER;
+      earlyGoRef.current = { pending: false };
       // Stamp a stable id for this turn, written into its assistant JSON (powers the digest apply-guard).
       currentTurnIdRef.current = randomUUID();
       // The attachments leave the action box with the text, and the turn keeps the ones it may carry.
@@ -3756,7 +3935,7 @@ const GameViewer = ({
           ? { queryVec: actionVec, vectorsByKey: embedVectorsRef.current }
           : null;
         const all = characterDiaries
-          ? collectCharacterDiary(fullMessageHistory, name, retrieval ? Number.MAX_SAFE_INTEGER : DIARY_MEMORY_ENTRIES)
+          ? collectCharacterDiary(fullMessageHistory, name, retrieval ? Number.MAX_SAFE_INTEGER : DIARY_MEMORY_ENTRIES, turnTextEditsRef.current)
           : [];
         return retrieval ? selectRelevantDiary(all, retrieval.queryVec, retrieval.vectorsByKey) : all;
       };
@@ -4367,6 +4546,7 @@ const GameViewer = ({
         const health = healthLoss === null ? undefined : stats.find((s) => s.name === "Health");
         const here = scriptLocationRef.current ?? currentLocation;
         const { owners, ownerTurns } = splitOwnerTurns(ownerRows);
+        const scriptWeather = { current: weatherRef.current, allowed: allowedWeatherKinds(worldOverview.weather) };
         const state: SandboxState = {
           stats, enabled, clock,
           gateStats: gateStatsOf({
@@ -4395,6 +4575,7 @@ const GameViewer = ({
           memories: turnMemoriesRef.current ?? scriptMemoriesRef.current,
           notes: liveScene().notes,
           turn: currentTurnRead(),
+          opening: scriptOpeningRef.current(),
           loreToggles: baseLore,
           media: sandboxMediaOf({
             list: worldOverview?.mediaList, overrides: baseMedia, entities: codeEntities.world,
@@ -4407,6 +4588,7 @@ const GameViewer = ({
             ),
           }),
           itemInstances: itemsNow.instances, items: worldItems, slots: worldSlots,
+          weather: scriptWeather,
           ...(worldCurrencies.length ? { money: { currencies: worldCurrencies, placements: worldPlacements } } : {}),
           bodies: {
             world: {
@@ -4574,6 +4756,21 @@ const GameViewer = ({
     const history = fullMessageHistoryRef.current;
     const turnId = latestTurnId(history);
     if (!writes || !turnId) return;
+    if (writes.weather !== undefined) {
+      // The nightfall rule reads the clock where the set lands; the latest turn's snapshot keeps the result.
+      const { gameTime: now, calendar: clockCalendar } = storyClockRef.current;
+      const landedWeather = afterNightfall(writes.weather, isDaylight(now, clockCalendar));
+      reportWeather(landedWeatherChange({
+        before: weatherRef.current, after: landedWeather, from: currentLocationRef.current, to: currentLocationRef.current,
+        isOpeningTurn: false, nightfall: landedWeather !== writes.weather,
+      }));
+      weatherRef.current = landedWeather;
+      setWeather(landedWeather);
+      setGameStates((prev) => {
+        const at = prev.length - 1;
+        return at < 0 ? prev : placeSnapshot(prev, at, { ...prev[at], weather: savedWeather(landedWeather) });
+      });
+    }
     setFullMessageHistory((prev) => {
       const at = prev.findLastIndex((message) => message.role === "assistant");
       const turn = at < 0 ? null : parseTurnContent(prev[at].content);
@@ -4585,8 +4782,8 @@ const GameViewer = ({
     });
     if (writes.pins?.length) setMemoryNotes((prev) => addScriptPins(prev, turnId, writes.pins ?? [], history.length));
     const namedWrites = writes.namedWrites;
-    if (namedWrites?.length) setMemoryNotes((prev) => addNamedWrites(prev, memoryDeletedRef.current, turnId, namedWrites, history.length));
-  }, [setFullMessageHistory, setMemoryNotes, diaryNames, landMemoryWrites]);
+    if (namedWrites?.length) setMemoryNotes((prev) => addNamedWrites(prev, deletedIdsRef.current, turnId, namedWrites, history.length));
+  }, [setFullMessageHistory, setMemoryNotes, setGameStates, setWeather, diaryNames, landMemoryWrites, reportWeather]);
   // The writes of runs that ended while a turn ran: the turn's stream and commit rewrite its message.
   const heldWritesRef = useRef<WorldWrites | undefined>(undefined);
   const landBetweenTurns = useCallback((writes: WorldWrites | undefined) => {
@@ -5535,8 +5732,9 @@ const GameViewer = ({
       runtimeItems,
       readingNames,
       memoryNarration,
+      textEdits: turnTextEdits,
     });
-  }, [passQueue, settledHistory, parseEffectiveTurns, milestoneSelection, memoryPins, isWaitingForAI, sceneImageJob, concurrentTurnRequests, memoryDigests, describeCharacters, characterDiaries, thinkingMode, allEntities, suppressedCharacterNames, runtimeItems, readingNames, memoryNarration]);
+  }, [passQueue, settledHistory, parseEffectiveTurns, milestoneSelection, memoryPins, isWaitingForAI, sceneImageJob, concurrentTurnRequests, memoryDigests, describeCharacters, characterDiaries, thinkingMode, allEntities, suppressedCharacterNames, runtimeItems, readingNames, memoryNarration, turnTextEdits]);
 
   const fullMessageHistoryRef = useRef(fullMessageHistory);
   fullMessageHistoryRef.current = fullMessageHistory;
@@ -5561,32 +5759,50 @@ const GameViewer = ({
     return () => clearTimeout(timer);
   }, [devRoute?.modal, devRoute?.tab, isWaitingForAI, fullMessageHistory, playPrompts]);
 
-  // Regenerate one memory on demand (Memory Manager): re-run the digest prompt on that turn and land the
-  // result in the override layer as AI text — no pin and no importance bump, because the player authored
-  // nothing here; the selector's verdict still governs it. Silent, like every other digest request.
-  // It is a foreground queue job: it waits for running passes, holds the queue, and `signal` cancels it.
-  // Returns false when the turn has nothing to summarize or the call fails, and undefined when canceled.
-  const regenerateMemory = useCallback(async (turnId: string, signal: AbortSignal): Promise<boolean | undefined> => {
-    if (!passQueue) return false;
+  // Regenerate one memory on demand (Memory Manager): re-run the digest prompt on that turn and resolve to the
+  // new text. The window previews it; Keep writes it to the text edit layer. Silent, like every other digest
+  // request. It is a foreground queue job: it waits for running passes, holds the queue, and `signal` cancels it.
+  // Returns null when the turn has nothing to summarize or the call fails, and undefined when canceled.
+  const regenerateMemory = useCallback(async (turnId: string, signal: AbortSignal): Promise<string | null | undefined> => {
+    if (!passQueue) return null;
     try {
-      const run = await passQueue.runForeground(async (queueSignal) => {
+      const run = await passQueue.runForeground(async (queueSignal): Promise<string | null> => {
         // Read at start: a pass that ran first may have written this turn's digest.
         const target = digestTarget(fullMessageHistoryRef.current, turnId);
-        if (!target) return false;
+        if (!target) return null;
         const digest = await sendAiRequestRef.current({ ...buildDigestRequestRef.current(target), signal: queueSignal });
         const trimmed = (digest ?? "").trim();
-        if (!trimmed || queueSignal.aborted || !mounted.current) return false;
+        if (!trimmed || queueSignal.aborted || !mounted.current) return null;
         // The fresh digest replaces the AI's text only; the turn's `memories.append` lines still follow it.
         const codeMemory = parsedTurnById(fullMessageHistoryRef.current, turnId)?.codeMemory;
-        const text = turnMemory({ summary: trimmed, codeMemory }) ?? trimmed;
-        setMemoryEdits((prev) => ({ ...prev, [turnId]: { text, source: 'ai' } }));
-        return true;
+        return turnMemory({ summary: trimmed, codeMemory }) ?? trimmed;
       }, signal);
       return run ? run.value : undefined;
     } catch {
-      return false;
+      return null;
     }
-  }, [passQueue, setMemoryEdits, mounted]);
+  }, [passQueue, mounted]);
+
+  // Regenerate one diary entry on demand (Memories): the background diary pass's request for that turn and name,
+  // run as a foreground queue job like `regenerateMemory`. Resolves the new entry, null on failure, undefined when canceled.
+  const memoryNarrationRef = useRef(memoryNarration);
+  memoryNarrationRef.current = memoryNarration;
+  const regenerateDiary = useCallback(async (turnId: string, name: string, signal: AbortSignal): Promise<string | null | undefined> => {
+    if (!passQueue) return null;
+    try {
+      const run = await passQueue.runForeground(async (queueSignal): Promise<string | null> => {
+        const input = diaryPassInput(fullMessageHistoryRef.current, turnId, name, memoryNarrationRef.current);
+        if (!input) return null;
+        const reply = await sendAiRequestRef.current({ ...buildDiaryRequestRef.current(input.target), signal: queueSignal });
+        const entry = input.scrub(reply ?? "").trim();
+        if (!entry || queueSignal.aborted || !mounted.current) return null;
+        return entry;
+      }, signal);
+      return run ? run.value : undefined;
+    } catch {
+      return null;
+    }
+  }, [passQueue, mounted]);
 
   // Embedding drainer: keep a vector on hand for everything the semantic features score at turn time —
   // turn digests (semanticMemory) and dictionary entries (semanticLore) — so scoring is a sync lookup.
@@ -5615,7 +5831,7 @@ const GameViewer = ({
         const d = wantDigests ? turnMemory(parsed)?.trim() : undefined;
         if (d) wanted.set(vectorKey(d), d);
         if (wantDiaries) {
-          for (const text of Object.values(turnDiaries(parsed))) {
+          for (const text of Object.values(turnDiaries(parsed, turnTextEdits))) {
             const t = text?.trim();
             if (t && t.toLowerCase() !== "nothing notable") wanted.set(vectorKey(t), t);
           }
@@ -5656,7 +5872,7 @@ const GameViewer = ({
         embedDrainingRef.current = false;
       }
     })();
-  }, [semanticMemory, memoryDigests, semanticLore, semanticDiaries, characterDiaries, fullMessageHistory, dictionary, embedDrains]);
+  }, [semanticMemory, memoryDigests, semanticLore, semanticDiaries, characterDiaries, fullMessageHistory, turnTextEdits, dictionary, embedDrains]);
 
   // --- Discovered-character description: player edit + regenerate -----------------------------------
   // A discovered character's description is minted from the single passage that introduced them, so it
@@ -5709,7 +5925,7 @@ const GameViewer = ({
       name,
       sourceTurnId: record?.sourceTurnId,
       source,
-      diaryEntries: source === 'diary' ? collectCharacterDiary(history, name, -1) : undefined,
+      diaryEntries: source === 'diary' ? collectCharacterDiary(history, name, -1, turnTextEditsRef.current) : undefined,
       semantic,
     });
 
@@ -6214,7 +6430,14 @@ const GameViewer = ({
   }, [waitingPersona, personaPending, personaRef, settlePersonaTraits]);
 
   const changeLocation = useCallback(
-    (newLocation: GameLocation) => {
+    (newLocation: GameLocation, options: { reportWeather?: boolean } = {}) => {
+      if (options.reportWeather !== false) {
+        reportWeather(landedWeatherChange({
+          before: weatherRef.current, after: weatherRef.current, from: currentLocationRef.current, to: newLocation,
+          isOpeningTurn: !isGameStarted, nightfall: false,
+        }));
+      }
+      currentLocationRef.current = newLocation;
       setCurrentLocation(newLocation);
       placeCast(positionWorldAt(storyNow, newLocation.id));
       // Read in the updater, so followers a move offer adds after this call keep their rows.
@@ -6226,7 +6449,7 @@ const GameViewer = ({
         setAmbientSound(null);
       }
     },
-    [setCurrentLocation, placeCast, positionWorldAt, storyNow, setVisibleEntities, currentFollowers, allEntities],
+    [setCurrentLocation, placeCast, positionWorldAt, storyNow, setVisibleEntities, currentFollowers, allEntities, reportWeather, isGameStarted],
   );
   /** The travel gate from where the player stands (Q3). */
   const canEnterFromHere = useCallback((id: string) => inPlay.canEnter(currentLocation?.id, id), [inPlay, currentLocation]);
@@ -6268,9 +6491,11 @@ const GameViewer = ({
       rebaseRightDots();
 
       // New game, once: a loaded save returned above. The fold reads the authored world, chips and all.
+      const ids = idLog();
+      openingIdsRef.current = ids;
       const opening = openingFold(getWorldData(), { traits: initialTraits, owned: initialOwnedTraits, options: initialOptionValues }, {
         ...(initialPersona ?? { ref: { source: 'none' } }), characters: initialCharacters ?? [],
-      });
+      }, ids.newId);
       const acquired = opening.state.ownerTraits.acquired;
       const seedLibrary = opening.state.ownerTraits.library ?? [];
       newPlaythroughRef.current = true;
@@ -6317,7 +6542,8 @@ const GameViewer = ({
         location: authoredLocation, stats: opening.traitState.stats, placeholders, rolls: sessionRolls,
       }).world;
       if (location && authoredLocation) {
-        changeLocation(location);
+        // A start fires no Weather Change.
+        changeLocation(location, { reportWeather: false });
         // A log line is frozen the moment it is written.
         addLogEntry(`Starting in location: ${resolveWith(openingPins, authoredLocation.name)}`);
       }
@@ -6342,8 +6568,7 @@ const GameViewer = ({
       setSessionPersona(personaPick.libraryEntity ?? null);
       setEntityImageIndex({});
       setMilestoneSelection(null);
-      setMemoryEdits({});
-      setMemoryDeleted([]);
+      setTurnTextEdits({});
       setMemoryNotes([]);
 
       // Seed the entry-step characters into the starting location as runtime-only entities (never written
@@ -6386,6 +6611,12 @@ const GameViewer = ({
         ...newOpeningSession(), drawn: { opening: drawn.opening, ownerId: drawn.ownerId }, shown: drawn.shown,
         startLocationId: location?.id ?? null,
       };
+      setDrawnOpening(drawnOpeningKey(drawn));
+      // Set before page one is written, so its clock line carries the authored hour.
+      applyResolvedStart(drawn.opening, worldOverview, { setStartHour, setWeather, setStartWeatherSet });
+      clearWeatherChange();
+      // Placement picked this Opening under the world defaults; the traits settle again under its own start.
+      settleStartUnder(drawn);
       const openingText = resolveOpening(drawn.opening.text, {
         extraPins: openingPins, persona: drawnPersona, rolls: openingRolls, libraryAdditions: [...picked, ...libraryBooks], owner: drawnOwner,
       });
@@ -6440,6 +6671,7 @@ const GameViewer = ({
     setRuntimeDictionaries,
     setPersonaRef,
     setOpeningTurnAction,
+    setDrawnOpening,
     setSessionPersona,
     setSessionLibraryAdditions,
     setDiscoveredEntities,
@@ -6450,8 +6682,7 @@ const GameViewer = ({
     setEntityVisualPreference,
     setEntityImageIndex,
     setMilestoneSelection,
-    setMemoryEdits,
-    setMemoryDeleted,
+    setTurnTextEdits,
     setMemoryNotes,
     rebaseRightDots,
   ]);
@@ -6627,6 +6858,12 @@ const GameViewer = ({
           }
           changeLocation(suggestedLocation);
           addLogEntry(`Moved to location: ${suggestedLocation.name}`);
+          if (earlyGoRef.current.pending) {
+            // The turn still commits; it joins its replies to this move.
+            earlyGoRef.current = { pending: true, to: suggestedLocation };
+            setSuggestedLocation(null);
+            return;
+          }
           const offer = entityOfferRef.current;
           entityOfferRef.current = NO_ENTITY_OFFER;
           if (hasEntityOffer(offer)) {
@@ -6682,6 +6919,9 @@ const GameViewer = ({
         setSelectedStranger({ entityId, label });
       }}
       onRegenerateMemory={regenerateMemory}
+      onRegenerateDiary={regenerateDiary}
+      memoriesRequest={memoriesRequest}
+      onMemoriesOpened={clearMemoriesRequest}
       narrationPrompt={systemPrompt}
       requestedTab={placement === 'drawer' ? leftTab : surfaceNav.tab('gameViewer')}
       requestKey={surfaceNav.key}
@@ -6713,7 +6953,7 @@ const GameViewer = ({
     };
     return {
       cardRows: mentionCardRows(view, presenceById, {
-        imageOf: (entity) => visibleImages(entity, liveGate, worldOverview.mediaList, mentionMediaOverrides.entity(entity.id, 'image'))[0]?.data,
+        imageOf: (entity) => visibleImages(entity, liveGate, worldOverview.mediaList, mentionMediaOverrides.entityPicture(entity.id))[0]?.data,
         describe: (entity) => (entity.strangerDescription ? resolveEntityText(entity, entity.strangerDescription) : ''),
       }),
       pickBase: pickListBase(view, presenceById, metEntities),
@@ -6749,7 +6989,8 @@ const GameViewer = ({
       passage,
       entry: mentionReadings[turnId],
       corrections: correctionsRef.current[turnId]?.corrections ?? [],
-      names: contributionNames(allEntities, personaEntity),
+      entities: allEntities,
+      persona: personaEntity,
     });
   }, [fullMessageHistory, contributeAccess, worldId, mentionReadings, allEntities, personaEntity]);
   const { corrected, asks: asksContribute, answerContribute } = useCorrectionContribution(
@@ -6901,8 +7142,42 @@ const GameViewer = ({
   const viewLocation = isViewingPast
     ? (locations.find((l) => l.id === viewLocationId) ?? currentLocation)
     : currentLocation;
-  const backdrop = useLocationBackdrop(viewLocation);
+  const { picture: backdrop, mask: backdropMask } = useLocationBackdrop(viewLocation);
   const mapBackdrop = useMapBackdrop(worldOverview);
+  // The dev weather bar's backdrop override draws with no mask.
+  const weatherBg = weatherView({
+    weatherOn,
+    worldWeather: viewWeather,
+    sheltered: !!viewLocation?.sheltered,
+    locationArt: locationBackground && !!backdrop && !devBackdrop,
+    mask: backdropMask,
+    daylight: isDaylight(viewGameTime, calendar),
+    background: weatherBackground,
+    foreground: false,
+    reducedMotion,
+    change: null,
+  }).background;
+  // The foreground follows the live game, not the paged turn.
+  const weatherFg = weatherView({
+    weatherOn,
+    worldWeather: weather,
+    sheltered: !!currentLocation?.sheltered,
+    locationArt: false,
+    mask: undefined,
+    daylight: isDaylight(gameTime, calendar),
+    background: false,
+    foreground: weatherForeground,
+    reducedMotion,
+    change: weatherChange?.change ?? null,
+  }).foreground;
+  if (import.meta.env.DEV) fireWeatherRef.current = (kind) => {
+    reportWeather(landedWeatherChange({
+      before: weatherRef.current, after: kind, from: currentLocationRef.current, to: currentLocationRef.current,
+      isOpeningTurn: false, nightfall: false,
+    }));
+    weatherRef.current = kind;
+    setWeather(kind);
+  };
 
   // Menu save/load handlers, extracted so the desktop (header) and mobile (tab-row) MenuModal instances share them.
   const handleMenuSave = (name: string, opts?: { overwriteId?: string; includeSceneImages?: boolean }) =>
@@ -6910,6 +7185,7 @@ const GameViewer = ({
       includeSceneImages: opts?.includeSceneImages,
     });
   const handleMenuLoad = async (id: string, targetWorldId?: string) => {
+    clearWeatherChange();
     // A render or a background pass from the outgoing session must not finish into the loaded one.
     cancelSceneImage();
     passSessionRef.current += 1;
@@ -6918,6 +7194,8 @@ const GameViewer = ({
     unlandedListRef.current = null;
     // The loaded save draws its own opening on first need, with nothing shown yet.
     openingSessionRef.current = newOpeningSession();
+    // The loaded save keeps its own traits, so no new-game settle applies to it.
+    openingIdsRef.current = null;
     // A save from another (installed) world: swap GameData to that world first, then restore the save against
     // its locations — otherwise the save would run inside the current world's shell.
     if (targetWorldId && targetWorldId !== (worldId ? String(worldId) : undefined)) {
@@ -6965,11 +7243,30 @@ const GameViewer = ({
       data-game-raised-panels={!isMobile && !uiHidden ? "" : undefined}
       {...GAME_VIEW_PROPS}
     >
-      {locationBackground && (
+      {(locationBackground || devBackdrop) && (
         <LocationBackdrop
-          image={backdrop}
+          image={devBackdrop?.data ?? backdrop}
           overlay={backgroundOverlay}
           overlayHidden={uiHidden}
+        />
+      )}
+      <WeatherBackground
+        kind={weatherBg.kind}
+        mode={weatherBg.mode}
+        plain={!devBackdrop && (!locationBackground || !backdrop)}
+        mask={weatherBg.mask}
+        art={backdrop && (isLayeredPicture(backdrop) ? backdrop.canvas : backdrop)}
+      />
+      <WeatherForeground kind={weatherFg} play={weatherChange?.seq ?? 0} />
+      {/* DEV: `#dev?…&weatherBar` shows a bar that steps through every weather, flips day and night and swaps backdrop art. */}
+      {import.meta.env.DEV && window.location.hash.includes('weatherBar') && (
+        <DevWeatherBar
+          kind={weather}
+          onKind={(kind) => fireWeatherRef.current(kind)}
+          day={isDaylight(gameTime, calendar)}
+          onToggleDay={() => setGameTime((t) => t + (calendar?.hoursPerDay ?? 24) / 2)}
+          backdrop={devBackdrop?.name ?? null}
+          onNextBackdrop={nextDevBackdrop}
         />
       )}
       {/* Above the location art, behind the panels and buttons. Windows desktop only. */}
@@ -7107,6 +7404,7 @@ const GameViewer = ({
               onSave: (text) => updateDiscoveredDescription(found.id, text),
               onRegenerate: (signal) => regenerateDiscoveredDescription(found, signal),
             } : undefined}
+            diary={found ? { count: readEntryCount(popupDiaries, found.name), onOpen: () => openMemories({ diary: found.name }) } : undefined}
           />
         );
       })()}

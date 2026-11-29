@@ -183,14 +183,39 @@ The story keeps your recent turns word for word and carries older turns as short
 | | |
 |---|---|
 | **Edit This Memory** | Rewrite a memory in your own words. The story always keeps your version. |
-| **Have the Story Write This Memory Again** | The story summarizes that turn again. The new text carries a **Rewritten** badge. |
+| **Have the Story Write This Memory Again** | The story summarizes that turn again and shows the new text with the text it replaces. **Keep** stores it with a **Rewritten** badge. **Discard** leaves the memory as it was. |
 | **Pin This Memory** / **Forget This Memory** | Keep a memory the story let go, or let go of one it kept. **Clear the Pin and Let the Story Decide** gives the decision back to the story. |
 | **Delete This Memory** | Removes a memory. Select the **Deleted** chip, then **Restore This Memory**, to bring it back. |
 | **Add Memory** | Writes a memory for something that never happened in a turn. The story never judges yours. |
 
 **Edits and deletions can be undone.** The story's own summary is always kept under what you write. **Revert to the Original** restores one memory's wording.
 
-**Reset All My Changes** puts every memory back the way the story had it. The memories you wrote stay. You can't undo a reset.
+**Reset All My Changes** works on the open view. You can't undo a reset.
+
+- On **Story**, it puts every memory back the way the story had it. The memories you wrote stay.
+- On a diary, it puts only that diary back.
+
+**Character diaries**
+
+With **Character Diaries** on, each character keeps a first-person diary. The list beside your memories shows **Story** first, then one diary for each character, in the order they first wrote. On mobile, the list is under **Sections**.
+
+- A diary shows its entries oldest first. Each entry names its turn, with that turn's memory above it.
+- A **Script** badge marks a line the world's script wrote. You can't change it.
+- Entries that say *Nothing notable* are hidden. Turn on **Show Hidden Entries** to see them, faded.
+- Search looks only in the open diary.
+
+Change an entry, and the character acts on your version from the next turn:
+
+| | |
+|---|---|
+| **Edit This Entry** | Rewrite what the character remembers. An entry that said *Nothing notable* becomes a real one. |
+| **Have** *name* **Write This Entry Again** | The character writes that entry again and shows it with the text it replaces. **Keep** stores it. **Discard** leaves the entry as it was. |
+| **Delete This Entry** | The character forgets it. Turn on **Show Hidden Entries**, then select **Restore This Entry**, to bring it back. |
+| **Revert to the Original** | Puts back what the character first wrote. |
+
+If you edit a turn's story text, your edits to that turn's diary entries go away. Entries you deleted stay deleted.
+
+Turn **Character Diaries** off, and the diaries your save already has still show here, with a note. Characters write no new entries.
 
 Memories under the **Recent** line still go to the AI word for word. A pin on one of them matters only after it ages out.
 

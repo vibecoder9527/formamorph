@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { Entity } from '@/types';
+import type { Entity, MediaList, Stat } from '@/types';
 
 // A card export normally runs a canvas encode and a WebP container write; stub both so these tests cover
 // only what a linked portrait changes.
@@ -21,11 +21,29 @@ vi.mock('./entityCard', async (importOriginal) => ({
 const morphCardImage = vi.fn(async () => 'data:image/webp;base64,ART');
 vi.mock('./morphArtCanvas', () => ({ morphCardImage: (...a: unknown[]) => morphCardImage(...(a as [])) }));
 
+// The browser's canvas is absent here: flattening reads 1×1 pixels named by each data URL's payload.
+const PIXELS: Record<string, number[]> = { BODY: [200, 100, 50, 255], FACE: [255, 255, 255, 255] };
+const writeQualities: number[] = [];
+const rasterIO = {
+  size: async () => ({ width: 1, height: 1 }),
+  read: async (data: string) => ({ width: 1, height: 1, data: new Uint8ClampedArray(PIXELS[data.slice(data.indexOf(',') + 1)]) }),
+  write: async (raster: { data: Uint8ClampedArray }, quality: number) => {
+    writeQualities.push(quality);
+    return `data:image/png;base64,${btoa(Array.from(raster.data).join('.'))}`;
+  },
+};
+vi.mock('./layeredFlatten', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./layeredFlatten')>();
+  return { ...real, pictureFile: (picture: Parameters<typeof real.pictureFile>[0], _io?: unknown, quality?: number) => real.pictureFile(picture, rasterIO, quality) };
+});
+
 const { exportEntityCard } = await import('./entityFile');
+const { FLAT_LOSSLESS, FLAT_LOSSY } = await import('./layeredFlatten');
 
 const entity = (images: string[]): Entity => ({ id: 'e1', name: 'Mara', images: images.map((data) => ({ data })) });
 
 beforeEach(() => {
+  writeQualities.length = 0;
   fetchAsDataUrl.mockReset();
   morphCardImage.mockClear();
   // exportEntityCard reads the final data URL's bytes back through fetch().
@@ -86,5 +104,57 @@ describe('exportEntityCard with no portrait', () => {
   it('never draws art for an entity that has a portrait', async () => {
     await exportEntityCard(entity(['data:image/webp;base64,ALREADY']));
     expect(morphCardImage).not.toHaveBeenCalled();
+  });
+});
+
+describe('exportEntityCard with a Layered Image first', () => {
+  const media: MediaList = {
+    body: { id: 'body', name: 'Body', kind: 'image', data: 'data:image/png;base64,BODY' },
+    face: { id: 'face', name: 'Face', kind: 'image', data: 'data:image/png;base64,FACE' },
+    rig: { id: 'rig', name: 'Rig', kind: 'layered', layers: [
+      { id: 'b', name: 'Body', variants: [{ mediaId: 'body' }] },
+      // Face shows while Mood is over 5, read at the entity's start.
+      { id: 'f', name: 'Face', tint: '#00ff00', blend: 'multiply', opacity: 0.5, variants: [{ mediaId: 'face', requires: [{ all: [{ kind: 'stat', id: 'mood', operator: '>', value: 5, unit: 'raw' }] }] }] },
+    ] },
+  };
+
+  const mara = (mood: number): Entity => ({
+    id: 'e1', name: 'Mara', stats: [{ id: 'mood', name: 'Mood', min: 0, max: 10, value: mood } as Stat], images: [{ mediaId: 'rig' }, { mediaId: 'body' }],
+  });
+
+  it("draws the card from the flattened picture under the entity's starting values, tint and blend included", async () => {
+    await exportEntityCard(mara(8), [], {}, undefined, undefined, undefined, media);
+    // White tinted green multiplies Body to (0, 100, 0); at half opacity over Body: (100, 100, 25).
+    expect(fetch).toHaveBeenCalledWith(`data:image/webp;base64,${btoa('100.100.25.255')}`);
+  });
+
+  it('leaves out a Variant whose rule fails at the start', async () => {
+    await exportEntityCard(mara(2), [], {}, undefined, undefined, undefined, media);
+    expect(fetch).not.toHaveBeenCalledWith(`data:image/webp;base64,${btoa('100.100.25.255')}`);
+  });
+
+  it('draws the card from the first slot that draws, as the tile does', async () => {
+    const withEmpty: MediaList = { ...media, empty: { id: 'empty', name: 'Empty', kind: 'layered', layers: [{ id: 'l', name: 'Layer', variants: [] }] } };
+    await exportEntityCard({ id: 'e1', name: 'Mara', images: [{ mediaId: 'empty' }, { mediaId: 'body' }] }, [], {}, undefined, undefined, undefined, withEmpty);
+    expect(fetch).toHaveBeenCalledWith('data:image/webp;base64,BODY');
+    expect(morphCardImage).not.toHaveBeenCalled();
+  });
+});
+
+describe('exportEntityCard with a Layered Image', () => {
+  const media: MediaList = {
+    body: { id: 'body', name: 'Body', kind: 'image', data: 'data:image/webp;base64,BODY' },
+    face: { id: 'face', name: 'Face', kind: 'image', data: 'data:image/webp;base64,FACE' },
+    rig: { id: 'rig', name: 'Rig', kind: 'layered', layers: [
+      { id: 'l1', name: 'Body', variants: [{ mediaId: 'body' }] },
+      { id: 'l2', name: 'Face', variants: [{ mediaId: 'face' }] },
+    ] },
+  };
+
+  it('flattens the card picture lossless, not at the lossy thumbnail quality', async () => {
+    await exportEntityCard({ id: 'e1', name: 'Mara', images: [{ mediaId: 'rig' }] }, undefined, {}, undefined, undefined, undefined, media);
+
+    expect(writeQualities).toEqual([FLAT_LOSSLESS]);
+    expect(FLAT_LOSSLESS).not.toBe(FLAT_LOSSY);
   });
 });

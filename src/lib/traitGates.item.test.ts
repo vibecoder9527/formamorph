@@ -4,7 +4,7 @@ import { gateOf, gateStates, requirementOptions, sameRequirement, settle, type G
 import { buildEntityCardData, parseEntityCardData } from './entityFile';
 import { itemRuleStates } from './imageVisibility';
 import { gateLine } from './traitGateLine';
-import { itemHostStatSections } from './requirementStatOptions';
+import { requirementTargets } from './requirementTargets';
 import { bindOwnedTraits, portableOwnedTraits, traitWorldOf } from './portableTraits';
 import { scoped, type OwnerId } from './scope';
 
@@ -90,7 +90,7 @@ describe('item Conditions', () => {
 
   it('reads in the gate line and compares by status', () => {
     const state = gateOf(gateStates(input([gated(ring('equipped', { owner: { kind: 'entity', id: 'ash' } }))], [])), null, 'Curse');
-    expect(state?.rows[0].conditions[0]).toMatchObject({ text: 'Ash: equipping Cursed Ring', unresolved: false, holds: false });
+    expect(state?.rows[0].conditions[0]).toMatchObject({ clause: 'Ash has equipped Cursed Ring', unresolved: false, holds: false });
     expect(sameRequirement(ring('owned'), ring('equipped'))).toBe(false);
     expect(sameRequirement(ring('owned'), ring('owned'))).toBe(true);
   });
@@ -100,16 +100,17 @@ describe('item Conditions', () => {
     const hiddenOnly = [instance('a', { kind: 'you' }, { visibility: 'hidden' })];
     expect(unlocked(ring(), hiddenOnly)).toBe(true);
     expect(line(hiddenOnly)).toBeNull();
-    expect(line([instance('a', { kind: 'you' })])).toBe('Unlocked by owning Cursed Ring');
-    expect(line([instance('a', { kind: 'you' }, { visibility: 'hidden' }), instance('b', { kind: 'you' })])).toBe('Unlocked by owning Cursed Ring');
+    expect(line([instance('a', { kind: 'you' })])).toBe('Unlocked by: the player owns Cursed Ring.');
+    expect(line([instance('a', { kind: 'you' }, { visibility: 'hidden' }), instance('b', { kind: 'you' })])).toBe('Unlocked by: the player owns Cursed Ring.');
   });
 
   it('offers each item as owned, and as equipped when it fits a slot', () => {
-    const { items } = requirementOptions({ ...input([T('Curse')], []), }, 'Curse');
+    const gate = input([T('Curse')], []);
+    const { items } = requirementOptions(gate);
     expect(items?.map((o) => [o.label, o.requirement.kind === 'item' && o.requirement.status])).toEqual([
       ['Cursed Ring', 'owned'], ['Cursed Ring', 'equipped'], ['Cup', 'owned'],
     ]);
-    expect(items?.[0].owners.map((o) => o.name)).toEqual(['Persona', 'Ash']);
+    expect(requirementTargets(gate, { kind: 'world' }).owners.get('item:ring')).toEqual([undefined, { kind: 'you' }, { kind: 'entity', id: 'ash', name: 'Ash' }]);
   });
 });
 
@@ -157,31 +158,31 @@ describe('item Condition State and identity (Q22, Q45)', () => {
   });
 
   it('reads the checks in parentheses after the name', () => {
-    const text = (req: ItemRequirement) => gateOf(gateStates(input([gated(req)], [])), null, 'Curse')?.rows[0].conditions[0].text;
-    expect(text(lantern('owned', { state: 'lit' }))).toBe('owning Cursed Ring (lit)');
-    expect(text(lantern('equipped', { identity: 'unidentified' }))).toBe('equipping Cursed Ring (unidentified)');
-    expect(text(lantern('owned', { state: 'lit', identity: 'unidentified', not: true }))).toBe('not owning Cursed Ring (lit, unidentified)');
+    const text = (req: ItemRequirement) => gateOf(gateStates(input([gated(req)], [])), null, 'Curse')?.rows[0].conditions[0].clause;
+    expect(text(lantern('owned', { state: 'lit' }))).toBe('the player owns Cursed Ring (lit)');
+    expect(text(lantern('equipped', { identity: 'unidentified' }))).toBe('the player has equipped Cursed Ring (unidentified)');
+    expect(text(lantern('owned', { state: 'lit', identity: 'unidentified', not: true }))).toBe("the player doesn't own Cursed Ring (lit, unidentified)");
   });
 
   describe('the unidentified face', () => {
     const masked = { reader: 'player' as const, worldItems: [{ id: 'ring', name: 'Cursed Ring', unidentifiedName: 'Plain Ring' }] };
     const text = (instances: ItemInstance[], extra: Partial<GateInput> = masked) =>
-      gateOf(gateStates(input([gated(ring())], instances, extra)), null, 'Curse')?.rows[0].conditions[0].text;
+      gateOf(gateStates(input([gated(ring())], instances, extra)), null, 'Curse')?.rows[0].conditions[0].clause;
 
     it('names the unidentified face while the owner holds no identified instance', () => {
-      expect(text([])).toBe('owning Plain Ring');
-      expect(text([held('a', { unidentified: true })])).toBe('owning Plain Ring');
-      expect(text([held('a', { unidentified: true }), held('b', undefined)])).toBe('owning Cursed Ring');
+      expect(text([])).toBe('you own Plain Ring');
+      expect(text([held('a', { unidentified: true })])).toBe('you own Plain Ring');
+      expect(text([held('a', { unidentified: true }), held('b', undefined)])).toBe('you own Cursed Ring');
     });
 
     it('ignores a hidden identified instance and another owner\'s identified instance', () => {
-      expect(text([held('a', undefined, { visibility: 'hidden' })])).toBe('owning Plain Ring');
-      expect(text([instance('a', { kind: 'entity', id: 'ash' })])).toBe('owning Plain Ring');
+      expect(text([held('a', undefined, { visibility: 'hidden' })])).toBe('you own Plain Ring');
+      expect(text([instance('a', { kind: 'entity', id: 'ash' })])).toBe('you own Plain Ring');
     });
 
     it('keeps the true name for the author and for an item with no unidentified face', () => {
-      expect(text([], { ...masked, reader: 'author' })).toBe('owning Cursed Ring');
-      expect(text([], { reader: 'player' })).toBe('owning Cursed Ring');
+      expect(text([], { ...masked, reader: 'author' })).toBe('the player owns Cursed Ring');
+      expect(text([], { reader: 'player' })).toBe('you own Cursed Ring');
     });
   });
 
@@ -211,12 +212,12 @@ describe('item rules', () => {
     expect(itemRuleStates(base, at, [{ all: [ring('owned', { owner: { kind: 'entity', id: 'ash' } })] }])[0].holds).toBe(true);
   });
 
-  it('offers one Item Owner section for stats, with no separate Global section', () => {
+  it('offers one Item Owner page for stats, with no separate Global page', () => {
     const stats = scoped<GateStatSet>({ gold: { name: 'Gold', value: 1, min: 0, max: 9 } }, { ash: { grit: { name: 'Grit', value: 1, min: 0, max: 9 } } });
-    const sections = itemHostStatSections({ owners: [], entities: [{ id: 'ash', name: 'Ash' }], stats });
-    expect(sections[0]).toMatchObject({ owner: 'Item Owner', own: true });
-    expect(sections[0].options.map((o) => o.label).sort()).toEqual(['Gold', 'Grit']);
-    expect(sections.some((s) => s.owner === 'Global')).toBe(false);
+    const { pages } = requirementTargets({ global: { traits: [], groups: [] }, owners: [], entities: [{ id: 'ash', name: 'Ash' }], stats }, { kind: 'item' });
+    expect(pages[0]).toMatchObject({ heading: 'Item Owner', own: true });
+    expect(pages[0].options.map((o) => o.label).sort()).toEqual(['Gold', 'Grit']);
+    expect(pages.some((p) => p.heading === 'Global')).toBe(false);
   });
 });
 

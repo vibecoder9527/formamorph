@@ -13,10 +13,12 @@ import { ModelUpload, SoundUpload } from '../lib/UtilityComponents';
 import { isMediaRef } from '@/lib/mediaList';
 import { MediaSoundSlot } from './MediaSoundSlot';
 import { IMAGE_CAPS } from '../lib/imageOptim';
-import { entityImages, galleryLinks } from '../lib/entityImages';
+import { galleryLinks } from '../lib/entityImages';
 import { useLinkedGallery } from '@/lib/useLinkedGallery';
+import { useEntityLookReads } from '@/contexts/RuleSourceContext';
 import { ImageGallery, ImageTags, ImageWidget, type GalleryFrameProps } from './ImageTagsField';
-import type { GalleryMedia } from '@/lib/mediaGallery';
+import { composedPictures, embeddedGalleryView, relinkEmbeddedGallery, type GalleryMedia } from '@/lib/mediaGallery';
+import type { LayeredPicture } from '@/lib/layeredImages';
 import { useEditorMode } from '@/lib/editorMode';
 import { labelPlaceholders } from '@/lib/placementLetters';
 import { randomUUID } from '@/lib/uuid';
@@ -370,20 +372,38 @@ type EntityImageWidgetProps = DescribedFieldGroupProps & {
 };
 
 export const EntityImageWidget = ({ linked, ...props }: EntityImageWidgetProps) =>
-  (linked ? <LinkedEntityImageWidget {...props} /> : (
-    <EntityImageBody {...props} images={entityImages(props.value)} onImagesChange={(list) => props.onChange('images', list)} />
-  ));
+  (linked ? <LinkedEntityImageWidget {...props} /> : <EmbeddedEntityImageWidget {...props} />);
+
+/** The entity whose starting values the widget's Layered Images read: none for another host, such as an item. */
+const lookEntityId = ({ ruleHost, value }: Omit<EntityImageWidgetProps, 'linked'>): string | undefined =>
+  (ruleHost ? (ruleHost.kind === 'entity' ? ruleHost.id : undefined) : value.id);
+
+const EmbeddedEntityImageWidget = (props: Omit<EntityImageWidgetProps, 'linked'>) => {
+  const reads = useEntityLookReads(lookEntityId(props));
+  return (
+    <EntityImageBody
+      {...props}
+      images={embeddedGalleryView(galleryLinks(props.value))}
+      pictures={composedPictures(galleryLinks(props.value), undefined, reads)}
+      onImagesChange={(list) => props.onChange('images', relinkEmbeddedGallery(galleryLinks(props.value), list))}
+    />
+  );
+};
 
 const LinkedEntityImageWidget = (props: Omit<EntityImageWidgetProps, 'linked'>) => {
   const { value, onChange, placeholders = [] } = props;
   const write = useCallback((links: GalleryLink[]) => onChange('images', links), [onChange]);
-  const gallery = useLinkedGallery(galleryLinks(value), write, labelPlaceholders(value.name, placeholders));
+  const reads = useEntityLookReads(lookEntityId(props));
+  // Entity galleries take Layered Images.
+  const gallery = useLinkedGallery(galleryLinks(value), write, labelPlaceholders(value.name, placeholders), { layered: true, reads });
   return <EntityImageBody {...props} {...gallery} />;
 };
 
 const EntityImageBody = ({
-  value, onChange, placeholders = [], ownerId, children, frame, imageId = `entity-image-${value.id}`, ruleHost, images, onImagesChange, media,
-}: Omit<EntityImageWidgetProps, 'linked'> & { images: GalleryImage[]; onImagesChange: (next: GalleryImage[]) => void; media?: GalleryMedia }) => {
+  value, onChange, placeholders = [], ownerId, children, frame, imageId = `entity-image-${value.id}`, ruleHost, images, onImagesChange, media, pictures,
+}: Omit<EntityImageWidgetProps, 'linked'> & {
+  images: GalleryImage[]; onImagesChange: (next: GalleryImage[]) => void; media?: GalleryMedia; pictures?: ReadonlyMap<string, LayeredPicture>;
+}) => {
   const entityHost = useEntityRuleHost(value.id);
   return (
     <ImageWidget
@@ -392,6 +412,7 @@ const EntityImageBody = ({
       images={images}
       onImagesChange={onImagesChange}
       media={media}
+      pictures={pictures}
       slots={Infinity}
       imageId={imageId}
       cap={IMAGE_CAPS.entity}

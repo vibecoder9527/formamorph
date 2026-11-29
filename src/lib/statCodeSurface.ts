@@ -49,15 +49,30 @@ export const TURN_MEMBERS: readonly SurfaceEntry[] = readOnlyEntries([
   { name: 'choices', detail: 'string[]', info: 'The choices the player sees this turn, in order. It’s empty until After the AI, and when choices are off. Between turns, the last turn’s choices.' },
 ]);
 
+/** The members of `opening`: the opening that started the playthrough. Read-only. */
+export const OPENING_MEMBERS: readonly SurfaceEntry[] = readOnlyEntries([
+  { name: 'category', detail: 'string', info: 'Always "opening", the kind of entry this is' },
+  { name: 'id', detail: 'string', info: 'Unique id of the opening within its owner’s list' },
+  { name: 'name', detail: 'string | null', info: 'Name of the opening, or null when it has none' },
+  { name: 'owner', detail: 'object | null', info: 'The entities or locations entry the opening belongs to, or null for one of the world’s own. Its category tells which.' },
+  { name: 'kind', detail: 'string', info: '"action" for an Opening Action, "narration" for an Opening Narration' },
+  { name: 'self', detail: 'boolean', info: 'True for a Self Opening, written for playing as its owner' },
+  { name: 'time', detail: 'string | null', info: 'The opening’s Time, or null when it uses the world’s Default Time' },
+  { name: 'weather', detail: 'string | null', info: 'The opening’s Weather, or null when it uses the world’s Default Weather' },
+  { name: 'text', detail: 'string', info: 'Text of the opening, its placeholders filled in as the player saw it' },
+]);
+
 /** `turn`'s members in an After the AI script, where `choices` takes a write (Q21). */
 export const AFTER_TURN_MEMBERS: readonly SurfaceEntry[] = withAccess(TURN_MEMBERS, ['choices'], 'writable');
 
 const LOCATION_IMAGE_INFO = 'Name of the image the location shows first, or null; assign an image’s name to show it';
+const LAYERS_INFO = 'The Layers of the Layered Image it shows, by name; each has a variant, opacity and tint';
 const LOCATION_AMBIENCE_INFO = 'Name of the sound the location plays as ambience, or null; assign a sound’s name to play it';
 
 /** The members of one entry in `locations`. Only `image` and `ambience` take a write. */
 export const LOCATION_ENTRY_FIELDS: readonly SurfaceEntry[] = withAccess([
   { name: 'id', detail: 'string', info: 'Unique id of the location' },
+  { name: 'category', detail: 'string', info: 'Always "location", the kind of entry this is' },
   { name: 'name', detail: 'string', info: 'Code name of the location' },
   { name: 'description', detail: 'string', info: 'Full AI description of the location, its placeholders filled in' },
   { name: 'summary', detail: 'string', info: 'Short AI summary of the location, its placeholders filled in' },
@@ -69,6 +84,7 @@ export const LOCATION_ENTRY_FIELDS: readonly SurfaceEntry[] = withAccess([
   { name: 'items', detail: 'array', info: 'The Item Instances lying at the location, each with the fields of an Item Instance entry' },
   { name: 'image', detail: 'string | null', info: LOCATION_IMAGE_INFO },
   { name: 'ambience', detail: 'string | null', info: LOCATION_AMBIENCE_INFO },
+  { name: 'layers', detail: 'object', info: LAYERS_INFO },
 ], ['image', 'ambience'], 'writable');
 
 /** The members of one entry in a location's `exits`. */
@@ -82,6 +98,7 @@ export const LOCATION_EXIT_FIELDS: readonly SurfaceEntry[] = readOnlyEntries([
 /** The members of `location`: the fields of a `locations` entry for the turn's location, and the move. */
 export const LOCATION_MEMBERS: readonly SurfaceEntry[] = withAccess([
   { name: 'id', detail: 'string', info: 'Unique id of the location the turn is at, or empty in a world with no location' },
+  { name: 'category', detail: 'string', info: 'Always "location", the kind of entry this is' },
   { name: 'name', detail: 'string', info: 'Code name of the location the turn is at, or empty in a world with no location' },
   { name: 'description', detail: 'string', info: 'Full AI description of the location the turn is at, its placeholders filled in' },
   { name: 'summary', detail: 'string', info: 'Short AI summary of the location the turn is at, its placeholders filled in' },
@@ -93,13 +110,15 @@ export const LOCATION_MEMBERS: readonly SurfaceEntry[] = withAccess([
   { name: 'items', detail: 'array', info: 'The Item Instances lying at the turn’s location, each with the fields of an Item Instance entry' },
   { name: 'image', detail: 'string | null', info: LOCATION_IMAGE_INFO },
   { name: 'ambience', detail: 'string | null', info: LOCATION_AMBIENCE_INFO },
+  { name: 'layers', detail: 'object', info: LAYERS_INFO },
   { name: 'move', detail: '(nameOrId) => void', info: 'Moves the turn to a location of the world, in place of the AI’s move. A name the world has no location for stops the script with an error.' },
 ], ['image', 'ambience'], 'writable');
 
 /** The members of `world`. */
 export const WORLD_MEMBERS: readonly SurfaceEntry[] = withAccess([
   { name: 'music', detail: 'string | null', info: 'Name of the sound playing as the world’s music, or null; assign a sound’s name to play it' },
-], ['music'], 'writable');
+  { name: 'weather', detail: 'string', info: 'The World Weather: "clear", "rain", "snow", "storm", "blizzard", "hail", "fog", "sandstorm", "ashfall", "fallingLeaves" or "brightSun". Assign an allowed kind to change it; the change applies when the turn ends.' },
+], ['music', 'weather'], 'writable');
 
 /** The verbs on `memories`: a line appended to this turn, and a pinned line, named or not. */
 export const MEMORY_MEMBERS: readonly SurfaceEntry[] = readOnlyEntries([
@@ -110,6 +129,7 @@ export const MEMORY_MEMBERS: readonly SurfaceEntry[] = readOnlyEntries([
 /** The members of one entry in `memories`: its read-only fields, then the Memory Manager's verbs. */
 export const MEMORY_ENTRY_FIELDS: readonly SurfaceEntry[] = readOnlyEntries([
   { name: 'id', detail: 'string', info: 'Unique id of the memory' },
+  { name: 'category', detail: 'string', info: 'Always "memory", the kind of entry this is' },
   { name: 'turn', detail: 'number', info: 'Turn number of the memory, from 1, or the turn before it was added for a Custom memory' },
   { name: 'timestamp', detail: 'number', info: 'Total story hours at the end of that turn, on the scale of clock.elapsedHours' },
   { name: 'day', detail: 'number', info: 'Day number at the end of that turn' },
@@ -140,6 +160,10 @@ export const SANDBOX_GLOBALS: readonly SurfaceEntry[] = [
   { name: 'stats', detail: 'object', info: 'The global stats by name, in every script. An entity’s own stats are on owner.stats. Use stats["Two Words"] for a name with a space.' },
   { name: 'clock', detail: shapeOf(CLOCK_MEMBERS), info: 'The story clock', access: 'readOnly' },
   { name: 'turn', detail: shapeOf(TURN_MEMBERS), info: 'The player’s action, the turn number, and the turn’s page and choices. Test Code and the Test Bench read a sample turn 2, with a page and choices in After the AI. An At Game Start script reads the opening at turn 1.', access: 'readOnly' },
+  {
+    name: 'opening', detail: `${shapeOf(OPENING_MEMBERS)} | null`, access: 'readOnly',
+    info: 'The opening that started this playthrough, on every turn. It’s null when the game started without one of your openings, or that opening was deleted. Test Code and the Test Bench read the opening picked beside them, None at first.',
+  },
   { name: 'locations', detail: 'object', info: 'Every location in the world by name, with the entities at each. Use locations["Two Words"] for a name with a space.' },
   { name: 'location', detail: shapeOf(LOCATION_MEMBERS), info: 'The location the turn is at, with the fields of a locations entry. Call location.move to move it.', access: 'readOnly' },
   { name: 'discover', detail: '(name, description?) => void', info: 'Adds a new entity to the turn, described by the AI unless you pass a description. A name an entity already has is ignored.' },
@@ -159,7 +183,7 @@ export const SANDBOX_GLOBALS: readonly SurfaceEntry[] = [
     name: 'options', detail: 'object',
     info: 'Every World Option by name, hidden ones included. A Choice reads its value’s name, an On or Off reads true or false, and a Number reads its number. Set one to change it. Use options["Two Words"] for a name with a space.',
   },
-  { name: 'world', detail: shapeOf(WORLD_MEMBERS), info: 'The world’s music. Assign world.music to change it.', access: 'readOnly' },
+  { name: 'world', detail: shapeOf(WORLD_MEMBERS), info: 'The world’s music and weather. Assign world.music or world.weather to change it.', access: 'readOnly' },
   { name: 'console', detail: 'object', info: 'Only console.log. Output shows in the browser console.' },
 ];
 
@@ -187,6 +211,7 @@ export const DELTA_MEMBERS: readonly SurfaceEntry[] = readOnlyEntries([
 /** The fields on a stat object inside `stats`, `self` included. Anything else is `undefined`. */
 export const STAT_FIELDS: readonly SurfaceEntry[] = withAccess([
   { name: 'id', detail: 'string', info: 'Unique id of the stat' },
+  { name: 'category', detail: 'string', info: 'Always "stat", the kind of entry this is' },
   { name: 'name', detail: 'string', info: 'Code name: the authored name, with each placeholder chip replaced by that placeholder’s name' },
   { name: 'type', detail: 'string', info: 'number, percentage or another type the stat was given' },
   { name: 'description', detail: 'string', info: 'Description text of the stat' },
@@ -206,6 +231,7 @@ export { DICTIONARY_ENTRY_WRITABLE_FIELDS, DICTIONARY_WRITABLE_FIELD, PLACEHOLDE
 /** The fields on a stat's `previous`: the whole stat at the start of this turn. Read-only. */
 export const PREVIOUS_FIELDS: readonly SurfaceEntry[] = readOnlyEntries([
   { name: 'id', detail: 'string', info: 'Unique id at the start of this turn' },
+  { name: 'category', detail: 'string', info: 'Always "stat", the kind of entry this is' },
   { name: 'name', detail: 'string', info: 'Code name at the start of this turn' },
   { name: 'type', detail: 'string', info: 'number, percentage or another type the stat was given, at the start of this turn' },
   { name: 'description', detail: 'string', info: 'Description text at the start of this turn' },
@@ -245,6 +271,7 @@ export const TRAIT_ENTRY_FIELDS: readonly SurfaceEntry[] = withAccess([
   { name: 'enabled', detail: 'boolean', info: 'True when the trait is held and on. Assign a boolean to switch the trait on or off.' },
   { name: 'acquired', detail: 'boolean', info: 'True when the trait is held, on or off' },
   { name: 'id', detail: 'string', info: 'Unique id of the trait' },
+  { name: 'category', detail: 'string', info: 'Always "trait", the kind of entry this is' },
   { name: 'name', detail: 'string', info: 'Code name of the trait' },
   { name: 'mode', detail: 'string', info: '"optional", "alwaysOn" or "hidden"' },
   { name: 'available', detail: 'boolean', info: 'True when the trait’s requirements hold for its owner now' },
@@ -258,7 +285,7 @@ const OWNER_MAPS = ['traits', 'placeholders', 'stats'];
 const BODY_INFO = 'The Body in force, slots and equipped Item Instances included, or null; assign a Body name to set it';
 const ENTITY_IMAGE_INFO = 'Name of the image the entity shows first, or null; assign an image’s name to show it';
 const ENTITY_SOUND_INFO = 'Name of the sound the entity plays, or null; assign a sound’s name to play it';
-const INSTANCES_INFO = 'A Generic entity’s copies, one per Start in order, each with its own image and sound';
+const INSTANCES_INFO = 'A Generic entity’s copies, one per Start in order, each with its own image, sound and layers';
 
 /** The members of one entry in an entity's `instances`. Only `image` and `sound` take a write. */
 export const GENERIC_INSTANCE_FIELDS: readonly SurfaceEntry[] = withAccess([
@@ -266,12 +293,14 @@ export const GENERIC_INSTANCE_FIELDS: readonly SurfaceEntry[] = withAccess([
   { name: 'location', detail: 'string', info: 'Code name of the location it stands at, or empty when it stands nowhere' },
   { name: 'image', detail: 'string | null', info: 'Name of the image this instance shows first, or null; an assigned name beats the entity’s own' },
   { name: 'sound', detail: 'string | null', info: 'Name of the sound this instance plays, or null; an assigned name beats the entity’s own' },
+  { name: 'layers', detail: 'object', info: 'The Layers of the Layered Image this instance shows, by name; a value set here beats the entity’s own' },
 ], ['image', 'sound'], 'writable');
 
 /** The members of `persona`. The members are read-only except `body`; a trait switches through its own `enabled`, and a
  *  stats entry takes writes to its value, min, max, regen and hidden while its identity fields stay read-only. */
 export const PERSONA_FIELDS: readonly SurfaceEntry[] = withAccess([
   { name: 'id', detail: 'string', info: 'Unique id of the persona entity, or empty when the player plays no entity' },
+  { name: 'category', detail: 'string', info: 'Always "entity", the kind of entry this is' },
   { name: 'name', detail: 'string', info: 'Code name of the persona, or empty when the player plays no entity' },
   { name: 'type', detail: 'string', info: 'Type text of the persona, or empty when it has none' },
   { name: 'pronouns', detail: 'string', info: 'Pronouns text of the persona, or empty when it has none' },
@@ -295,6 +324,7 @@ export const PERSONA_FIELDS: readonly SurfaceEntry[] = withAccess([
   { name: 'body', detail: 'object | null', info: BODY_INFO },
   { name: 'image', detail: 'string | null', info: ENTITY_IMAGE_INFO },
   { name: 'sound', detail: 'string | null', info: ENTITY_SOUND_INFO },
+  { name: 'layers', detail: 'object', info: LAYERS_INFO },
   { name: 'instances', detail: 'array', info: INSTANCES_INFO },
 ], ['body', 'image', 'sound'], 'writable', OWNER_MAPS);
 
@@ -303,6 +333,7 @@ export const PERSONA_FIELDS: readonly SurfaceEntry[] = withAccess([
  *  stay read-only. */
 export const ENTITY_FIELDS: readonly SurfaceEntry[] = withAccess([
   { name: 'id', detail: 'string', info: 'Unique id of the entity' },
+  { name: 'category', detail: 'string', info: 'Always "entity", the kind of entry this is' },
   { name: 'name', detail: 'string', info: 'Code name of the entity' },
   { name: 'type', detail: 'string', info: 'Type text of the entity, or empty when it has none' },
   { name: 'pronouns', detail: 'string', info: 'Pronouns text of the entity, or empty when it has none' },
@@ -326,6 +357,7 @@ export const ENTITY_FIELDS: readonly SurfaceEntry[] = withAccess([
   { name: 'body', detail: 'object | null', info: BODY_INFO },
   { name: 'image', detail: 'string | null', info: ENTITY_IMAGE_INFO },
   { name: 'sound', detail: 'string | null', info: ENTITY_SOUND_INFO },
+  { name: 'layers', detail: 'object', info: LAYERS_INFO },
   { name: 'instances', detail: 'array', info: INSTANCES_INFO },
   { name: 'move', detail: '(nameOrId) => void', info: 'Moves a Unique entity to a location when the turn ends and ends a follow, for a while. A Generic entity ignores it, and a name the world has no location for stops the script with an error.' },
   { name: 'follow', detail: '() => void', info: 'Makes a Unique entity follow the player when the turn ends, past a locked row and Can Also Go. A Generic entity ignores it.' },
@@ -338,6 +370,7 @@ export const ENTITY_FIELDS: readonly SurfaceEntry[] = withAccess([
  *  takes a write; a verb's change applies when the script ends. */
 export const ITEM_INSTANCE_FIELDS: readonly SurfaceEntry[] = withAccess([
   { name: 'id', detail: 'string', info: 'Unique id of the Item Instance' },
+  { name: 'category', detail: 'string', info: 'Always "itemInstance", the kind of entry this is' },
   { name: 'item', detail: 'string', info: 'Code name of its item, a key of items' },
   { name: 'owner', detail: 'string', info: 'Code name of the entity that owns it, the persona included, or empty while it lies at a location' },
   { name: 'location', detail: 'string', info: 'Code name of the location it lies at, or empty while an entity owns it' },
@@ -349,6 +382,7 @@ export const ITEM_INSTANCE_FIELDS: readonly SurfaceEntry[] = withAccess([
   { name: 'uses', detail: 'number', info: 'Uses left, or null when its item has no Uses' },
   { name: 'state', detail: 'string', info: 'Its State word, or null when it has none' },
   { name: 'image', detail: 'string | null', info: 'Name of the image it shows, or null; assign an image’s name to show it' },
+  { name: 'layers', detail: 'object', info: LAYERS_INFO },
   { name: 'lose', detail: '(quantity?) => void', info: 'Removes it, or the quantity you pass. Bound doesn’t stop a script.' },
   { name: 'moveTo', detail: '(to, quantity?) => void', info: 'Moves it, or the quantity you pass, to an entity, the persona or a location, by entry or by name' },
   { name: 'equip', detail: '(slot?) => void', info: 'Equips it in the slot you name, by name, or in the first free slot its item lists. Unequips the one equipped longest when the slot is full.' },
@@ -362,17 +396,19 @@ export const ITEM_INSTANCE_FIELDS: readonly SurfaceEntry[] = withAccess([
 /** The members of one entry in `items`, and of an item script's `self`. */
 export const ITEM_FIELDS: readonly SurfaceEntry[] = readOnlyEntries([
   { name: 'id', detail: 'string', info: 'Unique id of the item' },
+  { name: 'category', detail: 'string', info: 'Always "item", the kind of entry this is' },
   { name: 'name', detail: 'string', info: 'Code name of the item' },
   { name: 'unidentifiedName', detail: 'string', info: 'Name the player sees on an unidentified Item Instance, or empty when blank' },
   { name: 'unidentifiedDescription', detail: 'string', info: 'Description the player sees on an unidentified Item Instance, or empty when blank' },
   { name: 'placeholders', detail: 'object', info: 'The item’s own placeholders by name. Use items.Lamp.placeholders["Two Words"] for a name with a space.' },
-  { name: 'instances', detail: 'array', info: 'Every Item Instance of the item, each with id, item, owner, location, quantity, equipped, slot, hidden, unidentified, uses and state' },
+  { name: 'instances', detail: 'array', info: 'Every Item Instance of the item, each with the fields of an Item Instance entry' },
   { name: 'give', detail: '(to, quantity?) => void', info: 'Gives a new Item Instance to an entity, the persona or a location, by entry or by name' },
 ], ['placeholders']);
 
 /** The members of one entry in `currencies`. The fields are read-only; a settled payment lands when the script ends. */
 export const CURRENCY_FIELDS: readonly SurfaceEntry[] = readOnlyEntries([
   { name: 'id', detail: 'string', info: 'Unique id of the Currency' },
+  { name: 'category', detail: 'string', info: 'Always "currency", the kind of entry this is' },
   { name: 'name', detail: 'string', info: 'Code name of the Currency' },
   { name: 'kind', detail: 'string', info: '"stat", "items" or "name": what backs the Currency' },
   { name: 'balance', detail: '(owner) => number | null', info: 'What an entity or the persona has, by entry or by name, or null when it has no balance. Counts every write so far, this script’s own included.', keptOnReadOnly: true },
@@ -382,6 +418,7 @@ export const CURRENCY_FIELDS: readonly SurfaceEntry[] = readOnlyEntries([
 /** The members of one entry in a dictionary's `entries`. Only `enabled` and `constant` take a write. */
 export const DICTIONARY_ENTRY_FIELDS: readonly SurfaceEntry[] = withAccess([
   { name: 'id', detail: 'string', info: 'Unique id of the entry' },
+  { name: 'category', detail: 'string', info: 'Always "dictionaryEntry", the kind of entry this is' },
   { name: 'name', detail: 'string', info: 'Code name of the entry' },
   { name: 'keys', detail: 'string[]', info: 'Trigger Keywords of the entry, where a match in a message activates it' },
   { name: 'value', detail: 'string', info: 'Value of the entry: the text the AI gets when the entry activates' },
@@ -392,9 +429,10 @@ export const DICTIONARY_ENTRY_FIELDS: readonly SurfaceEntry[] = withAccess([
 /** The members of one entry in `dictionaries`. Only `enabled` takes a write. */
 export const DICTIONARY_FIELDS: readonly SurfaceEntry[] = withAccess([
   { name: 'id', detail: 'string', info: 'Unique id of the dictionary' },
+  { name: 'category', detail: 'string', info: 'Always "dictionary", the kind of entry this is' },
   { name: 'name', detail: 'string', info: 'Code name of the dictionary' },
   { name: 'enabled', detail: 'boolean', info: 'True when the dictionary is on, so the AI can get its entries. A dictionary the player turned off is an unknown name.' },
-  { name: 'entries', detail: 'object', info: 'The dictionary’s entries by name, each with id, name, keys, value, enabled and constant. It lists disabled entries too. Use dictionaries.Lore.entries["Two Words"] for a name with a space.' },
+  { name: 'entries', detail: 'object', info: 'The dictionary’s entries by name, each with id, category, name, keys, value, enabled and constant. It lists disabled entries too. Use dictionaries.Lore.entries["Two Words"] for a name with a space.' },
   { name: 'placeholders', detail: 'object', info: 'The dictionary’s own placeholders by name. Use dictionaries.Lore.placeholders["Two Words"] for a name with a space.' },
 ], [DICTIONARY_WRITABLE_FIELD], 'writable', [...OWNER_MAPS, 'entries']);
 
@@ -500,7 +538,7 @@ export const STAT_CODE_SURFACE: CodeSurface = {
   label: 'a stat script',
   globals: SANDBOX_GLOBALS,
   builtins: SANDBOX_BUILTINS,
-  members: new Map([...BUILTIN_MEMBERS, ['location', LOCATION_MEMBERS], ['memories', MEMORY_MEMBERS], ['turn', TURN_MEMBERS], ['world', WORLD_MEMBERS]]),
+  members: new Map([...BUILTIN_MEMBERS, ['location', LOCATION_MEMBERS], ['memories', MEMORY_MEMBERS], ['turn', TURN_MEMBERS], ['opening', OPENING_MEMBERS], ['world', WORLD_MEMBERS]]),
   languageNames: LANGUAGE_NAMES,
   // The Variable menu is the drill tree in `statCodeVariableTree`.
   missingReturn: 'This script never returns a number or sets self.value. The stat keeps its value.',

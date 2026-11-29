@@ -10,25 +10,26 @@ A script can use only these objects. In the table, a word in angle brackets is a
 
 | Object | Members | Read | Write |
 | --- | --- | --- | --- |
-| `self` | `id`, `name`, `type`, `description`, `enabled`, `min`, `max`, `value`, `regen`, `hidden`, `descriptor`, `previous`, `delta` | `self.value` | `self.value = <n>` |
-| `stats` | `id`, `name`, `type`, `description`, `enabled`, `min`, `max`, `value`, `regen`, `hidden`, `descriptor`, `previous`, `delta` | `stats.<Stat>.value` | `stats.<Stat>.value = <n>` |
-| `owner` | `id`, `name`, `type`, `pronouns`, `inScene`, `met`, `location`, `following`, `waiting`, `kind`, `action`, `held`, `knownIn`, `knownInPlaces`, `description`, `summary`, `aliases`, `traits`, `placeholders`, `stats`, `items`, `body`, `image`, `sound`, `instances`, `move()`, `follow()`, `unfollow()`, `meet()`, `diary()` | `owner.stats.<Stat>.value` | `owner.stats.<Stat>.value = <n>` |
+| `self` | `id`, `category`, `name`, `type`, `description`, `enabled`, `min`, `max`, `value`, `regen`, `hidden`, `descriptor`, `previous`, `delta` | `self.value` | `self.value = <n>` |
+| `stats` | `id`, `category`, `name`, `type`, `description`, `enabled`, `min`, `max`, `value`, `regen`, `hidden`, `descriptor`, `previous`, `delta` | `stats.<Stat>.value` | `stats.<Stat>.value = <n>` |
+| `owner` | `id`, `category`, `name`, `type`, `pronouns`, `inScene`, `met`, `location`, `following`, `waiting`, `kind`, `action`, `held`, `knownIn`, `knownInPlaces`, `description`, `summary`, `aliases`, `traits`, `placeholders`, `stats`, `items`, `body`, `image`, `sound`, `layers`, `instances`, `move()`, `follow()`, `unfollow()`, `meet()`, `diary()` | `owner.stats.<Stat>.value` | `owner.stats.<Stat>.value = <n>` |
 | `clock` | `day`, `daypart`, `hour`, `minute`, `deltaHours`, `elapsedHours`, `previous`, `advance()` | `clock.day` | `clock.advance(<n>)` |
 | `turn` | `action`, `number`, `narration`, `choices` | `turn.number` | `turn.choices = [<text>]`, After the AI only |
-| `locations` | `id`, `name`, `description`, `summary`, `starting`, `present`, `parent`, `children`, `exits`, `items`, `image`, `ambience` | `locations.<Location>.present` | `locations.<Location>.image = "<Image>"` |
-| `location` | `id`, `name`, `description`, `summary`, `starting`, `present`, `parent`, `children`, `exits`, `items`, `image`, `ambience`, `move()` | `location.name` | `location.move("<Location>")` |
+| `opening` | `category`, `id`, `name`, `owner`, `kind`, `self`, `time`, `weather`, `text` | `opening.name` | Read-only |
+| `locations` | `id`, `category`, `name`, `description`, `summary`, `starting`, `present`, `parent`, `children`, `exits`, `items`, `image`, `ambience`, `layers` | `locations.<Location>.present` | `locations.<Location>.image = "<Image>"` |
+| `location` | `id`, `category`, `name`, `description`, `summary`, `starting`, `present`, `parent`, `children`, `exits`, `items`, `image`, `ambience`, `layers`, `move()` | `location.name` | `location.move("<Location>")` |
 | `discover` | — | — | `discover(<text>)` |
-| `memories` | `id`, `turn`, `timestamp`, `day`, `daypart`, `text`, `name`, `custom`, `kept`, `inContext`, `pinned`, `forgotten`, `append()`, `pin()`, `forget()`, `edit()`, `remove()` | `memories.length` | `memories.pin(<text>)` |
+| `memories` | `id`, `category`, `turn`, `timestamp`, `day`, `daypart`, `text`, `name`, `custom`, `kept`, `inContext`, `pinned`, `forgotten`, `append()`, `pin()`, `forget()`, `edit()`, `remove()` | `memories.length` | `memories.pin(<text>)` |
 | `notes` | — | `notes` | Read-only |
-| `traits` | `enabled`, `acquired`, `id`, `name`, `mode`, `available`, `group`, `playerToggle` | `traits.<Trait>.enabled` | `traits.<Trait>.enabled = true` |
-| `persona` | `id`, `name`, `type`, `pronouns`, `inScene`, `met`, `location`, `following`, `waiting`, `kind`, `action`, `held`, `knownIn`, `knownInPlaces`, `description`, `summary`, `aliases`, `traits`, `placeholders`, `stats`, `items`, `body`, `image`, `sound`, `instances` | `persona.traits.<Trait>.enabled` | `persona.traits.<Trait>.enabled = true` |
-| `entities` | `id`, `name`, `type`, `pronouns`, `inScene`, `met`, `location`, `following`, `waiting`, `kind`, `action`, `held`, `knownIn`, `knownInPlaces`, `description`, `summary`, `aliases`, `traits`, `placeholders`, `stats`, `items`, `body`, `image`, `sound`, `instances`, `move()`, `follow()`, `unfollow()`, `meet()`, `diary()` | `entities.<Entity>.stats.<Stat>.value` | `entities.<Entity>.traits.<Trait>.enabled = true` |
+| `traits` | `enabled`, `acquired`, `id`, `category`, `name`, `mode`, `available`, `group`, `playerToggle` | `traits.<Trait>.enabled` | `traits.<Trait>.enabled = true` |
+| `persona` | `id`, `category`, `name`, `type`, `pronouns`, `inScene`, `met`, `location`, `following`, `waiting`, `kind`, `action`, `held`, `knownIn`, `knownInPlaces`, `description`, `summary`, `aliases`, `traits`, `placeholders`, `stats`, `items`, `body`, `image`, `sound`, `layers`, `instances` | `persona.traits.<Trait>.enabled` | `persona.traits.<Trait>.enabled = true` |
+| `entities` | `id`, `category`, `name`, `type`, `pronouns`, `inScene`, `met`, `location`, `following`, `waiting`, `kind`, `action`, `held`, `knownIn`, `knownInPlaces`, `description`, `summary`, `aliases`, `traits`, `placeholders`, `stats`, `items`, `body`, `image`, `sound`, `layers`, `instances`, `move()`, `follow()`, `unfollow()`, `meet()`, `diary()` | `entities.<Entity>.stats.<Stat>.value` | `entities.<Entity>.traits.<Trait>.enabled = true` |
 | `placeholders` | `id`, `name`, `value`, `values`, `text`, `roll()`, `pin()`, `unpin()` | `placeholders.<Placeholder>.text` | `placeholders.<Placeholder>.pin(<text>)` |
-| `dictionaries` | `id`, `name`, `enabled`, `entries`, `placeholders` | `dictionaries.<Dictionary>.enabled` | `dictionaries.<Dictionary>.enabled = true` |
-| `items` | `id`, `name`, `unidentifiedName`, `unidentifiedDescription`, `placeholders`, `instances`, `give()` | `items.<Item>.instances.length` | `items.<Item>.give(persona)` |
-| `currencies` | `id`, `name`, `kind`, `balance()`, `pay()` | `currencies.<Currency>.balance(persona)` | `currencies.<Currency>.pay(persona, null, <n>)` |
+| `dictionaries` | `id`, `category`, `name`, `enabled`, `entries`, `placeholders` | `dictionaries.<Dictionary>.enabled` | `dictionaries.<Dictionary>.enabled = true` |
+| `items` | `id`, `category`, `name`, `unidentifiedName`, `unidentifiedDescription`, `placeholders`, `instances`, `give()` | `items.<Item>.instances.length` | `items.<Item>.give(persona)` |
+| `currencies` | `id`, `category`, `name`, `kind`, `balance()`, `pay()` | `currencies.<Currency>.balance(persona)` | `currencies.<Currency>.pay(persona, null, <n>)` |
 | `options` | — | `options.<Option>` | `options.<Option> = true` |
-| `world` | `music` | `world.music` | `world.music = "<Sound>"` |
+| `world` | `music`, `weather` | `world.music`, `world.weather` | `world.music = "<Sound>"`, `world.weather = "<Kind>"` |
 | `console` | `log()` | — | `console.log(<text>)` |
 
 A timing adds names to those objects. A script reads only the names its own timing adds:
@@ -37,8 +38,8 @@ A timing adds names to those objects. A script reads only the names its own timi
 | --- | --- | --- | --- | --- |
 | **`narration`** | During AI Output only | `sentence`, `sent`, `buffered`, `full`, `index` | `narration.sentence` | `narration.sentence = <text>` |
 | **`player`** | Every timing. During AI Output has `show()` only | `tell()`, `toast()`, `show()`, `confirm()`, `ask()`, `input()` | `player.confirm(<text>)` | Calls, not writes |
-| **`trait`** | When a Trait Switches only | `enabled`, `acquired`, `id`, `name`, `mode`, `available`, `group`, `playerToggle`, `owner` | `trait.enabled` | Read-only |
-| **`instance`** | The five item timings only | `id`, `item`, `owner`, `location`, `quantity`, `equipped`, `slot`, `hidden`, `unidentified`, `uses`, `state`, `image`, `lose()`, `moveTo()`, `equip()`, `unequip()`, `use()`, `reveal()`, `setUses()`, `setState()` | `instance.quantity` | Verbs, and an image name |
+| **`trait`** | When a Trait Switches only | `enabled`, `acquired`, `id`, `category`, `name`, `mode`, `available`, `group`, `playerToggle`, `owner` | `trait.enabled` | Read-only |
+| **`instance`** | The five item timings only | `id`, `category`, `item`, `owner`, `location`, `quantity`, `equipped`, `slot`, `hidden`, `unidentified`, `uses`, `state`, `image`, `layers`, `lose()`, `moveTo()`, `equip()`, `unequip()`, `use()`, `reveal()`, `setUses()`, `setState()` | `instance.quantity` | Verbs, and an image name |
 
 `args` holds what started the run (see [Args](#args)). A [World Tool](ScriptsGuide#world-tools)'s script reads the values the AI sent, such as `args.<Parameter>`.
 
@@ -96,7 +97,7 @@ Each entry has the [same members as `self`](#stat-properties). Each entry takes 
 <!-- keywords: own stats, read the entity's other stats, script on a monster's stat, this entity, entity's own stat, self entity, creature code, npc code, blueprint owner, empty owner, owner is blank, owner stats, owner traits, owner placeholders -->
 <!-- route: worldEditorStat.code -->
 
-`owner` is the entity that owns the running stat. It has the same members as an [entity entry](#entities): `id`, `name`, `type`, `pronouns`, `inScene`, `met`, `location`, `following`, `waiting`, `kind`, `action`, `held`, `knownIn`, `knownInPlaces`, `description`, `summary`, `aliases`, `traits`, `placeholders`, `stats`, `items`, `body`, `image`, `sound`, `instances`, `move()`, `follow()`, `unfollow()`, `meet()` and `diary()`.
+`owner` is the entity that owns the running stat. It has the same members as an [entity entry](#entities): `id`, `category`, `name`, `type`, `pronouns`, `inScene`, `met`, `location`, `following`, `waiting`, `kind`, `action`, `held`, `knownIn`, `knownInPlaces`, `description`, `summary`, `aliases`, `traits`, `placeholders`, `stats`, `items`, `body`, `image`, `sound`, `layers`, `instances`, `move()`, `follow()`, `unfollow()`, `meet()` and `diary()`.
 
 The entity's own stats are under `owner.stats`, its own traits under `owner.traits`, and its own placeholders under `owner.placeholders`.
 
@@ -143,10 +144,20 @@ const alert = stats["Alert Level"].value;
 return owner.stats.Rage.value + alert / 2;
 ```
 
-You can rename a stat, a trait, a placeholder or a location that code names. The **Update Code References** dialog then asks whether to change the name in that code too:
+You can rename a stat, a trait, a placeholder, a location or an Opening that code names. The **Update Code References** dialog then asks whether to change the name in that code too:
 
 - **Update Code** changes the name in that code.
 - **Leave Code** keeps the code as it is.
+
+Item scripts are included. In an item script, `owner` is whoever holds the item. So when you rename a character's stat and another character also has a stat of that name, the dialog lists each `owner.stats` reference for you to check.
+
+Renaming an Opening changes the names that `opening.name` is compared with, such as `opening.name === "ambush"`. Two owners can each have an Opening of the same name, so the dialog reads the owner your code tests:
+
+- A comparison guarded by `opening.owner.name === "Aki"` changes only when Aki's Opening was renamed. A guard of `!opening.owner` stands for the world's own Openings.
+- A comparison with no owner guard changes at once when no other owner has an Opening of that name. Otherwise the dialog lists it for you to check.
+- A guard the editor can't read to one owner is listed for you to check too.
+
+Clearing an Opening's name changes no code. The code editor then marks each comparison with that name, because no Opening has it.
 
 > ℹ️ **In code, a placeholder chip in a stat name reads as the placeholder's own name.** A stat named `{{Beast}} Power` is `stats["Beast Power"]` in every playthrough, whatever the chip rolled. The player still sees the rolled name.
 
@@ -158,6 +169,7 @@ Each stat in the `stats` map has these properties, `self` included. So does each
 | Property | What it is |
 | --- | --- |
 | `id` | Unique identifier |
+| `category` | Always `"stat"`, what kind of entry this is. |
 | `name` | Code name. The authored name with each chip replaced by its placeholder's name |
 | `type` | Type of stat (`'number'` or `'percentage'`) |
 | `description` | Text description |
@@ -168,7 +180,7 @@ Each stat in the `stats` map has these properties, `self` included. So does each
 | `regen` | Regen per story hour, with traits applied |
 | `hidden` | True when the stat is hidden from the player. The AI still reads it. See [Hiding and Showing a Stat](#hiding-and-showing-a-stat) |
 | `descriptor` | Text of the band the value falls in, with chips filled in, as the AI reads it. Empty when no band applies. Read-only |
-| `previous` | The full stat at the start of the turn: `id`, `name`, `type`, `description`, `min`, `max`, `value`, `regen`, `hidden`, `descriptor`. Read-only |
+| `previous` | The full stat at the start of the turn: `id`, `category`, `name`, `type`, `description`, `min`, `max`, `value`, `regen`, `hidden`, `descriptor`. Read-only |
 | `delta` | Every change this turn made, by source: `ai`, `regen`, `total`, `actual`. Read-only |
 
 A stat that a trait switched off still reads as a real entry. Its name, value and bounds read as usual, with `enabled` false. A write to it is ignored and reported.
@@ -273,7 +285,7 @@ Every stat entry on every path takes writes to the same five fields as `self`: `
 | Blueprint stats | A Blueprint stat's code runs once for each owner. In it, `owner` is the entity the run is for, and `owner.stats.Mana.value` sets that owner's own copy of Mana. A write through `stats` sets the global stat |
 | Unknown or switched-off stats | A write to an unknown name, or to a stat a trait switched off, is ignored and reported. The editor underlines an unknown name |
 | An entity not in the game | A write through `entities.<Entity>.stats` to an entity that is not in the game is ignored and reported |
-| Fields that stay read-only | `id`, `name`, `type`, `description`, `descriptor`, `previous` and `delta` are read-only on every path |
+| Fields that stay read-only | `id`, `category`, `name`, `type`, `description`, `descriptor`, `previous` and `delta` are read-only on every path |
 | A whole entry | `stats.Health = 5` is ignored. Write `stats.Health.value = 5` |
 
 A stat that a hub set shows the change on its bar, as with any code change. The turn log gets no new line. A failed or stopped turn rolls the write back with the rest of the turn.
@@ -463,6 +475,7 @@ A write to an unknown placeholder name is ignored. **Test Code** and the **Test 
 | `enabled` | True when the player has the trait and it is on. Write it to switch the trait |
 | `acquired` | True when the player has the trait, on or off. Read-only |
 | `id` | Unique identifier. Read-only |
+| `category` | Always `"trait"`, what kind of entry this is. Read-only |
 | `name` | Code name. Read-only |
 | `mode` | `'optional'`, `'alwaysOn'` or `'hidden'`. Read-only |
 | `available` | True when the trait's requirements hold for its owner now. Read-only |
@@ -501,7 +514,7 @@ A write to an unknown trait name is ignored. **Test Code** and the **Test Bench*
 | `placeholders` | The placeholders the persona owns. See [Owned Placeholders](#owned-placeholders) |
 | `stats` | The persona's own stats by name, as an [entity's `stats`](#entities). Entries take writes |
 
-`persona` also has the `id`, `type`, `pronouns`, `inScene`, `met`, `location`, `following`, `waiting`, `kind`, `action`, `held`, `knownIn`, `knownInPlaces`, `description`, `summary`, `aliases`, `items`, `body`, `image`, `sound` and `instances` of an [entity entry](#entities).
+`persona` also has the `id`, `type`, `pronouns`, `inScene`, `met`, `location`, `following`, `waiting`, `kind`, `action`, `held`, `knownIn`, `knownInPlaces`, `description`, `summary`, `aliases`, `items`, `body`, `image`, `sound`, `layers` and `instances` of an [entity entry](#entities).
 
 - `inScene` and `met` are always true for the played persona.
 - `location` is where the player is. `following` is always false.
@@ -542,6 +555,7 @@ When the player plays no entity, `persona` is an empty entry:
 | Member | What it is |
 | --- | --- |
 | `id` | Unique identifier. Read-only |
+| `category` | Always `"entity"`, what kind of entry this is. Read-only |
 | `name` | The entity's code name. Read-only |
 | `type` | The entity's type, or `''` when it has none. Read-only |
 | `pronouns` | The entity's pronouns, or `''` when it has none. Read-only |
@@ -565,7 +579,8 @@ When the player plays no entity, `persona` is an empty entry:
 | `body` | The entity's Body in force, or `null`. Assign a Body name to set its base Body. See [Bodies](#bodies) |
 | `image` | The name of the Media List image the entity shows first, or `null`. Assign an image's name to show it. See [Media](#media) |
 | `sound` | The name of the Media List sound the entity plays, or `null`. Assign a sound's name to play it. See [Media](#media) |
-| `instances` | A Generic entity's copies, one per Start, each with its own `image` and `sound`. Empty for any other entity. See [Media](#media) |
+| `layers` | The Layers of the Layered Image the entity shows, by name. See [Layers](#layers) |
+| `instances` | A Generic entity's copies, one per Start, each with its own `image`, `sound` and `layers`. Empty for any other entity. See [Media](#media) |
 | `move()` | Moves a Unique entity to a location. Ignored on a Generic entity. See [Moving Entities](#moving-entities) |
 | `follow()` | Makes a Unique entity follow the player. Ignored on a Generic entity |
 | `unfollow()` | Stops a Unique entity following or waiting, so it goes back to its usual places. Ignored on a Generic entity |
@@ -698,6 +713,7 @@ Which scripts read an entity write before the turn ends:
 | Member | What it is |
 | --- | --- |
 | `id` | Unique identifier. Read-only |
+| `category` | Always `"dictionary"`, what kind of entry this is. Read-only |
 | `name` | The dictionary's code name. Read-only |
 | `enabled` | True when the dictionary is on, so the AI can get its entries. Write `true` or `false` to switch it |
 | `entries` | The dictionary's entries by name. See [Entries](#entries) |
@@ -730,6 +746,7 @@ if (stats.Gate.value === 0) dictionaries["Chapter Two"].enabled = true;
 | Field | What it is |
 | --- | --- |
 | `id` | Unique identifier |
+| `category` | Always `"dictionaryEntry"`, what kind of entry this is. |
 | `name` | The entry's name |
 | `keys` | The entry's Trigger Keywords, as a list |
 | `value` | The entry's Value, with each placeholder chip filled in |
@@ -749,7 +766,7 @@ if (traits["Vault Key"].enabled) dictionaries.Lore.entries["Sealed Vault"].enabl
 - **A disabled entry reads `enabled: false`.** A dictionary the player turned off lists none.
 - **An entry with no name is left out.** A name of only spaces counts as no name. Scripts can't read it or write to it. It still works in the story.
 - **Of two entries with one name, the name resolves to the enabled one.** Between two enabled or two disabled entries, it resolves to the later one. A write through the name sets that entry.
-- **A name with no entry in the dictionary reads as a blank entry.** Its `id`, `name` and `value` are `''`, `keys` is an empty list, and `enabled` and `constant` are false. A write through it is ignored and reported.
+- **A name with no entry in the dictionary reads as a blank entry.** Its `id`, `name` and `value` are `''`, its `category` is still `"dictionaryEntry"`, `keys` is an empty list, and `enabled` and `constant` are false. A write through it is ignored and reported.
 - **A write applies after the script.** A later write wins. Later in the same script, and in later scripts, the entry reads what you set. Its name still resolves to the entry it named at the start of the script.
 - **A Before the AI write shapes this turn.** The narration reads the entry this turn. An After the AI write shapes the next turn. A During AI Output write waits for the writes of the After the AI scripts.
 - **It persists for the playthrough.** The save keeps it. An undo or a re-roll reverts it with the turn. The dictionary itself never changes.
@@ -760,13 +777,14 @@ if (traits["Vault Key"].enabled) dictionaries.Lore.entries["Sealed Vault"].enabl
 ### Items
 <!-- keywords: items, item instances, inventory, give item, take item, who owns, has key, equip from code, recharge, set uses, set state, use from code, reveal item, identify item, unidentified, item script, when gained, when lost, when equipped, when unequipped, when consumed -->
 
-`items` holds every item of the world by code name. Each entry has `id`, `name`, `unidentifiedName`, `unidentifiedDescription`, its own `placeholders`, and `instances`: its Item Instances in the game. An unidentified field is `''` when the item leaves it blank.
+`items` holds every item of the world by code name. Each entry has `id`, `category`, `name`, `unidentifiedName`, `unidentifiedDescription`, its own `placeholders`, and `instances`: its Item Instances in the game. An unidentified field is `''` when the item leaves it blank.
 
 Each Item Instance has these members. They are read-only, except `image`.
 
 | Member | What it is |
 | --- | --- |
 | `id` | Unique identifier |
+| `category` | Always `"itemInstance"`, what kind of entry this is. |
 | `item` | Code name of its item, a key of `items` |
 | `owner` | Code name of the entity that owns it, the persona included. It is `''` while the Item Instance lies at a location, or when the persona has no code name |
 | `location` | Code name of the location it lies at, or `''` while an entity owns it |
@@ -777,6 +795,7 @@ Each Item Instance has these members. They are read-only, except `image`.
 | `uses` | Uses left, or `null` when the item has no **Uses** |
 | `state` | Its **State** word, or `null` when it has none |
 | `image` | The name of the Media List image it shows, or `null`. Assign an image's name to show it. See [Media](#media) |
+| `layers` | The Layers of the Layered Image it shows, by name. See [Layers](#layers) |
 
 An entity's entry, `persona` and a location's entry each have `items`: the Item Instances that it holds.
 
@@ -833,7 +852,7 @@ stats.Spent.value += instance.quantity;
 ### Currencies
 <!-- keywords: currencies, money, balance, pay, toll, gold, items, price, afford, fee, bribe, income, change, refuse -->
 
-`currencies` holds every Currency of the world by code name. Each entry has `id`, `name`, `kind` (`"stat"`, `"items"` or `"name"`) and two calls. The world's **Currencies** entry on the **Items** tab sets them up.
+`currencies` holds every Currency of the world by code name. Each entry has `id`, `category`, `name`, `kind` (`"stat"`, `"items"` or `"name"`) and two calls. The world's **Currencies** entry on the **Items** tab sets them up.
 
 | Call | What it does |
 | --- | --- |
@@ -917,7 +936,7 @@ A script shows or plays any entry of the world's **Media List** by naming it, th
 
 | Member | On | Takes |
 | --- | --- | --- |
-| `image` | An entity's entry, `persona`, `owner`, each entry of `instances`, a location's entry, `location`, each Item Instance | An image's name |
+| `image` | An entity's entry, `persona`, `owner`, each entry of `instances`, a location's entry, `location`, each Item Instance | An image's or a Layered Image's name |
 | `sound` | An entity's entry, `persona`, `owner`, each entry of `instances` | A sound's name |
 | `ambience` | A location's entry, `location` | A sound's name |
 | `music` | `world` | A sound's name |
@@ -945,6 +964,74 @@ world.music = "Storm Theme";
 // The guard at the gate wears the captain's armor; the others keep theirs.
 const atGate = entities.Guard.instances.find((guard) => guard.location === "Gate");
 if (atGate) atGate.image = "Captain";
+```
+
+### Weather
+<!-- keywords: weather, set weather, make it rain, storm, snow, blizzard, hail, fog, sandstorm, ashfall, falling leaves, bright sun, clear sky, read weather, world.weather, does not allow the weather -->
+
+`world.weather` is the World Weather: one weather for the whole world, as the Weather Pass or the story sets it. The world's kinds are set in the [World Editor](World-Editor-Overview).
+
+| Kind | Reads and takes |
+| --- | --- |
+| Clear | `"clear"` |
+| Rain | `"rain"` |
+| Snow | `"snow"` |
+| Storm | `"storm"` |
+| Blizzard | `"blizzard"` |
+| Hail | `"hail"` |
+| Fog | `"fog"` |
+| Sandstorm | `"sandstorm"` |
+| Ashfall | `"ashfall"` |
+| Falling Leaves | `"fallingLeaves"` |
+| Bright Sun | `"brightSun"` |
+
+```javascript
+// The ritual calls a storm.
+if (traits.Ritual.enabled) world.weather = "storm";
+
+// The rain is over once the player reaches the cellar.
+if (location.name === "Cellar" && world.weather === "rain") world.weather = "clear";
+```
+
+- **Reading gives the kind.** It reads the weather as the turn began, not the Weather Pass's new answer. A later script reads what an earlier script set.
+- **The kind must be one the world allows.** A kind the world does not allow stops the script with an error that names it. A world with no kinds picked allows Clear.
+- **The change lands with the turn.** It replaces what the Weather Pass chose. The player sees it as a weather change, with the full-screen effect when the new weather is not Clear.
+- **Bright Sun still turns into Clear at nightfall.** A set to `"brightSun"` in a turn that ends at night becomes Clear, with no effect.
+- **A rewind past the turn undoes it.** The weather is saved with the turn.
+
+### Layers
+<!-- keywords: layered image, layer, variant, change outfit layer, swap hat, hide a layer, fade a layer, layer opacity, tint a layer, dye hair, recolor layer, layers is not defined, no layer named -->
+
+`layers` reaches the Layers of the Layered Image an owner shows now. It sits everywhere `image` does. Name a Layer by its name in the Layered Image.
+
+| Member | Reads | Takes |
+| --- | --- | --- |
+| `variant` | The name of the image the Layer shows, or `null` when it shows none | The name of one of the Layer's images |
+| `opacity` | A number from 0 to 1 | A number from 0 to 1 |
+| `tint` | A color like `"#ff8800"`, or `null` | A color as `"#rrggbb"` or `"#rgb"` |
+
+```javascript
+// Wren puts the cap on once the rain stops.
+entities.Wren.layers.Hat.variant = "Cap";
+
+// A potion fades the ghost and dyes her hair.
+persona.layers["Hair (Front)"].tint = "#3fa36b";
+persona.layers.Body.opacity = 0.4;
+```
+
+- **Reading gives what the Layer shows now.** With nothing assigned, `variant` reads the first image the Layer's Visibility rules show, and `opacity` and `tint` read the values set in the Layered Image.
+- **Assign a value to set it.** A `variant` you set shows over every Visibility rule of that Layer.
+- **Assign `null` to clear it.** The Visibility rules and the Layered Image's own values return.
+- **`layers` follows the picture the owner shows.** Assigning a Layered Image's name to `image` switches `layers` to that Layered Image in the same run. Each Layered Image keeps its own settings, so switching back brings them back.
+- **Names match exactly.** A Layer the shown Layered Image lacks stops the script with an error that names it. So does any Layer name when the owner shows a plain image or nothing. A `variant` name that is not one of that Layer's images stops it too.
+- **A wrong value stops the script.** `opacity` takes a number from 0 to 1, and `tint` takes a color. Nothing is rounded into range.
+- **The change is saved with the game,** and a rewind past its turn undoes it. When an image is removed from the Layer, the Layer goes back to its rules.
+- **A Generic entity's copies and Item Instances keep their own.** On a Generic entity, `layers` sets every copy. A copy's entry in `instances` wins over it, one member at a time. Two Item Instances of one item can show different Layers.
+
+```javascript
+// Only the guard at the gate wears the plumed helmet.
+const atGate = entities.Guard.instances.find((guard) => guard.location === "Gate");
+if (atGate) atGate.layers.Helmet.variant = "Plumed Helmet";
 ```
 
 ### Narration
@@ -1047,7 +1134,7 @@ A message or an image belongs to the turn that runs when the script makes it:
 | `enabled` | True when the switch turned the trait on. False when it turned the trait off |
 | `owner` | The code name of the entity that holds the trait, or `''` for a global trait |
 
-`trait` also has every other member of a [`traits` entry](#traits): `acquired`, `id`, `name`, `mode`, `available`, `group` and `playerToggle`.
+`trait` also has every other member of a [`traits` entry](#traits): `acquired`, `id`, `category`, `name`, `mode`, `available`, `group` and `playerToggle`.
 
 ```javascript
 // A stat or world script sees every switch. Wounded costs 5 Vigor.
@@ -1243,6 +1330,34 @@ An After the AI script can change the choices the player sees. Edit `turn.choice
 if (stats.Bridge.value === 0) turn.choices = turn.choices.filter((choice) => !/bridge/i.test(choice));
 ```
 
+### Opening
+<!-- keywords: drawn opening, which opening, how the story started, opening name, route, branch on the start, ambush start, opening owner, opening text -->
+
+`opening` is the opening this playthrough started from. Every script reads it, on every turn. It is `null` when the game started without one of your openings, so `if (opening)` tells you an opening was drawn. Its fields are read-only.
+
+| Field | What it is |
+| --- | --- |
+| `opening.category` | Always `"opening"` |
+| `opening.id` | The opening's id. Two owners can each have an opening with the same id. |
+| `opening.name` | The name you gave the opening, or `null` when it has none |
+| `opening.owner` | The `entities` or `locations` entry the opening belongs to, or `null` for the world's own. `opening.owner.category` says which. |
+| `opening.kind` | `"action"` for an Opening Action, `"narration"` for an Opening Narration |
+| `opening.self` | `true` for a Self Opening |
+| `opening.time` | The opening's Time, or `null` when it uses the world's Default Time |
+| `opening.weather` | The opening's Weather, or `null` when it uses the world's Default Weather |
+| `opening.text` | The opening's text, with its placeholders filled in as the player saw it |
+
+- **It persists for the whole game.** A script on turn 20 reads the same opening as an At Game Start script. A saved game keeps it.
+- **A page-one re-roll changes it.** When the re-roll draws another opening, the next script reads the new one.
+- **A deleted opening reads `null`.** A save whose opening you have since deleted reads no opening.
+- **The owner is the same entry.** `opening.owner === persona` holds for an opening of the played persona, and `opening.owner === entities.<Entity>` for another entity's.
+- **Test Code reads the picked opening.** **Test Code** and the **Test Bench** share one **Opening** picker, set to **None** at first. Pick an opening there to test each branch.
+
+```js
+// The ambush start leaves the player hurt.
+if (opening?.name === "ambush") stats.Health.value -= 20;
+```
+
 ### Location
 <!-- keywords: move player, teleport, change scene, travel, where am i, current place, go to -->
 
@@ -1251,6 +1366,7 @@ if (stats.Bridge.value === 0) turn.choices = turn.choices.filter((choice) => !/b
 | Field | What it is |
 | --- | --- |
 | `id` | Unique identifier |
+| `category` | Always `"location"`, what kind of entry this is. |
 | `name` | The location's code name |
 | `description` | The full AI description, with each placeholder chip filled in |
 | `summary` | The short AI summary, with each placeholder chip filled in |
@@ -1262,6 +1378,7 @@ if (stats.Bridge.value === 0) turn.choices = turn.choices.filter((choice) => !/b
 | `items` | The Item Instances lying at the location. See [Items](#items) |
 | `image` | The name of the Media List image the location shows first, or `null`. Assign an image's name to show it. See [Media](#media) |
 | `ambience` | The name of the Media List sound the location plays, or `null`. Assign a sound's name to play it. See [Media](#media) |
+| `layers` | The Layers of the Layered Image the location shows, by name. See [Layers](#layers) |
 
 In a world with no location, `location.id` and `location.name` are empty, and `location.present` is an empty list. An unknown location name reads as a blank entry.
 
@@ -1335,7 +1452,7 @@ A name lets a script find the same Custom memory again on a later turn. Use it t
 
 - **`memories.pin(<name>, <text>)`** adds a memory under that name. When a memory with that name already exists, it overwrites its text instead.
 - **`memories["<Name>"]`** resolves to the memory with that name. Names match with outer spaces removed and in any case, so `memories["nursery "]` resolves to **Nursery**.
-- **An unknown name reads as a blank entry.** Its `id`, `name` and `text` are `""`, and every flag is false. Test with `memories["Nursery"].id` to see whether the memory exists.
+- **An unknown name reads as a blank entry.** Its `id`, `name` and `text` are `""`, its `category` is still `"memory"`, and every flag is false. Test with `memories["Nursery"].id` to see whether the memory exists.
 - **Calls on a blank entry are ignored.** **Test Code** and the **Test Bench** list the name, and so does the turn's warning in play.
 - **A named pin reads under its name in the scripts below it** in the same turn. A second named pin in the turn overwrites the first.
 - **A named write rewinds with its turn**, and so do `edit(text)` and `remove()` on the entry. A rewind restores the text from before that turn. Rewinding the turn that created the memory removes it.
@@ -1360,6 +1477,7 @@ Each memory in the list has these fields. All are read-only.
 | Field | What it is |
 | --- | --- |
 | `id` | Unique identifier |
+| `category` | Always `"memory"`, what kind of entry this is. |
 | `turn` | The turn number, from 1. A **Custom** memory has the number of the turn before it was added |
 | `timestamp` | Story hours at the end of that turn, on the scale of `clock.elapsedHours` |
 | `day` | Day number at that time |

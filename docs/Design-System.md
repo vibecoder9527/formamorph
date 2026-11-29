@@ -22,6 +22,16 @@ Use semantic values from the app. Do not sample colors from screenshots; HDR and
 
 Cards use `card` rather than inventing a second panel color. Destructive, success, warning, and information states keep their semantic colors across palettes.
 
+## Rule: Selections Never Move Their Choices
+
+A user who steps through choices clicks again where the last choice was. If a selection moves the next choice, that click lands on the wrong thing.
+
+- 🎯 **Applies to:** any row or column of choices (tiles, tabs, list rows, segmented options), and any control clicked several times in a row, such as **Next** and **Previous**.
+- 🚫 **Never:** a selection adds, removes, or resizes anything before, between, or around the choices, or changes the size of a choice itself.
+- ✅ **Instead:** give content that changes with the selection a fixed size. When it has nothing to show, keep its space: show the same controls disabled, or leave the space empty.
+- 🖼️ **Example:** the image gallery. The framed picture's actions sit over the frame, and its name row stays on every slot, disabled on the empty one. The tile strip under it never moves.
+- ⚖️ **Exception:** the [Collapsing Segmented Control](#pattern-collapsing-segmented-control)'s middle step, where only the selected segment keeps its label, stays as it is.
+
 ## Pattern: Aligned Settings Stack
 
 **Purpose:** Make a mixed settings form easy to scan while giving controls most of the horizontal space.
@@ -36,7 +46,7 @@ Cards use `card` rather than inventing a second panel color. Destructive, succes
 - Put a short description below its control or beside a checkbox. Keep necessary detail behind the information control.
 - Use several suitable widget types. Do not convert every setting into the same control for visual uniformity.
 - Use the responsive option switcher for mutually exclusive choices: segmented options at `sm` and wider, a select below `sm`.
-- Inside a dense control, a short pick-many set can use the [segmented multi-select](#pattern-segmented-multi-select).
+- Inside a dense control, a short pick-many set can use the [segmented multi-select](#pattern-segmented-multi-select). A long or grouped one uses the [grouped pick list](#pattern-grouped-pick-list-in-a-chip).
 - Keep long values inside the control column. Select triggers truncate instead of widening the row.
 
 ### Production mapping
@@ -676,7 +686,7 @@ It differs from the Searchable Group Picker. That pattern is a Dialog for an unb
 - **Search.** The search field always shows. It matches a row's name and its full breadcrumb, with no sorting.
 - **Rows.** Rows keep the order of the matching editor tab. A group is never a row. It shows only as a breadcrumb segment.
 - **Hint.** A row can carry a right-aligned hint that is not a location. A hint never collapses and has no tooltip.
-- **Caller page.** A caller can replace the list with its own page, such as Add Requirement's owner page.
+- **Caller page.** A caller can replace the list with its own page, such as the Requires field's owner page for an item.
 - **Check column.** A picker with a value reserves a check column. Every row that holds the value shows a check.
 
 ### Drill-down
@@ -720,7 +730,7 @@ Arrow keys move through rows, Enter picks the row or opens a page, and Escape cl
 | --- | --- |
 | Trigger, popover, list, rows, collapse and tooltip | `BreadcrumbPicker` in [`breadcrumb-picker.tsx`](../src/components/ui/breadcrumb-picker.tsx) |
 | Code Template slots | `StatCodeTemplateDialog` in [`StatCodeTemplateDialog.tsx`](../src/components/modals/StatCodeTemplateDialog.tsx) |
-| Add Requirement (reference build) | [`TraitRequiresField.tsx`](../src/components/editor/TraitRequiresField.tsx) |
+| The Requires field's add picker (reference build) | [`TraitRequiresField.tsx`](../src/components/editor/TraitRequiresField.tsx) |
 | Isolated reference | [`BreadcrumbPickerReference.tsx`](../src/components/design-system/BreadcrumbPickerReference.tsx) |
 
 Open `#dev?modal=designSystem&tab=breadcrumb-picker`. The reference uses sample traits and local state. It never reads or writes a world.
@@ -1879,6 +1889,28 @@ The widget takes a Connection and hands back the rewritten record. Each surface 
 
 Open `#dev?modal=designSystem&tab=connection-widget` for both values of the mark, muted and in full color, and for the widget in local state.
 
+## Pattern: Sentence Token
+
+**Purpose:** Edit one part of a sentence in place, such as the time in a routine row.
+
+- 🔗 **Look.** A dotted-underline button in the sentence's own text, with an accent fill on hover and a focus ring.
+- 💬 **Editor.** A click opens a popover with that part's editor. It aligns to the token's start, standard or wide.
+- 🏷️ **Label.** The button's spoken label names the part and its value, such as *Time: Morning*.
+- 🔁 **Flip.** A yes-or-no part, such as *has* / *doesn't have*, flips on one click with no popover.
+- 📋 **List.** A part picked from a list opens a searchable pick list; a pick closes it.
+- ⚠️ **Broken.** A part that points at nothing reads red with a warning icon, and its tooltip says why.
+- 🪟 **Modal.** The Requires field's token popovers are always modal, so the wheel scrolls them inside another popover or a dialog.
+- ➕ **Muted.** An add control in the sentence, such as *and…*, uses the muted token look.
+
+| Need | Component |
+| --- | --- |
+| Token with its popover | `SentenceToken` in [`sentence-token.tsx`](../src/components/ui/sentence-token.tsx) |
+| Token that flips | `SentenceFlipToken` in [`sentence-token.tsx`](../src/components/ui/sentence-token.tsx) |
+| Token with a pick list | `SentenceListToken` in [`sentence-token.tsx`](../src/components/ui/sentence-token.tsx) |
+| Token look on another button | `SENTENCE_TOKEN_CLASS`, `MUTED_SENTENCE_TOKEN_CLASS` in [`sentence-token.tsx`](../src/components/ui/sentence-token.tsx) |
+
+Open `#dev?modal=designSystem&tab=routine-sentences` to see it in the routine sentences.
+
 ## Pattern: Routine Sentences
 
 **Purpose:** Edit an entity's daily routine as plain sentences, such as *Morning – Afternoon, stays at Smithy.*
@@ -1911,7 +1943,8 @@ A swap button leads the row: **Use Hours** or **Use Time of Day**. Time of day u
 | Need | Component |
 | --- | --- |
 | Sentence, time editor, action toggle | `RoutineRow`, `RowTimeEditor` in [`RoutineRow.tsx`](../src/managers/routine/RoutineRow.tsx) |
-| Tokens, location list, wait field | `Token`, `RoutinePlaceList`, `IdleField` in [`RoutineFields.tsx`](../src/managers/routine/RoutineFields.tsx) |
+| Tokens | `SentenceToken` in [`sentence-token.tsx`](../src/components/ui/sentence-token.tsx) |
+| Location list, wait field | `RoutinePlaceList`, `IdleField` in [`RoutineFields.tsx`](../src/managers/routine/RoutineFields.tsx) |
 | Day strip and handles | `DayStrip` in [`DayStrip.tsx`](../src/managers/routine/DayStrip.tsx) |
 | The tab | `RoutineTab` in [`RoutineTab.tsx`](../src/managers/routine/RoutineTab.tsx) |
 | Isolated reference | [`RoutineSentenceReference.tsx`](../src/components/design-system/RoutineSentenceReference.tsx) |
@@ -2611,11 +2644,25 @@ A segmented control whose options turn on and off one by one, for a short pick-m
 
 - 🧩 **Component.** `ToggleGroup` with `type="multiple"` in [`toggle-group.tsx`](../src/components/ui/toggle-group.tsx), at the chip's `h-6 px-2 text-helper` size. The production use is [`TimeConditionControls.tsx`](../src/components/editor/TimeConditionControls.tsx).
 - 🔢 **Order.** Options keep one fixed order, such as clock order, whatever was picked first.
-- 🔒 **Never empty.** When one option is left on, it is disabled, so the value can't empty.
+- 🔴 **Starts empty.** A new chip has no option on and reads as unresolved, in red, until one is. Every option, the last included, can be turned off.
 - 📱 **Width.** The group wraps inside its chip on a narrow screen, and the chip's remove button stays beside it. It does not switch to a select.
 - 🔊 **Name.** The group carries an `aria-label`; each option is a pressed or unpressed button.
 
 Open `#dev?modal=designSystem&tab=segmented-multi-select` for the time chip's controls with local state.
+
+## Pattern: Grouped pick list in a chip
+
+✅ Approved by the user on 2026-11-22 (drawn-opening ticket 06 prototype).
+
+A chip that names what it picked and opens a list of owners' items to check, for a pick-many set too long or too grouped for the [segmented multi-select](#pattern-segmented-multi-select).
+
+- 🏷️ **Trigger.** The chip reads its picks in words, such as *Opening ambush or chase*, with a small chevron. Selecting it opens the list in a popover.
+- ✅ **Select All first.** **Select All** tops every list and page. It adds every item it covers, and once they are all on it shows checked and takes them off again.
+- 📂 **Flat, then drill-down.** With one owner, or with up to 8 items in all, the list is flat under owner headings. Past that it opens on the owners, each with its picked count (*2 of 6*). Selecting an owner opens its items, with a back row at the top.
+- 🔴 **Starts empty.** A new chip has nothing checked. Any item, the last included, can be unchecked. An empty chip reads as unresolved, in red, until an item is checked again. The chip's ✕ removes the whole Condition, so the list has no Clear and no Close.
+- 🧩 **Component.** [`OpeningConditionControls.tsx`](../src/components/editor/OpeningConditionControls.tsx): `Popover` with `Command`, check rows in the `MultiSelect` style.
+
+Open `#dev?modal=worldEditor&tab=traits` on a world with Openings and add an **Opening** requirement.
 
 ## Pattern: Collapsing Segmented Control
 

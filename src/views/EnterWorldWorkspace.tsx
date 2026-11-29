@@ -18,7 +18,7 @@ import { SetupWorldOptions } from '@/components/game/SetupWorldOptions';
 import { shownOptions } from '@/lib/worldOptions';
 import { resolvedEntityStats } from '@/lib/statLinks';
 import { PersonaPicker, PersonaPortrait, type PersonaOption } from '@/components/game/PersonaPicker';
-import { primaryImage } from '@/lib/entityImages';
+import { entityPicture } from '@/lib/entityLook';
 import type { ResolveEntityText } from '@/lib/resolveWorldNames';
 import { ownerTraitTree, playerEntityIds } from '@/lib/ownedTraitsInPlay';
 import { hasPersonaChoice } from '@/lib/personaPick';
@@ -77,8 +77,6 @@ export interface EnterWorldWorkspaceProps {
   worldPersonas?: PersonaOption[];
   /** The library personas on offer. The category hides when neither list has one. */
   personas?: PersonaOption[];
-  /** The picker offers None. Absent = yes. */
-  personaNone?: boolean;
   /** The Custom Persona entity, which replaces None. */
   personaCustom?: PersonaOption;
   persona?: PersonaRef;
@@ -173,7 +171,7 @@ export default function EnterWorldWorkspace(props: EnterWorldWorkspaceProps) {
     [props.stats, props.statGroups, props.traitEntities, props.items, props.allLocations, props.persona],
   );
   const hasPersonas = hasPersonaChoice({
-    world: props.worldPersonas ?? [], library: props.personas ?? [], none: props.personaNone !== false, custom: props.personaCustom,
+    world: props.worldPersonas ?? [], library: props.personas ?? [], custom: props.personaCustom,
   });
   const categories = useMemo(
     () => [
@@ -379,7 +377,7 @@ export default function EnterWorldWorkspace(props: EnterWorldWorkspaceProps) {
     const description = entity.playerDescription?.trim();
     return (
       <div className="mb-3 flex items-start gap-4">
-        <PersonaPortrait image={primaryImage(entity, media)} />
+        <PersonaPortrait image={entityPicture(entity, media)} />
         <div className="min-w-0">
           <Meta as="p" className="mb-1 font-medium tracking-wide">Starting Traits</Meta>
           <h2 className="break-words text-heading font-semibold">
@@ -492,14 +490,6 @@ export default function EnterWorldWorkspace(props: EnterWorldWorkspaceProps) {
   const locationIndex = categories.findIndex((category) => category.kind === 'location');
   const libraryIndex = categories.findIndex((category) => category.kind === 'library');
   const navigation = (
-    <ScrollArea
-      ref={navRootRef}
-      className={cn(
-        categoriesCollapsed
-          ? 'max-h-[45dvh] border-t border-border/60 [&>[data-radix-scroll-area-viewport]]:overscroll-contain'
-          : 'h-full min-h-0',
-      )}
-    >
     <nav ref={setNavElement} aria-label="World setup categories" className="space-y-1 p-3">
       {optionsIndex >= 0 && categoryButton(categories[optionsIndex], optionsIndex)}
       {personaIndex >= 0 && categoryButton(categories[personaIndex], personaIndex)}
@@ -534,7 +524,6 @@ export default function EnterWorldWorkspace(props: EnterWorldWorkspaceProps) {
         </>
       )}
     </nav>
-    </ScrollArea>
   );
 
   return (
@@ -582,6 +571,7 @@ export default function EnterWorldWorkspace(props: EnterWorldWorkspaceProps) {
             label="Categories"
             current={page?.group.name ?? current?.name ?? 'Setup'}
             bodyId="setup-category-tree"
+            scrollRef={navRootRef}
           >
             {navigation}
           </NavDisclosure>
@@ -610,7 +600,6 @@ export default function EnterWorldWorkspace(props: EnterWorldWorkspaceProps) {
               <PersonaPicker
                 world={props.worldPersonas}
                 library={personaOptions}
-                none={props.personaNone}
                 custom={props.personaCustom}
                 value={props.persona}
                 onChange={props.onPersonaChange}

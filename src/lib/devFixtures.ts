@@ -11,6 +11,7 @@ import { DEFAULT_WORLDS, seedWorldData, type DefaultWorldSeed } from './defaultW
 import { firstRoutine } from '@/lib/entityKind';
 import { narrationHash } from '@/lib/coref/mentionReadings';
 import { spokenQuotes } from '@/lib/quoteSegments';
+import { mediaEntry } from '@/lib/mediaList';
 
 /** `bundled-<world id>` boots a new game in that bundled world. */
 const BUNDLED_PREFIX = 'bundled-';
@@ -19,7 +20,7 @@ const BUNDLED_PREFIX = 'bundled-';
 export const DEV_FIXTURES = [
   'whiteRoom', 'thousandTurns', 'writtenOpening', 'pickedOpening', 'entityStats', 'entityMorphs', 'entityAvatars', 'avatarIcon',
   'entityPresence', 'entityFollowers', 'mapStrangers', 'mapBackground', 'items', 'options', 'lockedPlaces', 'speakerQuotes', 'scriptImages',
-  'enterOptions', ...DEFAULT_WORLDS.map((w) => `${BUNDLED_PREFIX}${w.id}`),
+  'enterOptions', 'diaries', 'layeredImages', 'layeredPerf', 'weatherCondition', ...DEFAULT_WORLDS.map((w) => `${BUNDLED_PREFIX}${w.id}`),
 ];
 
 // Real-sized images for the long save, fetched from the dev server.
@@ -301,6 +302,85 @@ const SCRIPT_IMAGES_TEXT = [
   'It is heavier than it looks. The teeth are worn smooth, and a thin chain hangs from the bow, broken at one link.',
   'Behind you the door clicks. When you turn, it stands an inch open, and the hum has gone quiet.',
 ].join('\n\n');
+/** One Layer's art for the `layeredImages` rig, all on one 240×288 canvas. */
+const rigArt = (body: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="288">${body}</svg>`)}`;
+const RIG_ART: Record<string, string> = {
+  'dev-rig-body': rigArt('<rect width="240" height="288" fill="#d9e4ec"/><rect x="50" y="170" width="140" height="118" rx="50" fill="#4f6d7a"/><circle cx="120" cy="110" r="58" fill="#f1c9a5"/>'),
+  'dev-rig-calm': rigArt('<circle cx="100" cy="104" r="7" fill="#2b2b2b"/><circle cx="140" cy="104" r="7" fill="#2b2b2b"/><path d="M98 134 Q120 150 142 134" stroke="#2b2b2b" stroke-width="5" fill="none" stroke-linecap="round"/>'),
+  'dev-rig-hurt': rigArt('<path d="M92 98 l14 12 M106 98 l-14 12 M134 98 l14 12 M148 98 l-14 12" stroke="#2b2b2b" stroke-width="5" stroke-linecap="round"/><path d="M100 144 Q120 130 140 144" stroke="#2b2b2b" stroke-width="5" fill="none" stroke-linecap="round"/><rect x="62" y="72" width="116" height="16" rx="6" fill="#c0392b" transform="rotate(-12 120 80)"/>'),
+  'dev-rig-hood': rigArt('<path d="M52 130 Q52 36 120 36 Q188 36 188 130 L170 130 Q166 66 120 66 Q74 66 70 130 Z" fill="#2e4a3a"/>'),
+};
+const RIG_ID = 'dev-rig';
+const below = (statId: string, value: number) => [{ all: [{ kind: 'stat' as const, id: statId, operator: '<' as const, value, unit: 'raw' as const }] }];
+/** The `layeredImages` rig: a body, a face that shows hurt below 50 Health, and a hood that shows below 50 Warmth. */
+const RIG: MediaEntry = {
+  id: RIG_ID, name: 'Scout Rig', kind: 'layered', layers: [
+    { id: 'dev-layer-body', name: 'Body', variants: [{ mediaId: 'dev-rig-body' }] },
+    { id: 'dev-layer-face', name: 'Face', variants: [{ mediaId: 'dev-rig-hurt', requires: below('dev-health', 50) }, { mediaId: 'dev-rig-calm' }] },
+    { id: 'dev-layer-hood', name: 'Hood', opacity: 0.85, variants: [{ mediaId: 'dev-rig-hood', requires: below('dev-warmth', 50) }] },
+  ],
+};
+/** A wide scene for the White Room's backdrop rig. */
+const sceneArt = (body: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700">${body}</svg>`)}`;
+const SCENE_ART: Record<string, string> = {
+  'dev-scene-room': sceneArt('<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d2b44"/><stop offset="1" stop-color="#4b5d73"/></linearGradient></defs><rect width="1200" height="700" fill="url(#g)"/><rect x="0" y="520" width="1200" height="180" fill="#2a2f38"/><rect x="480" y="200" width="240" height="320" rx="14" fill="#10151f"/>'),
+  'dev-scene-rain': sceneArt(`<g stroke="#9fc3ea" stroke-width="3" stroke-linecap="round" opacity=".8">${Array.from({ length: 70 }, (_, i) => `<path d="M${(i * 83) % 1200} ${(i * 131) % 640} l-16 44"/>`).join('')}</g>`),
+};
+/** The White Room's backdrop rig: a room, and rain that falls while the persona's Warmth is below 50. */
+const SCENE_RIG: MediaEntry = {
+  id: 'dev-scene-rig', name: 'Room Scene', kind: 'layered', layers: [
+    { id: 'dev-scene-layer-room', name: 'Room', variants: [{ mediaId: 'dev-scene-room' }] },
+    { id: 'dev-scene-layer-rain', name: 'Rain', opacity: 0.9, variants: [{ mediaId: 'dev-scene-rain', requires: below('dev-warmth', 50) }] },
+  ],
+};
+/** A carried item whose image is a rig: the hood shows while its holder's Warmth is below 50. */
+const ITEM_RIG: MediaEntry = {
+  id: 'dev-item-rig', name: 'Cloak Rig', kind: 'layered', layers: [
+    { id: 'dev-item-layer-body', name: 'Cloak', variants: [{ mediaId: 'dev-rig-body' }] },
+    { id: 'dev-item-layer-hood', name: 'Hood', variants: [{ mediaId: 'dev-rig-hood', requires: below('dev-warmth', 50) }] },
+  ],
+};
+/** Two scouts sharing the rig, each in its own state: Wren hurt and cold, Corin well and warm. */
+// Lists only the fields the fixture reads, hence the cast.
+const RIG_CAST = [
+  { id: 'dev-corin', name: 'Corin', stats: [devStat('Health', 90), devStat('Warmth', 80)], images: [{ mediaId: RIG_ID }] },
+  { id: 'dev-wren', name: 'Wren', persona: true, stats: [devStat('Health', 30), devStat('Warmth', 20)], images: [{ mediaId: RIG_ID }] },
+] as unknown as Entity[];
+/** The rig's art as Media List image entries. */
+const rigArtEntries = (): Record<string, MediaEntry> =>
+  Object.fromEntries(Object.entries(RIG_ART).map(([id, data]): [string, MediaEntry] => [id, { id, name: id, kind: 'image', type: 'image/svg+xml', data }]));
+
+/** A swatch Layer: one disc at `cx` on the 240×288 canvas, in `fill`. */
+const disc = (cx: number, fill: string) => rigArt(`<circle cx="${cx}" cy="120" r="46" fill="${fill}"/>`);
+const BLEND_ART: Record<string, string> = {
+  'dev-blend-base': rigArt('<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a4d8f"/><stop offset="1" stop-color="#e0a040"/></linearGradient></defs><rect width="240" height="288" fill="url(#g)"/>'),
+  'dev-blend-normal': disc(40, '#33aa55'),
+  'dev-blend-multiply': disc(90, '#f0d030'),
+  'dev-blend-screen': disc(140, '#30c0c0'),
+  'dev-blend-add': disc(190, '#c03030'),
+  'dev-blend-gray': rigArt('<rect x="40" y="190" width="160" height="70" rx="30" fill="#bbbbbb"/>'),
+};
+/** The `layeredEditor` route's second rig: a gradient under one disc per blend mode, and a gray bar tinted rose. */
+const BLEND_RIG: MediaEntry = {
+  id: 'dev-blend-rig', name: 'Blend Rig', kind: 'layered', layers: [
+    { id: 'dev-blend-layer-base', name: 'Base', variants: [{ mediaId: 'dev-blend-base' }] },
+    { id: 'dev-blend-layer-normal', name: 'Normal', variants: [{ mediaId: 'dev-blend-normal' }] },
+    { id: 'dev-blend-layer-multiply', name: 'Multiply', blend: 'multiply', variants: [{ mediaId: 'dev-blend-multiply' }] },
+    { id: 'dev-blend-layer-screen', name: 'Screen', blend: 'screen', variants: [{ mediaId: 'dev-blend-screen' }] },
+    { id: 'dev-blend-layer-add', name: 'Add', blend: 'add', variants: [{ mediaId: 'dev-blend-add' }] },
+    { id: 'dev-blend-layer-tint', name: 'Tint', tint: '#cc3366', variants: [{ mediaId: 'dev-blend-gray' }] },
+  ],
+};
+const blendArtEntries = (): Record<string, MediaEntry> =>
+  Object.fromEntries(Object.entries(BLEND_ART).map(([id, data]): [string, MediaEntry] => [id, { id, name: id, kind: 'image', type: 'image/svg+xml', data }]));
+
+/** The `layeredEditor` route's world: `base` with the two scouts and the rig they share. */
+export const devLayeredWorld = (base: World): World => ({
+  ...base,
+  worldOverview: { ...base.worldOverview, mediaList: { ...base.worldOverview.mediaList, ...rigArtEntries(), ...blendArtEntries(), [RIG_ID]: RIG, [BLEND_RIG.id]: BLEND_RIG } },
+  entities: [...RIG_CAST, ...base.entities],
+});
+
 /** A flat portrait for the fixture's cast, so the cards and pick list show images. */
 const fixturePortrait = (hue: number): NonNullable<Entity['images']> => [{
   data: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="120"><rect width="80" height="120" fill="hsl(${hue} 45% 55%)"/><circle cx="40" cy="34" r="18" fill="hsl(${hue} 35% 85%)"/><rect x="14" y="60" width="52" height="60" rx="20" fill="hsl(${hue} 40% 35%)"/></svg>`)}`,
@@ -377,7 +457,7 @@ export async function loadDevFixture(name: string): Promise<DevFixture | null> {
       const turn = JSON.parse(history[last].content) as { turnId: string };
       const base = world.default as unknown as World;
       const art = ember?.world;
-      const media = (id: string, image?: GalleryLink): MediaEntry => ({ id, name: id, kind: 'image', type: 'image/webp', data: !image ? '' : 'data' in image ? image.data : art?.worldOverview.mediaList?.[image.mediaId]?.data ?? '' });
+      const media = (id: string, image?: GalleryLink): MediaEntry => ({ id, name: id, kind: 'image', type: 'image/webp', data: !image ? '' : 'data' in image ? image.data : ('mediaId' in image && art && mediaEntry(art.worldOverview.mediaList, image.mediaId)?.data) || '' });
       const place = (name: string) => art?.locations.find((l) => l.name === name)?.images?.[0];
       const face = (name: string) => art?.entities.find((e) => e.name === name)?.images?.[0];
       const mediaList = {
@@ -407,6 +487,102 @@ export async function loadDevFixture(name: string): Promise<DevFixture | null> {
           },
         },
         saveName: 'DEV: Script Images',
+      };
+    }
+    case 'layeredImages': {
+      // The white room with two scouts who link one Layered Image. Wren is played; Corin stands here, met.
+      const [world, save] = await Promise.all([
+        import('./devFixtures/whiteRoomWorld.json'),
+        import('./devFixtures/whiteRoomSave.json'),
+      ]);
+      const base = world.default as unknown as World;
+      const saved = save.default as unknown as SaveObject;
+      const art = Object.fromEntries(Object.entries({ ...RIG_ART, ...SCENE_ART }).map(([id, data]): [string, MediaEntry] => [id, { id, name: id, kind: 'image', type: 'image/svg+xml', data }]));
+      const history = saved.currentState.fullMessageHistory ?? [];
+      const last = history.length - 1;
+      const cloak = devItem('dev-item-cloak', 'Rig Cloak', 'dev-slot-chest', { icon: 'none', images: [{ mediaId: ITEM_RIG.id }] });
+      return {
+        world: {
+          ...base,
+          worldOverview: { ...base.worldOverview, mediaList: { ...base.worldOverview.mediaList, ...art, [RIG_ID]: RIG, [SCENE_RIG.id]: SCENE_RIG, [ITEM_RIG.id]: ITEM_RIG } },
+          // The White Room's backdrop is the scene rig, ruled on the persona's Warmth.
+          locations: base.locations.map((l) => (l.id === WHITE_ROOM_ID ? { ...l, images: [{ mediaId: SCENE_RIG.id }] } : l)),
+          slots: DEV_SLOTS,
+          bodies: devBodies(),
+          items: [...(base.items ?? []), cloak],
+          entities: [...RIG_CAST.map((e) => withMembership(e, [WHITE_ROOM_ID])), ...base.entities],
+        },
+        save: {
+          ...saved,
+          persona: { source: 'world', entityId: 'dev-wren' },
+          currentState: {
+            ...saved.currentState,
+            locationId: WHITE_ROOM_ID,
+            metEntities: ['dev-corin'],
+            // Wren wears the cloak, so its hood follows her Warmth.
+            itemInstances: [{ id: 'dev-instance-cloak', item: { kind: 'item', itemId: cloak.id }, where: { kind: 'you' }, quantity: 1, visibility: 'visible', equipped: { slotId: 'dev-slot-chest', order: 0 } }],
+            fullMessageHistory: history.map((message, index) => (
+              index === last ? { ...message, content: JSON.stringify({ ...JSON.parse(message.content), entities: ['Corin'] }) } : message
+            )),
+            visibleEntities: [{ name: 'Corin', revealed: true }],
+          },
+        },
+        saveName: 'DEV: Layered Images',
+      };
+    }
+    case 'weatherCondition': {
+      // The white room with changing weather and a backdrop that shows its rain art only while the World Weather is Rain.
+      const [world, save] = await Promise.all([
+        import('./devFixtures/whiteRoomWorld.json'),
+        import('./devFixtures/whiteRoomSave.json'),
+      ]);
+      const base = world.default as unknown as World;
+      // Plain backdrops, so no `url()` sits inside the data URL: an unquoted CSS url with parentheses is dropped.
+      const room = '<rect width="1200" height="700" fill="#4b5d73"/><rect x="480" y="200" width="240" height="320" rx="14" fill="#10151f"/>';
+      const drops = Array.from({ length: 70 }, (_, i) => `<path d="M${(i * 83) % 1200} ${(i * 131) % 640} l-16 44"/>`).join('');
+      const backdrops = { 'dev-weather-dry': sceneArt(room), 'dev-weather-rain': sceneArt(`${room}<g stroke="#9fc3ea" stroke-width="3" stroke-linecap="round">${drops}</g>`) };
+      const art = Object.fromEntries(Object.entries(backdrops).map(([id, data]): [string, MediaEntry] => [id, { id, name: id, kind: 'image', type: 'image/svg+xml', data }]));
+      return {
+        world: {
+          ...base,
+          worldOverview: {
+            ...base.worldOverview,
+            weather: { allowed: ['clear', 'rain', 'snow', 'storm'] },
+            mediaList: { ...base.worldOverview.mediaList, ...art },
+          },
+          locations: base.locations.map((l) => (l.id === WHITE_ROOM_ID
+            ? { ...l, images: [{ mediaId: 'dev-weather-rain', requires: [{ all: [{ kind: 'weather', kinds: ['rain'] }] }] }, { mediaId: 'dev-weather-dry' }] }
+            : l)),
+        },
+        save: save.default as unknown as SaveObject,
+        saveName: 'DEV: Weather Condition',
+      };
+    }
+    case 'layeredPerf': {
+      // The white room with an eight-Layer full-size rig on its backdrop and on the visible scout, for the mobile probe.
+      const [world, save, { devLayeredPerfWorld }] = await Promise.all([
+        import('./devFixtures/whiteRoomWorld.json'),
+        import('./devFixtures/whiteRoomSave.json'),
+        import('./devLayeredPerf'),
+      ]);
+      const saved = save.default as unknown as SaveObject;
+      const history = saved.currentState.fullMessageHistory ?? [];
+      const last = history.length - 1;
+      return {
+        world: devLayeredPerfWorld(world.default as unknown as World, WHITE_ROOM_ID),
+        save: {
+          ...saved,
+          currentState: {
+            ...saved.currentState,
+            locationId: WHITE_ROOM_ID,
+            metEntities: ['dev-perf-scout'],
+            fullMessageHistory: history.map((message, index) => (
+              index === last ? { ...message, content: JSON.stringify({ ...JSON.parse(message.content), entities: ['Perf Scout'] }) } : message
+            )),
+            visibleEntities: [{ name: 'Perf Scout', revealed: true }],
+          },
+        },
+        saveName: 'DEV: Layered Perf',
       };
     }
     case 'thousandTurns': {
@@ -480,6 +656,30 @@ export async function loadDevFixture(name: string): Promise<DevFixture | null> {
           )),
         },
         saveName: 'DEV: Entity Stats',
+      };
+    }
+    case 'diaries': {
+      // The entityStats cast over eight turns with memories, character diaries and a script diary line.
+      const [base, turns] = await Promise.all([loadDevFixture('entityStats'), import('./devFixtures/diaryTurns')]);
+      if (!base?.save) return null;
+      const history = turns.diaryHistory();
+      const described: Record<string, string> = {
+        'dev-bram': 'A broad, gray-bearded guard in a patched coat. He keeps one hand near the wand at his hip and watches the console as if it might wake up.',
+        'dev-wick': 'A thin runner with ink-stained fingers and a habit of standing near doors. He talks fast and looks over his shoulder more often than he means to.',
+      };
+      // Bram first, so `modal=entity` opens his popup.
+      const entities = [...base.world.entities]
+        .map((e) => (described[e.id] ? { ...e, playerDescription: described[e.id] } : e))
+        .sort((a, b) => Number(b.id === 'dev-bram') - Number(a.id === 'dev-bram'));
+      return {
+        ...base,
+        world: { ...base.world, entities },
+        save: {
+          ...base.save,
+          currentState: { ...base.save.currentState, fullMessageHistory: history, gameplayText: turns.DIARY_LAST_NARRATION },
+          messageHistory: history,
+        },
+        saveName: 'DEV: Diaries',
       };
     }
     case 'entityMorphs': {

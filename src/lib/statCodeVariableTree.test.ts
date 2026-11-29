@@ -120,7 +120,7 @@ const asLevel = (entries: readonly { name: string }[]) => entries.map((entry) =>
 
 describe('the top level', () => {
   it('lists the sandbox’s globals in the order an author meets them, without console', () => {
-    expect(tree.map(labelOf)).toEqual(['This Stat', 'Stats', 'Traits', 'Entities', 'Persona', 'Placeholders', 'Dictionaries', 'Items', 'Currencies', 'World Options', 'Clock', 'Turn', 'Locations', 'Location', 'Memories', 'Music', 'notes', 'discover']);
+    expect(tree.map(labelOf)).toEqual(['This Stat', 'Stats', 'Traits', 'Entities', 'Persona', 'Placeholders', 'Dictionaries', 'Items', 'Currencies', 'World Options', 'Clock', 'Turn', 'Opening', 'Locations', 'Location', 'Memories', 'Music', 'Weather', 'notes', 'discover']);
   });
 
   it('keeps the in-group order of a stat’s fields', () => {
@@ -303,9 +303,9 @@ describe('entities, the persona and dictionaries', () => {
     expect(inserts(tree, 'Dictionaries', 'Lore', 'Placeholders', 'Era', 'value')).toBe('dictionaries.Lore.placeholders.Era.value');
   });
 
-  it('lists a dictionary’s entries under it, a disabled one too, each with its six fields', () => {
+  it('lists a dictionary’s entries under it, a disabled one too, each with its seven fields', () => {
     expect(levelAt(tree, 'Dictionaries', 'Lore', 'Entries')).toEqual(['Iron Crown', 'Sealed']);
-    expect(levelAt(tree, 'Dictionaries', 'Lore', 'Entries', 'Iron Crown')).toEqual(['id', 'name', 'keys', 'value', 'enabled', 'constant']);
+    expect(levelAt(tree, 'Dictionaries', 'Lore', 'Entries', 'Iron Crown')).toEqual(['id', 'category', 'name', 'keys', 'value', 'enabled', 'constant']);
     expect(inserts(tree, 'Dictionaries', 'Lore', 'Entries', 'Iron Crown', 'keys')).toBe('dictionaries.Lore.entries["Iron Crown"].keys');
   });
 
@@ -377,12 +377,12 @@ describe('verbs last in a group (R7)', () => {
     expect(levelAt(tree, 'Entities', 'Mira').slice(-5)).toEqual(['move', 'follow', 'unfollow', 'meet', 'diary']);
   });
 
-  it('reads the memory entry’s twelve fields, then pin, forget, edit, remove', () => {
+  it('reads the memory entry’s thirteen fields, then pin, forget, edit, remove', () => {
     const level = levelAt(tree, 'Memories', 'memories[0]');
     const verbs = ['pin', 'forget', 'edit', 'remove'];
     const names = MEMORY_ENTRY_FIELDS.map((entry) => entry.name);
     expect(level).toEqual([...names.filter((name) => !verbs.includes(name)), ...verbs]);
-    expect(level.length - verbs.length).toBe(12);
+    expect(level.length - verbs.length).toBe(13);
   });
 
 });
@@ -498,8 +498,8 @@ describe('field info', () => {
 describe('array elements', () => {
   // The fields only: the persona has no verbs and stands first where the player is.
   const presentFields = [
-    'id', 'name', 'type', 'pronouns', 'inScene', 'met', 'location', 'following', 'waiting', 'kind', 'action', 'held', 'knownIn', 'knownInPlaces',
-    'description', 'summary', 'aliases', 'traits', 'placeholders', 'stats', 'items', 'body', 'image', 'sound', 'instances',
+    'id', 'category', 'name', 'type', 'pronouns', 'inScene', 'met', 'location', 'following', 'waiting', 'kind', 'action', 'held', 'knownIn', 'knownInPlaces',
+    'description', 'summary', 'aliases', 'traits', 'placeholders', 'stats', 'items', 'body', 'image', 'sound', 'layers', 'instances',
   ];
 
   it('lists the memory element’s group, then the memories calls, with the verbs last', () => {
@@ -605,6 +605,8 @@ describe('every leaf against the sandbox', () => {
     places: { locations: [{ id: 'dock', name: 'Dock' }, { id: 'mill', name: 'Old Mill' }], location: { id: 'dock', name: 'Dock' } },
     items: [{ id: 'lamp', name: 'Brass Lamp', placeholders: placeholders.owners.get('lamp'), instances: [] }],
     currencies: [{ id: 'coin', name: 'Coin', kind: 'name' }],
+    // An Opening Mira owns, so `opening.owner` reaches her entry.
+    opening: { id: 'o1', name: 'ambush', kind: 'action', self: false, time: null, weather: null, text: 'Arrows fly.', owner: { category: 'entity', id: 'mira' } },
   });
 
   // `diary` writes for a real entity and never the persona, so it has its own cases below.

@@ -115,7 +115,7 @@ Memories under the **Recent** divider still go to the AI word for word. A pin on
 | Button | What It Does |
 |---|---|
 | ✏️ **Edit This Memory** | Rewrite a memory in your own words. The story always keeps your version. |
-| 🔄 **Have the Story Write This Memory Again** | The story summarizes that turn again. The new text carries a **Rewritten** badge. |
+| 🔄 **Have the Story Write This Memory Again** | The story summarizes that turn again and shows the new text with the text it replaces. **Keep** stores it with a **Rewritten** badge. **Discard** leaves the memory as it was. |
 | 🗑️ **Delete This Memory** | Removes a memory. Select the **Deleted** chip to bring it back. |
 | ↩️ **Revert to the Original** | Puts an edited memory back to the story's own words. |
 | ♻️ **Restore This Memory** | Brings a deleted memory back. Shows under the **Deleted** chip. |
@@ -134,6 +134,43 @@ A world's script can keep a Custom memory up to date under a name, such as one m
 
 > [!TIP]
 > **Edits and deletions can be undone.** The story's own summary is always kept under whatever you write. **Reset All My Changes** puts every memory back the way the story had it. Your hand-written memories stay. A reset can't be undone.
+
+## Character Diaries in Memories
+<!-- keywords: diary, diaries, what a character remembers, character's view, journal, nothing notable, script badge, show hidden entries -->
+
+With **Character Diaries** on, each character keeps a first-person diary. The **Memories** dialog lists **Story** first, then one diary per character, such as **Bram's Diary**, in the order they first wrote. A new character's diary joins the end of the list. On mobile, the list is under **Sections**.
+
+| You See | Means |
+|---|---|
+| 📖 An entry | What the character wrote that turn, oldest first. |
+| ↳ A line above it | That turn's memory, so you know the moment. |
+| **Turn 5** | The turn the entry belongs to. |
+| **Script** badge | A line the world's script wrote. You can't change it. |
+
+- 🙈 **Entries that say *Nothing notable* are hidden.** Turn on **Show Hidden Entries** to see them, faded.
+- 🔗 **A character's popup links to the diary.** A line under the description, such as "Bram's diary · 5 entries", opens it. The line shows only when the diary has entries the AI reads.
+- 🔍 **Search looks only in the open diary.**
+- 📴 **Character Diaries off:** the diaries your save already has still show, with a note. Characters write no new entries.
+
+## How to Change What a Character Remembers
+<!-- keywords: edit diary, fix diary, wrong belief, character remembers wrong, delete diary entry, forget, rewrite entry, restore entry, regenerate diary -->
+
+A character acts on its diary. Change an entry, and the character acts on your version from the next turn.
+
+1. Open the side panel's **Memory** tab, then select **Manage Memories**.
+2. Select the character's diary, such as **Bram's Diary**.
+3. On the entry, select what you need:
+
+| Button | What it does |
+|---|---|
+| ✏️ **Edit This Entry** | Rewrite the entry. One that said *Nothing notable* becomes a real entry. Your entry shows **Edited**, with the original under it. |
+| 🔄 **Have Bram Write This Entry Again** | Bram writes the entry again. You see the new text first: **Keep** stores it, **Discard** leaves the entry as it was. **Cancel Rewrite** stops it while it waits or runs. |
+| 🗑️ **Delete This Entry** | Bram forgets it. To bring it back, turn on **Show Hidden Entries**, then select **Restore This Entry**. |
+| ↩️ **Revert to the Original** | Puts back what Bram first wrote. |
+
+- ✍️ **Script lines stay as written.** Your changes touch only what the character wrote.
+- 🧹 **Reset All My Changes** on a diary resets that diary only. On **Story**, it resets only the memories.
+- 📝 **Editing a turn's story text** removes your edits to that turn's diary entries. Entries you deleted stay deleted.
 
 ## Kept vs Sent
 <!-- keywords: accent bar, colored stripe, which ones were used, difference, relevance ranking, held meaning, verbatim meaning, scene badge, left out this turn -->

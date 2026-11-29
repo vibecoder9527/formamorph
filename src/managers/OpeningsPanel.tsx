@@ -1,12 +1,10 @@
-import type { ReactNode } from 'react';
+import { createElement, useState, type ReactNode } from 'react';
 import { type DragEndEvent } from '@dnd-kit/core';
 import { useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Ban, ChevronDown, GripVertical, Plus, Trash2 } from 'lucide-react';
 import { CollapseAllButton } from '@/components/CollapseAllButton';
 import { useCardCollapse } from '@/lib/cardCollapse';
-import { usePlaceholderChipVocabulary } from '@/lib/chipVocabulary';
-import { placeholderChipLine } from '@/lib/placeholders';
 import { EditorDndContext, StableSortableContext } from '@/components/dnd/EditorDndContext';
 import PlaceholderField from '@/components/prompt/PlaceholderField';
 import { Badge, badgeVariants } from '@/components/ui/badge';
@@ -17,15 +15,23 @@ import { Hint, Meta } from '@/components/ui/typography';
 import { ListSearchToolbar } from '@/components/ListToolbar';
 import { useListSearch } from '@/components/listToolbarHooks';
 import {
-  addOpening, DEFAULT_OPENING, moveOpening, ownerOpeningRows, removeOpening,
-  setOpeningKind, setOpeningSelf, setOpeningText, setOpeningWeight, canOwnSelfOpenings, othersNeverDraw, type EditorOpeningRow, type OpeningOwner,
+  addOpening, DEFAULT_OPENING, moveOpening, openingLabel, openingNameTaken, ownerOpeningRows, removeOpening,
+  setOpeningKind, setOpeningName, setOpeningSelf, setOpeningText, setOpeningTime, setOpeningWeather, setOpeningWeight, canOwnSelfOpenings, othersNeverDraw, type EditorOpeningRow, type OpeningOwner,
   type OpeningsEditorView,
 } from '@/lib/openings';
 import { matchesListSearch, type ListSearchNames } from '@/lib/listSearch';
 import { cn } from '@/lib/utils';
-import type { Entity, GameLocation, Opening, OpeningKind, Placeholder } from '@/types';
+import { WeatherSelect } from '@/components/editor/WeatherSelect';
+import type { WeatherKind, Daypart, Entity, GameLocation, Opening, OpeningKind, Placeholder } from '@/types';
+import { DaypartSelect } from '@/components/editor/DaypartSelect';
+import { DAYPART_ICON } from '@/components/editor/daypartIcons';
+import { DAYPART_LABELS } from '@/lib/routineTime';
+import { WEATHER_ICON } from '@/components/weatherIcons';
+import { WEATHER_LABELS } from '@/lib/weather';
 import { WorldInput } from '@/components/editor/WorldField';
 import { fieldFrame, fieldPath } from '@/lib/historyField';
+import type { OpeningOwnerRef } from '@/lib/openingNameCode';
+import { useRenameField } from '@/lib/useCodeRename';
 
 const OR = new Intl.ListFormat('en', { type: 'disjunction' });
 
@@ -52,6 +58,24 @@ export function DefaultOpeningNote({ view, label }: { view: OpeningsEditorView; 
       >
         {DEFAULT_OPENING.text}
       </div>
+    </div>
+  );
+}
+
+/** The time of day a game starts at when its opening sets none. */
+export function DefaultTimeField({ value, onChange }: { value: Daypart | undefined; onChange: (time: Daypart | undefined) => void }) {
+  return (
+    <div className="space-y-1" {...fieldFrame('worldOverview', 'defaultTime')}>
+      <div className="flex items-center gap-2">
+        <span className="text-label font-medium">Default Time</span>
+        <DaypartSelect
+          value={value}
+          onChange={(time) => onChange(time ?? undefined)}
+          unsetLabel="Not Set"
+          ariaLabel="Default Time"
+        />
+      </div>
+      <Hint>Openings with no Time start at this time of day. Not set, the AI reads the time from page one.</Hint>
     </div>
   );
 }
@@ -91,7 +115,9 @@ export function LocationOpeningsHint() {
 }
 
 /** One entity's openings, for both entity editors. */
-export function EntityOpenings({ entity, library = false, onChange, placeholders, names = { placeholders } }: {
+export function EntityOpenings({ entity, library = false, onChange, placeholders, names = { placeholders }, weatherKinds }: {
+  /** The kinds a row can pick while the world's weather can change. Absent hides the picker. */
+  weatherKinds?: WeatherKind[];
   entity: Entity;
   /** A library entity, whose Self rows show only with the Persona mark: no player picks a library Custom Persona. */
   library?: boolean;
@@ -118,10 +144,12 @@ export function EntityOpenings({ entity, library = false, onChange, placeholders
         placeholders={placeholders}
         ownerId={entity.id}
         ownerName={entity.name}
+        renameOwner={library ? undefined : { kind: 'entity', id: entity.id }}
         search={search.typed}
         names={names}
         addButton={false}
         selfSwitch={showSelf}
+        weatherKinds={weatherKinds}
         empty={<Hint>No openings yet</Hint>}
       />
       <EntityOpeningsHint worldOwner={worldOwner} showSelf={showSelf} />
@@ -130,7 +158,8 @@ export function EntityOpenings({ entity, library = false, onChange, placeholders
 }
 
 /** One location's openings, for the location editor. A location has no Self rows. */
-export function LocationOpenings({ location, onChange, placeholders, names = { placeholders } }: {
+export function LocationOpenings({ location, onChange, placeholders, names = { placeholders }, weatherKinds }: {
+  weatherKinds?: WeatherKind[];
   location: GameLocation;
   onChange: (patch: OpeningOwner) => void;
   placeholders: Placeholder[];
@@ -147,6 +176,9 @@ export function LocationOpenings({ location, onChange, placeholders, names = { p
       />
       <OpeningsList
         owner={location}
+        labelOwner={location.name}
+        renameOwner={{ kind: 'location', id: location.id }}
+        weatherKinds={weatherKinds}
         rows={ownerOpeningRows(location, false)}
         onChange={onChange}
         placeholders={placeholders}
@@ -176,8 +208,14 @@ function NoMatch({ typed }: { typed: string }) {
  */
 export function OpeningsList({
   owner, rows, onChange, placeholders, ownerId, empty, ownerLabel, ownerName, search = '', names, addButton = true,
-  selfSwitch = false, selfBadge = false,
+  selfSwitch = false, selfBadge = false, weatherKinds, labelOwner, renameOwner,
 }: {
+  /** Whose openings these are, so a renamed Opening can offer to update code. Absent, no offer. */
+  renameOwner?: OpeningOwnerRef;
+  /** Names the owner in a blank-named row's label. Absent: the entity's name, else "World". */
+  labelOwner?: string;
+  /** The kinds a row's Weather can pick while the world's weather can change. Absent hides the picker. */
+  weatherKinds?: WeatherKind[];
   owner: OpeningOwner;
   rows: EditorOpeningRow[];
   onChange: (patch: OpeningOwner) => void;
@@ -227,7 +265,11 @@ export function OpeningsList({
                 <OpeningCard
                   key={opening.id}
                   opening={opening}
-                  label={`Opening ${i + 1}`}
+                  siblings={owner.openings ?? []}
+                  renameOwner={renameOwner}
+                  label={openingLabel(opening, labelOwner ?? ownerName ?? 'World', i)}
+                  nameTaken={(name) => openingNameTaken(owner, opening.id, name)}
+                  onName={(name) => onChange(setOpeningName(owner, opening.id, name))}
                   a11yLabel={ownerLabel ? `${ownerLabel} Opening ${i + 1}` : `Opening ${i + 1}`}
                   open={collapse.isOpen(opening.id)}
                   onToggle={() => collapse.toggle(opening.id)}
@@ -239,6 +281,9 @@ export function OpeningsList({
                   ownerName={ownerName}
                   onKind={(kind) => onChange(setOpeningKind(owner, opening.id, kind))}
                   onSelf={selfSwitch ? (self) => onChange(setOpeningSelf(owner, opening.id, self)) : undefined}
+                  onTime={(time) => onChange(setOpeningTime(owner, opening.id, time))}
+                  weatherKinds={weatherKinds}
+                  onWeather={(weather) => onChange(setOpeningWeather(owner, opening.id, weather))}
                   selfBadge={selfBadge && !!opening.self}
                   onText={(text) => onChange(setOpeningText(owner, opening.id, text))}
                   onWeight={(w) => onChange(setOpeningWeight(owner, opening.id, w))}
@@ -264,15 +309,71 @@ export function OpeningsList({
   );
 }
 
+/**
+ * The row's name. A name another row of the owner has shows an error and is not written; leaving the field
+ * restores the saved name.
+ */
+function OpeningNameField({ opening, siblings, renameOwner, placeholder, a11yLabel, taken, onName }: {
+  opening: Opening;
+  /** Every Opening of the owner, hidden Self rows included. */
+  siblings: readonly Opening[];
+  /** Whose Opening it is, so a rename can offer to update code. Absent, no offer. */
+  renameOwner?: OpeningOwnerRef;
+  /** The derived label, shown while the name is blank. */
+  placeholder: string;
+  a11yLabel: string;
+  taken: (name: string) => boolean;
+  onName: (name: string) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const clash = draft !== null && taken(draft);
+  // A draft that is neither refused nor what the row holds is stale, such as after an undo.
+  const live = draft !== null && (clash || (opening.name ?? '') === draft.trim());
+  const shown = live ? draft : opening.name ?? '';
+  const change = (value: string) => {
+    setDraft(value);
+    if (!taken(value)) onName(value);
+  };
+  const rename = useRenameField({
+    root: 'openings',
+    value: shown,
+    siblings: siblings.map((row) => ({ id: row.id, name: row.name ?? '' })),
+    ownId: opening.id,
+    ...(renameOwner && { openingOwner: renameOwner }),
+  });
+  return (
+    <div className="space-y-1" {...fieldFrame('openings', opening.id, 'name')}>
+      <WorldInput
+        value={shown}
+        onChange={(e) => change(e.target.value)}
+        onFocus={rename.onFocus}
+        onBlur={() => { rename.onBlur(); setDraft(null); }}
+        onKeyDown={(e) => { if (e.key === 'Enter') rename.onSubmit(); }}
+        placeholder={placeholder}
+        aria-label={`Name, ${a11yLabel}`}
+        aria-invalid={clash}
+        className="h-7 text-helper"
+      />
+      {clash && <Hint role="alert">Another opening here has this name. Type a different one.</Hint>}
+    </div>
+  );
+}
+
 const OpeningCard = ({
-  opening, label, a11yLabel, open, onToggle, weight, chance, neverDrawsOn, placeholders, ownerId, ownerName, onKind, onSelf, selfBadge,
+  opening, siblings, renameOwner, label, nameTaken, onName, a11yLabel, open, onToggle, weight, chance, neverDrawsOn, placeholders, ownerId, ownerName, onKind, onSelf, onTime, weatherKinds, onWeather, selfBadge,
   onText, onWeight, onRemove,
 }: {
+  siblings: readonly Opening[];
+  renameOwner?: OpeningOwnerRef;
+  nameTaken: (name: string) => boolean;
+  onName: (name: string) => void;
+  weatherKinds?: WeatherKind[];
+  onWeather: (weather: WeatherKind | null) => void;
   opening: Opening;
   label: string;
   /** The row's accessible name, owner included where several share the screen. */
   a11yLabel: string;
-  /** Collapsed, the card shows its header and the first line of its text. */
+  /** Collapsed, the card shows its header alone. */
   open: boolean;
   onToggle: () => void;
   weight: number;
@@ -285,15 +386,15 @@ const OpeningCard = ({
   onKind: (kind: OpeningKind) => void;
   /** Sets Others or Self. Absent, the card has no switch. */
   onSelf?: (self: boolean) => void;
+  onTime: (time: Daypart | null) => void;
   selfBadge: boolean;
   onText: (text: string) => void;
   onWeight: (weight: number) => void;
   onRemove: () => void;
 }) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: opening.id });
-  const vocab = usePlaceholderChipVocabulary(placeholders, ownerId);
-  // A chip reads as its name, and a paragraph as its first line plus an ellipsis.
-  const firstLine = placeholderChipLine(opening.text, vocab.label);
+  const { time } = opening;
+  const weather = weatherKinds ? opening.weather : undefined;
   return (
     <div
       ref={setNodeRef}
@@ -315,17 +416,38 @@ const OpeningCard = ({
         </button>
         <button
           type="button"
-          className="flex min-w-[4.5rem] flex-1 items-center gap-1.5 text-left"
+          className="text-muted-foreground"
           aria-expanded={open}
           aria-label={`${open ? 'Collapse' : 'Expand'} ${a11yLabel}`}
           onClick={onToggle}
         >
-          <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform', !open && '-rotate-90')} />
-          <span className="shrink-0 text-helper font-medium text-muted-foreground">{label}</span>
-          {!open && (
-            <span className="min-w-0 truncate text-helper text-muted-foreground/70">{firstLine || 'Empty opening'}</span>
-          )}
+          <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 transition-transform', !open && '-rotate-90')} />
         </button>
+        <div className="min-w-[8rem] flex-1">
+          <OpeningNameField
+            opening={opening}
+            siblings={siblings}
+            renameOwner={renameOwner}
+            placeholder={label}
+            a11yLabel={a11yLabel}
+            taken={nameTaken}
+            onName={onName}
+          />
+        </div>
+        {!open && time && (
+          <Tip tip={`Starts at ${DAYPART_LABELS[time]}`} labelsChild={false}>
+            <span role="img" aria-label={`Time, ${DAYPART_LABELS[time]}`} className="inline-flex text-muted-foreground">
+              {createElement(DAYPART_ICON[time], { className: 'h-3.5 w-3.5', 'aria-hidden': true })}
+            </span>
+          </Tip>
+        )}
+        {!open && weather && (
+          <Tip tip={`Starts with ${WEATHER_LABELS[weather]}`} labelsChild={false}>
+            <span role="img" aria-label={`Weather, ${WEATHER_LABELS[weather]}`} className="inline-flex text-muted-foreground">
+              {createElement(WEATHER_ICON[weather], { className: 'h-3.5 w-3.5', 'aria-hidden': true })}
+            </span>
+          </Tip>
+        )}
         {selfBadge && <Badge variant="outline">Self</Badge>}
         {neverDrawsOn && (
           <TipBadge tip={`Never draws on ${neverDrawsOn}. Select "Self" to draw this opening.`}>
@@ -387,8 +509,33 @@ const OpeningCard = ({
         </div>
       </div>
       {open && (
-        <div className="p-2">
+        <div className="space-y-2 p-2">
           <PlaceholderField
+            leading={(
+              <>
+                <span className="inline-flex items-center gap-2" {...fieldFrame('openings', opening.id, 'time')}>
+                  <span className="text-helper font-medium text-muted-foreground">Time</span>
+                  <DaypartSelect
+                    value={time}
+                    onChange={onTime}
+                    unsetLabel="World Default"
+                    ariaLabel={`Time, ${a11yLabel}`}
+                  />
+                </span>
+                {weatherKinds && (
+                  <span className="inline-flex items-center gap-2" {...fieldFrame('openings', opening.id, 'weather')}>
+                    <span className="text-helper font-medium text-muted-foreground">Weather</span>
+                    <WeatherSelect
+                      value={opening.weather}
+                      kinds={weatherKinds}
+                      onChange={onWeather}
+                      unsetLabel="World Default"
+                      ariaLabel={`Weather, ${a11yLabel}`}
+                    />
+                  </span>
+                )}
+              </>
+            )}
             historyField={fieldPath('openings', opening.id, 'text')}
             value={opening.text}
             onChange={onText}

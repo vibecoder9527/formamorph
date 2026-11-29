@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRequestKey } from '@/lib/surface/useRequestKey';
 import { useGameplay } from '@/contexts/GameplayContext';
 import { useGameplayText, setGameplayText } from '@/lib/gameplayTextStore';
+import { withoutTurnText } from '@/lib/turnTextEdits';
 import { turnCardTriggers } from './MentionCards';
 import type { LiveQuotes } from '@/lib/coref/streamingQuotes';
 import type { SpeakerColors } from '@/lib/quoteSegments';
@@ -77,7 +78,7 @@ import { useEntityStatMorphs } from '@/lib/useEntityStatMorphs';
 import { useEntityVisualPreference } from '@/lib/useEntityVisualPreference';
 import { useEntityGallery } from '@/lib/useEntityGallery';
 import TtsPlaybackBar from './TtsPlaybackBar';
-import { MemoryPanel } from './MemoryPanel';
+import { MemoryPanel, type MemoriesRequest } from './MemoryPanel';
 import { SceneImagePanel } from './SceneImagePanel';
 import { ScenePlate } from './ScenePlate';
 import { GAME_LEFT_PANEL_TABS, GAME_RIGHT_PANEL_TABS, LEFT_PANEL_TABS } from './panelTabs';
@@ -95,6 +96,9 @@ import { gateStates } from '@/lib/traitGates';
 import { worldEntitiesOf } from '@/lib/persona';
 import type { TraitCascade } from './SetupTraitList';
 import { daypartAt, formatAbsolute, formatClock } from '@/lib/gameClock';
+import { clockWeatherText, hasWeather, isDaylight } from '@/lib/weather';
+import { skyWeatherIcon } from '@/components/weatherIcons';
+import { usePlayOpening } from '@/lib/usePlayOpening';
 import { logKind } from '@/lib/playLog';
 import { cn } from "@/lib/utils";
 import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
@@ -143,7 +147,10 @@ type EntityViewSubject = { kind: 'entity'; entity: Entity } | { kind: 'played' }
 const PLAYED_SIDE: Pick<Entity, 'id' | 'name'> = { id: '__you', name: 'You' };
 
 
-export const LeftPanel = ({ rowStart, rowEnd, entities, onEntityClick, onStrangerClick, onRegenerateMemory, narrationPrompt, requestedTab, requestKey, initialTab, onTabChange, placement = 'docked' }: {
+export const LeftPanel = ({ rowStart, rowEnd, entities, onEntityClick, onStrangerClick, onRegenerateMemory, onRegenerateDiary, narrationPrompt, requestedTab, requestKey, initialTab, onTabChange, memoriesRequest, onMemoriesOpened, placement = 'docked' }: {
+  /** Opens the Memory tab, then Memories on it; see `MemoryPanel`. */
+  memoriesRequest?: MemoriesRequest | null;
+  onMemoriesOpened?: () => void;
   /** `drawer`: fills the side's drawer instead of a quarter of the row. */
   placement?: PanelPlacement;
   /** The tab a fresh mount opens on when no request names one. */
@@ -163,7 +170,8 @@ export const LeftPanel = ({ rowStart, rowEnd, entities, onEntityClick, onStrange
   /** A stranger's row opened: its entity id and the label the player sees. */
   onStrangerClick?: (entityId: string, label: string) => void;
   /** Re-run the digest prompt for one turn (Memory Manager's regenerate); owned by GameViewer. */
-  onRegenerateMemory?: (turnId: string, signal: AbortSignal) => Promise<boolean | undefined>;
+  onRegenerateMemory?: (turnId: string, signal: AbortSignal) => Promise<string | null | undefined>;
+  onRegenerateDiary?: (turnId: string, name: string, signal: AbortSignal) => Promise<string | null | undefined>;
   /** The narration prompt this world actually sends: the world's own unless declined, else the preset's. */
   narrationPrompt: string;
 }) => {
@@ -216,8 +224,13 @@ export const LeftPanel = ({ rowStart, rowEnd, entities, onEntityClick, onStrange
   const showable = (entity: Entity | undefined): entity is Entity => !!entity && avatars.shows(entity);
   const { currentPage, isViewingPast } = useGameplay();
   const { lookAround } = usePresence(isViewingPast ? currentPage : undefined);
-  // First met entity in Look Around with something to show. A stranger never heads the view: its art gives it away.
-  const firstShowable = lookAround.find((row) => row.met && showable(row.entity))?.entity;
+  // A stranger shows its art under its label, as its popup does.
+  const asSeen = (entity: Entity): Entity => {
+    const label = lookAround.find((row) => row.entity.id === entity.id && !row.met)?.label;
+    return label ? { ...entity, name: label, sound: undefined } : entity;
+  };
+  // First listed entity in Look Around with something to show.
+  const firstShowable = lookAround.find((row) => (row.met || row.label) && showable(row.entity))?.entity;
   const isMobile = useIsMobile();
   const [showEntityView, setShowEntityView] = React.useState(true);
   const reducedMotion = usePrefersReducedMotion();
@@ -226,15 +239,17 @@ export const LeftPanel = ({ rowStart, rowEnd, entities, onEntityClick, onStrange
   const [leftTab, setLeftTab] = React.useState(requestedTab ?? initialTab ?? (isMobile ? "model" : "notes"));
   const landingKey = useRequestKey(requestKey);
   React.useEffect(() => { if (requestedTab) setLeftTab(requestedTab); }, [requestedTab, landingKey]);
+  // Memories opens from inside the Memory tab, so the tab comes first; MemoryPanel then opens it.
+  React.useEffect(() => { if (memoriesRequest) setLeftTab('memory'); }, [memoriesRequest]);
   React.useEffect(() => { onTabChange?.(leftTab); }, [leftTab, onTabChange]);
 
   // The shared pick when it has something to show, else the played entity, else the first showable scene
   // entity. The stat panel's (None) and a pick with nothing to show both leave the view on that fallback.
   const pickedEntity = [...entities, ...(personaEntity ? [personaEntity] : [])].find((e) => e.id === selectedEntityId);
-  const entityViewShown = (showable(pickedEntity) ? pickedEntity : undefined) ?? (showable(personaEntity) ? personaEntity : undefined);
-  const entityViewSubject: EntityViewSubject | undefined = entityViewShown ? { kind: 'entity', entity: entityViewShown }
+  const entityViewPick = (showable(pickedEntity) ? pickedEntity : undefined) ?? (showable(personaEntity) ? personaEntity : undefined);
+  const entityViewSubject: EntityViewSubject | undefined = entityViewPick ? { kind: 'entity', entity: asSeen(entityViewPick) }
     : youRow ? { kind: 'played' }
-    : firstShowable && { kind: 'entity', entity: firstShowable };
+    : firstShowable && { kind: 'entity', entity: asSeen(firstShowable) };
   const entityViewEntity = entityViewSubject?.kind === 'entity' ? entityViewSubject.entity : undefined;
   const entityViewSource = entityViewSubject && (entityViewEntity ?? PLAYED_SIDE);
   const entityViewPreference = useEntityVisualPreference(entityViewEntity?.id);
@@ -250,20 +265,20 @@ export const LeftPanel = ({ rowStart, rowEnd, entities, onEntityClick, onStrange
 
   // Clicking an entity selects it, which moves the view when it has something to show and the stat panel when
   // it is listed there. The popup opens on mobile, and in landscape on the row already selected. A
-  // not-yet-revealed entity can show its image but never opens the detail popup: that would spoil the name the
-  // scene is withholding. A stranger opens its reduced popup instead and never selects in the view.
+  // stranger opens its reduced popup instead of the detail popup, which would spoil the name the scene withholds.
   const handleLookAroundClick = (row: EntityPresence) => {
+    const label = row.label;
     if (!row.met) {
-      if (row.label) onStrangerClick?.(row.entity.id, row.label);
+      if (label) openEntity(row.entity, () => onStrangerClick?.(row.entity.id, label));
       return;
     }
-    openEntity(row.entity, true);
+    openEntity(row.entity, () => onEntityClick(row.entity.name));
   };
 
-  const openEntity = (match: Entity, revealed: boolean) => {
+  const openEntity = (match: Entity, openPopup: () => void) => {
     const selects = isMobile || match.id !== selectedRowId;
     if (selects) setSelectedEntityId(match.id);
-    if (revealed && (isMobile || !selects)) onEntityClick(match.name);
+    if (isMobile || !selects) openPopup();
   };
 
   const inSceneRows = lookAround.filter((row) => row.inScene);
@@ -289,12 +304,8 @@ export const LeftPanel = ({ rowStart, rowEnd, entities, onEntityClick, onStrange
   const devRoute = useDevRoute();
   React.useEffect(() => {
     if (!import.meta.env.DEV) return;
-    // The Memory Manager opens from inside the Memory tab, so route to the tab first — MemoryPanel opens
-    // the modal itself once mounted.
-    if (devRoute?.modal === 'memoryManager') {
-      setLeftTab('memory');
-      return;
-    }
+    // GameViewer routes `memoryManager` through `memoriesRequest`.
+    if (devRoute?.modal === 'memoryManager') return;
     // The narration editor is otherwise only reachable mid-game, behind a played turn.
     if (devRoute?.modal === 'editText') {
       setIsEditMode(true);
@@ -319,6 +330,7 @@ export const LeftPanel = ({ rowStart, rowEnd, entities, onEntityClick, onStrange
               source={entityViewAvatar}
               played={!entityViewEntity || entityViewEntity.id === avatars.playedId}
               resolving={avatars.resolving}
+              devRouteHost
             />
           )}
           preference={entityViewPreference.preference}
@@ -405,7 +417,7 @@ export const LeftPanel = ({ rowStart, rowEnd, entities, onEntityClick, onStrange
                   label={personaEntity.name}
                   you
                   selected={personaEntity.id === selectedRowId}
-                  onClick={() => openEntity(personaEntity, true)}
+                  onClick={() => openEntity(personaEntity, () => onEntityClick(personaEntity.name))}
                 />
               )}
               {/* No pick falls back to the played side, which is what selecting You means. */}
@@ -457,7 +469,7 @@ export const LeftPanel = ({ rowStart, rowEnd, entities, onEntityClick, onStrange
           </div>
         </TabsContent>
         <TabsContent value="memory" className="flex-grow overflow-hidden min-h-[100px]">
-          <MemoryPanel onRegenerateMemory={onRegenerateMemory} />
+          <MemoryPanel onRegenerateMemory={onRegenerateMemory} onRegenerateDiary={onRegenerateDiary} memoriesRequest={memoriesRequest} onMemoriesOpened={onMemoriesOpened} />
         </TabsContent>
         <TabsContent value="logs" className="flex-grow overflow-hidden min-h-[100px]">
           <ScrollArea className="h-[calc(100%-1rem)]">
@@ -704,7 +716,7 @@ export const MiddlePanel = ({
     setIsEditMode,
     ttsPlayback,
     setFullMessageHistory,
-    setMemoryEdits,
+    setTurnTextEdits,
     globalStats,
     isViewingPast,
     viewChoices: choices,
@@ -1237,16 +1249,10 @@ export const MiddlePanel = ({
                 }
                 // Editing the narration invalidates this turn's memory digest + character diaries (both
                 // derive from the old text); drop them so the drainers rebuild from the edit. The player's
-                // own rewrite of that memory goes too — it describes prose that no longer exists, and
-                // leaving it would mask the rebuilt digest forever.
+                // rewrites of that turn go too, since they describe prose that no longer exists; deletes stay.
                 if (editedTurnId) {
                   const cleared = editedTurnId;
-                  setMemoryEdits((edits) => {
-                    if (!edits[cleared]) return edits;
-                    const next = { ...edits };
-                    delete next[cleared];
-                    return next;
-                  });
+                  setTurnTextEdits((edits) => withoutTurnText(edits, cleared));
                   return clearTurnDerived(updatedHistory, cleared, { diaries: true }) ?? updatedHistory;
                 }
                 return updatedHistory;
@@ -1423,6 +1429,7 @@ export const RightPanel = ({
     // turn's stats/traits/time/deltas read-only. `commitManualStatEdit` writes live and rebaselines the
     // snapshot — the edit control is disabled while viewing the past, so it only runs on the latest page.
     viewGameTime: gameTime,
+    viewWeather: weather,
     calendar,
     viewLocationId,
     isViewingPast,
@@ -1524,11 +1531,12 @@ export const RightPanel = ({
   // The played world entity is out of the cast, and a "playing as" gate has to find it. Time Conditions read
   // the viewed turn's clock.
   const daypart = daypartAt(gameTime, calendar);
+  const opening = usePlayOpening();
   const gateWorld = React.useMemo<TraitWorld>(() => ({
-    traits, groups: traitGroups, entities: worldEntitiesOf(cast, persona), persona: personaRef ?? { source: 'none' }, daypart,
+    traits, groups: traitGroups, entities: worldEntitiesOf(cast, persona), persona: personaRef ?? { source: 'none' }, daypart, weather, opening,
     ...(worldItems ? { items: worldItems } : {}), itemInstances, options: worldOptions, optionValues: viewWorldOptionValues,
     ...inPlayOwners(ownerWorld, personaRef, traitLibrary),
-  }), [traits, traitGroups, cast, persona, personaRef, daypart, worldItems, itemInstances, worldOptions, viewWorldOptionValues, ownerWorld, traitLibrary]);
+  }), [traits, traitGroups, cast, persona, personaRef, daypart, weather, opening, worldItems, itemInstances, worldOptions, viewWorldOptionValues, ownerWorld, traitLibrary]);
   const viewTraitState = React.useMemo(
     () => ({ traits: globalTraits, disabledTraitIds: viewDisabledTraitIds, ownedTraits: viewOwnedTraits, appliedValues: viewAppliedTraitValues }),
     [globalTraits, viewDisabledTraitIds, viewOwnedTraits, viewAppliedTraitValues],
@@ -1553,7 +1561,7 @@ export const RightPanel = ({
   const itemImageOf = React.useCallback((instance: ItemInstance) => {
     const ref = instance.item;
     const item = ref.kind === 'item' ? worldItems?.find((i) => i.id === ref.itemId) : undefined;
-    return item && visibleItemImage(item, instance, gateInput, gameData?.worldOverview.mediaList, mediaOverrides.item(instance.id));
+    return item && visibleItemImage(item, instance, gateInput, gameData?.worldOverview.mediaList, mediaOverrides.itemPicture(instance.id));
   }, [worldItems, gateInput, gameData?.worldOverview.mediaList, mediaOverrides]);
   const inventory = useInventoryPanel(inventorySettle, itemImageOf);
   // Listed actions wait while a turn or an earlier action's scripts run (Q13).
@@ -1666,6 +1674,7 @@ export const RightPanel = ({
   const displayLocation = isViewingPast
     ? (locations.find((l) => l.id === viewLocationId) ?? currentLocation)
     : currentLocation;
+  const showsWeather = hasWeather(gameData?.worldOverview.weather);
 
   React.useEffect(() => {
     if (collapsed || !onShownTab) return;
@@ -1697,8 +1706,11 @@ export const RightPanel = ({
       <CardContent className="flex flex-col h-full overflow-hidden p-4 sm:p-1">
       <div className="mb-4 sm:mb-1 flex-shrink-0 flex flex-col gap-2">
         {/* The daypart is what the prose is written around; the exact clock waits in the tip. */}
-        <Tip tip={formatClock(gameTime, calendar)} labelsChild={false}>
-          <p tabIndex={0} className="self-center rounded-sm text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">{formatAbsolute(gameTime, calendar)}</p>
+        <Tip tip={showsWeather ? `${formatClock(gameTime, calendar)} · ${clockWeatherText(weather, !!displayLocation?.sheltered)}` : formatClock(gameTime, calendar)} labelsChild={false}>
+          <p tabIndex={0} className="self-center flex items-center gap-1.5 rounded-sm text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+            {showsWeather && React.createElement(skyWeatherIcon(weather, isDaylight(gameTime, calendar)), { className: 'h-4 w-4 shrink-0', 'aria-hidden': true })}
+            {formatAbsolute(gameTime, calendar)}
+          </p>
         </Tip>
         <PersonaRow onChange={onPersonaChange} disabled={actionsBlocked} />
       </div>
@@ -1715,8 +1727,9 @@ export const RightPanel = ({
         {/* `flex` is state-scoped for the same reason as on the Entities tab. */}
         <TabsContent value="stats" className="flex-grow overflow-hidden flex-col data-[state=active]:flex">
           {entitiesShowStats && entityPicker}
-          <ScrollArea className="min-h-0 flex-grow mb-4 relative">
-            <div className="space-y-2 pb-2">
+          <ScrollArea className="min-h-0 flex-grow relative">
+            {/* pb-12 lets the last row scroll clear of the corner buttons. */}
+            <div className="space-y-2 pb-12">
               {visibleStats.length > 0 && (
                 <PanelOwnerCard role="region" aria-label="Global stats" data-testid="global-stats" name="Global">
                   <StatGroupSections

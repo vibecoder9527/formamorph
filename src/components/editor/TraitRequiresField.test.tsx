@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { TraitStoreContext, type TraitStore } from '@/contexts/TraitStoreContext';
 import { editorGateInput } from '@/lib/owners';
+import { ADD_FIRST, ADD_ROW, ADD_TO_ROW, sentences } from '@/test/requirementRows';
 import { TraitRequiresField } from './TraitRequiresField';
 import type { Entity, Trait, TraitGroup, TraitRequirement, TraitRequirementRow } from '@/types';
 
@@ -26,13 +27,15 @@ const albus: Entity = {
 };
 const mira: Entity = { id: 'mira', name: 'Mira', traits: [trait('squire', { name: 'Squire' })] };
 
-/** The field over a trait whose edits land, so a test reads the chips the author would see next. */
-function Harness({ trait: initial, offWorld = false, onOpen = () => {}, onRows = () => {}, extra = { traits: [], traitGroups: [] } }: {
+/** The field over a trait whose edits land, so a test reads the sentences the author would see next. */
+function Harness({ trait: initial, offWorld = false, onOpen = () => {}, onRows = () => {}, extra = { traits: [], traitGroups: [] }, miraExtra = [] }: {
   trait: Trait;
   offWorld?: boolean;
   onOpen?: (r: TraitRequirement) => void;
   onRows?: (rows: TraitRequirementRow[]) => void;
   extra?: { traits: Trait[]; traitGroups: TraitGroup[] };
+  /** More traits of Mira's own. */
+  miraExtra?: Trait[];
 }) {
   const [current, setCurrent] = useState(initial);
   // The store reads the edited trait wherever it lives, as the World Editor's store does.
@@ -40,7 +43,7 @@ function Harness({ trait: initial, offWorld = false, onOpen = () => {}, onRows =
   const world = {
     traits: [...traits, ...extra.traits].map(swap),
     traitGroups: [...traitGroups, ...extra.traitGroups],
-    entities: [albus, { ...mira, traits: mira.traits!.map(swap) }],
+    entities: [albus, { ...mira, traits: [...mira.traits!, ...miraExtra].map(swap) }],
   };
   const store = {
     ...world, placeholders: [], stats: [], gateInput: editorGateInput(world), pinWorld: null, offWorld,
@@ -56,110 +59,190 @@ function Harness({ trait: initial, offWorld = false, onOpen = () => {}, onRows =
           }}
           onOpen={onOpen}
         />
+        <output data-testid="rows">{JSON.stringify(current.requires ?? [])}</output>
       </TraitStoreContext.Provider>
     </TooltipProvider>
   );
 }
 
-/** Opens the picker that adds a row: **Add Requirement** first, **Or Another Way** after. */
-const openPicker = () => fireEvent.click(screen.getByRole('button', { name: /^(Add Requirement|Or Another Way)$/ }));
+/** Opens the picker that adds a row: "Add a requirement…" first, "or…" after. */
+const openPicker = () => fireEvent.click(screen.getByRole('button', { name: new RegExp(`^(${ADD_FIRST}|${ADD_ROW})$`) }));
 const option = (name: RegExp) => screen.getByRole('option', { name });
-const ADDS = ['Add Requirement', 'Or Another Way', 'And'];
-const chips = () => screen.getAllByRole('button').map((b) => b.textContent).filter((t) => t && !ADDS.includes(t) && !t.startsWith('Remove'));
-/** Each row's text, chips and joins in order. */
-const rowTexts = () => [...document.querySelectorAll('[data-requirement-row]')].map((row) => row.textContent);
+const button = (name: string) => screen.getByRole('button', { name });
+const rows = (): TraitRequirementRow[] => JSON.parse(screen.getByTestId('rows').textContent!);
+const smite = (requires: Trait['requires']) => trait('smite', { name: 'Smite', groupId: 'blueprints', requires });
+const ALBUS = { kind: 'entity', id: 'albus', name: 'Albus' } as const;
 
-describe('TraitRequiresField owner choice', () => {
-  it('asks which owner after a target, listing Same Owner, Persona, then every entity that owns it', async () => {
+describe('TraitRequiresField owners', () => {
+  // A Blueprint trait's Condition with no owner on a Blueprint target reads "This entity" (Q37).
+  it('adds a target at once with no owner, and offers no owner, the player, then every entity that owns it', async () => {
+    const user = userEvent.setup();
     render(<Harness trait={traits[3]} />);
     openPicker();
-    fireEvent.click(await screen.findByRole('option', { name: /^Paladin/ }));
-    expect(screen.getByRole('button', { name: 'Back to targets' }).parentElement?.textContent).toBe('Requires Paladin on');
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Same OwnerWhoever has the trait', 'Persona', 'Albus']);
-    expect(screen.getByPlaceholderText('Search owners')).toHaveValue('');
+    fireEvent.click(await screen.findByRole('option', { name: /^Paladin.*Blueprints/ }));
+    expect(screen.queryByRole('button', { name: 'Back to targets' })).toBeNull();
+    expect(rows()).toEqual([{ all: [{ kind: 'trait', id: 'paladin' }] }]);
+    expect(sentences()).toEqual(['This entity has Paladin and…']);
+    await user.click(button('Owner: This entity'));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['This entity', 'The player', 'Albus']);
+    expect(option(/^This entity/)).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('adds the requirement scoped to the picked owner, and the chip names the owner', async () => {
-    render(<Harness trait={traits[3]} />);
+  it('lists Blueprint traits on their own page of the add menu, never under Global', async () => {
+    const user = userEvent.setup();
+    // Enough rows that the menu opens on its pages.
+    const calm = Array.from({ length: 12 }, (_, i) => trait(`calm${i}`, { name: `Calm ${i}`, groupId: null, order: 2 + i }));
+    render(<Harness trait={traits[0]} extra={{ traits: calm, traitGroups: [] }} />);
     openPicker();
-    fireEvent.click(await screen.findByRole('option', { name: /^Paladin/ }));
-    fireEvent.click(option(/^Albus/));
-    expect(screen.getByRole('button', { name: 'Albus: Paladin' })).toBeInTheDocument();
-
-    openPicker();
-    fireEvent.click(await screen.findByRole('option', { name: /^Paladin/ }));
-    fireEvent.click(option(/^Persona/));
-    expect(screen.getByRole('button', { name: 'Persona: Paladin' })).toBeInTheDocument();
-
-    openPicker();
-    fireEvent.click(await screen.findByRole('option', { name: /^Paladin/ }));
-    fireEvent.click(option(/^Same Owner/));
-    expect(chips()).toEqual(['Albus: Paladin', 'Persona: Paladin', 'Paladin']);
+    const names = () => screen.getAllByRole('option').map((o) => o.getAttribute('aria-label') ?? o.textContent);
+    await user.click(await screen.findByRole('option', { name: /^Traits, / }));
+    expect(names()).toEqual([
+      'Global, 12 available, opens a page', 'Blueprints, 3 available, opens a page', 'Persona, 2 available, opens a page', 'Albus, 2 available, opens a page', 'SquireMira',
+    ]);
+    await user.click(screen.getByRole('option', { name: /^Blueprints, / }));
+    expect(names()).toEqual(['PaladinClasses', 'WizardClasses', 'Smite']);
   });
 
-  it('opens a chip on its target whatever its owner', async () => {
+  it('lists an entity’s linked traits on its page, and a pick there names the entity', async () => {
+    const user = userEvent.setup();
+    const calm = Array.from({ length: 12 }, (_, i) => trait(`calm${i}`, { name: `Calm ${i}`, groupId: null, order: 2 + i }));
+    render(<Harness trait={traits[0]} extra={{ traits: calm, traitGroups: [] }} />);
+    openPicker();
+    await user.click(await screen.findByRole('option', { name: /^Traits, / }));
+    await user.click(screen.getByRole('option', { name: /^Albus, / }));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['PaladinClasses', 'WizardClasses']);
+    await user.click(option(/^Paladin/));
+    expect(rows()).toEqual([{ all: [{ kind: 'trait', id: 'paladin', owner: ALBUS }] }]);
+    expect(sentences()).toEqual(['Albus has Paladin and…']);
+  });
+
+  it('names the entity whose page a trait is picked from, never the field’s own entity', async () => {
+    const user = userEvent.setup();
+    // Squire is Mira's own; the field sits on Brave, a Global Trait.
+    render(<Harness trait={traits[0]} />);
+    openPicker();
+    await user.click(await screen.findByRole('option', { name: /^Squire/ }));
+    expect(rows()).toEqual([{ all: [{ kind: 'trait', id: 'squire', owner: { kind: 'entity', id: 'mira', name: 'Mira' } }] }]);
+    expect(sentences()).toEqual(['Mira has Squire and…']);
+  });
+
+  // A Global Trait's Condition on a Blueprint trait names no one (Q25), so it needs an owner from the target popover (Q31, Q37).
+  it('marks a Blueprint target with no owner on a Global Trait, and takes the owner in the target popover', async () => {
+    const user = userEvent.setup();
+    render(<Harness trait={{ ...traits[0], requires: [{ all: [{ kind: 'trait', id: 'paladin' }] }] }} />);
+    expect(sentences()).toEqual(['Paladin is active and…']);
+    const target = button('Target: Paladin');
+    expect(target).toHaveAttribute('data-broken');
+    expect(target).toHaveAttribute('aria-description', 'This trait needs an owner.');
+    await user.click(target);
+    expect(screen.getAllByRole('button', { pressed: false }).map((b) => b.textContent).filter((t) => ['The player', 'Albus'].includes(t ?? ''))).toEqual(['The player', 'Albus']);
+    expect(button('No owner')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('Open Paladin')).toBeEnabled();
+    await user.click(button('Albus'));
+    expect(rows()).toEqual([{ all: [{ kind: 'trait', id: 'paladin', owner: ALBUS }] }]);
+    expect(sentences()).toEqual(['Albus has Paladin and…']);
+    expect(document.querySelector('[data-broken]')).toBeNull();
+  });
+
+  // Q42: the Persona page lists what an entity that can be played holds, and a pick reads the player.
+  it('adds a trait from the Persona page as the player’s', async () => {
+    const user = userEvent.setup();
+    const calm = Array.from({ length: 12 }, (_, i) => trait(`calm${i}`, { name: `Calm ${i}`, groupId: null, order: 2 + i }));
+    render(<Harness trait={traits[0]} extra={{ traits: calm, traitGroups: [] }} />);
+    openPicker();
+    await user.click(await screen.findByRole('option', { name: /^Traits, / }));
+    await user.click(screen.getByRole('option', { name: /^Persona, / }));
+    await user.click(option(/^Paladin/));
+    expect(rows()).toEqual([{ all: [{ kind: 'trait', id: 'paladin', owner: { kind: 'you' } }] }]);
+    expect(sentences()).toEqual(['The player has Paladin and…']);
+  });
+
+  // Q43: Mira holds no Paladin, so her own reading is no choice, and she never shows by name.
+  it('leaves the field’s own entity out of a target it does not hold', async () => {
+    const user = userEvent.setup();
+    render(<Harness trait={{ ...mira.traits![0], requires: [{ all: [{ kind: 'trait', id: 'paladin', owner: ALBUS }] }] }} />);
+    await user.click(button('Owner: Albus'));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['The player', 'Albus']);
+  });
+
+  it('writes the owner picked, and the sentence names it', async () => {
+    const user = userEvent.setup();
+    render(<Harness trait={smite([{ all: [{ kind: 'trait', id: 'paladin' }] }])} />);
+    await user.click(button('Owner: This entity'));
+    await user.click(option(/^Albus/));
+    expect(rows()).toEqual([{ all: [{ kind: 'trait', id: 'paladin', owner: ALBUS }] }]);
+    expect(sentences()).toEqual(['Albus has Paladin and…']);
+    await user.click(button('Owner: Albus'));
+    await user.click(option(/^The player/));
+    expect(sentences()).toEqual(['The player has Paladin and…']);
+    await user.click(button('Owner: The player'));
+    await user.click(option(/^This entity/));
+    expect(rows()).toEqual([{ all: [{ kind: 'trait', id: 'paladin' }] }]);
+  });
+
+  it('opens a target whatever its owner', async () => {
+    const user = userEvent.setup();
     const onOpen = vi.fn();
-    render(<Harness trait={trait('smite', { name: 'Smite', requires: [{ all: [{ kind: 'trait', id: 'paladin', owner: { kind: 'you' } }] }] })} onOpen={onOpen} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Persona: Paladin' }));
+    render(<Harness trait={smite([{ all: [{ kind: 'trait', id: 'paladin', owner: { kind: 'you' } }] }])} onOpen={onOpen} />);
+    await user.click(button('Target: Paladin'));
+    await user.click(button('Open Paladin'));
     expect(onOpen).toHaveBeenCalledWith({ kind: 'trait', id: 'paladin', owner: { kind: 'you' } });
   });
 
-  it('disables an owner already listed, and the target only once every owner is', async () => {
+  it('disables an owner already listed in the row, and the target only once its no-owner form is', async () => {
+    const user = userEvent.setup();
     const listed: TraitRequirement[] = [{ kind: 'trait', id: 'paladin', owner: { kind: 'you' } }];
-    render(<Harness trait={trait('smite', { name: 'Smite', requires: [{ all: listed }] })} />);
-    openPicker();
-    const paladin = await screen.findByRole('option', { name: /^Paladin/ });
+    render(<Harness trait={smite([{ all: listed }])} />);
+    fireEvent.click(button(ADD_TO_ROW));
+    const paladin = await screen.findByRole('option', { name: /^Paladin.*Blueprints/ });
     expect(paladin).not.toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(paladin);
-    expect(option(/^Persona/)).toHaveAttribute('aria-disabled', 'true');
-    expect(option(/^Same Owner/)).not.toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(option(/^Same Owner/));
-    openPicker();
-    fireEvent.click(await screen.findByRole('option', { name: /^Paladin/ }));
-    fireEvent.click(option(/^Albus/));
-    openPicker();
-    expect(await screen.findByRole('option', { name: /^Paladin/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(sentences()).toEqual(['The player has Paladin and this entity has Paladin and…']);
+    await user.click(button('Owner: this entity'));
+    expect(option(/^The player/)).toHaveAttribute('aria-disabled', 'true');
+    expect(option(/^Albus/)).not.toHaveAttribute('aria-disabled', 'true');
+    await user.keyboard('{Escape}');
+    fireEvent.click(button(ADD_TO_ROW));
+    expect(await screen.findByRole('option', { name: /^Paladin.*Blueprints/ })).toHaveAttribute('aria-disabled', 'true');
   });
 
-  // Q25: the search belongs to the page, so it survives a trip to the owner choice page.
-  it('goes back to the targets with the search kept, and closing the picker forgets the target and the search', async () => {
-    render(<Harness trait={traits[3]} />);
-    openPicker();
-    fireEvent.change(screen.getByPlaceholderText('Search traits, groups, time of day, and personas'), { target: { value: 'pal' } });
-    fireEvent.click(await screen.findByRole('option', { name: /^Paladin/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Back to targets' }));
-    expect(screen.getByPlaceholderText('Search traits, groups, time of day, and personas')).toHaveValue('pal');
-    expect(screen.queryByRole('option', { name: /^Wizard/ })).toBeNull();
-    fireEvent.click(screen.getByRole('option', { name: /^Paladin/ }));
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
-    openPicker();
-    expect(await screen.findByPlaceholderText('Search traits, groups, time of day, and personas')).toHaveValue('');
-    expect(screen.getByRole('option', { name: /^Wizard/ })).toBeInTheDocument();
-  });
-
-  it('offers a same-owner requirement on an owned trait and names its group owners', async () => {
+  it('reads an owned trait’s Condition under its owner, and lists the group’s owners', async () => {
+    const user = userEvent.setup();
     render(<Harness trait={mira.traits![0]} />);
     openPicker();
-    fireEvent.click(await screen.findByRole('option', { name: /^any Classes/ }));
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Same OwnerWhoever has the trait', 'Persona', 'Albus']);
-    fireEvent.click(option(/^Albus/));
-    expect(screen.getByRole('button', { name: 'Albus: any Classes' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('option', { name: /^Classes.*Blueprints/ }));
+    expect(sentences()).toEqual(['Mira has a trait in Classes and…']);
+    await user.click(button('Owner: Mira'));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Mira', 'The player', 'Albus']);
+    await user.click(option(/^Albus/));
+    expect(sentences()).toEqual(['Albus has a trait in Classes and…']);
   });
 
-  it('adds a playing-as target at once, and every target at once off-world', async () => {
+  it('adds a playing-as target at once', async () => {
     render(<Harness trait={traits[3]} />);
     openPicker();
-    fireEvent.click(await screen.findByRole('option', { name: /^playing as Albus/ }));
-    expect(screen.getByRole('button', { name: 'playing as Albus' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('option', { name: /^Albus/ }));
+    expect(sentences()).toEqual(['The player is Albus and…']);
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 
-  it('adds a target for the same owner at once off-world', async () => {
-    render(<Harness trait={mira.traits![0]} offWorld />);
+  // Off-world a trait still reads the world the entity was opened from, and every pick stores no owner.
+  it('adds a target at once off-world, with the owner as plain text', async () => {
+    render(<Harness trait={mira.traits![0]} miraExtra={[trait('steady', { name: 'Steady' })]} offWorld />);
     openPicker();
     fireEvent.click(await screen.findByRole('option', { name: /^Brave/ }));
-    expect(screen.getByRole('button', { name: 'Brave' })).toBeInTheDocument();
+    expect(button('Target: Brave')).toBeInTheDocument();
+    expect(rows()).toEqual([{ all: [{ kind: 'trait', id: 'brave' }] }]);
+    expect(screen.queryByRole('button', { name: /^Owner:/ })).toBeNull();
     expect(screen.queryByRole('listbox')).toBeNull();
+    fireEvent.click(button(ADD_TO_ROW));
+    const names = screen.getAllByRole('option').map((o) => o.textContent);
+    // Each trait once: the host's own, the world's, and a Blueprint one; no Persona rows.
+    expect(names.filter((n) => /^(Steady|Paladin|Brave)/.test(n ?? ''))).toEqual(['SteadyMira', 'BraveGlobal', 'PaladinBlueprints › Classes']);
+    fireEvent.click(screen.getByRole('option', { name: /^Paladin/ }));
+    expect(rows()).toEqual([{ all: [{ kind: 'trait', id: 'brave' }, { kind: 'trait', id: 'paladin' }] }]);
+    // Off-world no owner can be picked, so no target asks for one.
+    expect(document.querySelector('[data-broken]')).toBeNull();
   });
 });
 
@@ -178,20 +261,25 @@ describe('TraitRequiresField breadcrumbs', () => {
   it('collapses a deep path to its first and last groups, and shows the full path on hover', async () => {
     const user = userEvent.setup();
     render(<Harness trait={traits[0]} extra={deep} />);
-    await user.click(screen.getByRole('button', { name: 'Add Requirement' }));
-    expect(option(/^Rune/).textContent).toBe('RuneLore › … › Deep');
-    expect(option(/^Paladin/).textContent).toBe('PaladinBlueprints › Classes');
-    await user.hover(option(/^Rune/));
+    await user.click(button(ADD_FIRST));
+    // The world opens on its pages; a search lists rows with their whole path.
+    const search = screen.getByPlaceholderText('Search traits, groups, time of day, and personas');
+    await user.type(search, 'paladin');
+    expect(option(/^Paladin.*Blueprints/).textContent).toBe('PaladinBlueprints › Classes');
+    await user.clear(search);
+    await user.type(search, 'rune');
+    expect(option(/^Rune(?!s)/).textContent).toBe('RuneLore › … › Deep');
+    await user.hover(option(/^Rune(?!s)/));
     expect(await screen.findByText('Lore › Runes › Elder › Deep')).toBeVisible();
   });
 
   it('finds a row by a group its collapsed path hides', async () => {
     const user = userEvent.setup();
     render(<Harness trait={traits[0]} extra={deep} />);
-    await user.click(screen.getByRole('button', { name: 'Add Requirement' }));
+    await user.click(button(ADD_FIRST));
     await user.type(screen.getByPlaceholderText('Search traits, groups, time of day, and personas'), 'elder');
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'RuneLore › … › Deep', 'any ElderLore › Runes', 'any DeepLore › … › Elder',
+      'RuneLore › … › Deep', 'ElderLore › Runes', 'DeepLore › … › Elder',
     ]);
   });
 });
@@ -200,145 +288,120 @@ describe('TraitRequiresField rows', () => {
   const paladin: TraitRequirement = { kind: 'trait', id: 'paladin' };
   const brave: TraitRequirement = { kind: 'trait', id: 'brave' };
   const wizard: TraitRequirement = { kind: 'trait', id: 'wizard' };
-  const smite = (requires: Trait['requires']) => trait('smite', { name: 'Smite', requires });
 
-  it('reads Add Requirement with no rows, and Or Another Way once a row exists', () => {
+  it('reads "Add a requirement…" with no rows, and no "and…"', () => {
     render(<Harness trait={smite(undefined)} />);
-    expect(screen.getByRole('button', { name: 'Add Requirement' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'And' })).toBeNull();
-    expect(screen.queryByText(/any one of these/)).toBeNull();
+    expect(button(ADD_FIRST)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: ADD_TO_ROW })).toBeNull();
   });
 
   it('joins Conditions with "and" inside a row and rows with "or" between them', () => {
     render(<Harness trait={smite([{ all: [paladin, brave] }, { all: [wizard] }])} />);
-    expect(rowTexts()).toEqual(['PaladinandBraveAnd', 'WizardAnd']);
+    expect(sentences()).toEqual(['This entity has Paladin and Brave is active and…', 'This entity has Wizard and…']);
     expect(screen.getAllByText('or')).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: 'And' })).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Or Another Way' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: ADD_TO_ROW })).toHaveLength(2);
+    expect(button(ADD_ROW)).toBeInTheDocument();
   });
 
-  it('adds a Condition to its own row with And, and a new row with Or Another Way', async () => {
+  it('adds a Condition to its own row with "and…", and a new row with "or…"', async () => {
     render(<Harness trait={smite([{ all: [paladin] }, { all: [wizard] }])} />);
-    fireEvent.click(screen.getAllByRole('button', { name: 'And' })[1]);
-    // Only You can hold a world trait, so Brave adds with no owner page.
+    fireEvent.click(screen.getAllByRole('button', { name: ADD_TO_ROW })[1]);
     fireEvent.click(await screen.findByRole('option', { name: /^Brave/ }));
-    expect(rowTexts()).toEqual(['PaladinAnd', 'WizardandBraveAnd']);
+    expect(sentences()).toEqual(['This entity has Paladin and…', 'This entity has Wizard and Brave is active and…']);
 
     openPicker();
-    // Only You can hold a world trait, so Brave adds with no owner page.
     fireEvent.click(await screen.findByRole('option', { name: /^Brave/ }));
-    expect(rowTexts()).toEqual(['PaladinAnd', 'WizardandBraveAnd', 'BraveAnd']);
+    expect(sentences()).toEqual(['This entity has Paladin and…', 'This entity has Wizard and Brave is active and…', 'Brave is active and…']);
   });
 
-  it('disables a Condition already in the row And adds to, but not one only in another row', async () => {
+  it('disables a Condition already in the row "and…" adds to, but not one only in another row', async () => {
     render(<Harness trait={smite([{ all: [paladin] }, { all: [wizard] }])} />);
-    fireEvent.click(screen.getAllByRole('button', { name: 'And' })[0]);
-    fireEvent.click(await screen.findByRole('option', { name: /^Paladin/ }));
-    expect(option(/^Same Owner/)).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Back to targets' }));
-    fireEvent.click(screen.getByRole('option', { name: /^Wizard/ }));
-    expect(option(/^Same Owner/)).not.toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(screen.getAllByRole('button', { name: ADD_TO_ROW })[0]);
+    expect(await screen.findByRole('option', { name: /^Paladin.*Blueprints/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(option(/^Wizard.*Blueprints/)).not.toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('removes a chip from its row, and the row with its last chip', () => {
+  it('removes a Condition from its row, and the row with its last one', () => {
     render(<Harness trait={smite([{ all: [paladin, brave] }, { all: [wizard] }])} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Wizard' }));
-    expect(rowTexts()).toEqual(['PaladinandBraveAnd']);
+    fireEvent.click(button('Remove this entity has Wizard'));
+    expect(sentences()).toEqual(['This entity has Paladin and Brave is active and…']);
     expect(screen.queryByText('or')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Brave' }));
-    expect(rowTexts()).toEqual(['PaladinAnd']);
+    fireEvent.click(button('Remove Brave is active'));
+    expect(sentences()).toEqual(['This entity has Paladin and…']);
   });
 
   it('removes a whole row with its own control', () => {
     render(<Harness trait={smite([{ all: [paladin, brave] }, { all: [wizard] }])} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove row Paladin and Brave' }));
-    expect(rowTexts()).toEqual(['WizardAnd']);
+    fireEvent.click(button('Delete row: this entity has Paladin and Brave is active'));
+    expect(sentences()).toEqual(['This entity has Wizard and…']);
   });
 
-  it('removes the last row and goes back to Add Requirement', () => {
+  it('removes the last row and goes back to "Add a requirement…"', () => {
     render(<Harness trait={smite([{ all: [paladin] }])} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove row Paladin' }));
-    expect(rowTexts()).toEqual([]);
-    expect(screen.getByRole('button', { name: 'Add Requirement' })).toBeInTheDocument();
+    fireEvent.click(button('Delete row: this entity has Paladin'));
+    expect(sentences()).toEqual([]);
+    expect(button(ADD_FIRST)).toBeInTheDocument();
   });
 });
 
 describe('TraitRequiresField Not flip', () => {
   const paladin: TraitRequirement = { kind: 'trait', id: 'paladin' };
   const brave: TraitRequirement = { kind: 'trait', id: 'brave' };
-  const smite = (requires: Trait['requires']) => trait('smite', { name: 'Smite', requires });
-  const chipOf = (name: string) => screen.getByRole('button', { name }).closest('span[class*="rounded-full"]')!;
 
-  it('flips a chip to Not, with a NOT mark and a dashed border, and stores the flag', () => {
+  it('flips a Condition to Not on its verb, and stores the flag', () => {
     const onRows = vi.fn();
     render(<Harness trait={smite([{ all: [paladin, brave] }])} onRows={onRows} />);
-    const flip = screen.getByRole('button', { name: 'Require Paladin to be off' });
-    expect(flip).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(flip);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Change to “doesn\'t have”' })[0]);
     expect(onRows).toHaveBeenLastCalledWith([{ all: [{ ...paladin, not: true }, brave] }]);
-    expect(rowTexts()).toEqual(['NOT PaladinandBraveAnd']);
-    expect(chipOf('NOT Paladin')).toHaveClass('border-dashed');
-    expect(chipOf('Brave')).not.toHaveClass('border-dashed');
-    expect(screen.getByRole('button', { name: 'Remove row not Paladin and Brave' })).toBeInTheDocument();
+    expect(sentences()).toEqual(["This entity doesn't have Paladin and Brave is active and…"]);
+    expect(button("Delete row: this entity doesn't have Paladin and Brave is active")).toBeInTheDocument();
   });
 
-  it('flips a Not chip back to plain', () => {
+  it('flips a Not Condition back to plain', () => {
     const onRows = vi.fn();
     render(<Harness trait={smite([{ all: [{ ...paladin, not: true }] }])} onRows={onRows} />);
-    const flip = screen.getByRole('button', { name: 'Require Paladin instead' });
-    expect(flip).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(flip);
+    fireEvent.click(button('Change to “has”'));
     expect(onRows).toHaveBeenLastCalledWith([{ all: [paladin] }]);
-    expect(chipOf('Paladin')).not.toHaveClass('border-dashed');
+    expect(sentences()).toEqual(['This entity has Paladin and…']);
   });
 
-  it('names the flip in its tooltip', async () => {
-    const user = userEvent.setup();
-    render(<Harness trait={smite([{ all: [paladin] }, { all: [{ ...brave, not: true }] }])} />);
-    await user.hover(screen.getByRole('button', { name: 'Require Paladin to be off' }));
-    expect(await screen.findByText('Require it to be off')).toBeVisible();
-    await user.unhover(screen.getByRole('button', { name: 'Require Paladin to be off' }));
-    await user.hover(screen.getByRole('button', { name: 'Require Brave instead' }));
-    expect(await screen.findByText('Require it instead')).toBeVisible();
-  });
-
-  it('keeps the owner on a flipped chip', () => {
+  it('keeps the owner on a flipped Condition', () => {
     render(<Harness trait={smite([{ all: [{ ...paladin, owner: { kind: 'you' as const } }] }])} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Require Persona: Paladin to be off' }));
-    expect(screen.getByRole('button', { name: 'NOT Persona: Paladin' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Require Persona: Paladin instead' })).toBeInTheDocument();
+    fireEvent.click(button("Change to “doesn't have”"));
+    expect(sentences()).toEqual(["The player doesn't have Paladin and…"]);
+    expect(rows()).toEqual([{ all: [{ ...paladin, owner: { kind: 'you' }, not: true }] }]);
   });
 
   it('disables a flip that would repeat a Condition in its row', () => {
     render(<Harness trait={smite([{ all: [paladin, { ...paladin, not: true }, brave] }])} />);
-    expect(screen.getByRole('button', { name: 'Require Paladin to be off' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Require Paladin instead' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Require Brave to be off' })).toBeEnabled();
+    const paladinOff = button('Change to “doesn\'t have”');
+    const braveOff = button('Change to “is not”');
+    expect(paladinOff).toBeDisabled();
+    expect(button('Change to “has”')).toBeDisabled();
+    expect(braveOff).toBeEnabled();
   });
 
-  it('disables a flip that would turn a one-chip row into a copy of another', () => {
+  it('disables a flip that would turn a one-Condition row into a copy of another', () => {
     render(<Harness trait={smite([{ all: [{ ...paladin, not: true }] }, { all: [paladin] }, { all: [paladin, brave] }])} />);
-    expect(screen.getByRole('button', { name: 'Require Paladin instead' })).toBeDisabled();
-    const toOff = screen.getAllByRole('button', { name: 'Require Paladin to be off' });
+    expect(button('Change to “has”')).toBeDisabled();
+    const toOff = screen.getAllByRole('button', { name: 'Change to “doesn\'t have”' });
     expect(toOff[0]).toBeDisabled();
     expect(toOff[1]).toBeEnabled();
   });
 
   it('adds a target already present as plain to another row, where it flips to Not', async () => {
     render(<Harness trait={smite([{ all: [paladin] }, { all: [brave] }])} />);
-    fireEvent.click(screen.getAllByRole('button', { name: 'And' })[1]);
-    fireEvent.click(await screen.findByRole('option', { name: /^Paladin/ }));
-    fireEvent.click(option(/^Same Owner/));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Require Paladin to be off' })[1]);
-    expect(rowTexts()).toEqual(['PaladinAnd', 'BraveandNOT PaladinAnd']);
+    fireEvent.click(screen.getAllByRole('button', { name: ADD_TO_ROW })[1]);
+    fireEvent.click(await screen.findByRole('option', { name: /^Paladin.*Blueprints/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Change to “doesn\'t have”' })[1]);
+    expect(sentences()).toEqual(['This entity has Paladin and…', "Brave is active and this entity doesn't have Paladin and…"]);
   });
 
   it('lets a plain row join beside a Not row on the same target', async () => {
     render(<Harness trait={smite([{ all: [{ ...paladin, not: true }] }])} />);
     openPicker();
-    fireEvent.click(await screen.findByRole('option', { name: /^Paladin/ }));
-    expect(option(/^Same Owner/)).not.toHaveAttribute('aria-disabled', 'true');
+    expect(await screen.findByRole('option', { name: /^Paladin.*Blueprints/ })).not.toHaveAttribute('aria-disabled', 'true');
   });
 });
 

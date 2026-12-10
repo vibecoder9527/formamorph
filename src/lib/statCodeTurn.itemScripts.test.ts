@@ -10,12 +10,12 @@ import { statCodeTurnOf, type FlatStatCodeTurn } from '@/test/statCodeTurnFixtur
 
 const gold: PlayerStat = {
   id: 'gold', name: 'Gold', type: 'number', description: '', min: 0, max: 100, value: 0, regen: 0, descriptors: [],
-  baseMin: 0, baseMax: 100, baseRegen: 0, aiMaxDelta: 0,
+  baseMin: 0, baseMax: 100, baseRegen: 0,
 };
 const keeper = { id: 'e-keeper', name: 'Keeper', description: '', locations: ['loc-vault'] } as Entity;
 
 const item = (id: string, name: string, scripts: [ItemScriptTiming, string][]): Item => ({
-  id, name, stackable: false, statEffects: [], traitEffects: [], equipRequires: [],
+  id, name, stackable: false, modifiers: [], equipRequires: [],
   scripts: scripts.map(([timing, code], i) => ({ id: `${id}-${i}`, timing, code })),
 });
 
@@ -224,6 +224,39 @@ describe('runItemScripts', () => {
     const start = [{ ...instance('c-1', 'i-ring', { kind: 'you' }), state: { unidentified: true as const } }];
     const out = await runItemScripts(turnOf([ring], start), [event('gained', 'i-ring', 'c-1', { kind: 'you' })], { items: [ring], apply: applyWith([ring]), itemNameOf: (i) => i.name }, { depth: ITEM_EVENT_DEPTH + 1 });
     expect(out.diagnostics).toEqual(['Item scripts nested past 3 levels; When Gained of Plain Ring did not run']);
+  });
+
+  describe('item event order', () => {
+    // Each script appends its digit to Tally, so Tally reads the order the scripts ran in.
+    const tally: PlayerStat = { ...gold, id: 'tally', name: 'Tally', max: 1000, baseMax: 1000 };
+    const charm = (orders: (number | undefined)[]): Item => {
+      const base = item('i-charm', 'Charm', [1, 2, 3].map((digit): [ItemScriptTiming, string] => ['gained', `stats.Tally.value = stats.Tally.value * 10 + ${digit};`]));
+      return { ...base, scripts: base.scripts!.map((s, i) => (orders[i] === undefined ? s : { ...s, order: orders[i] })) };
+    };
+    const tallyAfter = async (orders: (number | undefined)[], over: Partial<FlatStatCodeTurn> = {}) => {
+      const charmItem = charm(orders);
+      const out = await runItemScripts(
+        turnOf([charmItem], [instance('c-1', 'i-charm', { kind: 'you' })], { stats: [tally], previous: [tally], ...over }),
+        [event('gained', 'i-charm', 'c-1', { kind: 'you' })], { items: [charmItem], apply: applyWith([charmItem]), itemNameOf: (i) => i.name },
+      );
+      return out.result?.stats.find((s) => s.id === 'tally')?.value;
+    };
+    // The game passes the Turn view's row keys; an item's scripts have no row there.
+    const inGame = { rowOrder: ['world|weather'] };
+
+    it('runs one item’s scripts at one event in their order', async () => {
+      expect(await tallyAfter([2, 0, 1])).toBe(231);
+      expect(await tallyAfter([2, 0, 1], inGame)).toBe(231);
+    });
+
+    it('runs scripts with no order after the ordered ones, in stored order', async () => {
+      expect(await tallyAfter([undefined, 0, undefined], inGame)).toBe(213);
+    });
+
+    it('runs an item with no order in stored order', async () => {
+      expect(await tallyAfter([undefined, undefined, undefined], inGame)).toBe(123);
+      expect(await tallyAfter([undefined, undefined, undefined])).toBe(123);
+    });
   });
 
   it('runs nothing and keeps the instances when the item has no script for the timing', async () => {

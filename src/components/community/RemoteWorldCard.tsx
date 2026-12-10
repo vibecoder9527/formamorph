@@ -1,10 +1,14 @@
 import { memo } from "react";
+import type { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
 import { CalendarClock, Check, EyeOff, Download, Heart, HeartOff, MessageSquare, Pin, PinOff, Puzzle, Trash2, ShieldAlert, ShieldCheck, TicketX, X } from "lucide-react";
 import { PinnedMark } from "@/components/community/PinnedMark";
 import { SupporterUntilMark } from "@/components/community/SupporterUntilMark";
 import { canHaveEndDate } from "@/lib/supporterEndDate";
 import { HiddenGemMark } from "@/components/community/HiddenGemMark";
-import { SupporterListingButton } from "@/components/community/SupporterListingButton";
+import { SupporterListingButton, SupporterNeedsVersion } from "@/components/community/SupporterListingButton";
+import { NeedsVersion } from "@/components/NeedsVersion";
+import { listingNeed, offeredState } from "@/lib/listingFormat";
 import { isSupporterOnly } from "@/lib/supporterListingAction";
 import { isPinned } from "@/lib/pinning";
 import { ActionIcon } from "@/lib/actionIcons";
@@ -19,7 +23,7 @@ import { LikeButton } from "@/components/community/LikeButton";
 import { likeCountOf } from "@/lib/likeCount";
 import { WorldCardShell } from "@/components/WorldCardShell";
 import { type DownloadState } from "@/lib/downloadState";
-import { KIND_LABELS, kindOf, kindHasMorphArt, kindHasThumbnail, showsMorphArt } from "@/lib/catalogKinds";
+import { KIND_LABELS, kindOf, kindHasMorphArt, kindHasThumbnail, showsMorphArt, type CatalogKind } from "@/lib/catalogKinds";
 import { KindArt } from "@/components/community/KindArt";
 import { EntityPlaceholderArt } from "@/components/EntityPlaceholderArt";
 import { cardLayoutFor, thumbAspectFor, thumbFit } from "@/lib/thumbAspect";
@@ -29,7 +33,7 @@ import { LikesMarker } from "@/components/community/LikesMarker";
 import { likesMarkerOf } from "@/lib/likesMarker";
 import { pendingFaceOf } from "@/lib/listingModeration";
 import { usePendingThumbnail } from "@/lib/usePendingThumbnail";
-import WorldStorageService from "@/services/WorldStorageService";
+import { API_BASE_URL } from "@/lib/apiBase";
 import { useListingPrefetch } from "@/lib/useListingPrefetch";
 import { UserAvatar } from "@/components/UserAvatar";
 import { RoleBadge } from "@/components/RoleBadge";
@@ -41,8 +45,59 @@ import { PlaceBadges } from "@/components/PlaceBadges";
 import type { TutorialEntry, TutorialNav } from "@/lib/tutorials";
 import type { ContestPlacement } from "@/lib/contests";
 
-/** "3 downloads" — the tip counts too, matching the like button's. */
-const counted = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+/** The card's sentences that name the listing's kind, one whole sentence per kind. */
+function kindLines(t: TFunction<'shared'>, kind: CatalogKind) {
+  switch (kind) {
+    case 'world': return {
+      get hide() { return t(($) => $.shared.community.card.kinds.world.hide); },
+      get download() { return t(($) => $.shared.community.card.kinds.world.download); },
+      get redownload() { return t(($) => $.shared.community.card.kinds.world.redownload); },
+      get downloadShort() { return t(($) => $.shared.community.card.kinds.world.downloadShort); },
+      get withdraw() { return t(($) => $.shared.community.card.kinds.world.withdraw); },
+      get delete() { return t(($) => $.shared.community.card.kinds.world.delete); },
+    };
+    case 'entity': return {
+      get hide() { return t(($) => $.shared.community.card.kinds.entity.hide); },
+      get download() { return t(($) => $.shared.community.card.kinds.entity.download); },
+      get redownload() { return t(($) => $.shared.community.card.kinds.entity.redownload); },
+      get downloadShort() { return t(($) => $.shared.community.card.kinds.entity.downloadShort); },
+      get withdraw() { return t(($) => $.shared.community.card.kinds.entity.withdraw); },
+      get delete() { return t(($) => $.shared.community.card.kinds.entity.delete); },
+    };
+    case 'dictionary': return {
+      get hide() { return t(($) => $.shared.community.card.kinds.dictionary.hide); },
+      get download() { return t(($) => $.shared.community.card.kinds.dictionary.download); },
+      get redownload() { return t(($) => $.shared.community.card.kinds.dictionary.redownload); },
+      get downloadShort() { return t(($) => $.shared.community.card.kinds.dictionary.downloadShort); },
+      get withdraw() { return t(($) => $.shared.community.card.kinds.dictionary.withdraw); },
+      get delete() { return t(($) => $.shared.community.card.kinds.dictionary.delete); },
+    };
+    case 'model': return {
+      get hide() { return t(($) => $.shared.community.card.kinds.model.hide); },
+      get download() { return t(($) => $.shared.community.card.kinds.model.download); },
+      get redownload() { return t(($) => $.shared.community.card.kinds.model.redownload); },
+      get downloadShort() { return t(($) => $.shared.community.card.kinds.model.downloadShort); },
+      get withdraw() { return t(($) => $.shared.community.card.kinds.model.withdraw); },
+      get delete() { return t(($) => $.shared.community.card.kinds.model.delete); },
+    };
+    case 'prompt': return {
+      get hide() { return t(($) => $.shared.community.card.kinds.prompt.hide); },
+      get download() { return t(($) => $.shared.community.card.kinds.prompt.download); },
+      get redownload() { return t(($) => $.shared.community.card.kinds.prompt.redownload); },
+      get downloadShort() { return t(($) => $.shared.community.card.kinds.prompt.downloadShort); },
+      get withdraw() { return t(($) => $.shared.community.card.kinds.prompt.withdraw); },
+      get delete() { return t(($) => $.shared.community.card.kinds.prompt.delete); },
+    };
+    case 'mascot': return {
+      get hide() { return t(($) => $.shared.community.card.kinds.mascot.hide); },
+      get download() { return t(($) => $.shared.community.card.kinds.mascot.download); },
+      get redownload() { return t(($) => $.shared.community.card.kinds.mascot.redownload); },
+      get downloadShort() { return t(($) => $.shared.community.card.kinds.mascot.downloadShort); },
+      get withdraw() { return t(($) => $.shared.community.card.kinds.mascot.withdraw); },
+      get delete() { return t(($) => $.shared.community.card.kinds.mascot.delete); },
+    };
+  }
+}
 
 interface RemoteWorldCardProps {
   world: WorldRecord;
@@ -113,12 +168,14 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
   placements = [], onOpenContest, onWithdraw, onManageAddons, likeTutorial, likeTutorialNav, inReviewGroup = false,
   onApprove, onReject, reviewBusy = false, onOpenLikes, hiddenGem = false,
 }: RemoteWorldCardProps) {
+  const { t } = useTranslation('shared');
   // Get the world ID (server uses _id)
   const worldId = world._id || world.id;
   const authorTier = flairTier(world.author?.supporter);
   const prefetch = useListingPrefetch(worldId);
-  // Player-facing noun for this listing's kind (World / Entity / Dictionary), for the download tooltips.
+  // Player-facing noun for this listing's kind, for the staff controls' labels.
   const noun = KIND_LABELS[kindOf(world)].one.toLowerCase();
+  const lines = kindLines(t, kindOf(world));
   const isAvatar = kindOf(world) === 'model';
   const thumbAspect = thumbAspectFor(kindOf(world));
   const layout = cardLayoutFor(thumbAspect);
@@ -128,6 +185,9 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
   // staff moderate the room, not each other — and is checked per listing below.
   const viewerIsStaff = isStaff(currentUser);
   const quarantined = isQuarantined(world);
+  // Only a shell that installs says a listing needs a newer app. The website's downloads are files.
+  const need = onContextualDownload ? listingNeed(world) : undefined;
+  const shownState = offeredState(dlState, need);
 
   // Check if the world is owned by the current user
   // Staff moderate the room, not each other: whether these controls do anything depends on who published
@@ -178,7 +238,7 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
     <WorldCardShell
       // Highlight worlds with an available update with the semantic info tint + ring.
       frameClassName={cn(
-        dlState === 'update'
+        shownState === 'update'
           ? "border-info bg-info/10 ring-1 ring-info"
           : "bg-card",
       )}
@@ -190,7 +250,29 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
       description={world.description}
       // An Avatar's description is its generated credit line, so a file crediting nobody has none to show.
       omitEmptyDescription={isAvatar}
-      thumbnailOverlay={downloadProgress !== undefined ? (
+      thumbnailOverlay={<>
+      {/* On the art, which every card has at a fixed size, so no card or control moves for it. */}
+      {need && downloadProgress === undefined && (() => {
+        const state = (
+          <NeedsVersion
+            kind={need.kind}
+            format={need.format}
+            minVersion={need.minVersion}
+            inline={layout !== 'split'}
+            // Clear of the name and the hover actions: beside Download on wide art, between the two on tall art.
+            className={cn(
+              "absolute z-10 rounded-md border bg-background/90",
+              layout === 'split'
+                ? "inset-x-1 top-1/2 mx-auto w-fit -translate-y-1/2"
+                : "left-1 top-1 max-w-[calc(100%-2.75rem)] gap-2 px-2 py-1 [&_button]:h-7 [&_p]:text-meta [&_p]:text-left",
+            )}
+          />
+        );
+        return supporterOnly
+          ? <SupporterNeedsVersion world={world} kind={kindOf(world)} signedIn={isAuthenticated} downloadState={dlState}>{state}</SupporterNeedsVersion>
+          : state;
+      })()}
+      {downloadProgress !== undefined ? (
         // Downloading: a centered status bar. -1 ⇒ size unknown.
         <div
           className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-3/4"
@@ -207,7 +289,7 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
            download — the primary action — in the corner opposite the name. Icon reflects whether the
            world is new, current (refresh), or has an update. */
         <div className={cn("absolute right-1 z-10 flex gap-1", layout === 'split' ? "bottom-1" : "top-1")}>
-          {onHideWorld && <Tip tip={`Hide this ${noun}`}>
+          {onHideWorld && <Tip tip={lines.hide}>
             <button
               onClick={(e) => { e.stopPropagation(); onHideWorld(worldId); }}
               className="p-1 rounded bg-overlay/50 text-white hover:bg-overlay/70 opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -218,32 +300,34 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
           {supporterOnly && onContextualDownload && (
             <SupporterListingButton world={world} kind={kindOf(world)} signedIn={isAuthenticated} onSignIn={onGuestLike} variant="card" downloadState={dlState} onDownload={onContextualDownload} />
           )}
-          {!supporterOnly && onContextualDownload && <Tip tip={dlState === 'update' ? "Download the newer version" : dlState === 'refresh' ? `Re-download this ${noun}` : `Download this ${noun}`}>
+          {!supporterOnly && onContextualDownload && <Tip tip={shownState === 'update' ? t(($) => $.shared.community.card.downloadNewer) : shownState === 'refresh' ? lines.redownload : lines.download}>
             <button
+              disabled={Boolean(need)}
               onClick={(e) => { e.stopPropagation(); onContextualDownload?.(world, dlState); }}
-              className="p-1 rounded bg-overlay/50 text-white hover:bg-overlay/70 opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label={dlState === 'update' ? "Update available" : dlState === 'refresh' ? `Re-download this ${noun}` : `Download this ${noun}`}
+              className="p-1 rounded bg-overlay/50 text-white hover:bg-overlay/70 disabled:text-white/40 disabled:hover:bg-overlay/50 opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label={shownState === 'update' ? t(($) => $.shared.community.card.updateAvailable) : shownState === 'refresh' ? lines.redownload : lines.download}
             >
-              {dlState === 'update' ? (
+              {shownState === 'update' ? (
                 <ActionIcon.cloudUpdate className="h-5 w-5" />
-              ) : dlState === 'refresh' ? (
+              ) : shownState === 'refresh' ? (
                 <ActionIcon.cloudRefresh className="h-5 w-5" />
               ) : (
                 <ActionIcon.cloudDownload className="h-5 w-5" />
               )}
             </button>
           </Tip>}
-          {!supporterOnly && !onContextualDownload && onDeviceDownload && <Tip tip={`Download this ${noun}`}>
+          {!supporterOnly && !onContextualDownload && onDeviceDownload && <Tip tip={lines.download}>
             <button
               onClick={(e) => { e.stopPropagation(); onDeviceDownload(world); }}
               className="p-1 rounded bg-overlay/50 text-white hover:bg-overlay/70 opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label={`Download ${noun}`}
+              aria-label={lines.downloadShort}
             >
               <ActionIcon.cloudDownload className="h-5 w-5" />
             </button>
           </Tip>}
         </div>
       )}
+      </>}
       thumbnail={!kindHasThumbnail(kindOf(world)) ? (
         <KindArt kind={kindOf(world)} />
       ) : showsMorphArt(world) ? (
@@ -253,7 +337,7 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
       ) : world.thumbnail_file ? (
         <CachedThumbnail
           file={world.thumbnail_file}
-          url={`${WorldStorageService.API_URL}/thumbnails/${world.thumbnail_file}`}
+          url={`${API_BASE_URL}/thumbnails/${world.thumbnail_file}`}
           updatedAt={world.updated_at}
           alt={world.name}
           className={thumbClass}
@@ -272,14 +356,18 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
         <span className="inline-flex items-center gap-1.5 min-w-0">
           <UserAvatar username={world.author?.username} avatarUrl={world.author?.avatarUrl} supporter={world.author?.supporter} size="xs" />
           <Tip
-            tip={world.author?.username && onHideAuthor ? `Hide everything by ${world.author.username}` : undefined}
+            tip={world.author?.username && onHideAuthor
+              ? t(($) => $.shared.community.card.hideAuthor, { author: world.author.username })
+              : undefined}
             labelsChild={false}
           >
             <span
               onClick={(e) => { e.stopPropagation(); if (world.author?.username) onHideAuthor?.(world.author.username); }}
               className={cn("truncate", authorTier && SUPPORTER_NAME_STYLES[authorTier], world.author?.username && onHideAuthor && "cursor-pointer hover:line-through")}
             >
-              By {world.author?.username || "Unknown"}
+              {world.author?.username
+                ? t(($) => $.shared.community.card.byAuthor, { author: world.author.username })
+                : t(($) => $.shared.community.card.byUnknown)}
             </span>
           </Tip>
           {authorTier && <SupporterBadge tier={authorTier} since={world.author?.supporter?.since} beatKey={world.author?.id ?? world.author?.username} />}
@@ -300,12 +388,12 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
         )}
         {/* The number stays the content, not the accessible name — that would hide the count from
             a reader. */}
-        <Tip tip={counted(world.downloads || 0, 'download')} labelsChild={false}>
+        <Tip tip={t(($) => $.shared.community.card.downloads, { count: world.downloads || 0 })} labelsChild={false}>
           <span className="flex items-center gap-1 justify-self-center">
             <Download className="h-3 w-3" /> {world.downloads || 0}
           </span>
         </Tip>
-        <Tip tip={counted(world.comment_count || 0, 'comment')} labelsChild={false}>
+        <Tip tip={t(($) => $.shared.community.card.comments, { count: world.comment_count || 0 })} labelsChild={false}>
           <span className="flex items-center gap-1 justify-self-end">
             <MessageSquare className="h-3 w-3" /> {world.comment_count || 0}
           </span>
@@ -331,11 +419,13 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
       {(onApprove || onReject || manageAddons || canPin || canMarkSupporterOnly || (onDelete && (isOwnedByUser || mayModerate))) && (
         <div className="mt-auto pt-1 flex justify-end gap-1">
           {onApprove && (
+            // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): review decision
             <Tip tip="Approve and show it to players">
               <button
                 className="p-1 text-success hover:text-success/80 disabled:opacity-50 disabled:pointer-events-none"
                 disabled={reviewBusy}
                 onClick={(e) => { e.stopPropagation(); onApprove(world); }}
+                // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): review decision
                 aria-label={`Approve ${shownName || noun}`}
               >
                 <Check className="h-5 w-5" />
@@ -343,11 +433,13 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
             </Tip>
           )}
           {onReject && (
+            // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): review decision
             <Tip tip="Reject and message the author">
               <button
                 className="p-1 text-destructive hover:text-destructive/80 disabled:opacity-50 disabled:pointer-events-none"
                 disabled={reviewBusy}
                 onClick={(e) => { e.stopPropagation(); onReject(world); }}
+                // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): review decision
                 aria-label={`Reject ${shownName || noun}`}
               >
                 <X className="h-5 w-5" />
@@ -355,10 +447,14 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
             </Tip>
           )}
           {canPin && onTogglePin && (
-            <Tip tip={pinned ? "Remove it from the top of its section" : "Keep it at the top of its section"}>
+            <Tip
+              // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): pin action
+              tip={pinned ? "Remove it from the top of its section" : "Keep it at the top of its section"}
+            >
               <button
                 className="p-1 text-muted-foreground hover:text-foreground"
                 onClick={(e) => { e.stopPropagation(); onTogglePin(world); }}
+                // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): pin action
                 aria-label={`${pinned ? 'Unpin' : 'Pin'} ${world.name || noun}`}
               >
                 {pinned ? <PinOff className="h-5 w-5" /> : <Pin className="h-5 w-5" />}
@@ -366,10 +462,14 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
             </Tip>
           )}
           {canMarkSupporterOnly && supporterOnly && onEditSupporterEnd && canHaveEndDate(kindOf(world)) && (
-            <Tip tip="Change when each tier gets it">
+            <Tip
+              // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): Supporter-only schedule action
+              tip="Change when each tier gets it"
+            >
               <button
                 className="p-1 text-muted-foreground hover:text-foreground"
                 onClick={(e) => { e.stopPropagation(); onEditSupporterEnd(world); }}
+                // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): Supporter-only schedule action
                 aria-label={`Change the schedule of ${world.name || noun}`}
               >
                 <CalendarClock className="h-5 w-5" />
@@ -377,10 +477,14 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
             </Tip>
           )}
           {canMarkSupporterOnly && onToggleSupporterOnly && (
-            <Tip tip={supporterOnly ? "Let everyone download it" : "Limit the download to Supporters"}>
+            <Tip
+              // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): Supporter-only toggle
+              tip={supporterOnly ? "Let everyone download it" : "Limit the download to Supporters"}
+            >
               <button
                 className="p-1 text-muted-foreground hover:text-foreground"
                 onClick={(e) => { e.stopPropagation(); onToggleSupporterOnly(world); }}
+                // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): Supporter-only toggle
                 aria-label={`${supporterOnly ? 'Remove Supporter-only from' : 'Make Supporter-only'} ${world.name || noun}`}
               >
                 {supporterOnly ? <HeartOff className="h-5 w-5" /> : <Heart className="h-5 w-5" />}
@@ -389,11 +493,13 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
           )}
           {/* Ahead of the removals, because it is not one. */}
           {manageAddons && (
-            <Tip tip="Review the add-ons other authors offer for this world">
+            <Tip tip={t(($) => $.shared.community.card.manageAddonsTip)}>
               <button
                 className="p-1 text-muted-foreground hover:text-foreground"
                 onClick={(e) => { e.stopPropagation(); manageAddons(world); }}
-                aria-label={`Manage add-ons for ${world.name || noun}`}
+                aria-label={world.name
+                  ? t(($) => $.shared.community.card.manageAddonsNamed, { name: world.name })
+                  : t(($) => $.shared.community.card.manageAddonsUnnamed)}
               >
                 <Puzzle className="h-5 w-5" />
               </button>
@@ -402,11 +508,13 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
           {/* Leaving a contest is not deleting anything, so it reads as the trophy coming off rather than
               as a destructive control — and it is only ever on the author's own entry. */}
           {isOwnedByUser && onWithdraw && (
-            <Tip tip="Withdraw it from the contest. The listing stays published.">
+            <Tip tip={t(($) => $.shared.community.card.withdrawTip)}>
               <button
                 className="p-1 text-muted-foreground hover:text-foreground"
                 onClick={(e) => { e.stopPropagation(); onWithdraw(world); }}
-                aria-label={`Withdraw ${world.name || noun} from the contest`}
+                aria-label={world.name
+                  ? t(($) => $.shared.community.card.withdrawNamed, { name: world.name })
+                  : lines.withdraw}
               >
                 <TicketX className="h-5 w-5" />
               </button>
@@ -414,10 +522,14 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
           )}
           {/* Quarantine is the gentler half of the same job as Delete, so it sits beside it. */}
           {mayModerate && !quarantined && onQuarantine && (
-            <Tip tip="Quarantine it while the author fixes it">
+            <Tip
+              // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): quarantine action
+              tip="Quarantine it while the author fixes it"
+            >
               <button
                 className="p-1 text-warning hover:text-warning/80"
                 onClick={(e) => { e.stopPropagation(); onQuarantine(world); }}
+                // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): quarantine action
                 aria-label={`Quarantine ${world.name || noun}`}
               >
                 <ShieldAlert className="h-5 w-5" />
@@ -425,10 +537,14 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
             </Tip>
           )}
           {mayModerate && quarantined && onRelease && (
-            <Tip tip="Put it back in Community Creations">
+            <Tip
+              // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): release action
+              tip="Put it back in Community Creations"
+            >
               <button
                 className="p-1 text-success hover:text-success/80"
                 onClick={(e) => { e.stopPropagation(); onRelease(world); }}
+                // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): release action
                 aria-label={`Release ${world.name || noun}`}
               >
                 <ShieldCheck className="h-5 w-5" />
@@ -439,7 +555,7 @@ export const RemoteWorldCard = memo(function RemoteWorldCard({
             <button
               className="p-1 text-destructive hover:text-destructive/80"
               onClick={(e) => { e.stopPropagation(); onDelete(worldId); }}
-              aria-label={`Delete ${noun}`}
+              aria-label={lines.delete}
             >
               <Trash2 className="h-5 w-5" />
             </button>

@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import type { MediaAsset, Stat } from '@/types';
 import { EditorModeContext } from '@/lib/editorMode';
 import { clearUserDefaultAvatar, setUserDefaultAvatar } from '@/lib/defaultAvatar';
-import { NO_MODEL_HINT, WORLD_NO_MODEL_HINT } from '@/lib/useSliderPicker';
 import StatManager, { type StatEditorStore } from './StatManager';
 
 const wounds = {
@@ -83,7 +82,7 @@ const renderManager = (store?: StatEditorStore, stat: Stat = wounds) => render(
 
 /** Opens the Body Sliders picker and returns the slider names it offers, with the group heading each sits under. */
 const offeredByGroup = async () => {
-  const field = screen.getByText('Sliders').parentElement!;
+  const field = screen.getByText('Sliders').closest<HTMLElement>('[data-history-field]')!;
   await userEvent.click(within(field).getByRole('combobox'));
   const list = await screen.findByRole('listbox', { name: 'Available options' });
   // Let the lazy load settle before reading the list.
@@ -205,8 +204,8 @@ describe('the Body Sliders picker', () => {
     it('shows the hint when every playable persona has None', async () => {
       worldParts.entities = [persona('p1'), persona('p2', undefined)];
       renderManager();
-      expect(await screen.findByText(WORLD_NO_MODEL_HINT)).toBeInTheDocument();
-      expect(screen.queryByText(NO_MODEL_HINT)).toBeNull();
+      expect(await screen.findByText('Give a playable persona an Avatar, or add one to your library, to bind sliders')).toBeInTheDocument();
+      expect(screen.queryByText('Set an Avatar or 3D model on the Profile tab to bind sliders')).toBeNull();
       expect(await offered()).toEqual([]);
     });
 
@@ -230,7 +229,7 @@ describe('the Body Sliders picker', () => {
     expect(await offered()).toEqual([]);
     expect(loads.ownerCalls).toBe(0);
     expect(screen.getByText('No sliders to bind')).toBeInTheDocument();
-    expect(screen.getByText(NO_MODEL_HINT)).toBeInTheDocument();
+    expect(screen.getByText('Set an Avatar or 3D model on the Profile tab to bind sliders')).toBeInTheDocument();
   });
 
   describe("with the owner's Avatar", () => {
@@ -273,7 +272,7 @@ describe('the Body Sliders picker', () => {
       renderManager({ ...entityStore(), morphOwner: { name: 'Golem', vrmPick: { kind: 'world', id: 'gone' } } });
       expect(await offered()).toEqual([]);
       expect(screen.getByText('No sliders to bind')).toBeInTheDocument();
-      expect(screen.getByText(NO_MODEL_HINT)).toBeInTheDocument();
+      expect(screen.getByText('Set an Avatar or 3D model on the Profile tab to bind sliders')).toBeInTheDocument();
     });
 
     it("resolves a library pick the library lacks as User's Default", async () => {
@@ -328,7 +327,7 @@ describe('the Body Sliders picker', () => {
     it('shows the hint when the library is empty', async () => {
       library.models = [];
       renderManager(onDefault());
-      expect(await screen.findByText(NO_MODEL_HINT)).toBeInTheDocument();
+      expect(await screen.findByText('Set an Avatar or 3D model on the Profile tab to bind sliders')).toBeInTheDocument();
     });
 
     it('marks a bound slider the resolved Avatar lacks', async () => {
@@ -361,7 +360,7 @@ describe('the Body Sliders picker', () => {
       loads.owner.set('data:golem-none', ['Cracks']);
       renderManager(entityStore({ name: 'golem.glb', data: 'data:golem-none' }));
       expect(await offeredByGroup()).toEqual({ 'Golem · Body Sliders': ['Cracks'] });
-      expect(screen.queryByText(NO_MODEL_HINT)).toBeNull();
+      expect(screen.queryByText('Set an Avatar or 3D model on the Profile tab to bind sliders')).toBeNull();
     });
   });
 
@@ -410,7 +409,7 @@ describe('the Change By rows', () => {
   it('adds a row at 1 for a picked slider and drops it when the slider goes', async () => {
     worldParts.entities = [{ id: 'p1', name: 'P', persona: true, locations: [], vrmPick: { kind: 'library', id: 'm1' } }];
     const written = editing(wounds);
-    await userEvent.click(within(screen.getByText('Sliders').parentElement!).getByRole('combobox'));
+    await userEvent.click(within(screen.getByText('Sliders').closest<HTMLElement>('[data-history-field]')!).getByRole('combobox'));
     await userEvent.click(await screen.findByRole('option', { name: /^Fat, not selected$/ }));
     expect(written.at(-1)?.morphBindings).toEqual([{ name: 'Fat' }]);
     expect(screen.getByRole('spinbutton', { name: 'Change By for Fat' })).toHaveValue(1);
@@ -501,7 +500,7 @@ describe('the Colors rows', () => {
     worldParts.entities = [{ id: 'you', name: 'You', customPersona: true, locations: [], vrmPick: { kind: 'world', id: 'aki' } }];
   };
   const openColors = async () => {
-    await userEvent.click(within(screen.getByText('Colors').parentElement!).getByRole('combobox'));
+    await userEvent.click(within(screen.getByText('Colors').closest<HTMLElement>('[data-history-field]')!).getByRole('combobox'));
     // Let the known model load once the list opens.
     await new Promise((resolve) => setTimeout(resolve, 0));
   };

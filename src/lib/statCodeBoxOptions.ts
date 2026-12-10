@@ -5,6 +5,7 @@
  */
 
 import type { CodeSurface } from './codeSurface';
+import { effectsInTabOrder } from './effectGroupTree';
 import type { CodeCardWorld, CodeWorldLookup } from './codeWorldLookup';
 import type { PlaceholderOwners } from './placeholderHomes';
 import type { CodeEntityNames, CodeOwnerKind, CodePlaceholders, CodeTraitPlace, SurfaceAnalysisOptions } from './statCodeAnalysis';
@@ -14,7 +15,7 @@ import { codeDictionaries } from './statCodePlaceholders';
 import { STAT_CODE_SURFACE } from './statCodeSurface';
 import { playStatWorld } from './statLinks';
 import { entityCodeStats, entityTraitNames, worldTraitPlaces } from './statCodeTraits';
-import type { Currency, Dictionary, Entity, EntityGroup, GameLocation, Item, Placeholder, Stat, Trait, TraitGroup, WorldOption } from '@/types';
+import type { Currency, Dictionary, Effect, EffectGroup, Entity, EntityGroup, GameLocation, Item, Placeholder, Stat, Trait, TraitGroup, WorldOption } from '@/types';
 
 /** The names a run reads and the editor's reader checks, all under their code names. */
 export interface StatCodeNames {
@@ -38,6 +39,8 @@ export interface StatCodeNames {
   items: { id: string; name: string }[];
   /** The world's Currencies under their code names, which `currencies` keys. */
   currencies: { id: string; name: string }[];
+  /** The world's Effects under their code names, which `effects` keys. */
+  effects: { id: string; name: string }[];
   /** The World Option names `options` keys, in Options-tab order. */
   optionNames: string[];
   /** The names the world's Openings carry, any owner. Absent ⇒ unchecked. */
@@ -58,6 +61,8 @@ export interface StatCodeNameWorld {
   locations?: readonly Pick<GameLocation, 'id' | 'name' | 'isStarting'>[];
   items?: readonly Pick<Item, 'id' | 'name'>[];
   currencies?: readonly Pick<Currency, 'id' | 'name'>[];
+  effects?: readonly Pick<Effect, 'id' | 'name' | 'groupId' | 'order'>[];
+  effectGroups?: readonly EffectGroup[];
   options?: readonly Pick<WorldOption, 'name' | 'type'>[];
   openingNames?: readonly string[];
 }
@@ -88,6 +93,7 @@ export function statCodeWorldNames(world: StatCodeNameWorld): StatCodeNames {
     places: codeLocationsOf(world.locations ?? [], placeholders),
     items: (world.items ?? []).map(({ id, name }) => ({ id, name: statCodeName(name, placeholders) })),
     currencies: (world.currencies ?? []).map(({ id, name }) => ({ id, name: statCodeName(name, placeholders) })),
+    effects: effectsInTabOrder(world.effectGroups, world.effects ?? []).map(({ id, name }) => ({ id, name: statCodeName(name, placeholders) })),
     optionNames: (world.options ?? []).filter((option) => option.type !== 'preset').map((option) => option.name),
     ...(world.openingNames && { openingNames: [...world.openingNames] }),
   };

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 // Shared label+control rows for the settings surfaces (SettingsModal tabs, LocalModelPanel).
 // All build on the same two-column `grid grid-cols-[minmax(0,1fr)_minmax(0,3fr)]` (a fixed 1:3 with a 0
 // floor so a wide control can't squeeze the label column; stacked to one column below `sm`) with a
@@ -36,15 +37,16 @@ export function SettingsNote({ text }: { text: string }) {
  *  lead sentence and a short bullet list so the popover reads as structure, not a blob. Portaled (the
  *  default) so it floats above the settings ScrollArea instead of being clipped by its overflow. Content
  *  taller than the room scrolls, by `useWheelScroll` since a modal's scroll lock cancels the wheel.
- *  Click-to-open so it works on touch. */
-export function HintInfo({ children }: { children: string }) {
+ *  Click-to-open so it works on touch. `field` names it for a screen reader, where a panel holds several. */
+export function HintInfo({ children, field }: { children: string; field?: string }) {
   const wheelRef = useWheelScroll<HTMLDivElement>();
+  const { t } = useTranslation('game');
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label="More info"
+          aria-label={field ? t(($) => $.game.settingsRows.moreAbout, { field }) : t(($) => $.game.settingsRows.moreInfo)}
           data-hint-info
           className="shrink-0 text-muted-foreground hover:text-foreground focus-visible:text-foreground outline-none"
         >
@@ -119,7 +121,9 @@ export function RowLabel({ htmlFor, align = 'center', muted, info, experimental,
   experimental?: boolean; className?: string; children: ReactNode;
 }) {
   const alignClass = `${ROW_ALIGN_CLASS[align]}${className ? ` ${className}` : ''}`;
-  const cls = `text-left sm:text-right ${alignClass}${muted ? ' text-muted-foreground' : ''}`;
+  // A word too long for the column breaks, with a hyphen where the browser knows the language.
+  const labelClass = 'min-w-0 text-left sm:text-right hyphens-auto break-words';
+  const cls = `${labelClass} ${alignClass}${muted ? ' text-muted-foreground' : ''}`;
   const adornment = (experimental || info) && (
     <>
       {experimental && <ExperimentalBadge />}
@@ -127,8 +131,8 @@ export function RowLabel({ htmlFor, align = 'center', muted, info, experimental,
     </>
   );
   const label = htmlFor
-    ? <label htmlFor={htmlFor} className={adornment ? 'text-left sm:text-right' : cls}>{children}</label>
-    : <span className={adornment ? 'text-left sm:text-right' : cls}>{children}</span>;
+    ? <label htmlFor={htmlFor} className={adornment ? labelClass : cls}>{children}</label>
+    : <span className={adornment ? labelClass : cls}>{children}</span>;
   if (!adornment) return label;
   // The label keeps its text alignment; the flex cell owns the vertical align + muting and right-anchors
   // the [label · info] pair, so the info icon is in the same column on every row.
@@ -145,10 +149,11 @@ export function RowLabel({ htmlFor, align = 'center', muted, info, experimental,
  *  reads as louder than the caveat is. The tip is the only carrier of the wording; it's a caveat, not
  *  something you need in order to operate the setting. */
 function ExperimentalBadge() {
+  const { t } = useTranslation('game');
   return (
     // The tip is the only carrier of the wording, so the marker takes a tab stop and keyboard focus shows it too.
-    <Tip tip="May change or be removed in a later version">
-      <span tabIndex={0} aria-label="Experimental" className="shrink-0 text-muted-foreground">
+    <Tip tip={t(($) => $.game.settingsRows.experimentalTip)}>
+      <span tabIndex={0} aria-label={t(($) => $.game.settingsRows.experimental)} className="shrink-0 text-muted-foreground">
         <FlaskConical className="h-4 w-4" />
       </span>
     </Tip>
@@ -158,9 +163,10 @@ function ExperimentalBadge() {
 /** Marks the option a row recommends, on the item itself so the recommendation is visible before you
  *  pick it. Matched to the experimental flask so the two markers read as one family. */
 export function RecommendedMark() {
+  const { t } = useTranslation('game');
   return (
-    <Tip tip="Recommended">
-      <span tabIndex={0} aria-label="Recommended" className="ml-1.5 inline-flex shrink-0 text-muted-foreground">
+    <Tip tip={t(($) => $.game.settingsRows.recommended)}>
+      <span tabIndex={0} aria-label={t(($) => $.game.settingsRows.recommended)} className="ml-1.5 inline-flex shrink-0 text-muted-foreground">
         <Sparkles className="h-3.5 w-3.5" />
       </span>
     </Tip>
@@ -202,7 +208,8 @@ export function OptionSwitcher<T extends string>({ value, onChange, options, ari
           onValueChange={(nextValue) => { if (nextValue) choose(nextValue); }}
           className="grid w-full"
           style={{
-            gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`,
+            // Equal segments, except one whose label needs more than its share.
+            gridTemplateColumns: `repeat(${options.length}, minmax(max-content, 1fr))`,
             ...(slots && slots > options.length ? { width: `${(options.length / slots) * 100}%` } : {}),
           }}
         >

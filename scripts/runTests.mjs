@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Runs vitest with the given arguments. A run whose only failures are expired timers reruns those files
 // alone once: the machine is shared with other sessions, and a starved run is not a verdict. Every rerun
-// appends one JSON line per test to the rerun log, so a green rerun still leaves a trace.
+// appends one JSON line per test to the rerun log, so a green rerun still leaves a trace. A red run ends with
+// a block that names what failed.
 // Usage: node scripts/runTests.mjs [vitest args...]
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -9,42 +10,96 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mergeResults, readResults } from './testResults.mjs';
 import { rerunAllowed, rerunRecords, retryableFiles } from './testRetry.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const vitest = path.join(path.dirname(createRequire(import.meta.url).resolve('vitest/package.json')), 'vitest.mjs');
 const reporterPath = (name) => path.join(here, name).replace(/\\/g, '/');
 const reporters = ['--reporter=default', `--reporter=${reporterPath('slowTestReporter.mjs')}`, `--reporter=${reporterPath('runOutcomeReporter.mjs')}`];
+/** Failed tests the final block names; with its other lines it stays inside the 40 lines prepare prints. */
+const FAILED_CAP = 20;
 
-/** Runs vitest, reruns timeout-only files alone once, records the rerun, and returns the exit status. A rerun it cannot record is red. */
-export function runTests(args, { cwd = process.cwd(), env = process.env } = {}) {
+/** The first lines of a list, then a count of the rest. */
+export const capLines = (lines, cap = FAILED_CAP) => (lines.length > cap ? [...lines.slice(0, cap), `  … and ${lines.length - cap} more`] : lines);
+
+/**
+ * Runs vitest, reruns timeout-only files alone once, and records the rerun; a rerun it cannot record is red. The `also`
+ * files the run did not report run in one more call. `results` and `rerunGreen`, the tests a rerun turned green, cover
+ * both calls; `selectionResults` the first only.
+ */
+export function runTests(args, { cwd = process.cwd(), env = process.env, also = [] } = {}) {
   const reportDir = mkdtempSync(path.join(os.tmpdir(), 'run-tests-'));
   const outcomeFile = path.join(reportDir, 'outcome.json');
-  const vitestRun = (vitestArgs, report) => spawnSync(
-    process.execPath,
-    [vitest, ...vitestArgs, ...reporters, '--reporter=junit', `--outputFile.junit=${report}`],
-    { stdio: 'inherit', cwd, env: { ...env, RUN_TESTS_OUTCOME: outcomeFile } },
-  ).status ?? 1;
-  const report = path.join(reportDir, 'report.xml');
-  let status = vitestRun(args, report);
-  if (status !== 0) {
-    const firstReport = readText(report);
-    const files = retryableFiles(firstReport);
-    if (files.length && !rerunAllowed(readOutcome(outcomeFile))) {
-      console.log('\nA timeout came with an unhandled error or a broken run, so nothing reruns.');
-    } else if (files.length) {
-      console.log(`\n⚠ ${files.length} file${files.length === 1 ? '' : 's'} failed only by timeout; rerunning alone:\n  ${files.join('\n  ')}`);
-      const rerunReport = path.join(reportDir, 'rerun.xml');
-      status = vitestRun(['run', ...files], rerunReport);
-      console.log(status === 0 ? '⚠ Green alone: the first run was starved, not red.' : 'Still red alone.');
-      const records = rerunRecords(firstReport, readText(rerunReport), status === 0, files, runContext(args, cwd, env));
-      if (!appendRecords(records, cwd, env)) status = 1;
+  const loadFile = path.join(reportDir, 'load.json');
+  const vitestRun = (vitestArgs, name) => {
+    const report = path.join(reportDir, name);
+    rmSync(outcomeFile, { force: true });
+    rmSync(loadFile, { force: true });
+    const { status } = spawnSync(
+      process.execPath,
+      [vitest, ...vitestArgs, ...reporters, '--reporter=junit', `--outputFile.junit=${report}`],
+      { stdio: 'inherit', cwd, env: { ...env, RUN_TESTS_OUTCOME: outcomeFile, RUN_TESTS_LOAD: loadFile } },
+    );
+    return { status: status ?? 1, junit: readText(report), outcome: readJson(outcomeFile), load: readJson(loadFile) };
+  };
+  /** One vitest call and its timeout rerun. */
+  const runWithRerun = (callArgs, prefix) => {
+    const first = vitestRun(callArgs, `${prefix}report.xml`);
+    let { status } = first;
+    let rerun;
+    let lostLog;
+    let rerunGreen = [];
+    if (status !== 0) {
+      const files = retryableFiles(first.junit);
+      if (files.length && !rerunAllowed(first.outcome)) {
+        console.log('\nA timeout came with an unhandled error or a broken run, so nothing reruns.');
+      } else if (files.length) {
+        console.log(`\n⚠ ${files.length} file${files.length === 1 ? '' : 's'} failed only by timeout; rerunning alone:\n  ${files.join('\n  ')}`);
+        rerun = { ...vitestRun(['run', ...files], `${prefix}rerun.xml`), files };
+        status = rerun.status;
+        console.log(status === 0 ? '⚠ Green alone: the first run was starved, not red.' : 'Still red alone.');
+        const records = rerunRecords(first.junit, rerun.junit, status === 0, files, runContext(callArgs, cwd, env), first.load);
+        rerunGreen = records.filter(({ result }) => result === 'passed-alone').map(({ test }) => test);
+        rerun.logged = appendRecords(records, cwd, env);
+        if (!rerun.logged) {
+          status = 1;
+          lostLog = rerunLogPath(cwd, env);
+        }
+      }
     }
-  }
+    return { status, lostLog, rerunGreen, results: readResults(first, rerun) };
+  };
+  const selection = runWithRerun(args, '');
+  const named = also.filter((file) => !selection.results.reported.includes(file));
+  if (named.length) console.log(`\nRunning ${named.length} named test file${named.length === 1 ? '' : 's'}:\n  ${named.join('\n  ')}`);
+  const extra = named.length ? runWithRerun(['run', ...named], 'also-') : null;
   // CI uploads the log after every shard: an empty one means no rerun, and a missing one means a lost record.
   if (env.TEST_RERUN_LOG) appendRecords([], cwd, env);
   rmSync(reportDir, { recursive: true, force: true });
-  return status;
+  const results = extra ? mergeResults(selection.results, extra.results) : selection.results;
+  const status = selection.status || extra?.status || 0;
+  // A null lostLog means a lost log with no path, so `??` would skip it.
+  const lostLog = selection.lostLog !== undefined ? selection.lostLog : extra?.lostLog;
+  if (status !== 0) console.log(failureBlock(results, status, lostLog));
+  return { status, results, selectionResults: selection.results, rerunGreen: [...selection.rerunGreen, ...(extra?.rerunGreen ?? [])] };
+}
+
+/** The last lines of a red run: a count and one line per failed test, or one line that names why none failed. */
+function failureBlock({ failed, unhandled, finished }, status, lostLog) {
+  const errors = `${unhandled} unhandled error${unhandled === 1 ? '' : 's'}`;
+  if (!failed.length) {
+    if (unhandled) return `\nRed with no failed test: ${errors}, printed above.`;
+    if (lostLog !== undefined) return `\nRed with no failed test: could not write the rerun log ${lostLog ?? '(no path outside a git repository)'}.`;
+    return `\nRed with no failed test: the run broke before it reported (exit ${status}).`;
+  }
+  const notes = [unhandled ? `, with ${errors}` : '', finished ? '' : ', and the run did not finish'].join('');
+  const lines = failed.map(({ test, file, name, message }) => {
+    const title = name === file ? file : test;
+    const head = message.trim();
+    return `  ✗ ${title.replace(/\s+/g, ' ')}${head ? `: ${head}` : ''}`;
+  });
+  return [`\nFailed tests: ${failed.length}${notes}`, ...capLines(lines)].join('\n');
 }
 
 function readText(file) {
@@ -55,7 +110,7 @@ function readText(file) {
   }
 }
 
-function readOutcome(file) {
+function readJson(file) {
   try {
     return JSON.parse(readFileSync(file, 'utf8'));
   } catch {
@@ -100,5 +155,5 @@ function appendRecords(records, cwd, env) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.exit(runTests(process.argv.slice(2)));
+  process.exit(runTests(process.argv.slice(2)).status);
 }

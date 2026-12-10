@@ -1,33 +1,29 @@
+import { fixedEnglish } from '@/lib/fixedEnglish';
+import { i18n } from '@/i18n/instance';
+import type { TFunction } from 'i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { randomUUID } from "@/lib/uuid";
 import { newBlankWorld } from "@/lib/blankWorld";
 import { filledScripts, SCRIPT_TIMING_LABEL, type ScriptHome } from "@/lib/scripts";
-import { DEFAULT_WORLDS, isDefaultWorldId, readDeletedDefaultWorlds, seedWorldData } from "@/lib/defaultWorlds";
-import { firstRunStepDue, whatsNewDue } from "@/lib/firstTimeFlow";
-import { isFirstRunStepSeen, markFirstRunStepSeen, markWhatsNewSeen, whatsNewSeenVersion } from "@/lib/firstTimeFlowStore";
-import { APP_VERSION } from "@/lib/version";
-import { releaseBodies } from "@/services/UpdateService";
-import { FirstRunStep } from "@/components/FirstRunStep";
-import { bundledWorlds } from "@/lib/bundledWorldText";
+import { isDefaultWorldId } from "@/lib/defaultWorlds";
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { useGameData } from '../contexts/GameDataContext';
+import { useGameData, useGameDataActions } from '../contexts/GameDataContext';
 import { useResolvedAuthoredWorld } from '@/lib/useResolvedWorld';
-import { useUserProfile } from '../contexts/userProfileStore';
-import { useDevRoute, registerDevHook } from '../lib/devRouter';
+import { useDevRoute, useFirstSightOfRoute } from '../lib/devRouter';
 import { useSurfaceTab } from '@/components/ui/surface';
 import { CollapsingToggleGroup } from '@/components/ui/collapsing-toggle-group';
 import type { SegmentFold } from '@/lib/collapsingSegments';
 import { useHeaderFold } from '@/lib/useHeaderFold';
 import { leaveWindowFullScreen, useWindowFullScreen } from '@/lib/windowChrome';
 import { MEASURE_LAYER } from '@/lib/measureLayer';
-import { KIND_BY_CARD_TYPE, KIND_LABELS } from '@/lib/catalogKinds';
 import { MAIN_MENU_CARD_OPTIONS, MAIN_MENU_CARD_TABS, type MainMenuCardTab } from './mainMenuTabs';
 import { clearLibraryModelPicks, deleteModelDescription, findModelUsage, type ModelUsage } from '@/lib/libraryVrmDelete';
 import { clearUserDefaultAvatar, readUserDefaultAvatar, setUserDefaultAvatar } from '@/lib/defaultAvatar';
 import { toast } from 'react-toastify';
 import { toastError } from '@/lib/linkToast';
+import { needsVersionText, offerContentUpdate, offerNewerContentUpdate } from '@/lib/needsVersion';
+import { NeedsVersion } from '@/components/NeedsVersion';
 import { withImportedWorldTools } from '@/lib/tools/worldTools';
-import { ThemedToastContainer } from '@/components/ThemedToastContainer';
-import 'react-toastify/dist/ReactToastify.css';
 import { Button } from "@/components/ui/button";
 import { PersonaIcon } from '@/lib/elementIcons';
 import { Hint, Meta } from "@/components/ui/typography";
@@ -55,25 +51,21 @@ import {
   DialogTitle,
   dialogTitleRow,
 } from "@/components/ui/dialog";
-import { SettingsModal } from '../components/modals/SettingsModal';
-import { asSettingsTab, type SettingsTabId } from '../components/modals/settingsTabs';
-import { useSettingsOpenRequest } from '@/lib/useSettingsOpenRequest';
-import { landsOnPage, settingsLanding, useSurfaceNav, useSurfaceOpenRequest } from '@/lib/surface/useSurfaceOpenRequest';
+import { useSurfaceNav } from '@/lib/surface/useSurfaceOpenRequest';
 import { stepTab, type SurfaceSteps } from '@/lib/surface/surfaceRoute';
 import { targetAttribute, type TargetAttribute } from '@/lib/surface/surfaceTargets';
 import { useSettings } from "@/contexts/SettingsContext";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
-import { AiSetupGate, type GateReason } from '../components/AiSetupGate';
-import { useAiReachable } from '@/lib/useAiReachable';
+import { useDialogHost, useDialogHostState, useViewRequests } from '@/contexts/DialogHostContext';
+import { useScreens } from '@/contexts/ScreensContext';
 import { LoadGameDialog } from '../components/modals/LoadGameDialog';
-import WorldEditor from './WorldEditor';
 import { LibraryTileGrid } from '@/components/library/LibraryTileGrid';
 import { DELETE_ENTITY_CONFIRM } from '@/components/library/LibraryTileContextMenu';
 import { EntityPlaceholderArt } from '@/components/EntityPlaceholderArt';
 import { AvatarEmptyState } from '@/components/AvatarEmptyState';
 import { useLibraryTiles } from '@/lib/useLibraryTiles';
 import { isWorldOptimizing, useOptimizingWorldIds } from '@/lib/worldOptimizeProgress';
-import { onWorldSavedHere } from '@/lib/worldChangeSignal';
+import { useLibraryStore } from '@/contexts/LibraryStoreContext';
 import { useComponentUpdates } from '@/lib/useComponentUpdates';
 import { CreditsDialog } from '@/components/modals/CreditsDialog';
 import { UpdateAvailableDialog } from '@/components/modals/UpdateAvailableDialog';
@@ -82,23 +74,21 @@ import type { WorldUpdateReview } from '@/lib/useDownloadCoordinator';
 import type { LiveWorld } from '@/lib/componentUpdateRun';
 import type { UpdateRow } from '@/lib/componentUpdates';
 import type { LibrarySource, LinkableContent } from '@/lib/linkedContent';
-import EnterWorldFlow, { type EnterWorldFlowHandle, type StartGame } from './EnterWorldFlow';
-import { clearDefaultPersona, readDefaultPersona, setDefaultPersona } from '@/lib/personaPick';
+import { useWorldEntry } from '@/contexts/WorldEntryContext';
+import { useCommunityEntry } from '@/contexts/CommunityEntryContext';
 import WorldStorageService, { assertWorldFields } from '../services/WorldStorageService';
 import DictionaryStorageService from '../services/DictionaryStorageService';
 import EntityStorageService from '../services/EntityStorageService';
 import { libraryCopy } from '@/lib/libraryCopy';
 import ModelStorageService from '../services/ModelStorageService';
-import AuthService from '../services/AuthService';
 import ConnectReferencesModal from '@/components/modals/ConnectReferencesModal';
 import type { ReferenceChoices, ReferenceRow } from '@/lib/worldReferences';
-import type { World, Stat, Dictionary, DictionaryMetadata, Entity, EntityMetadata, ModelMetadata, ServerEvent, WorldOverview } from '@/types';
+import type { World, Dictionary, Entity, ModelMetadata, ServerEvent, WorldOverview } from '@/types';
 import { parseWorldFile } from '@/lib/jsonFileWorkerUtils';
 import { updateBridge } from '@/lib/updates/updateBridge';
 import { useIsMobile } from '@/lib/useIsMobile';
-import { WhatsNewHost } from '@/components/whatsNew/WhatsNewHost';
 import { WhatsNewVersionButton } from '@/components/whatsNew/WhatsNewVersionButton';
-import { parseDictionaryImport } from '@/lib/dictionaryFile';
+import { parseDictionaryImport, readDictionaryImportRaw } from '@/lib/dictionaryFile';
 import { readLibraryDetails } from '@/lib/contentAuthor';
 import { importCharacterFile } from '@/lib/entityFile';
 import { withCarriedVrm } from '@/lib/entityVrmCarry';
@@ -111,9 +101,9 @@ import { entityPicture } from '@/lib/entityLook';
 import { withOptimizeProgress } from '@/lib/optimizeProgress';
 import { remoteWorldImages } from '@/lib/embedRemoteImages';
 import { warmCachedImages } from '@/lib/remoteImageCache';
-import { filesFrom, importReportToast, storageCause, worldFileCause, type SkippedImport } from '@/lib/importFiles';
+import { filesFrom, importReportToast, storageCause, worldFileCause, type SkippedImport, type StoredImport } from '@/lib/importFiles';
+import { mergeImportReports, type ImportReport } from '@/lib/importReport';
 import { dictionaryFileCause, writtenCause } from '@/lib/writtenImportError';
-import CommunityBrowserHost from './CommunityBrowserHost';
 import { WorldDetailsColumn, DateTimeText, type WorldRecord } from "@/components/WorldDetails";
 import SortableWorldCard from "@/components/SortableWorldCard";
 import { PlaceBadges } from "@/components/PlaceBadges";
@@ -126,68 +116,37 @@ import DictionaryEditorModal from "@/components/modals/DictionaryEditorModal";
 import EntityEditorModal from "@/components/modals/EntityEditorModal";
 import { ModelDetailsModal } from "@/components/modals/ModelDetailsModal";
 import { AdminPanelDialog } from "@/components/menu/AdminPanelDialog";
-import { type ProfileTab } from "@/components/menu/profileTabs";
 import { ENTITY_EDITOR_SUBTABS, ENTITY_EDITOR_TABS } from "@/views/entityPanelTabs";
 import { DICTIONARY_EDITOR_TABS } from '@/views/dictionaryEditorTabs';
 import { TutorialPopover } from "@/components/TutorialPopover";
 import { HELP_TAB_TUTORIAL_ID, useTutorial } from "@/lib/tutorials";
+import { setMenuCornerSlot } from "@/lib/menuCornerSlot";
 import { useHelpLauncher } from "@/lib/formaquestion/helpLauncher";
 import { UserAvatar } from "@/components/UserAvatar";
 import { UserName } from "@/components/UserName";
 import { badgeKind, UNREAD_MARK_STYLES } from "@/lib/unreadSeverity";
-import UserService from "@/services/UserService";
-import ReportService from "@/services/ReportService";
-import ReviewService from "@/services/ReviewService";
-import { useListingReviewMeta } from "@/lib/useListingReviewMeta";
-import { type FeedbackTab as MyFeedbackTabKey } from "@/components/menu/feedbackTabs";
 import { type AdminPanelTab } from "@/components/menu/adminPanelTabs";
 import { type PoliciesTab as PoliciesSubTab } from "@/components/menu/policiesTabs";
 import { type FeedbackTab as FeedbackSubTab } from "@/components/menu/feedbackTabs";
 import { type ModerationTab as ModerationSubTab } from "@/components/menu/moderationTabs";
-import MessageService from "@/services/MessageService";
-import { useActiveEvents } from "@/lib/useActiveEvents";
-import { asBrowseTab, type BrowseTab } from "@/lib/browseTabs";
 import { isContestEvent } from "@/lib/serverEvents";
-import { placementsBy, judgingContestsOf } from "@/lib/contests";
-import { useContests } from "@/lib/useContests";
+import { placementsBy } from "@/lib/contests";
 import { EventBanner, EventBannerChips, EventBannerCount } from "@/components/events/EventBanner";
 import { useEventBanners } from "@/components/events/useEventBanners";
-import { CudaNoticeHost } from "@/components/menu/CudaNotice";
-import { EventAckModal } from "@/components/events/EventAckModal";
-import FeedbackService from "@/services/FeedbackService";
-import { FeedbackHubDialog } from "@/components/menu/FeedbackHubDialog";
-import { toastFeedbackNotify } from "@/lib/feedbackToast";
-import { AuthModals } from "@/components/menu/AuthModals";
-import { onSignInSucceeded, requestSignIn } from "@/lib/signInStore";
+import { useSession } from "@/contexts/SessionContext";
+import { useCommunityCounts } from "@/contexts/CommunityCountsContext";
 import { PublishModal } from "@/components/menu/PublishModal";
 import { creditLine, entityPublishPayload, dictionaryPublishPayload, type PublishPayload } from "@/lib/publishPayload";
-import { linkedSourceCopies, sourceBlockReason } from "@/lib/sourceChecks";
-import { readSourceCheck } from "@/lib/sourceCheckStore";
 import { buildAvatarPublish } from "@/lib/avatarPublish";
 import { buildWorldPublish, type WorldPublishTarget } from "@/lib/worldPublish";
-import { BackupRestoreDialog, type BackupStart } from "@/components/menu/BackupRestoreDialog";
-import { ProfileMergeDialog } from "@/components/menu/ProfileMergeDialog";
-import type { ProfileMergeView } from "@/components/menu/profileMergeView";
-import { useProfileMerge } from "@/components/menu/useProfileMerge";
-import { profileMergeBridge } from "@/lib/profileMerge/bridge";
-import { mergeCategories } from "@/lib/profileMerge/categories";
 import { UnreadableWorldsDialog } from "@/components/menu/UnreadableWorldsDialog";
 import { COMMUNITY_ENABLED } from "@/lib/featureFlags";
-import { useAgeGate } from "@/contexts/AgeGateContext";
-import { useAccountDeletion } from "@/contexts/AccountDeletionContext";
-import { isAgeAttested } from "@/lib/ageGate";
-import {
-  consumeCommunityListingHandoff,
-  readCommunityListingHandoff,
-} from '@/lib/communityListingHandoff';
-import { clearCommunityListingRequest, useCommunityListingRequest } from '@/lib/communityListingRequest';
 import { isStaff } from "@/lib/roles";
 import { Checkbox } from "@/components/ui/checkbox";
 import { BundledContentChoice } from "@/components/BundledContentChoice";
 import { hasComponentLinks, readComponentFileLinks, type ComponentFileLinks } from "@/lib/componentFileLinks";
 import { useComponentFileImport } from "@/lib/useComponentFileImport";
 import { resolveImportedWorld } from "@/lib/worldBundleRun";
-import { useReadmeVisibility } from "@/lib/useReadmeVisibility";
 import {
   customizedPromptKinds, promptKindsPhrase, worldPrompt, useWorldPromptOptOut, WORLD_PROMPT_KIND_LABELS,
   type WorldPromptKind,
@@ -197,45 +156,28 @@ import { allPlaceholders, placeholderOwners } from "@/lib/placeholderHomes";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useWorldPromptPresets, GLOBAL_PRESET_VALUE } from "@/lib/worldPromptPreset";
-import { promptLibraryTarget } from "@/lib/promptDownload";
-import { mascotLibraryTarget } from "@/lib/mascotDownload";
-import { currentHelpSettings, useHelpSettings } from "@/components/formaquestion/useHelpSettings";
 import PatreonIcon from "@/components/PatreonIcon";
 import GithubIcon from "@/components/GithubIcon";
 import { describePlaceholders } from '@/lib/placeholders';
 import { coverData } from '@/lib/mediaImages';
 
 interface MainMenuProps {
-  onStartGame: StartGame;
   /** Cold-load a save from the menu: its world is loaded into GameData here, then App enters the game. */
   onLoadSaveGame: (saveId: string) => void;
   /** Easter-egg: replay the first-run welcome intro (snappy). Wired to the footer version click. */
   onReplayIntro?: () => void;
-  /** True while the welcome intro is playing, so the AI setup gate waits its turn instead of racing it. */
-  introActive?: boolean;
-  /** The intro-seen record as the app launched with it; the intro writes it when it ends, so a live read can't tell. */
-  introSeenAtLaunch?: boolean;
-  /** Called once the bundled worlds are seeded and the world list has loaded, so the intro can wait for it. */
-  onLibraryReady?: () => void;
 }
 
-/** Set once the first-run AI setup prompt has been offered, so it never nags again. The play gate still fires. */
-const AI_SETUP_SEEN_KEY = 'FORMAMORPH_aiSetupSeen';
 const TOP_BAR_ROUND_BUTTON = 'flex h-10 w-10 items-center justify-center rounded-full bg-secondary text-secondary-foreground shadow-lg transition-colors hover:bg-secondary/80';
 /** The menu a folded top bar opens: the action buttons, then Load Game and Settings. */
 const FOLDED_MENU = 'flex flex-col gap-2 w-72 [&>button]:w-full [&_svg]:shrink-0';
 
-const aiSetupSeen = (): boolean => {
-  try { return localStorage.getItem(AI_SETUP_SEEN_KEY) !== null; } catch { return false; }
-};
-
-/** What `WorldStorageService.getWorldData` rejects with for an id it holds no record of. */
-const WORLD_NOT_FOUND = 'World not found';
-
-/** The bundled world the first-run step starts. */
-const FIRST_RUN_WORLD_ID = 'emberwatch';
-/** How long the What's New load-time fetch waits; the dialog still applies its own wait on open. */
-const WHATS_NEW_PREFETCH_MS = 4000;
+/** A library tile this app cannot read: the needs-version line and Update over the empty art, and no select. */
+const lockedTileProps = (kind: 'entity' | 'dictionary', format: number, compact?: boolean) => ({
+  placeholder: <NeedsVersion kind={kind} format={format} compact={compact} className="h-full w-full" />,
+  omitEmptyDescription: true,
+  omitEmptyTags: true,
+});
 
 
 /** The library's card-type tabs, with their icon + label, so the top switcher and the mobile bottom bar
@@ -262,8 +204,10 @@ const DETAILED_GRID_CLASS = 'grid-cols-[repeat(auto-fill,minmax(236px,1fr))]';
 // Split cards put portrait art beside the text, so each needs about twice the width. The min() keeps a
 // phone to one full-width column.
 const DETAILED_SPLIT_GRID_CLASS = 'grid-cols-[repeat(auto-fill,minmax(min(100%,400px),1fr))]';
+// eslint-disable-next-line no-restricted-syntax -- a storage key
 const LAYOUT_MODE_KEY = 'FORMAMORPH_layoutMode';
 // Persisted preference to force the local world modal's single-column (portrait) layout at any width.
+// eslint-disable-next-line no-restricted-syntax -- a storage key
 const WORLD_MODAL_COLLAPSED_KEY = 'FORMAMORPH_worldModalCollapsed';
 
 
@@ -303,38 +247,85 @@ const WorldNotice = ({ tone, icon: Icon, children, actionLabel, actionIcon: Acti
   </div>
 );
 
+// A home's scripts that hold code, each named by its timing.
+const statCodeBoxes = (home: ScriptHome) => filledScripts(home).map((script) => [SCRIPT_TIMING_LABEL[script.timing], script.code] as const);
+
+/** The loaded world's scripts with code: the world's first, then each stat's. Its own hook so only its readers re-render on an edit. */
+function useWorldCode() {
+  const { t } = useTranslation('game');
+  const { worldScripts, placeholders } = useGameData();
+  // Unpinned: the code notice reads stat names outside any entry draft.
+  const { stats } = useResolvedAuthoredWorld();
+  const hasCode = statCodeBoxes({ scripts: worldScripts }).length > 0 || stats.some((stat) => statCodeBoxes(stat).length > 0);
+  const text = () => [
+    ...statCodeBoxes({ scripts: worldScripts }).map(([timing, code]) => [t(($) => $.game.mainMenu.codeWorldHeader, { timing }), code].join('\n')),
+    ...stats.flatMap((stat) => statCodeBoxes(stat).map(([timing, code]) => {
+      const name = describePlaceholders(stat.name, placeholders);
+      const header = name
+        ? t(($) => $.game.mainMenu.codeStatHeader, { stat: name, timing })
+        : t(($) => $.game.mainMenu.codeStatHeaderUnnamed, { timing });
+      return [header, code].join('\n');
+    })),
+  ].join('\n\n----\n\n');
+  return { hasCode, text };
+}
+
+/** The warning that the loaded world runs scripts, unless the caller trusts it. */
+const WorldCodeNotice = ({ trusted, onExamine }: { trusted: boolean; onExamine: () => void }) => {
+  const { t } = useTranslation('game');
+  const { hasCode } = useWorldCode();
+  if (!hasCode || trusted) return null;
+  return (
+    <WorldNotice tone="warning" icon={AlertTriangle} actionLabel={t(($) => $.game.mainMenu.examineCode)} actionIcon={Code} onAction={onExamine}>
+      {t(($) => $.game.mainMenu.runsScripts)}
+    </WorldNotice>
+  );
+};
+
+/** Every script in the loaded world, or the dev route's sample when the world holds none. */
+const WorldCodeText = ({ devSample }: { devSample: string | null }) => {
+  const { hasCode, text } = useWorldCode();
+  return <>{devSample && !hasCode ? devSample : text()}</>;
+};
+
+/** The New button's label on each library tab. */
+function newLabel(t: TFunction<'game'>, tab: MainMenuCardTab): string {
+  switch (tab) {
+    case 'worlds': return t(($) => $.game.mainMenu.newWorld);
+    case 'entities': return t(($) => $.game.mainMenu.newEntity);
+    case 'dictionaries': return t(($) => $.game.mainMenu.newDictionary);
+    // Avatars are import-only, so their tab shows no New button.
+    case 'models': return '';
+  }
+}
+
+/** The Import button's label on each library tab. */
+function importLabel(t: TFunction<'game'>, tab: MainMenuCardTab): string {
+  switch (tab) {
+    case 'worlds': return t(($) => $.game.mainMenu.importWorld);
+    case 'entities': return t(($) => $.game.mainMenu.importEntity);
+    case 'dictionaries': return t(($) => $.game.mainMenu.importDictionary);
+    case 'models': return t(($) => $.game.mainMenu.importAvatar);
+  }
+}
+
 /** The Help tab's note sits on the screen side of the tab, whichever edge the tab is on. */
+// eslint-disable-next-line no-restricted-syntax -- side names
 const HELP_NOTE_SIDE = { right: 'left', left: 'right', top: 'bottom', bottom: 'top' } as const;
 
-const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = false, introSeenAtLaunch = true, onLibraryReady }: MainMenuProps) => {
+const MainMenu = ({ onLoadSaveGame, onReplayIntro }: MainMenuProps) => {
+  const { t } = useTranslation(['game', 'shared']);
   const isMountedRef = useRef(true);
-  const onLibraryReadyRef = useRef(onLibraryReady);
-  onLibraryReadyRef.current = onLibraryReady;
   useEffect(() => {
     isMountedRef.current = true;
     return () => { isMountedRef.current = false; };
   }, []);
-  const {
-    placeholders, worldScripts, loadWorldData, getWorldData,
-  } = useGameData();
-  const { showReadme, setShowReadme } = useReadmeVisibility();
+  // Actions only: the menu stays mounted behind the World Editor, so a world read here re-renders it on every edit.
+  const { loadWorldData } = useGameDataActions();
   const { applyWorldPrompt, setApplyWorldPrompt } = useWorldPromptOptOut();
   const { worldPreset, setWorldPreset } = useWorldPromptPresets();
-  // The preset list, and the store prompt listings download into; the pin is applied by GameViewer.
-  const { builtinPresets, promptPresets, userPromptPresets, storeDownloadedPreset, activePresetId, selectPreset, requestSurface } = useSettings();
-  const promptTarget = useMemo(
-    () => promptLibraryTarget({ presets: userPromptPresets, store: storeDownloadedPreset }),
-    [userPromptPresets, storeDownloadedPreset],
-  );
-  // The Mascot presets live in the Formaquestion settings, which every user of the hook shares.
-  const [helpSettings, changeHelpSettings] = useHelpSettings();
-  const mascotTarget = useMemo(
-    () => mascotLibraryTarget(helpSettings.mascotPresets.mascots, {
-      read: () => currentHelpSettings().mascotPresets,
-      write: (mascotPresets) => changeHelpSettings({ mascotPresets }),
-    }),
-    [helpSettings.mascotPresets.mascots, changeHelpSettings],
-  );
+  // The preset list; the pin is applied by GameViewer.
+  const { builtinPresets, promptPresets } = useSettings();
   /** A preset id as the player knows it, or undefined when nothing names that id any more. */
   const presetName = useCallback(
     (id: string | undefined) =>
@@ -343,7 +334,12 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
   );
   const { promptWorld, promptWorldsBatch, promptImagesBatch, promptEntity, dialog: downscaleDialog } = useDownscalePrompt();
   const { exportWorld, dialog: worldExportDialog } = useWorldExport(promptWorld);
-  const [selectedWorld, setSelectedWorld] = useState<WorldRecord | null>(null);
+  const {
+    selectedWorld, setSelectedWorld, sourceBlock, detailsOpen, setDetailsOpen, selectWorld, startEntry, quickStart,
+    showReadme, setShowReadme, defaultPersona, chooseDefaultPersona,
+    requestAvatar,
+  } = useWorldEntry();
+  const community = useCommunityEntry();
   const [showCredits, setShowCredits] = useState(false);
   // DEV only: a canned override the prompt viewer falls back to, so its dev route is reachable on a
   // library holding no world that rewrites a prompt. Never set in prod.
@@ -370,6 +366,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
   const promptPlaceholders = useMemo(() => (promptWorldData ? allPlaceholders(promptWorldData) : undefined), [promptWorldData]);
   const promptPlaceholderOwners = useMemo(() => (promptWorldData ? placeholderOwners(promptWorldData) : undefined), [promptWorldData]);
   // Falls back to whichever kind the world does customize, so the viewer never opens on an empty tab.
+  // eslint-disable-next-line i18next/no-literal-string -- a prompt kind id
   const [promptTab, setPromptTab] = useState<string>('narration');
   const shownPromptTab = customPromptKinds.includes(promptTab as WorldPromptKind)
     ? promptTab
@@ -381,11 +378,21 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
   // beneath). Kept per tab and persisted: the four libraries hold different-shaped things, and wanting
   // worlds as big cards says nothing about wanting the same of a hundred characters. Worlds keep the
   // original key, so an existing preference carries over rather than resetting to the default.
+  // eslint-disable-next-line i18next/no-literal-string -- layout ids
   const layoutCodec = { parse: (r: string) => (r === 'detailed' ? 'detailed' as const : 'grid' as const), serialize: (v: 'grid' | 'detailed') => v };
   const [worldsLayout, setWorldsLayout] = usePersistentState<'grid' | 'detailed'>(LAYOUT_MODE_KEY, 'grid', layoutCodec);
-  const [entitiesLayout, setEntitiesLayout] = usePersistentState<'grid' | 'detailed'>(`${LAYOUT_MODE_KEY}_entities`, 'grid', layoutCodec);
-  const [dictionariesLayout, setDictionariesLayout] = usePersistentState<'grid' | 'detailed'>(`${LAYOUT_MODE_KEY}_dictionaries`, 'grid', layoutCodec);
-  const [modelsLayout, setModelsLayout] = usePersistentState<'grid' | 'detailed'>(`${LAYOUT_MODE_KEY}_models`, 'grid', layoutCodec);
+  const [entitiesLayout, setEntitiesLayout] = usePersistentState<'grid' | 'detailed'>(
+    // eslint-disable-next-line i18next/no-literal-string -- a layout id
+    `${LAYOUT_MODE_KEY}_entities`, 'grid', layoutCodec,
+  );
+  const [dictionariesLayout, setDictionariesLayout] = usePersistentState<'grid' | 'detailed'>(
+    // eslint-disable-next-line i18next/no-literal-string -- a layout id
+    `${LAYOUT_MODE_KEY}_dictionaries`, 'grid', layoutCodec,
+  );
+  const [modelsLayout, setModelsLayout] = usePersistentState<'grid' | 'detailed'>(
+    // eslint-disable-next-line i18next/no-literal-string -- a layout id
+    `${LAYOUT_MODE_KEY}_models`, 'grid', layoutCodec,
+  );
   const [entityFilter, setEntityFilter] = usePersistentState<EntityLibraryFilter>(
     ENTITY_LIBRARY_FILTER_KEY, 'all', entityLibraryFilterCodec,
   );
@@ -407,99 +414,45 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
     : cardType === 'models' ? setModelsLayout
     : setWorldsLayout;
   const toggleWorldModalCollapsed = () => setWorldModalCollapsed((prev) => !prev);
-  const [showWorldModal, setShowWorldModal] = useState(false);
-  // World Editor as an in-place modal (keeps MainMenu mounted so it animates and only the world grid
-  // refreshes on close). The editor's own back arrow + unsaved-changes prompt handle the dirty guard.
-  const [showWorldEditor, setShowWorldEditor] = useState(false);
-  // The open editor holds a world New World just made, not one from the library.
-  const [editorOnNewWorld, setEditorOnNewWorld] = useState(false);
-  // The Authoring Tour starts on that new world as soon as the editor opens.
-  const [editorStartsTour, setEditorStartsTour] = useState(false);
-  // A required source the world's last check found removed. Read from that recorded answer alone: a check
-  // runs only when the author asks for one in the World Editor, so opening this menu makes no request and
-  // an installed world stays playable offline. Editing and loading a save are never gated — repair lives in
-  // the editor, and a game already under way keeps the content it started with.
-  // Re-read on the editor closing as well as on the world changing: a check run in there writes the record
-  // without touching the world, so keying on the world alone would hold a stale answer.
-  const sourceBlock = useMemo(() => {
-    if (!selectedWorld || showWorldEditor) return null;
-    const record = readSourceCheck(selectedWorld.id);
-    return sourceBlockReason(linkedSourceCopies(selectedWorld.data, record.required), record.results);
-  }, [selectedWorld, showWorldEditor]);
+  // The World Editor is a screen over the menu.
+  const { openWorldEditor, landAboveMenu } = useScreens();
   const duplicateBlock = supporterCopyBlock(selectedWorld, 'duplicate');
   const exportBlock = supporterCopyBlock(selectedWorld, 'exportWorld');
   const publishBlock = supporterCopyBlock(selectedWorld, 'publish');
   const [worldToDelete, setWorldToDelete] = useState<string | null>(null);
   const [warmingOffline, setWarmingOffline] = useState(false);
-  const [showCharacterCustomization, setShowCharacterCustomization] = useState(false);
-  const [showIntroReadme, setShowIntroReadme] = useState(false);
-  // The global default persona: a library entity id, device-local.
-  const [defaultPersona, setDefaultPersonaId] = useState(readDefaultPersona);
   const [defaultAvatar, setDefaultAvatarId] = useState(readUserDefaultAvatar);
-  const entryFlow = useRef<EnterWorldFlowHandle>(null);
-  // Unpinned: the code notice reads stat names outside any entry draft.
-  const { stats } = useResolvedAuthoredWorld();
+  // Character Customization can set it while the menu is hidden, and this runs again on show.
+  useEffect(() => { setDefaultAvatarId(readUserDefaultAvatar()); }, []);
 
   const [showCodeModal, setShowCodeModal] = useState(false);
   const [showWorldPrompts, setShowWorldPrompts] = useState(false);
   // Every opening shows Changes, whichever view the last one was left on.
   useEffect(() => { if (showWorldPrompts) setPromptView('changes'); }, [showWorldPrompts]);
-  const [showSettings, setShowSettings] = useState(false);
-  // Forces Settings to a specific tab when something deep-links into it (the AI setup gate → Endpoint).
-  // Cleared on close so the next deep-link re-triggers the modal's initialTab effect.
-  const [settingsTab, setSettingsTab] = useState<SettingsTabId | undefined>(undefined);
-  const [settingsEndpointTab, setSettingsEndpointTab] = useState<string | undefined>(undefined);
+  // The shared dialogs and the startup steps live in the dialog host.
+  const { openSettings, openProfile, openFeedbackHub } = useDialogHost();
+  const { tutorialHeld, merges } = useDialogHostState();
   const [showLoadDialog, setShowLoadDialog] = useState(false);
-  useSettingsOpenRequest((tab, endpointTab) => {
-    setSettingsTab(tab);
-    setSettingsEndpointTab(endpointTab);
-    setShowSettings(true);
-  });
-  // DEV dev-router: open Settings (or the Load menu) when the hash asks. Tree-shaken in prod.
+  // DEV dev-router: open the Load menu and the menu's own dialogs when the hash asks. Tree-shaken in prod.
   const devRoute = useDevRoute();
-  // DEV: a faked VRAM read or class shows the AI setup gate's local walk.
-  const devLocalGate = import.meta.env.DEV && !!(devRoute?.vram || devRoute?.vramClass);
   const isMobile = useIsMobile();
   // Whether this build can install an update. The Android app is always "mobile", so its version line has
   // to stay in the footer rather than collapsing into the ⋯ menu — an update offer nobody opens is no offer.
   const canUpdate = updateBridge() !== null;
-  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  // The age attestation every community surface waits on (see AgeGateContext).
-  const { attested, gateOpen, requireAttestation } = useAgeGate();
+  const { openCommunity, openListing } = community;
 
-  /**
-   * Open Community Creations, asking for the age attestation first.
-   *
-   * Every way in comes through here — the menu button, a contest poster's View Entries, a notification
-   * jumping to a listing, the dev router — so there is no side door past the gate. Declining simply
-   * leaves it shut, and the next attempt asks again.
-   */
-  const openCommunityBrowser = useCallback((tab?: BrowseTab) => {
-    requireAttestation({
-      onAccept: () => {
-        setCommunityTab(tab);
-        setShowCommunityBrowser(true);
-      },
-    });
-  }, [requireAttestation]);
-
+  // A route opens its dialogs once per route change, not again each time the menu shows.
+  const firstSight = useFirstSightOfRoute();
   useEffect(() => {
-    if (!import.meta.env.DEV) return;
-    if (devRoute?.modal === 'settings' || devRoute?.modal === 'settingsCompare' || devRoute?.modal === 'chipOptions') setShowSettings(true);
+    if (!import.meta.env.DEV || !firstSight(devRoute)) return;
     if (devRoute?.modal === 'menu') setShowLoadDialog(true);
-    if (devRoute?.modal === 'backup') { setSettingsTab('data'); setShowSettings(true); setBackupAfterSettings(true); }
-    if (devRoute?.modal === 'community') openCommunityBrowser();
+    if (devRoute?.modal === 'community') openCommunity();
     // The likers list opens from a listing's details, so this route opens the catalog.
-    if (devRoute?.modal === 'likers') openCommunityBrowser();
+    if (devRoute?.modal === 'likers') openCommunity();
     // The add-on review opens from a published world, so this route opens the catalog too.
-    if (devRoute?.modal === 'manageAddons') openCommunityBrowser();
-    if (devRoute?.modal === 'profile') setShowProfileDialog(true);
-    if (devRoute?.modal === 'feedbackHub') setShowFeedback(true);
+    if (devRoute?.modal === 'manageAddons') openCommunity();
     if (devRoute?.modal === 'adminPanel') setShowAdminPanel(true);
-    if (['worldEditor', 'replaceSource', 'imageReplace', 'codeRename', 'replaceAll', 'savedElsewhere', 'deletedElsewhere', 'deleteWorldAvatar', 'deleteMediaEntry', 'weatherMaskEditor', 'appearancePreview', 'statAppearancePreview'].includes(devRoute?.modal ?? '')) setShowWorldEditor(true);
-    if (devRoute?.modal === 'avatar') setShowCharacterCustomization(true);
-    if (devRoute?.modal === 'aiSetup') setGate({ reason: 'firstRun' });
-    if (devRoute?.modal === 'firstRun') setDevFirstRun(true);
+    if (devRoute?.modal === 'avatar') requestAvatar();
     if (devRoute?.modal === 'credits') setShowCredits(true);
     // The prompt viewer reads a world's overrides, so it opens on a canned one rather than on whatever the
     // library happens to hold — a world really selected from a card still wins over it.
@@ -517,9 +470,9 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
     if (devRoute?.modal === 'entityEditor') {
       if (devRoute.fixture === 'gallery') {
         void import('@/lib/devPaneSamples').then(({ devGalleryEntity }) => setDraftEntity(devGalleryEntity(randomUUID())));
-      } else setDraftEntity({ id: randomUUID(), name: 'New Entity' });
+      } else setDraftEntity({ id: randomUUID(), name: i18n.t(($) => $.game.mainMenu.newEntityName) });
     }
-    if (devRoute?.modal === 'dictionaryEditor') setDraftDictionary({ id: randomUUID(), name: 'New Dictionary', enabled: true, entries: [] });
+    if (devRoute?.modal === 'dictionaryEditor') setDraftDictionary({ id: randomUUID(), name: i18n.t(($) => $.game.mainMenu.newDictionaryName), enabled: true, entries: [] });
     // The publish dialog names itself from a payload, so it opens on a canned world rather than on
     // whatever the library happens to hold — it is reachable on an empty profile that way.
     if (devRoute?.modal === 'publish') {
@@ -559,92 +512,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
     if (!devRoute?.modal && devRoute?.tab && (MAIN_MENU_CARD_TABS as readonly string[]).includes(devRoute.tab)) {
       setCardType(devRoute.tab as typeof cardType);
     }
-  }, [devRoute?.modal, devRoute?.tab, devRoute?.fixture, openCommunityBrowser]);
-
-  // DEV: the Authoring Tour always runs on a world of its own, so its route opens a new blank one.
-  useEffect(() => {
-    if (devRoute?.modal === 'worldEditor' && devRoute.tour) loadWorldData(newBlankWorld(), true);
-  }, [devRoute?.modal, devRoute?.tour, loadWorldData]);
-
-  // DEV: the Layered Image editor opens on a new world that holds a rig.
-  useEffect(() => {
-    if (devRoute?.modal !== 'layeredEditor') return;
-    setShowWorldEditor(true);
-    let live = true;
-    // `fixture=layeredPerf` opens the eight-Layer full-size rig the mobile probe measures.
-    const world = devRoute.fixture === 'layeredPerf'
-      ? import('@/lib/devLayeredPerf').then(({ devLayeredPerfWorld }) => devLayeredPerfWorld(newBlankWorld()))
-      : import('@/lib/devFixtures').then(({ devLayeredWorld }) => devLayeredWorld(newBlankWorld()));
-    void world.then((w) => { if (live) loadWorldData(w, true); });
-    return () => { live = false; };
-  }, [devRoute?.modal, devRoute?.fixture, loadWorldData]);
-
-  // DEV: open the World Editor on a *stored* world. The `worldEditor` modal route opens a blank draft, so
-  // authoring an existing world otherwise means clicking through the library grid.
-  useEffect(() => registerDevHook('editWorld', async (id: string) => {
-    const world = await WorldStorageService.getWorldData(id) as World;
-    loadWorldData(world, false, { stored: true });
-    setShowWorldEditor(true);
-  }), [loadWorldData]);
-
-  // --- AI setup gate -------------------------------------------------------------------------------
-  // Only the first-run nudge lives here. Launching is never blocked: the unreachable-AI warning is raised in
-  // the game view instead, so a broken endpoint doesn't strand the player on the menu.
-  const { reachable, mode, blocker, recheck } = useAiReachable();
-  const [gate, setGate] = useState<{ reason: GateReason } | null>(null);
-
-  // The player took the gate's Start Playing action once setup finished — nothing is queued behind the
-  // nudge, so just dismiss it.
-  const handleGateReady = useCallback(() => setGate(null), []);
-
-  // First-run nudge: once the intro is done and we know the bundled engine has nothing to run, offer the
-  // download up front rather than letting them discover it by hitting a dead turn. Skippable, and only
-  // ever shown once — the in-game gate is what catches it later.
-  useEffect(() => {
-    if (introActive || gate || reachable !== false || mode !== 'local') return;
-    if (localStorage.getItem(AI_SETUP_SEEN_KEY)) return;
-    localStorage.setItem(AI_SETUP_SEEN_KEY, '1');
-    setGate({ reason: 'firstRun' });
-  }, [introActive, gate, reachable, mode]);
-
-  // First-run step: it follows the intro and the AI setup gate, which comes first on a desktop with no working
-  // AI. The gate is still possible while the engine's state is unknown or the nudge is unseen.
-  const [firstRunStepSeen, setFirstRunStepSeen] = useState(isFirstRunStepSeen);
-  const [devFirstRun, setDevFirstRun] = useState(false);
-  const aiGatePending = mode === 'local' && (reachable === null || (reachable === false && !aiSetupSeen()));
-  const firstRunDue = devFirstRun || firstRunStepDue({ introSeenAtLaunch, firstRunStepSeen });
-  const firstRunOpen = !introActive && !gate && !gateOpen && !aiGatePending && firstRunDue;
-  const closeFirstRun = () => {
-    markFirstRunStepSeen();
-    setFirstRunStepSeen(true);
-    setDevFirstRun(false);
-  };
-
-  // What's New opens once per version, after the startup steps; a fresh install records the version instead.
-  const [whatsNewSeen, setWhatsNewSeen] = useState(whatsNewSeenVersion);
-  useEffect(() => {
-    if (!introSeenAtLaunch) markWhatsNewSeen(APP_VERSION);
-  }, [introSeenAtLaunch]);
-  const whatsNewIsDue = whatsNewDue({
-    introSeenAtLaunch, seenVersion: whatsNewSeen, installedVersion: APP_VERSION, devBuild: import.meta.env.DEV,
-  });
-  // Starts the release fetch on load, so the summary is ready when the startup steps end.
-  useEffect(() => {
-    if (whatsNewIsDue) void releaseBodies(APP_VERSION, WHATS_NEW_PREFETCH_MS);
-  }, [whatsNewIsDue]);
-  const startupStepsWaiting = introActive || gate !== null || gateOpen || aiGatePending || firstRunDue;
-  const changeWhatsNewOpen = useCallback((open: boolean) => {
-    if (open) {
-      markWhatsNewSeen(APP_VERSION);
-      setWhatsNewSeen(APP_VERSION);
-    }
-    setWhatsNewOpen(open);
-  }, []);
-  useEffect(() => {
-    if (whatsNewIsDue && !startupStepsWaiting) changeWhatsNewOpen(true);
-  }, [whatsNewIsDue, startupStepsWaiting, changeWhatsNewOpen]);
-  // The event poster, the CUDA notice and the menu tutorial stay held while What's New is due or open.
-  const whatsNewHolds = whatsNewIsDue || whatsNewOpen;
+  }, [devRoute, firstSight, openCommunity, requestAvatar]);
 
   // Cold-load: fetch the save's world into GameData, then hand the save id to App to enter the game.
   // Orphaned saves are blocked inside the dialog, so `worldId` is always an installed world here.
@@ -657,29 +525,27 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       onLoadSaveGame(saveId);
     } catch (error) {
       console.error('Cold-load failed:', error);
-      toastError(error, { headline: "Couldn't load that save's world." });
+      if (!offerNewerContentUpdate(error)) toastError(error, { headline: t(($) => $.game.mainMenu.coldLoadFailed) });
     }
   };
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dictionaryImportRef = useRef<HTMLInputElement | null>(null);
   const entityImportRef = useRef<HTMLInputElement | null>(null);
   const modelImportRef = useRef<HTMLInputElement | null>(null);
-  const [worlds, setWorlds] = useState<WorldRecord[]>([]);
-  const [isLoadingWorlds, setIsLoadingWorlds] = useState(true);
-  // One blank record per stored world, built from the id read that beats the metadata read to the screen.
-  // The ids and their order are the same ones the metadata arrives in, so the grid the player waits in
-  // front of is the grid they end up with: same tiles, same sizes, same folders, filled in where each tile is.
-  const [skeletonWorlds, setSkeletonWorlds] = useState<WorldRecord[]>([]);
-  // Local dictionary library (metadata only) shown on the Dictionaries tab.
-  const [dictionaries, setDictionaries] = useState<DictionaryMetadata[]>([]);
-  const [isLoadingDictionaries, setIsLoadingDictionaries] = useState(true);
+  // The libraries live in the App-level store. The skeleton's ids and order are the ones the metadata
+  // arrives in, so the grid the player waits in front of is the grid they end up with.
+  const {
+    worlds, setWorlds, isLoadingWorlds, skeletonWorlds,
+    dictionaries, setDictionaries, isLoadingDictionaries,
+    entities, setEntities, isLoadingEntities,
+    refreshWorlds, refreshEntities, refreshDictionaries, refresh: refreshLibrary,
+  } = useLibraryStore();
+  // Each time the menu shows, its lists catch up with what changed behind it (a game, a screen).
+  useEffect(() => { refreshLibrary(); }, [refreshLibrary]);
   const [dictionaryToDelete, setDictionaryToDelete] = useState<string | null>(null);
   const [editingDictionaryId, setEditingDictionaryId] = useState<string | null>(null);
   // A blank dictionary being authored but not yet saved (New Dictionary → editor, persisted only on Save).
   const [draftDictionary, setDraftDictionary] = useState<Dictionary | null>(null);
-  // Local character library (metadata only) shown on the Entities tab.
-  const [entities, setEntities] = useState<EntityMetadata[]>([]);
-  const [isLoadingEntities, setIsLoadingEntities] = useState(true);
   const [entityToDelete, setEntityToDelete] = useState<string | null>(null);
   // Local VRM library (metadata only) shown on the Models tab.
   const [models, setModels] = useState<ModelMetadata[]>([]);
@@ -692,13 +558,8 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
   // A blank character being authored but not yet saved (New Entity → editor, persisted only on Save).
   const [draftEntity, setDraftEntity] = useState<Entity | null>(null);
 
-  // Shared auth identity (header, publish gating, community browser). The profile forms live in AuthModals.
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [currentUser, setCurrentUser] = useState<WorldRecord | null>(null);
-  const [showProfileDialog, setShowProfileDialog] = useState(false);
-  // Bumped when another tab signs in, so the identity below is re-read rather than left as this tab
-  // found it. Signing in on formamorph.ai writes the same storage keys this build reads.
-  const [adoptedSessionNonce, setAdoptedSessionNonce] = useState(0);
+  // Shared auth identity (header, publish gating, community browser).
+  const { isAuthenticated, currentUser } = useSession();
 
   // The two footer circles explain themselves, and only ever one of them is on screen: the profile circle
   // offers an account while signed out, the feedback circle appears once there is one.
@@ -709,7 +570,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
     ...(!COMMUNITY_ENABLED || !isAuthenticated ? ['main-menu-feedback'] : []),
   ];
   const { active: menuTutorial, nav: menuTutorialNav, dismiss: dismissMenuTutorial } = useTutorial('mainMenu', {
-    active: !introActive && !firstRunDue && !whatsNewHolds,
+    active: !tutorialHeld,
     held: heldMenuTutorials,
   });
   // Opening the window, by the tab or by F1, reads the Help tab's note.
@@ -770,7 +631,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
   /** Publish the selected world, unless it is a bundled world the player never edited. */
   const publishWorld = (world: WorldRecord) => {
     if (supporterCopyBlock(world, 'publish')) return;
-    // A selected world always holds its migrated data (handleWorldSelection); WorldRecord is loose.
+    // A selected world always holds its migrated data (selectWorld); WorldRecord is loose.
     const attempt = buildWorldPublish(world as WorldPublishTarget);
     if (!attempt.allowed) {
       toast.error(attempt.message);
@@ -778,281 +639,33 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
     }
     openPublish(attempt.payload, world.id, typeof world.sourceId === 'string' ? world.sourceId : undefined);
   };
-  const [showBackup, setShowBackup] = useState(false);
-  const [backupStart, setBackupStart] = useState<BackupStart>({ kind: 'backup' });
-  const openBackup = (start: BackupStart) => { setBackupStart(start); setShowBackup(true); };
-  // The dev route opens Backup with Settings closed. It waits a task, so Settings hides the page before it
-  // opens and never hides Backup & Restore itself.
-  const [backupAfterSettings, setBackupAfterSettings] = useState(false);
-  useEffect(() => {
-    if (!backupAfterSettings) return;
-    const timer = setTimeout(() => { setBackupAfterSettings(false); setBackupStart({ kind: 'backup' }); setShowBackup(true); }, 0);
-    return () => clearTimeout(timer);
-  }, [backupAfterSettings]);
-
-  // A listing the reader asked for from somewhere else — a notification feed row. Held here because the
-  // jump crosses two dialogs: the profile closes, the browser opens, and the browser opens the details.
-  const [pendingListing, setPendingListing] = useState<{ id: string; kind: string } | null>(null);
-
-  // Community Creations browser open state (the browser itself lives in <CommunityCreationsBrowser>).
-  const [showCommunityBrowser, setShowCommunityBrowser] = useState(false);
 
   // Shared pan/zoom image viewer, opened by the local world modal and the community details modal.
   const [imageViewerOpen, setImageViewerOpen] = useState(false);
   // Source for the shared pan/zoom viewer, set by whichever modal's thumbnail was clicked.
   const [viewerImage, setViewerImage] = useState<{ src: string; alt: string }>({ src: '', alt: '' });
-  const handleListingOpened = useCallback(() => setPendingListing(null), []);
-  // Stable identities: each of these is handed to a tab that fetches, and an inline arrow would give a
-  // new one on every render. The tabs guard themselves too, but a caller should not be the hazard.
-  const handleNotificationsRead = useCallback(() => setFollowCountNonce((n) => n + 1), []);
-  const handleBugsChange = useCallback(() => setBugCountNonce((n) => n + 1), []);
-  const handleOpenListing = useCallback((listing: { id: string; kind: string }) => {
-    requireAttestation({
-      onAccept: () => {
-        setShowProfileDialog(false);
-        // A listing link in a feedback thread steps the Feedback window aside.
-        setShowFeedback(false);
-        setPendingListing(listing);
-        // A no-op when the request came from a profile opened inside the browser: it is already open, and
-        // the listing it was handed is what it reacts to either way.
-        setShowCommunityBrowser(true);
-      },
-    });
-  }, [requireAttestation]);
-
-  // Lend the same jump to the profile dialog, which lives at the app root and cannot reach any of this.
-  const { setListingOpener } = useUserProfile();
-  useEffect(() => {
-    setListingOpener(handleOpenListing);
-
-    return () => setListingOpener(null);
-  }, [setListingOpener, handleOpenListing]);
-
-  // The same lending for Feedback: a suspended account is told to ask there, and the deletion flow that
-  // tells it renders above this screen. Withdrawn on unmount, so the step offers no button it cannot honor.
-  const { setFeedbackOpener } = useAccountDeletion();
-  useEffect(() => {
-    setFeedbackOpener(() => setShowFeedback(true));
-
-    return () => setFeedbackOpener(null);
-  }, [setFeedbackOpener]);
 
   const openImageViewer = (src: string | undefined, alt: string | undefined) => {
     if (!src) return;
-    setViewerImage({ src, alt: alt || 'World image' });
+    setViewerImage({ src, alt: alt || t(($) => $.game.mainMenu.worldImage) });
     setImageViewerOpen(true);
   };
 
   // Admin "Manage Users" dialog: open state here; its list/paging/fetch live in the dialog component.
   const [showAdminPanel, setShowAdminPanel] = useState(false);
-  // Targets with an open report on them, for the badge on the Admin Panel button. Staff only, and zero
-  // against a server without the feature — the button simply wears no badge there.
-  const [openReports, setOpenReports] = useState(0);
-  const [waitingReviews, setWaitingReviews] = useState(0);
-  const listingReview = useListingReviewMeta(COMMUNITY_ENABLED && isAuthenticated && isStaff(currentUser));
-  // Open reports plus waiting reviews: the work the Admin Panel button badges.
-  const staffWork = openReports + waitingReviews;
-  // Bumped after a resolution, so the badge follows the queue rather than the session.
-  const [reportCountNonce, setReportCountNonce] = useState(0);
-  const [unreadMessages, setUnreadMessages] = useState(0);
-  // The loudest unread message, which is what colors the badge. Null when the inbox holds nothing new.
-  const [messageSeverity, setMessageSeverity] = useState<string | null>(null);
-  // Feedback threads — bugs and suggestions both — with a reply the user hasn't seen. Badged on the
-  // Feedback button rather than the profile circle: that is where the threads are now, and a count is
-  // easiest to act on sitting on the thing it is about.
-  const [unreadBugs, setUnreadBugs] = useState(0);
-  const feedbackLabel = unreadBugs > 0 ? `Feedback (${unreadBugs} unread)` : 'Feedback';
-  // Bumped to re-read the bug count after a thread is opened or replied to.
-  const [bugCountNonce, setBugCountNonce] = useState(0);
-  const [showFeedback, setShowFeedback] = useState(false);
-  // New work from the accounts this reader follows. Re-read on demand like the feedback half, since
-  // opening the feed is what clears it.
-  const [unreadFollows, setUnreadFollows] = useState(0);
-  const [followCountNonce, setFollowCountNonce] = useState(0);
-  // What the profile circle counts: the two channels that live behind it. Feedback replies are not in
-  // it — they are behind their own button, wearing their own count.
+  // Badge counts and the events poll live at App level (CommunityCountsContext).
+  const {
+    unreadMessages, messageSeverity, unreadBugs, unreadFollows, staffWork, queuesChanged, activeEvents, contests,
+  } = useCommunityCounts();
+  const feedbackLabel = unreadBugs > 0 ? t(($) => $.game.mainMenu.feedbackUnread, { count: unreadBugs }) : t(($) => $.game.mainMenu.feedback);
+  // What the profile circle counts: the two channels behind it. Feedback replies wear their own badge.
   const unreadWaiting = unreadMessages + unreadFollows;
-  // ...and it takes the color of the loudest thing in it, so a suspension notice does not arrive looking
-  // like a bug reply. Only channels with something waiting are offered; the rest are simply absent.
+  // ...colored by the loudest thing in it.
   const unreadKind = badgeKind({
     messages: unreadMessages,
     messageSeverity,
     follows: unreadFollows,
   });
-  // One announcement per session: the count is refetched whenever auth changes, and re-toasting the
-  // same backlog on every refresh would be noise.
-  const announcedUnreadRef = useRef(false);
-
-  // Check authentication status on component mount (skipped when community features are disabled — the
-  // hosted build never contacts the auth server).
-  //
-  // It also waits on the age attestation, which is what makes a held token harmless until the player has
-  // answered: nothing here runs, so the badge reads below it stay off, and a decline — which signs the
-  // token out — is never overtaken by a session this adopted first.
-  useEffect(() => {
-    if (!COMMUNITY_ENABLED || !attested) return;
-    const checkAuth = async () => {
-      const isLoggedIn = AuthService.isAuthenticated();
-      setIsAuthenticated(isLoggedIn);
-
-      if (isLoggedIn) {
-        const user = AuthService.getCurrentUser();
-        setCurrentUser(user);
-
-        // Refresh user profile
-        try {
-          const refreshedUser = await AuthService.fetchUserProfile();
-
-          if (refreshedUser) {
-            // Ensure we have a username
-            if (!refreshedUser.username && user && user.username) {
-              refreshedUser.username = user.username;
-            }
-
-            setCurrentUser(refreshedUser);
-          } else {
-            // Token expired or invalid
-            setIsAuthenticated(false);
-            setCurrentUser(null);
-          }
-        } catch (error) {
-          console.error('Error refreshing user profile:', error);
-
-          // If we failed to refresh but have a user with username, keep using it (no action needed).
-        }
-      }
-    };
-
-    checkAuth();
-  }, [attested, adoptedSessionNonce]);
-
-  // Reload the world grid from storage. Reused on mount and after the World Editor modal closes so the
-  // grid reflects renames/edits/deletes without remounting MainMenu (mirrors refreshDictionaries/Entities).
-  const refreshWorlds = useCallback(async (): Promise<WorldRecord[]> => {
-    try {
-      await WorldStorageService.initialize();
-      const worldMetadata = await WorldStorageService.getWorldMetadata();
-      const mapped = worldMetadata.map(world => ({
-        ...world,
-        isLoading: false,
-        defaultName: DEFAULT_WORLDS.find(dw => dw.id === world.id)?.defaultName || world.name
-      }));
-      if (isMountedRef.current) setWorlds(mapped);
-      // Returned as well as set: a caller that has to re-derive something from the fresh list can't read it
-      // back out of state in the same tick.
-      return mapped;
-    } catch (error) {
-      console.error('Error loading worlds:', error);
-      return [];
-    } finally {
-      if (isMountedRef.current) setIsLoadingWorlds(false);
-    }
-  }, []);
-
-  // A world stored behind the menu, such as a download that finishes after Community Creations closes, joins
-  // the grid. Saves of worlds the grid already holds are edits, which their own surfaces resync.
-  const worldIdsRef = useRef(new Set<string>());
-  worldIdsRef.current = new Set(worlds.map((world) => world.id as string));
-  useEffect(() => onWorldSavedHere((worldId) => {
-    if (!worldIdsRef.current.has(worldId)) void refreshWorlds();
-  }), [refreshWorlds]);
-
-  // Always the newest reader of the editor's store, for the resync below to call after the store has settled.
-  const getWorldDataRef = useRef(getWorldData);
-  getWorldDataRef.current = getWorldData;
-
-  /**
-   * Bring the open world's card up to date with the edits just made to it.
-   *
-   * The card stays mounted behind the World Editor, so it is the first thing seen on the way back out —
-   * and held as the state it was opened in, it went on showing the pre-edit name, description and
-   * thumbnail until it was closed and clicked again.
-   *
-   * The record's own fields come from the metadata the grid refresh just fetched — that read carries no
-   * world payload, so it is cheap and it keeps `editedAt` and friends honest. Only `data` is taken from
-   * the editor's store instead of read back: on a world carrying real images that read is a `JSON.parse`
-   * over megabytes of base64, long enough to paint the stale card first and correct it a moment later,
-   * which is the flicker this exists to avoid. Same composition `handleWorldSelection` makes; the disk
-   * round-trip for the payload is the only part swapped out.
-   *
-   * **The invariant this rests on:** at the moment the editor closes, the store equals what is on disk —
-   * Save persists it, and Exit Without Saving has already run `discardChanges` to roll it back. An autosave
-   * moves the baseline it rolls back to, and Exit waits for a running one, so both still end on disk's copy.
-   * A future exit path that leaves the two apart (a recovery flow) has to read the payload back here.
-   */
-  const resyncSelectedWorld = useCallback((list: WorldRecord[], worldId: string) => {
-    const record = list.find(w => w.id === worldId);
-    if (!record) return;
-    // Through the ref, never the captured `getWorldData`: on the Exit Without Saving path `discardChanges`
-    // rolls the store back in the same handler that calls `onClose`, so the closure this ran from predates
-    // the rollback and would put the abandoned edits on the card.
-    setSelectedWorld({ ...record, data: getWorldDataRef.current() });
-  }, []);
-
-  // Seed missing default worlds and auto-update unedited ones to the newest bundled version. Runs every
-  // launch (cheap when nothing changed); only a first-run seed toasts success/failure, while an in-place
-  // update of an unedited default is announced so a shifted in-progress save isn't a surprise.
-  useEffect(() => {
-    const initializeWorlds = async () => {
-      try {
-        await WorldStorageService.initialize();
-        // Ids alone: this read only ever answered "is the library empty", and asking for the metadata
-        // deserialized every stored world to count them. It also arrives early enough to draw the grid.
-        const existingIds = await WorldStorageService.getWorldIds();
-        if (!isMountedRef.current) return;
-        setSkeletonWorlds(existingIds.map((id) => ({ id, isLoading: true })));
-        const firstRun = existingIds.length === 0;
-        const libraryHasEntity = await EntityStorageService.hasEntities();
-        const { failed, errors, updated } = await WorldStorageService.loadDefaultWorlds(DEFAULT_WORLDS, bundledWorlds, { libraryHasEntity });
-        if (!isMountedRef.current) return;
-        if (firstRun) {
-          if (failed.length === 0) toast.success("Loaded default worlds");
-          else toastError(new AggregateError(errors, "Default worlds failed to load"), {
-            headline: failed.length < DEFAULT_WORLDS.length
-              ? `Some default worlds failed to load: ${failed.join(", ")}`
-              : "Failed to load default worlds",
-          });
-        }
-        if (updated.length > 0) {
-          toast.info(`Updated ${updated.length} default world${updated.length > 1 ? "s" : ""}: ${updated.join(", ")}`);
-        }
-      } catch (error) {
-        console.error('Error seeding default worlds:', error);
-      }
-      await refreshWorlds();
-      if (isMountedRef.current) onLibraryReadyRef.current?.();
-    };
-
-    initializeWorlds();
-  }, [refreshWorlds]);
-
-  // The first entity stored in the library seeds the worlds that wait for one.
-  useEffect(() => EntityStorageService.subscribe(() => {
-    void (async () => {
-      const deleted = readDeletedDefaultWorlds();
-      const stored = new Set(await WorldStorageService.getWorldIds());
-      const waiting = DEFAULT_WORLDS.filter((w) => w.needsLibraryEntity && !stored.has(w.id) && !deleted.has(w.id));
-      if (waiting.length === 0 || !(await EntityStorageService.hasEntities())) return;
-      await WorldStorageService.loadDefaultWorlds(waiting, bundledWorlds);
-      if (isMountedRef.current) await refreshWorlds();
-    })().catch((error: unknown) => console.error('Error seeding default worlds:', error));
-  }), [refreshWorlds]);
-
-  // Load the local dictionary library metadata (no defaults to seed). Reused on mount and after the editor
-  // modal closes so the grid reflects renames/edits.
-  const refreshDictionaries = useCallback(async () => {
-    try {
-      await DictionaryStorageService.initialize();
-      const metadata = await DictionaryStorageService.getDictionaryMetadata();
-      setDictionaries(metadata);
-    } catch (error) {
-      console.error('Error loading dictionaries:', error);
-    } finally {
-      setIsLoadingDictionaries(false);
-    }
-  }, []);
-
-  useEffect(() => { refreshDictionaries(); }, [refreshDictionaries]);
 
   // Load the local model library metadata, seeding the bundled model on the very first run. Seeding is a
   // no-op after that (a localStorage flag short-circuits it before the model is fetched).
@@ -1069,7 +682,8 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
     }
   }, []);
 
-  useEffect(() => { refreshModels(); }, [refreshModels]);
+  // A profile merge writes models too.
+  useEffect(() => { refreshModels(); }, [refreshModels, merges]);
 
   // Work out what a pending model deletion would affect, so the prompt can name the saves rather than warn
   // in the abstract. Runs when the dialog opens; the scan reads every save, so it isn't done up front.
@@ -1082,63 +696,9 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
 
   const setModelThumbnailSource = useAvatarThumbnails(models, setModels, cardType === 'models');
 
-  // Load the local character library metadata. Reused on mount and after the editor modal closes.
-  const refreshEntities = useCallback(async () => {
-    try {
-      await EntityStorageService.initialize();
-      const metadata = await EntityStorageService.getEntityMetadata();
-      setEntities(metadata);
-    } catch (error) {
-      console.error('Error loading characters:', error);
-    } finally {
-      setIsLoadingEntities(false);
-    }
-  }, []);
-
-  useEffect(() => { refreshEntities(); }, [refreshEntities]);
-
-  // A download writes to the browser's copy of the library, not this one, so the grids re-read on the way
-  // out — the same handoff the World Editor modal has. Nothing here updates mid-browse, and nothing needs
-  // to: the grids are behind a full-screen surface until this fires.
-  const handleCommunityBrowserOpenChange = useCallback((next: boolean) => {
-    setShowCommunityBrowser(next);
-    if (next) return;
-    setCommunityTab(undefined);
-    void refreshWorlds();
-    void refreshEntities();
-    void refreshDictionaries();
-  }, [refreshWorlds, refreshEntities, refreshDictionaries]);
-
-  // A launcher start offers to merge the AppData profile's data. The dev route shows a canned step instead.
-  const reloadMergedLists = useCallback(() => {
-    void refreshWorlds();
-    void refreshEntities();
-    void refreshDictionaries();
-    void refreshModels();
-  }, [refreshWorlds, refreshEntities, refreshDictionaries, refreshModels]);
-  const devMergeStep = import.meta.env.DEV && devRoute?.modal === 'profileMerge' ? devRoute.tab ?? 'offer' : null;
-  const profileMerge = useProfileMerge({
-    bridge: devMergeStep ? null : profileMergeBridge(),
-    categoriesOf: mergeCategories,
-    onMerged: reloadMergedLists,
-  });
-  const [devMergeView, setDevMergeView] = useState<ProfileMergeView | null>(null);
-  const closeDevMerge = useCallback(() => setDevMergeView(null), []);
-  useEffect(() => {
-    if (!devMergeStep) return;
-    let live = true;
-    void import('@/lib/devProfileMergeSample').then(({ devProfileMergeView }) => {
-      if (live) setDevMergeView(devProfileMergeView(devMergeStep));
-    });
-    return () => { live = false; };
-  }, [devMergeStep]);
-
   // Importing a component file: the worlds it says it suits, and the update review a file whose source is
   // already in the library opens instead.
-  const findAssociatedWorld = useCallback((listingId: string) => {
-    setPendingListing({ id: listingId, kind: 'world' });
-    setShowCommunityBrowser(true);
-  }, []);
+  const { findAssociatedWorld } = community;
   const componentImported = useCallback((kind: 'entity' | 'dictionary') => {
     void (kind === 'dictionary' ? refreshDictionaries() : refreshEntities());
   }, [refreshDictionaries, refreshEntities]);
@@ -1151,56 +711,24 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
 
   // DEV: the import review only opens for a chosen file that names worlds, so its dev route supplies one.
   // Its own effect rather than the main dev-route one, which runs before this hook is declared.
+  const firstImportSight = useFirstSightOfRoute();
   useEffect(() => {
-    if (!import.meta.env.DEV || devRoute?.modal !== 'importComponent') return;
+    if (!import.meta.env.DEV || devRoute?.modal !== 'importComponent' || !firstImportSight(devRoute)) return;
     void import('@/lib/devImportComponentSample').then(async (sample) => {
       await reviewComponentFile('entity', sample.devImportContent(), await sample.devImportLinks());
     });
-  }, [devRoute?.modal, reviewComponentFile]);
+  }, [devRoute, firstImportSight, reviewComponentFile]);
 
-  // A home's scripts that hold code, each named by its timing.
-  const statCodeBoxes = (home: ScriptHome) => filledScripts(home).map((script) => [SCRIPT_TIMING_LABEL[script.timing], script.code] as const);
-
-  // Whether the world's own scripts or any stat's hold code.
-  const hasStatWithCode = (statsArray: Stat[]) =>
-    statCodeBoxes({ scripts: worldScripts }).length > 0 || statsArray.some(stat => statCodeBoxes(stat).length > 0);
-
-  // Every script with code, the world's first, then each stat's.
-  const generateConcatenatedCode = (statsArray: Stat[]) => [
-    ...statCodeBoxes({ scripts: worldScripts }).map(([timing, code]) => `# World — ${timing}\n${code}`),
-    ...statsArray.flatMap(stat => statCodeBoxes(stat).map(([timing, code]) => (
-      `# ${describePlaceholders(stat.name, placeholders) || 'Unnamed Stat'} — ${timing}\n${code}`
-    ))),
-  ].join('\n\n----\n\n');
-
-  const handleWorldSelection = async (worldId: string) => {
-    // Its stored copy is about to be rewritten with the re-encoded images.
-    if (isWorldOptimizing(worldId)) return;
-    try {
-      const worldData = await WorldStorageService.getWorldData(worldId);
-      const selectedWorld = worlds.find(w => w.id === worldId);
-
-      if (worldData && selectedWorld) {
-        // Cache the migrated world (not the raw one) so downstream reuse — duplicate, Avatar checks —
-        // sees the current shape instead of the legacy input.
-        const { world: migrated } = loadWorldData(worldData as World, true, { stored: true });
-        setSelectedWorld({
-          ...selectedWorld,
-          data: migrated
-        });
-        setShowWorldModal(true);
-      }
-    } catch (error) {
-      console.error('Error loading world data:', error);
+  // The one store step for an imported book, from a bare dictionary file or a character card.
+  const storeImportedDictionary = async (book: Dictionary, links: ComponentFileLinks, libraryDetails?: { author?: string }) => {
+    // A file naming a listing refreshes the copy the player already holds, rather than adding a second row.
+    if (links.source?.sourceId) {
+      await storeComponentFile('dictionary', book, links, libraryDetails);
+      return;
     }
-  };
-
-  // Persist a dictionary and show its card — shared by the dictionary import and the lorebooks inside
-  // imported character cards.
-  const addDictionaryToLibrary = async (book: Dictionary, libraryDetails?: { author?: string }) => {
     const now = new Date().toISOString();
     await DictionaryStorageService.storeDictionary({ id: book.id, name: book.name, createdAt: now, lastAccessed: now, data: book, libraryDetails });
-    setDictionaries(prev => [...prev, { id: book.id, name: book.name, entryCount: book.entries.length, createdAt: now, lastAccessed: now }]);
+    setDictionaries(prev => [...prev, { id: book.id, name: book.name, entryCount: book.entries.length, createdAt: now, lastAccessed: now, author: libraryDetails?.author, libraryDetails }]);
   };
 
   // Import one or more world `.json` files into the library. Bad files are skipped; a single combined
@@ -1209,7 +737,6 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
     const files = filesFrom(event);
     if (!files.length) return;
 
-    const worldNoun = { one: 'world', many: 'worlds' };
     const parsed: { world: World; id: string; fileName: string }[] = [];
     const skipped: SkippedImport[] = [];
     let stored = 0;
@@ -1244,15 +771,15 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
           try {
             const data = mode === 'off' ? world : await applyWorldOptimize(world, mode, (done) => tick(base + done));
             data.id = id;
-            const name = data.worldOverview?.name || 'Uploaded World';
-            const description = data.worldOverview?.description || 'Custom uploaded world';
+            const name = data.worldOverview?.name || t(($) => $.game.mainMenu.uploadedWorldName);
+            const description = data.worldOverview?.description || t(($) => $.game.mainMenu.uploadedWorldDescription);
             await WorldStorageService.storeWorld({ id, name, description, thumbnail: coverData(data.worldOverview), data });
             setWorlds(prev => [...prev, { id, name, description, thumbnail: coverData(data.worldOverview), tags: data.worldOverview?.tags || [], createdAt: now, lastAccessed: now, isLoading: false }]);
             stored++;
             last = { id, data };
           } catch (error) {
             console.error('Error storing world:', world.worldOverview?.name, error);
-            skipped.push({ fileName, cause: storageCause(error, worldNoun), error });
+            skipped.push({ fileName, cause: storageCause(error, 'world'), error });
           }
           base += totals[i];
         }
@@ -1263,29 +790,29 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       if (files.length === 1 && last) {
         const d = last.data;
         loadWorldData(d, true, { stored: true });
-        setSelectedWorld({ id: last.id, name: d.worldOverview?.name || 'Uploaded World', description: d.worldOverview?.description || 'Custom uploaded world', thumbnail: coverData(d.worldOverview), createdAt: now, lastAccessed: now, data: d });
-        setShowWorldModal(true);
+        setSelectedWorld({ id: last.id, name: d.worldOverview?.name || t(($) => $.game.mainMenu.uploadedWorldName), description: d.worldOverview?.description || t(($) => $.game.mainMenu.uploadedWorldDescription), thumbnail: coverData(d.worldOverview), createdAt: now, lastAccessed: now, data: d });
+        setDetailsOpen(true);
       }
     }
     // A lone success needs no toast — the details modal above already shows what landed.
-    if (files.length > 1 || skipped.length) importReportToast(stored, skipped, worldNoun);
+    if (files.length > 1 || skipped.length) importReportToast(stored, skipped, 'world');
   };
 
-  // Import one or more standalone dictionary `.json` files. Bad files are skipped. `parseDictionaryImport`
+  // Import one or more dictionary files: `.json`, or a NovelAI lorebook `.png`. Bad files are skipped. `parseDictionaryImport`
   // regenerates the book + entry ids, so re-imports never collide.
   const importDictionaryFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = filesFrom(event);
     if (!files.length) return;
-    const dictionaryNoun = { one: 'dictionary', many: 'dictionaries' };
-    const parsed: { book: Dictionary; links: ComponentFileLinks; libraryDetails?: { author?: string }; fileName: string }[] = [];
+    const parsed: { book: Dictionary; report: ImportReport; links: ComponentFileLinks; libraryDetails?: { author?: string }; fileName: string }[] = [];
     let ok = 0;
     const skipped: SkippedImport[] = [];
+    const reports: StoredImport[] = [];
     for (const file of files) {
       try {
         // Foreign lorebooks (ST / character cards) carry no internal name — fall back to the filename.
         const fallbackName = file.name.replace(/\.[^.]+$/, '');
-        const raw = JSON.parse(await file.text());
-        parsed.push({ book: parseDictionaryImport(raw, fallbackName), links: readComponentFileLinks(raw), libraryDetails: readLibraryDetails(raw), fileName: file.name });
+        const raw = await readDictionaryImportRaw(file);
+        parsed.push({ ...parseDictionaryImport(raw, fallbackName), links: readComponentFileLinks(raw), libraryDetails: readLibraryDetails(raw), fileName: file.name });
       } catch (error) {
         console.error('Error importing dictionary:', file.name, error);
         skipped.push({ fileName: file.name, cause: dictionaryFileCause(error), error });
@@ -1298,20 +825,18 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       return;
     }
 
-    for (const { book, links, libraryDetails, fileName } of parsed) {
+    for (const { book, report, links, libraryDetails, fileName } of parsed) {
       try {
-        // Through the same store either way: a file naming a listing refreshes the copy of it the player
-        // already holds, rather than leaving a batch import with two rows of one name.
-        if (links.source?.sourceId) await storeComponentFile('dictionary', book, links, libraryDetails);
-        else await addDictionaryToLibrary(book, libraryDetails);
+        await storeImportedDictionary(book, links, libraryDetails);
         ok++;
+        reports.push({ fileName, report });
       } catch (error) {
         console.error('Error importing dictionary:', book.name, error);
-        skipped.push({ fileName, cause: storageCause(error, dictionaryNoun), error });
+        skipped.push({ fileName, cause: storageCause(error, 'dictionary'), error });
       }
     }
     await refreshDictionaries();
-    if (ok || skipped.length) importReportToast(ok, skipped, dictionaryNoun);
+    if (ok || skipped.length) importReportToast(ok, skipped, 'dictionary', 0, reports);
   };
 
   // Import one or more character images (our WebP cards or SillyTavern PNGs) into the library. One combined
@@ -1327,15 +852,15 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       if (!files.length) return;
     }
 
-    const entityNoun = { one: 'entity', many: 'entities' };
     const parsed: (Awaited<ReturnType<typeof importCharacterFile>> & { fileName: string })[] = [];
     const skipped: SkippedImport[] = [];
+    const reports: StoredImport[] = [];
     let lorebooks = 0;
     for (const file of files) {
       try { parsed.push({ ...(await importCharacterFile(file)), fileName: file.name }); }
       catch (error) {
         console.error('Error importing character:', file.name, error);
-        skipped.push({ fileName: file.name, cause: writtenCause(error, 'Formamorph cannot read this file.'), error });
+        skipped.push({ fileName: file.name, cause: writtenCause(error, t(($) => $.game.mainMenu.cannotReadFile)), error });
       }
     }
 
@@ -1355,7 +880,8 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       const total = mode === 'off' ? 0 : parsed.reduce((n, p) => n + embeddedImageFiles(p.entity).length, 0);
       const storeAll = async (tick: (done: number) => void) => {
         let done = 0;
-        for (const { entity, book, links, libraryDetails, fileName } of parsed) {
+        for (const { entity, book, links, libraryDetails, fileName, report, bookReport } of parsed) {
+          let cardReport = report;
           // Guarded per card: a portrait can blow the storage quota mid-batch, and that must not drop the rest.
           try {
             const record = await applyEntityImagesOptimize(entity, mode, () => tick(++done));
@@ -1371,34 +897,42 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
             stored++;
           } catch (error) {
             console.error('Error storing character:', entity.name, error);
-            skipped.push({ fileName, cause: storageCause(error, entityNoun), error });
+            skipped.push({ fileName, cause: storageCause(error, 'entity'), error });
             continue; // the card never landed, so its lorebook has nothing to attach to
           }
           if (book) {
-            try { await addDictionaryToLibrary(book); lorebooks++; }
-            catch (err) { console.error('Error adding lorebook for:', entity.name, err); } // the card still landed
+            // The card's creator is its book's author too. A failed book is skipped; the card still landed.
+            try {
+              await storeImportedDictionary(book, {}, libraryDetails?.author ? { author: libraryDetails.author } : undefined);
+              lorebooks++;
+              cardReport = mergeImportReports(cardReport, bookReport);
+            } catch (error) {
+              console.error('Error adding lorebook for:', entity.name, error);
+              skipped.push({ fileName, lorebook: true, cause: storageCause(error, 'dictionary'), error });
+            }
           }
+          reports.push({ fileName, report: cardReport });
         }
       };
       if (total) await withOptimizeProgress(total, storeAll);
       else await storeAll(() => {});
-      importReportToast(stored, skipped, entityNoun, lorebooks ? `, ${lorebooks} lorebook${lorebooks === 1 ? '' : 's'}` : '');
+      importReportToast(stored, skipped, 'entity', lorebooks, reports);
     } else if (skipped.length) {
-      importReportToast(0, skipped, entityNoun);
+      importReportToast(0, skipped, 'entity');
     }
   };
 
   // Import a SillyTavern persona backup. The other picked files are its avatars, matched by filename.
   const importStPersonas = async (backups: File[], images: File[]) => {
     if (backups.length > 1) {
-      toast.error('Pick one persona backup at a time.');
+      toast.error(t(($) => $.game.mainMenu.onePersonaBackup));
       return;
     }
     let backup: Awaited<ReturnType<typeof readStPersonaFiles>>;
     try {
       backup = await readStPersonaFiles(backups[0], images);
     } catch (err) {
-      toastError(err, 'Could not read that persona backup.');
+      toastError(err, t(($) => $.game.mainMenu.personaBackupUnreadable));
       return;
     }
     const mode = await promptImagesBatch(backup.personas.flatMap((p) => embeddedImageFiles(p.entity)), IMAGE_CAPS.entity);
@@ -1425,12 +959,13 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
     const libraryPersonas = new Set(entities.filter((entity) => entity.persona).map((entity) => entity.id));
     const nextDefault = importedDefaultPersona(defaultPersona, libraryPersonas, storedDefault);
     if (nextDefault) {
-      setDefaultPersona(nextDefault);
-      setDefaultPersonaId(nextDefault);
+      chooseDefaultPersona(nextDefault);
     }
 
     const stored = backup.personas.length - failed.size;
-    const summary = `Imported ${stored} persona${stored === 1 ? '' : 's'}${nextDefault ? ', and set the default persona' : ''}.`;
+    const summary = nextDefault
+      ? t(($) => $.game.mainMenu.personasImportedDefault, { count: stored })
+      : t(($) => $.game.mainMenu.personasImported, { count: stored });
     const report = stPersonaReport(backup, failed);
     if (!report.length) {
       toast.success(summary);
@@ -1438,7 +973,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
     }
     toast.warning(
       <div>
-        <p>{summary} Check these:</p>
+        <p>{t(($) => $.game.mainMenu.checkThese, { summary })}</p>
         <ul className="mt-1 list-disc pl-4">
           {report.map((line, i) => <li key={i}>{line}</li>)}
         </ul>
@@ -1453,51 +988,36 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
     const files = filesFrom(event);
     if (!files.length) return;
 
-    const avatarNoun = { one: 'player avatar', many: 'player avatars' };
     const skipped: SkippedImport[] = [];
     let stored = 0;
     for (const file of files) {
       try {
         const duplicate = await ModelStorageService.findDuplicate(file);
         // Declining a duplicate is the player's choice: the file is neither imported nor skipped.
-        if (duplicate && !window.confirm(`"${duplicate.name}" is already in your library, and this file is identical.\n\nAdd it again anyway?`)) continue;
+        if (duplicate && !window.confirm(t(($) => $.game.mainMenu.duplicateModel, { name: duplicate.name }))) continue;
         await ModelStorageService.addModel(file);
         stored++;
       } catch (error) {
         console.error('Error importing model:', file.name, error);
-        skipped.push({ fileName: file.name, cause: storageCause(error, avatarNoun), error });
+        skipped.push({ fileName: file.name, cause: storageCause(error, 'avatar'), error });
       }
     }
     await refreshModels();
-    if (stored || skipped.length) importReportToast(stored, skipped, avatarNoun);
+    if (stored || skipped.length) importReportToast(stored, skipped, 'avatar');
   };
 
   // Open the editor on a blank character DRAFT — nothing is stored until the user hits Save in the editor.
   const handleCreateNewEntity = () => {
-    setDraftEntity({ id: randomUUID(), name: 'New Entity' });
+    setDraftEntity({ id: randomUUID(), name: t(($) => $.game.mainMenu.newEntityName) });
   };
 
   // Open the editor on a blank dictionary DRAFT — nothing is stored until the user hits Save in the editor.
   const handleCreateNewDictionary = () => {
-    setDraftDictionary({ id: randomUUID(), name: 'New Dictionary', enabled: true, entries: [] });
+    setDraftDictionary({ id: randomUUID(), name: t(($) => $.game.mainMenu.newDictionaryName), enabled: true, entries: [] });
   };
 
-  /** The signed-in account, for the author line that tells two same-named library items apart. */
-  const signedInId = String(currentUser?.id ?? '') || undefined;
-
-  // Enter World, the tour's Play and the dev route all start here, so they share these checks.
-  const startEntry = () => {
-    // The world modal carries the block's message and its repair.
-    if (sourceBlock) {
-      setShowWorldModal(true);
-      return;
-    }
-    setShowWorldModal(false);
-    entryFlow.current?.start();
-  };
-
-  const devEntryActions = useRef({ select: handleWorldSelection, start: startEntry });
-  useEffect(() => { devEntryActions.current = { select: handleWorldSelection, start: startEntry }; });
+  const devEntryActions = useRef({ select: selectWorld, start: startEntry });
+  useEffect(() => { devEntryActions.current = { select: selectWorld, start: startEntry }; });
   const [devEntryPending, setDevEntryPending] = useState(false);
   const devEntryRoute = useRef<typeof devRoute>(null);
   const [devEntryWorld, setDevEntryWorld] = useState<string | null>(null);
@@ -1529,133 +1049,31 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
     devEntryActions.current.start();
   }, [devEntryPending, selectedWorld]);
 
-  // The Authoring Tour's Play: once the saved world is the selected one, enter it as Enter World does.
-  const [playAfterTour, setPlayAfterTour] = useState<string | null>(null);
-  const startEntryRef = useRef(startEntry);
-  useEffect(() => { startEntryRef.current = startEntry; });
-  useEffect(() => {
-    if (!playAfterTour || selectedWorld?.id !== playAfterTour) return;
-    setPlayAfterTour(null);
-    startEntryRef.current();
-  }, [playAfterTour, selectedWorld]);
-  // Starts a bundled world on Quick Start's defaults. A world the seeder hasn't stored yet loads from the bundled
-  // copy under the same id, so a save of that game belongs to the world the seeder stores next.
-  const [quickStartAfterLoad, setQuickStartAfterLoad] = useState<string | null>(null);
-  const quickStartWorld = async (worldId: string) => {
-    const seed = DEFAULT_WORLDS.find((w) => w.id === worldId);
-    if (!seed) return;
-    try {
-      let stored = true;
-      let data: World;
-      try {
-        data = await WorldStorageService.getWorldData(worldId) as World;
-      } catch (error) {
-        // Only an absent world falls back; a stored copy that won't read is a real failure.
-        if (error !== WORLD_NOT_FOUND) throw error;
-        stored = false;
-        data = seedWorldData(JSON.parse(await bundledWorlds.read(worldId)), seed);
-      }
-      if (!isMountedRef.current) return;
-      const { world: migrated } = loadWorldData(data, true, { stored });
-      const now = new Date().toISOString();
-      setSelectedWorld({
-        id: worldId,
-        name: migrated.worldOverview?.name || seed.defaultName,
-        description: migrated.worldOverview?.description || '',
-        thumbnail: coverData(migrated.worldOverview),
-        createdAt: now,
-        lastAccessed: now,
-        data: migrated,
-      });
-      setQuickStartAfterLoad(worldId);
-    } catch (error) {
-      console.error('Could not start the world:', error);
-      toastError(error, { headline: "Couldn't start that world. Try again." });
-    }
-  };
-  useEffect(() => {
-    if (!quickStartAfterLoad || selectedWorld?.id !== quickStartAfterLoad) return;
-    setQuickStartAfterLoad(null);
-    entryFlow.current?.quickStart();
-  }, [quickStartAfterLoad, selectedWorld]);
-
-  /** Closes the World Editor and reloads the world grid, which the caller reads back. */
-  const closeWorldEditor = () => {
-    setShowWorldEditor(false);
-    setEditorOnNewWorld(false);
-    setEditorStartsTour(false);
-    return refreshWorlds();
-  };
-  const playFromEditor = (worldId: string) => {
-    void closeWorldEditor().then((list) => {
-      if (!list.some((w) => w.id === worldId)) {
-        toast.error('Your world is saved. Open it from the library to play.');
-        return;
-      }
-      resyncSelectedWorld(list, worldId);
-      setPlayAfterTour(worldId);
-    });
-  };
-  /** The editor's own exit: close it and follow the open world into the reloaded grid. */
-  const exitWorldEditor = () => {
-    const openId = selectedWorld?.id;
-    void closeWorldEditor().then((list) => (openId ? resyncSelectedWorld(list, openId) : undefined));
-  };
-
   // --- Surface requests ------------------------------------------------------------------------------
   const surfaceNav = useSurfaceNav();
-  // The World Editor's leave step, which asks about unsaved edits before it lets go.
-  const editorLeaveRef = useRef<((then: () => void) => void) | null>(null);
   const openSurfaceHere = (steps: SurfaceSteps) => {
+    // Character Customization hides the menu, which then lands nothing, so its row lands from above.
+    if (steps.dialog === 'avatar') {
+      landAboveMenu(steps);
+      requestAvatar();
+      return;
+    }
     surfaceNav.land(steps);
     // No game is running, so a game surface opens the saves that lead into one.
     if (steps.view === 'gameViewer') { setShowLoadDialog(true); return; }
     const cardTab = stepTab(steps, 'mainMenu');
     if (cardTab) setCardType(cardTab);
     switch (steps.dialog) {
-      case 'settings': {
-        const landing = settingsLanding(steps);
-        if (landing.tab) setSettingsTab(landing.tab);
-        if (landing.endpointTab) setSettingsEndpointTab(landing.endpointTab);
-        setShowSettings(true);
-        break;
-      }
       // The editor edits the open world. With none open, the library is where one is picked.
       case 'worldEditor':
-        if (selectedWorld || showWorldEditor) setShowWorldEditor(true);
+        if (selectedWorld) openWorldEditor({ steps });
         else setCardType('worlds');
         break;
-      // Held as the browser's own tab request, so it outlasts the landing and an age gate's answer.
-      case 'community': {
-        const tab = stepTab(steps, 'community');
-        if (!showCommunityBrowser) openCommunityBrowser(tab);
-        else if (tab) setCommunityTab(tab);
-        break;
-      }
-      case 'profile':
-        if (isAuthenticated) setShowProfileDialog(true);
-        else requestSignIn();
-        break;
-      case 'auth': if (!isAuthenticated) requestSignIn(); break;
-      case 'feedbackHub': setShowFeedback(true); break;
       case 'menu': setShowLoadDialog(true); break;
-      // Backup and Restore start from the Data tab's buttons.
-      case 'backup': setSettingsTab('data'); setShowSettings(true); break;
-      case 'avatar': setShowCharacterCustomization(true); break;
-      case 'aiSetup': setGate({ reason: 'firstRun' }); break;
       case 'intro': onReplayIntro?.(); break;
     }
   };
-  useSurfaceOpenRequest((steps, clear) => {
-    clear();
-    const leave = editorLeaveRef.current;
-    // Settings and the World Editor open over the editor; a surface the page opens closes it.
-    if (!showWorldEditor || !landsOnPage(steps) || !leave) {
-      openSurfaceHere(steps);
-      return;
-    }
-    leave(() => { exitWorldEditor(); openSurfaceHere(steps); });
-  });
+  useViewRequests('mainMenu', { open: openSurfaceHere });
 
   /**
    * Download this world's linked pictures into the on-device cache so it stays viewable without a connection.
@@ -1669,16 +1087,16 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       const { cached, failed } = await withOptimizeProgress(
         urls.length,
         (tick) => warmCachedImages(urls, (done) => tick(done)),
-        'Saving images for offline',
+        t(($) => $.game.mainMenu.savingOffline),
       );
       if (failed) {
         // Named as the host's choice rather than a fault of the world: the images still show online.
-        toast.warning(`${cached} of ${urls.length} images saved. ${failed} couldn't be downloaded and still need a connection.`);
+        toast.warning(t(($) => $.game.mainMenu.offlinePartial, { cached, total: urls.length, failed }));
       } else {
-        toast.success(`This world's ${cached} linked image${cached === 1 ? '' : 's'} are available offline.`);
+        toast.success(t(($) => $.game.mainMenu.offlineDone, { count: cached }));
       }
     } catch (error) {
-      toastError(error, { headline: 'Could not save the images for offline use' });
+      toastError(error, { headline: t(($) => $.game.mainMenu.offlineFailed) });
     } finally {
       setWarmingOffline(false);
     }
@@ -1687,7 +1105,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
   const handleDuplicateWorld = async () => {
     try {
       if (!selectedWorld) {
-        toast.error('No world selected to duplicate');
+        toast.error(t(($) => $.game.mainMenu.noWorldToDuplicate));
         return;
       }
       if (supporterCopyBlock(selectedWorld, 'duplicate')) return;
@@ -1705,7 +1123,9 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
         id: worldId,
         worldOverview: {
           ...worldToDuplicate.worldOverview,
-          name: `${worldToDuplicate.worldOverview.name || 'World'} (Copy)`,
+          name: worldToDuplicate.worldOverview.name
+            ? t(($) => $.game.mainMenu.copyName, { name: worldToDuplicate.worldOverview.name })
+            : t(($) => $.game.mainMenu.copyNameUnnamed),
         }
       };
 
@@ -1713,7 +1133,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       await WorldStorageService.storeWorld({
         id: worldId,
         name: duplicatedWorld.worldOverview.name,
-        description: duplicatedWorld.worldOverview.description || 'Duplicated world',
+        description: duplicatedWorld.worldOverview.description || t(($) => $.game.mainMenu.duplicatedWorldDescription),
         thumbnail: coverData(duplicatedWorld.worldOverview),
         data: duplicatedWorld
       });
@@ -1722,7 +1142,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       setWorlds(prev => [...prev, {
         id: worldId,
         name: duplicatedWorld.worldOverview.name,
-        description: duplicatedWorld.worldOverview.description || 'Duplicated world',
+        description: duplicatedWorld.worldOverview.description || t(($) => $.game.mainMenu.duplicatedWorldDescription),
         thumbnail: coverData(duplicatedWorld.worldOverview),
         tags: duplicatedWorld.worldOverview.tags || [],
         isLoading: false
@@ -1730,12 +1150,12 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       if (folder) worldTiles.addTo(worldId, folder.id);
 
       // Close the world modal
-      setShowWorldModal(false);
+      setDetailsOpen(false);
 
-      toast.success('World duplicated');
+      toast.success(t(($) => $.game.mainMenu.worldDuplicated));
     } catch (error) {
       console.error('Error duplicating world:', error);
-      toastError(error, { headline: 'Failed to duplicate world' });
+      toastError(error, { headline: t(($) => $.game.mainMenu.duplicateWorldFailed) });
     }
   };
 
@@ -1750,9 +1170,9 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       await EntityStorageService.storeEntity({ ...copy, createdAt: now, lastAccessed: now });
       await refreshEntities();
       if (folder) entityTiles.addTo(copy.id, folder.id);
-      toast.success('Entity duplicated');
+      toast.success(t(($) => $.game.mainMenu.entityDuplicated));
     } catch (error) {
-      toastError(error, { headline: 'Failed to duplicate entity' });
+      toastError(error, { headline: t(($) => $.game.mainMenu.duplicateEntityFailed) });
     }
   };
 
@@ -1766,9 +1186,9 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       await DictionaryStorageService.storeDictionary({ ...copy, createdAt: now, lastAccessed: now });
       await refreshDictionaries();
       if (folder) dictionaryTiles.addTo(copy.id, folder.id);
-      toast.success('Dictionary duplicated');
+      toast.success(t(($) => $.game.mainMenu.dictionaryDuplicated));
     } catch (error) {
-      toastError(error, { headline: 'Failed to duplicate dictionary' });
+      toastError(error, { headline: t(($) => $.game.mainMenu.duplicateDictionaryFailed) });
     }
   };
 
@@ -1778,115 +1198,18 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       // (so backing out without saving leaves no stray blank world behind).
       loadWorldData(newBlankWorld(), true);
 
-      // Open the world editor on it, which offers the Authoring Tour there.
-      setEditorOnNewWorld(true);
-      setEditorStartsTour(tour);
-      setShowWorldEditor(true);
+      // Open a fresh World Editor on it, which offers the Authoring Tour there.
+      openWorldEditor({ newWorld: true, tour });
     } catch (error) {
       console.error('Error creating new world:', error);
-      toastError(error, { headline: 'Failed to create new world' });
+      toastError(error, { headline: t(($) => $.game.mainMenu.createWorldFailed) });
     }
   };
 
-  // Re-read the admin-message badge. The first count of a session also raises a toast, so a message
-  // sent while the player was away is noticed without opening the profile dialog.
-  //
-  // Counted rather than fire-and-forget: the auth effect and the events poll both call this, so two
-  // reads can be in flight at once, and a signing-out-and-back-in-as-someone-else round trip would
-  // otherwise let the previous account's count arrive last.
-  const unreadReadId = useRef(0);
-  const refreshUnreadCount = useCallback(() => {
-    // Read straight from the flag rather than from the context: the events poll holds this callback, and a
-    // new identity every time the attestation changed would restart the poll.
-    if (!COMMUNITY_ENABLED || !isAgeAttested() || !AuthService.isAuthenticated()) return;
-    const read = (unreadReadId.current += 1);
-
-    MessageService.fetchUnreadCount()
-      .then(({ unread, topSeverity }) => {
-        if (read !== unreadReadId.current) return;
-        setUnreadMessages(unread);
-        setMessageSeverity(topSeverity);
-
-        if (unread > 0 && !announcedUnreadRef.current) {
-          announcedUnreadRef.current = true;
-          toast.info(unread === 1 ? 'You have a new message' : `You have ${unread} unread messages`);
-        }
-      })
-      // The badge is not worth a toast of its own when the community server is unreachable.
-      .catch((error) => console.error('Failed to load unread message count:', error));
-  }, []);
-
-  // Whenever the session changes: on mount for an already-signed-in user, and again right after a login.
-  useEffect(() => {
-    if (!COMMUNITY_ENABLED || !isAuthenticated) {
-      setUnreadMessages(0);
-      setMessageSeverity(null);
-      announcedUnreadRef.current = false;
-      // Retires any read still in flight from the session that just ended.
-      unreadReadId.current += 1;
-      return;
-    }
-
-    refreshUnreadCount();
-  }, [isAuthenticated, refreshUnreadCount]);
-
-  // Running community events, polled. The poll nudges the badge along with itself: the server pushes
-  // nothing, so this is the only thing that notices a broadcast sent mid-session.
-  const activeEvents = useActiveEvents({ onPoll: refreshUnreadCount });
-
-  // The contests feed, read once at launch. The events poll carries only what is running, so a contest
-  // that closed while nobody was looking is invisible to it — and the poster saying judging has begun
-  // would only ever reach whoever happened to be online at the deadline.
-  const { contests } = useContests(COMMUNITY_ENABLED);
-
-  // What the acknowledge poster may show: what is running, plus contests waiting on results. An announce or
-  // a cancellation drops one out of the second list, so no stale "judging has begun" survives the news.
-  const announceable = useMemo(
-    () => [...activeEvents, ...judgingContestsOf(contests)],
-    [activeEvents, contests],
-  );
-
-  // Which Community Creations tab to open on. Set when an event banner sends the player to its content;
-  // cleared as the browser closes, so the next plain visit opens on the catalog again.
-  const [communityTab, setCommunityTab] = useState<BrowseTab | undefined>(undefined);
-  // Read once: after an accepted deep link has opened, ordinary browser visits must not replay it.
-  const [externalListing, setExternalListing] = useState(() => readCommunityListingHandoff(window.location.search));
-
-  useEffect(() => {
-    if (!externalListing) return;
-
-    requireAttestation({
-      onAccept: () => {
-        setCommunityTab(externalListing.kind);
-        setPendingListing(externalListing);
-        setShowCommunityBrowser(true);
-        setExternalListing(null);
-        consumeCommunityListingHandoff();
-      },
-      // The address remains shareable after a decline, while this visit returns to the ordinary menu.
-      onDecline: () => setExternalListing(null),
-    });
-  }, [externalListing, requireAttestation]);
-
-  // A listing another part of the app asks for, such as the Mascot tab's locked Supporter Mascot.
-  const requestedListing = useCommunityListingRequest();
-  useEffect(() => {
-    if (!COMMUNITY_ENABLED || !requestedListing) return;
-    clearCommunityListingRequest(requestedListing.nonce);
-    const { id, kind } = requestedListing;
-    requireAttestation({
-      onAccept: () => {
-        setCommunityTab(kind);
-        setPendingListing({ id, kind });
-        setShowCommunityBrowser(true);
-      },
-    });
-  }, [requestedListing, requireAttestation]);
-
   /** Take the player to where an event's content lives — the contest tab, for a contest. */
   const openEvent = useCallback((event: ServerEvent) => {
-    openCommunityBrowser(isContestEvent(event) ? 'contest' : undefined);
-  }, [openCommunityBrowser]);
+    openCommunity(isContestEvent(event) ? 'contest' : undefined);
+  }, [openCommunity]);
 
   const banners = useEventBanners(activeEvents);
 
@@ -1897,103 +1220,6 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
   const [moreOpen, setMoreOpen] = useState(false);
   const topBarFold = useHeaderFold(topBarRef, tabSteps, `${COMMUNITY_ENABLED && banners.chips.length > 0}:${isAuthenticated && isStaff(currentUser)}`);
 
-  // The staff half of the badge story. Its own channel because it counts work rather than news: it is
-  // the same number for every staff member, and it clears when somebody — anybody — resolves a group.
-  useEffect(() => {
-    if (!COMMUNITY_ENABLED || !isAuthenticated || !isStaff(currentUser)) {
-      setOpenReports(0);
-      return;
-    }
-
-    let current = true;
-
-    ReportService.fetchOpenCount()
-      .then((open) => { if (current) setOpenReports(open); })
-      .catch((error) => console.error('Failed to load the open report count:', error));
-
-    return () => { current = false; };
-  }, [isAuthenticated, currentUser, reportCountNonce]);
-
-  // The review queue is the same kind of shared work, so it joins the same badge.
-  useEffect(() => {
-    if (!COMMUNITY_ENABLED || !isAuthenticated || !isStaff(currentUser) || !listingReview.supported) {
-      setWaitingReviews(0);
-      return;
-    }
-
-    let current = true;
-
-    void ReviewService.fetchCount().then((count) => { if (current) setWaitingReviews(count); });
-
-    return () => { current = false; };
-  }, [isAuthenticated, currentUser, reportCountNonce, listingReview.supported]);
-
-  // The feedback half of the badge. Separate from messages because reading a thread changes it, so it is
-  // re-read on demand rather than only when auth changes.
-  useEffect(() => {
-    if (!COMMUNITY_ENABLED || !isAuthenticated) {
-      setUnreadBugs(0);
-      return;
-    }
-
-    let current = true;
-
-    FeedbackService.fetchUnreadCount()
-      .then((unread) => { if (current) setUnreadBugs(unread); })
-      .catch((error) => console.error('Failed to load unread feedback count:', error));
-
-    return () => { current = false; };
-  }, [isAuthenticated, bugCountNonce]);
-
-  // The follow half of the badge. Same shape as the feedback one: reading the feed changes it.
-  useEffect(() => {
-    if (!COMMUNITY_ENABLED || !isAuthenticated) {
-      setUnreadFollows(0);
-      return;
-    }
-
-    let current = true;
-
-    UserService.fetchNotificationCount()
-      .then((unread) => { if (current) setUnreadFollows(unread); })
-      .catch((error) => console.error('Failed to load unread notification count:', error));
-
-    return () => { current = false; };
-  }, [isAuthenticated, followCountNonce]);
-
-  // Signing out is raised from more than this screen's button — the privacy prompt ends the session
-  // too, and so does a 401 answering any request — so the identity follows the service rather than one
-  // handler.
-  useEffect(() => AuthService.onSessionEnded(() => {
-    setIsAuthenticated(false);
-    setCurrentUser(null);
-    setShowProfileDialog(false);
-    setUnreadMessages(0);
-  }), []);
-
-  // A held account rewritten elsewhere (a rename, an email change) shows its new fields in the header.
-  useEffect(() => AuthService.onSessionChanged(() => {
-    setCurrentUser((held) => (held && AuthService.isAuthenticated() ? AuthService.getCurrentUser() : held));
-  }), []);
-
-  // The sign-in dialog is shared by every view, so a sign-in raised from Error Details arrives here too.
-  useEffect(() => onSignInSucceeded(() => {
-    setIsAuthenticated(true);
-    setCurrentUser(AuthService.getCurrentUser());
-  }), []);
-
-  // Signing in is raised from more than this screen's dialog too: /login on the site writes the same
-  // session, and this tab has to show it without a reload. The check above does the adopting — it is
-  // already the one path that waits on the age attestation and refreshes the profile.
-  useEffect(() => AuthService.onSessionAdopted(() => {
-    setAdoptedSessionNonce((nonce) => nonce + 1);
-  }), []);
-
-  // Handle logout
-  const handleLogout = () => {
-    AuthService.logout();
-    toast.success('Logged out');
-  };
 
   // Every library grid's tile arrangement — folders, sizes, and the order the two sit in. Device-local,
   // one record per tab, seeded from the flat card order the library kept before tiles.
@@ -2002,6 +1228,11 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
   const shownWorlds = isLoadingWorlds ? skeletonWorlds : worlds;
   const worldIds = useMemo(() => shownWorlds.map((world) => world.id as string), [shownWorlds]);
   const entityIds = useMemo(() => entities.map((entity) => entity.id), [entities]);
+  // A locked row shows only in its own grid (Q52), opens nothing, and offers Update in place of Check for Updates.
+  const checkUnlessLocked = (kind: 'entity' | 'dictionary', id: string, lockedFormat: number | undefined) => {
+    if (lockedFormat === undefined) void checkForUpdates(kind, id);
+    else offerContentUpdate(kind, lockedFormat);
+  };
   const dictionaryIds = useMemo(() => dictionaries.map((dictionary) => dictionary.id), [dictionaries]);
   const modelIds = useMemo(() => models.map((model) => model.id), [models]);
   const worldTiles = useLibraryTiles('worlds', worldIds, !isLoadingWorlds);
@@ -2040,21 +1271,20 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
   const effectivePresetNote = selectedWorld
     && !presetName(worldPreset(selectedWorld.id))
     && selectedGroupPreset
-    ? `From group “${selectedGroupPreset.group.name}”: ${selectedGroupPreset.name}`
+    ? t(($) => $.game.mainMenu.fromGroup, { group: selectedGroupPreset.group.name, preset: selectedGroupPreset.name })
     : null;
 
   // The menu's action buttons, shared between the full row and the right-side menu.
   // New/Import are contextual to the card type. A `measuring` copy is inert and carries no landing target.
   const renderActionButtons = (tab: MainMenuCardTab, measuring = false) => {
-    const cardNoun = KIND_LABELS[KIND_BY_CARD_TYPE[tab]].one;
     return (
     <>
       {COMMUNITY_ENABLED && (
         <GradientButton
           tone="indigo"
-          onClick={measuring ? undefined : () => openCommunityBrowser()}
+          onClick={measuring ? undefined : () => openCommunity()}
         >
-          <Globe className="mr-2 h-4 w-4" /> Community Creations
+          <Globe className="mr-2 h-4 w-4" /> {t(($) => $.game.mainMenu.communityCreations)}
         </GradientButton>
       )}
 
@@ -2068,7 +1298,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
             else if (cardType === 'dictionaries') handleCreateNewDictionary();
           }}
         >
-          <FilePlus2 className="mr-2 h-4 w-4" /> New {cardNoun}
+          <FilePlus2 className="mr-2 h-4 w-4" /> {newLabel(t, tab)}
         </GradientButton>
       )}
 
@@ -2082,7 +1312,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
           else if (cardType === 'models') modelImportRef.current?.click();
         }}
       >
-        <ActionIcon.import className="mr-2 h-4 w-4" /> Import {cardNoun}
+        <ActionIcon.import className="mr-2 h-4 w-4" /> {importLabel(t, tab)}
       </GradientButton>
 
       {isAuthenticated && isStaff(currentUser) && (
@@ -2090,6 +1320,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
           tone="purple"
           onClick={measuring ? undefined : () => setShowAdminPanel(true)}
         >
+          {/* eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9) */}
           <Shield className="mr-2 h-4 w-4" /> Admin Panel
           {/* Reports and the review queue are the things in this panel that wait on somebody. The count
               rides the button rather than the profile circle: that badge is what is waiting for *you*, and
@@ -2110,42 +1341,23 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       {actionButtons}
       <div className="h-hairline bg-border my-1" />
       <Button variant="ghost" className="justify-start" onClick={() => setShowLoadDialog(true)}>
-        <FolderOpen className="mr-2 h-4 w-4" /> Load Game
+        <FolderOpen className="mr-2 h-4 w-4" /> {t(($) => $.game.mainMenu.loadGame)}
       </Button>
-      <Button variant="ghost" className="justify-start" onClick={() => setShowSettings(true)}>
-        <Settings className="mr-2 h-4 w-4" /> Settings
+      <Button variant="ghost" className="justify-start" onClick={() => openSettings()}>
+        <Settings className="mr-2 h-4 w-4" /> {t(($) => $.game.mainMenu.settings)}
       </Button>
     </>
   );
 
-  // One place in the tree, so the entry draft survives the Avatar step taking the whole screen.
-  const flow = (
-    <EnterWorldFlow
-      ref={entryFlow}
-      world={selectedWorld}
-      libraryEntities={entities}
-      libraryDictionaries={dictionaries}
-      signedInId={signedInId}
-      defaultPersona={defaultPersona}
-      showReadme={showReadme}
-      setShowReadme={setShowReadme}
-      introOpen={showIntroReadme}
-      setIntroOpen={setShowIntroReadme}
-      avatarOpen={showCharacterCustomization}
-      setAvatarOpen={setShowCharacterCustomization}
-      onStartGame={onStartGame}
-    />
-  );
   const menu = (
-    <div className="pt-[calc(5rem+env(safe-area-inset-top))] md:pt-[calc(4.5rem+env(safe-area-inset-top))] relative flex flex-col app-viewport overflow-hidden">
+    <div data-main-menu="" className="pt-[calc(5rem+env(safe-area-inset-top))] md:pt-[calc(4.5rem+env(safe-area-inset-top))] relative flex flex-col app-viewport overflow-hidden">
       {downscaleDialog}
       {updateDialog}
       {worldExportDialog}
-      <ThemedToastContainer />
 
       {/* Running-event banner. In-flow and shrink-0 like the mobile nav and footer, so it compresses the
           scroll frame rather than covering anything; the root's top padding already clears the fixed bar. */}
-      {COMMUNITY_ENABLED && <EventBanner banners={banners} onOpenEvent={openEvent} />}
+      {COMMUNITY_ENABLED && <EventBanner banners={banners} onOpenEvent={openEvent} seasonCap />}
 
       {/* Top control bar: card-type switcher (left) + action buttons (center) + view toggle, Load Game &
           Settings (right). items-center keeps every control on the header line. The side cells are equal flex-1 so the center section sits at true viewport-center when
@@ -2155,7 +1367,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
         {/* Card-type switcher, at the step the bar picks. Hidden on mobile, where the bottom tab bar takes
             over. No min-w-0: the cell keeps the switcher's width, which pushes the center off center. */}
         <div data-fold-left="" className="flex-1 hidden md:flex items-center justify-start">
-          <CollapsingToggleGroup options={CARD_TABS} value={cardType} onValueChange={setCardType} aria-label="Library" fold={topBarFold.tabs} onStepWidths={setTabSteps} />
+          <CollapsingToggleGroup options={CARD_TABS} value={cardType} onValueChange={setCardType} aria-label={t(($) => $.game.mainMenu.library)} fold={topBarFold.tabs} onStepWidths={setTabSteps} />
         </div>
 
         {/* Action buttons: a row, until the bar folds them into a menu. */}
@@ -2165,8 +1377,8 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
         {/* Mobile folds them into a hamburger at the left; wider windows use the right-side menu. */}
         <div className={topBarFold.center === 'menu' ? 'flex md:hidden' : 'hidden'}>
           <Popover>
-            <PopoverTrigger asChild>
-              <GradientButton tone="purple" aria-label="Menu">
+            <PopoverTrigger asChild pressOpen>
+              <GradientButton tone="purple" aria-label={t(($) => $.game.mainMenu.menu)}>
                 <Menu className="h-5 w-5" />
               </GradientButton>
             </PopoverTrigger>
@@ -2190,25 +1402,25 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
             // Clicking the active item again would otherwise clear the layout mode, which has no empty state.
             onValueChange={(v) => { if (v) setLayoutMode(v as 'grid' | 'detailed'); }}
           >
-            <Tip tip="Grid view">
+            <Tip tip={t(($) => $.game.mainMenu.gridView)}>
               <ToggleGroupItem value="grid">
                 <LayoutGrid className="h-5 w-5" />
               </ToggleGroupItem>
             </Tip>
-            <Tip tip="Detailed view">
+            <Tip tip={t(($) => $.game.mainMenu.detailedView)}>
               <ToggleGroupItem value="detailed">
                 <GalleryThumbnails className="h-5 w-5" />
               </ToggleGroupItem>
             </Tip>
           </ToggleGroup>
           <div className={topBarFold.center === 'full' ? 'flex shrink-0 gap-2' : 'hidden'}>
-            <Tip tip="Load Game">
+            <Tip tip={t(($) => $.game.mainMenu.loadGame)}>
               <button className={TOP_BAR_ROUND_BUTTON} onClick={() => setShowLoadDialog(true)}>
                 <FolderOpen className="h-5 w-5" />
               </button>
             </Tip>
-            <Tip tip="Settings">
-              <button className={TOP_BAR_ROUND_BUTTON} onClick={() => setShowSettings(true)}>
+            <Tip tip={t(($) => $.game.mainMenu.settings)}>
+              <button className={TOP_BAR_ROUND_BUTTON} onClick={() => openSettings()}>
                 <Settings className="h-5 w-5" />
               </button>
             </Tip>
@@ -2216,8 +1428,8 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
           {/* Full screen hides the window buttons, so the menu shows at every width to hold Exit Full Screen. */}
           <div className={windowFullScreen ? 'block shrink-0' : topBarFold.center === 'menu' ? 'hidden md:block shrink-0' : 'hidden'}>
             <Popover open={moreOpen} onOpenChange={setMoreOpen}>
-              <Tip tip="More Actions">
-                <PopoverTrigger asChild>
+              <Tip tip={t(($) => $.game.mainMenu.moreActions)}>
+                <PopoverTrigger asChild pressOpen>
                   <button className={TOP_BAR_ROUND_BUTTON}>
                     <MoreHorizontal className="h-5 w-5" />
                   </button>
@@ -2227,7 +1439,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                 {topBarFold.center === 'menu' && foldedMenuItems}
                 {windowFullScreen && (
                   <Button variant="ghost" className="justify-start" onClick={() => { setMoreOpen(false); leaveWindowFullScreen(); }}>
-                    <Minimize2 className="mr-2 h-4 w-4" /> Exit Full Screen
+                    <Minimize2 className="mr-2 h-4 w-4" /> {t(($) => $.game.mainMenu.exitFullScreen)}
                   </Button>
                 )}
               </PopoverContent>
@@ -2257,40 +1469,6 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
         </div>
       </div>
 
-      <SettingsModal
-        isOpen={showSettings}
-        onOpenChange={(v) => { setShowSettings(v); if (!v) { setSettingsTab(undefined); setSettingsEndpointTab(undefined); } }}
-        initialTab={settingsTab ?? asSettingsTab(devRoute?.tab)}
-        initialEndpointTab={settingsEndpointTab}
-        initialPromptTab={surfaceNav.settings?.promptTab ?? devRoute?.subtab}
-        initialPromptSurface={surfaceNav.settings?.promptSurface ?? devRoute?.surface}
-        initialTarget={surfaceNav.target}
-        requestKey={surfaceNav.key}
-        onWorldsRestored={refreshWorlds}
-        onStartAuthoringTour={() => { setShowSettings(false); void handleCreateNewWorld({ tour: true }); }}
-        onOpenBackup={openBackup}
-      />
-      <AiSetupGate
-        open={gate !== null}
-        reason={gate?.reason ?? 'firstRun'}
-        mode={devLocalGate ? 'local' : mode}
-        blocker={devLocalGate ? 'noModel' : blocker}
-        reachable={reachable}
-        recheck={recheck}
-        onOpenChange={(v) => { if (!v) setGate(null); }}
-        onOpenSettings={() => { setGate(null); setSettingsTab('endpoints'); setShowSettings(true); }}
-        onReady={handleGateReady}
-      />
-      <BackupRestoreDialog open={showBackup} start={backupStart} onOpenChange={setShowBackup} />
-      <ProfileMergeDialog
-        view={devMergeStep ? devMergeView : profileMerge.view}
-        onMerge={devMergeStep ? closeDevMerge : () => void profileMerge.merge()}
-        onNotNow={devMergeStep ? closeDevMerge : profileMerge.notNow}
-        onDecline={devMergeStep ? closeDevMerge : profileMerge.decline}
-        onDone={devMergeStep ? closeDevMerge : profileMerge.done}
-        onRestart={devMergeStep ? closeDevMerge : profileMerge.restart}
-      />
-
       {/* The component-file import review, and the update review a file of a source you already hold
           opens in its place. */}
       {componentImportDialogs}
@@ -2310,7 +1488,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
         type="file"
         ref={dictionaryImportRef}
         onChange={importDictionaryFile}
-        accept=".json,application/json"
+        accept=".json,application/json,.png,image/png"
         multiple
         className="hidden"
       />
@@ -2351,18 +1529,18 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
             // A plain .glb carries no VRM metadata, so it has no license and its morph targets
             // aren't guaranteed — say so on the card rather than letting it pass as a full VRM.
             const glb = model.license?.metaVersion === null ? (
-              <Tip tip="Plain glTF file. It has no license information, and its morph targets might not work.">
+              <Tip tip={t(($) => $.game.mainMenu.plainGltf)}>
                 <span
                   tabIndex={0}
                   className="self-start rounded bg-overlay/70 px-1.5 py-0.5 text-[10px] font-semibold text-white"
                 >
-                  GLB
+                  {fixedEnglish('GLB')}
                 </span>
               </Tip>
             ) : undefined;
             const isDefault = model.id === defaultAvatar;
             const badge = isDefault || glb ? <div className="flex gap-1">{isDefault && <DefaultBadge />}{glb}</div> : undefined;
-            const note = isDefault || glb ? <span className="flex items-center gap-1">{isDefault && 'Default Avatar'}{glb}</span> : undefined;
+            const note = isDefault || glb ? <span className="flex items-center gap-1">{isDefault && t(($) => $.game.mainMenu.defaultAvatar)}{glb}</span> : undefined;
             return (
               <SortableWorldCard
                 world={{ id: model.id, name: model.name, description: creditLine(model.license?.authors), thumbnail: model.thumbnail }}
@@ -2419,19 +1597,19 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
               aria-pressed={entityFilter === 'personas'}
               onClick={() => setEntityFilter(entityFilter === 'personas' ? 'all' : 'personas')}
             >
-              <PersonaIcon className="h-4 w-4 mr-2" /> Personas
+              <PersonaIcon className="h-4 w-4 mr-2" /> {t(($) => $.game.mainMenu.personas)}
             </Button>
           )}
           emptyState={isLoadingEntities ? undefined : entityPredicate ? (
             <div className="flex items-center justify-center py-16 px-4 select-none">
               <Hint className="max-w-md text-center">
-                No personas yet. Open an entity and select the <span className="font-semibold">Persona</span> checkbox on its <span className="font-semibold">Profile</span> tab.
+                <Trans t={t} i18nKey={($) => $.game.mainMenu.noPersonas} components={{ b: <span className="font-semibold" /> }} />
               </Hint>
             </div>
           ) : (
             <div className="flex items-center justify-center py-16 px-4 select-none">
               <Hint className="max-w-md text-center">
-                No entities yet. Use <span className="font-semibold">New Entity</span> or <span className="font-semibold">Import Entity</span> to add one.
+                <Trans t={t} i18nKey={($) => $.game.mainMenu.noEntities} components={{ b: <span className="font-semibold" /> }} />
               </Hint>
             </div>
           )}
@@ -2442,22 +1620,26 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
               aspect="portrait"
               fill={fill}
               compact={compact}
-              placeholder={<EntityPlaceholderArt id={entity.id} sourceId={entity.sourceId} name={entity.name} />}
-              onSelect={setEditingEntityId}
+              {...(entity.lockedFormat === undefined
+                ? { placeholder: <EntityPlaceholderArt id={entity.id} sourceId={entity.sourceId} name={entity.name} />, onSelect: setEditingEntityId }
+                : lockedTileProps('entity', entity.lockedFormat, compact))}
               badge={entity.id === defaultPersona && entity.persona ? <DefaultBadge /> : undefined}
-              note={entity.id === defaultPersona && entity.persona ? 'Default persona' : undefined}
+              note={entity.id === defaultPersona && entity.persona ? t(($) => $.game.mainMenu.defaultPersona) : undefined}
             />
           )}
-          onCheckUpdates={(id) => { void checkForUpdates('entity', id); }}
+          onCheckUpdates={(id) => { checkUnlessLocked('entity', id, entities.find((e) => e.id === id)?.lockedFormat); }}
           onDuplicate={(id) => { void handleDuplicateEntity(id); }}
-          blockOf={(id, action) => supporterCopyBlock(entities.find((e) => e.id === id), action)}
+          blockOf={(id, action) => {
+            const entity = entities.find((e) => e.id === id);
+            return entity?.lockedFormat !== undefined ? needsVersionText('entity', entity.lockedFormat) : supporterCopyBlock(entity, action);
+          }}
           itemActions={(id) => {
             if (!entities.some((entity) => entity.id === id && entity.persona)) return null;
             return (
               <DefaultPersonaMenuItem
                 isDefault={id === defaultPersona}
-                onSet={() => { setDefaultPersona(id); setDefaultPersonaId(id); }}
-                onClear={() => { clearDefaultPersona(); setDefaultPersonaId(undefined); }}
+                onSet={() => chooseDefaultPersona(id)}
+                onClear={() => chooseDefaultPersona(undefined)}
               />
             );
           }}
@@ -2477,7 +1659,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
           emptyState={!isLoadingDictionaries ? (
             <div className="flex items-center justify-center py-16 px-4 select-none">
               <Hint className="max-w-md text-center">
-                No dictionaries yet. Use <span className="font-semibold">New Dictionary</span> or <span className="font-semibold">Import Dictionary</span> to add one.
+                <Trans t={t} i18nKey={($) => $.game.mainMenu.noDictionaries} components={{ b: <span className="font-semibold" /> }} />
               </Hint>
             </div>
           ) : undefined}
@@ -2487,12 +1669,17 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
               layout={layout}
               fill={fill}
               compact={compact}
-              onSelect={setEditingDictionaryId}
+              {...(dictionary.lockedFormat === undefined
+                ? { onSelect: setEditingDictionaryId }
+                : lockedTileProps('dictionary', dictionary.lockedFormat, compact))}
             />
           )}
-          onCheckUpdates={(id) => { void checkForUpdates('dictionary', id); }}
+          onCheckUpdates={(id) => { checkUnlessLocked('dictionary', id, dictionaries.find((d) => d.id === id)?.lockedFormat); }}
           onDuplicate={(id) => { void handleDuplicateDictionary(id); }}
-          blockOf={(id, action) => supporterCopyBlock(dictionaries.find((d) => d.id === id), action)}
+          blockOf={(id, action) => {
+            const book = dictionaries.find((d) => d.id === id);
+            return book?.lockedFormat !== undefined ? needsVersionText('dictionary', book.lockedFormat) : supporterCopyBlock(book, action);
+          }}
           onDelete={setDictionaryToDelete}
         />
       ) : (
@@ -2509,10 +1696,11 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
           minMediumWidth={WORLD_MIN_TILE}
           detailedColumnsClass={DETAILED_GRID_CLASS}
           thumbnailOf={(world) => world.thumbnail}
+          seasonCaps
           groupPresetName={(groupId) => presetName(worldTiles.group(groupId)?.settings.promptPreset)}
           groupSettings={(groupId) => (
             <div className="flex items-center gap-2">
-              <label htmlFor="group-preset" className="text-helper text-muted-foreground">Prompts</label>
+              <label htmlFor="group-preset" className="text-helper text-muted-foreground">{t(($) => $.game.mainMenu.prompts)}</label>
               <Select
                 value={worldTiles.group(groupId)?.settings.promptPreset || GLOBAL_PRESET_VALUE}
                 onValueChange={(v) =>
@@ -2521,7 +1709,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
               >
                 <SelectTrigger id="group-preset" className="h-8 w-[210px]"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={GLOBAL_PRESET_VALUE}>No group preset</SelectItem>
+                  <SelectItem value={GLOBAL_PRESET_VALUE}>{t(($) => $.game.mainMenu.noGroupPreset)}</SelectItem>
                   {[...builtinPresets, ...promptPresets].map((p) => (
                     <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
                   ))}
@@ -2536,7 +1724,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
               layout={layout}
               fill={fill}
               compact={compact}
-              onSelect={handleWorldSelection}
+              onSelect={selectWorld}
             />
           )}
           // Withheld while the tiles are blank: the menu entry is the one that can't be taken back, and
@@ -2545,6 +1733,9 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
           canDelete={(id) => !optimizingWorldIds.has(id)}
         />
       )}
+
+      {/* Corner cards sit above the bottom controls, over the scroll frame, so they never cover a tab or a footer button. */}
+      <div ref={setMenuCornerSlot} className="relative h-0 shrink-0" />
 
       {/* Mobile card-type switch: an in-flow bottom tab bar (one-tap, always visible) that frees the cramped
           top row. In-flow rather than fixed so it stacks above the footer instead of covering it; it caps the
@@ -2572,7 +1763,6 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
           scrolling under floating buttons. Full-width (the root is no longer the max-width container — that
           moved to the grid scroll areas), so the profile/social sit at the viewport edges. Equal flex-1
           side cells keep the copyright truly centered. */}
-      <WhatsNewHost open={whatsNewOpen} onOpenChange={changeWhatsNewOpen}>
       <footer className="shrink-0 flex items-center gap-2 py-3 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pl-[calc(1rem+env(safe-area-inset-left))] pr-[calc(1rem+env(safe-area-inset-right))]">
         {/* Left: user profile circle + app version (the version moves into the ⋯ menu on mobile). */}
         <div className="flex-1 flex items-center justify-start gap-2">
@@ -2601,13 +1791,12 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                 dismissMenuTutorial('main-menu-sign-in');
                 // An account is what unlocks profiles and comments, so signing up sits behind the same
                 // attestation the browser does. A player who already attested is not asked twice.
-                if (isAuthenticated) setShowProfileDialog(true);
-                else requestSignIn();
+                openProfile();
               }}
               aria-label={
                 isAuthenticated
-                  ? unreadWaiting > 0 ? `User Profile (${unreadWaiting} unread)` : "User Profile"
-                  : "Login"
+                  ? unreadWaiting > 0 ? t(($) => $.game.mainMenu.profileUnread, { count: unreadWaiting }) : t(($) => $.game.mainMenu.userProfile)
+                  : t(($) => $.game.mainMenu.login)
               }
             >
               {isAuthenticated ? (
@@ -2651,7 +1840,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                   render={(
                     <button
                       className="relative p-3 bg-secondary text-secondary-foreground rounded-full shadow-lg hover:bg-secondary/80 transition-colors"
-                      onClick={() => { dismissMenuTutorial('main-menu-feedback'); setShowFeedback(true); }}
+                      onClick={() => { dismissMenuTutorial('main-menu-feedback'); openFeedbackHub(); }}
                     >
                       <MessageSquarePlus className="h-6 w-6" />
                       {unreadBugs > 0 && (
@@ -2677,30 +1866,28 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
         </div>
 
         {/* Center: copyright + origin and the Credits line (original is MIT — see THIRD-PARTY-NOTICES / legal/). The
-            credit lines collapse into the ⋯ menu on mobile; the © stays (it replays the intro). */}
-        <div className="min-w-0 text-center text-meta text-muted-foreground/60 whitespace-nowrap leading-tight">
-          <Tip tip="Replay intro">
+            credit lines collapse into the ⋯ menu on mobile; the © stays (it replays the intro), at the bottom
+            edge so the seasonal sign has the footer's middle. */}
+        <div className={cn('min-w-0 text-center text-meta text-muted-foreground/60 whitespace-nowrap leading-tight', isMobile && 'self-end')}>
+          <Tip tip={t(($) => $.game.mainMenu.replayIntro)}>
             <button
               type="button"
               onClick={() => onReplayIntro?.()}
               className="cursor-pointer hover:text-muted-foreground transition-colors"
             >
-              © 2026 Jake James
+              {t(($) => $.game.mainMenu.copyright, { owner: fixedEnglish('Jake James') })}
             </button>
           </Tip>
           {!isMobile && (
             <div>
-              Based on{' '}
-              <a
-                href="https://github.com/FieryLionite/formamorph"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:underline"
-              >
-                Formamorph by FieryLionite
-              </a>
+              <Trans
+                t={t}
+                i18nKey={($) => $.game.mainMenu.basedOn}
+                values={{ project: fixedEnglish('Formamorph'), author: fixedEnglish('FieryLionite') }}
+                components={{ ext: <a href="https://github.com/FieryLionite/formamorph" target="_blank" rel="noopener noreferrer" className="hover:underline" /> }}
+              />
               <div>
-                <button type="button" onClick={() => setShowCredits(true)} className="whitespace-normal hover:underline">Credits</button>
+                <button type="button" onClick={() => setShowCredits(true)} className="whitespace-normal hover:underline">{t(($) => $.game.mainMenu.credits)}</button>
               </div>
             </div>
           )}
@@ -2710,10 +1897,10 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
         <div className="flex-1 flex items-center justify-end gap-3">
           {isMobile ? (
             <Popover>
-              <PopoverTrigger asChild>
+              <PopoverTrigger asChild pressOpen>
                 <button
                   className="p-3 bg-secondary text-secondary-foreground rounded-full shadow-lg hover:bg-secondary/80 transition-colors"
-                  aria-label="More"
+                  aria-label={t(($) => $.game.mainMenu.more)}
                 >
                   <MoreHorizontal className="h-6 w-6" />
                 </button>
@@ -2734,7 +1921,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                   rel="noopener noreferrer"
                   className="flex items-center gap-2 rounded px-2 py-1.5 text-label hover:bg-accent"
                 >
-                  <GithubIcon className="h-4 w-4" /> GitHub
+                  <GithubIcon className="h-4 w-4" /> {fixedEnglish('GitHub')}
                 </a>
                 <a
                   href="https://github.com/FieryLionite/formamorph"
@@ -2742,14 +1929,14 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                   rel="noopener noreferrer"
                   className="rounded px-2 py-1.5 text-meta text-muted-foreground hover:bg-accent"
                 >
-                  Based on Formamorph by FieryLionite
+                  {t(($) => $.game.mainMenu.basedOnPlain, { project: fixedEnglish('Formamorph'), author: fixedEnglish('FieryLionite') })}
                 </a>
                 <button
                   type="button"
                   onClick={() => setShowCredits(true)}
                   className="rounded px-2 py-1.5 text-left text-meta text-muted-foreground hover:bg-accent"
                 >
-                  Credits
+                  {t(($) => $.game.mainMenu.credits)}
                 </button>
               </PopoverContent>
             </Popover>
@@ -2769,7 +1956,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                 target="_blank"
                 rel="noopener noreferrer"
                 className="p-3 bg-secondary text-secondary-foreground rounded-full shadow-lg hover:bg-secondary/80 transition-colors"
-                aria-label="GitHub Repository"
+                aria-label={t(($) => $.game.mainMenu.githubRepository)}
               >
                 <GithubIcon className="h-6 w-6" />
               </a>
@@ -2777,16 +1964,15 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
           )}
         </div>
       </footer>
-      </WhatsNewHost>
 
-      <Dialog open={showWorldModal} onOpenChange={setShowWorldModal}>
+      <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
         <DialogContent aria-describedby={undefined} className={cn("h-[85dvh] flex flex-col overflow-x-hidden", worldModalCollapsed ? "sm:max-w-[600px]" : "sm:max-w-[1200px]")}>
           <DialogHeader className="shrink-0">
             <DialogTitle className="flex items-center gap-2">
               {/* `truncate` clips to the line box, and DialogTitle's `leading-none` leaves it exactly one
                   em tall — descenders fall outside and crop. Fits within the row's existing height. */}
               <span className="truncate leading-normal">{selectedWorld?.name}</span>
-              <Tip tip={worldModalCollapsed ? "Expand to two columns" : "Collapse to single column"}>
+              <Tip tip={worldModalCollapsed ? t(($) => $.game.mainMenu.expandColumns) : t(($) => $.game.mainMenu.collapseColumns)}>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -2810,7 +1996,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
               meta={
                 <div className="grid grid-cols-2 gap-4">
                   <div className="col-span-2">
-                    <h3 className="text-helper font-semibold text-muted-foreground">Author</h3>
+                    <h3 className="text-helper font-semibold text-muted-foreground">{t(($) => $.game.mainMenu.author)}</h3>
                     <p>
                       <UserName
                         userId={selectedWorld?.sourceAuthorId}
@@ -2825,7 +2011,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                     const id: string = selectedWorld?.id ?? '';
                     const isDefault = isDefaultWorldId(id);
                     const isImported = id.startsWith('uploaded-');
-                    const label = selectedWorld?.downloadedAt ? "Downloaded" : isImported ? "Imported" : "Created";
+                    const label = selectedWorld?.downloadedAt ? t(($) => $.game.mainMenu.downloaded) : isImported ? t(($) => $.game.mainMenu.imported) : t(($) => $.game.mainMenu.created);
                     const value = isDefault ? undefined : (selectedWorld?.downloadedAt ?? selectedWorld?.createdAt);
                     return (
                       <div>
@@ -2836,13 +2022,13 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                   })()}
 
                   <div>
-                    <h3 className="text-helper font-semibold text-muted-foreground">Edited</h3>
+                    <h3 className="text-helper font-semibold text-muted-foreground">{t(($) => $.game.mainMenu.edited)}</h3>
                     <p><DateTimeText value={selectedWorld?.editedAt} /></p>
                   </div>
                 </div>
               }
               thumbnail={
-                <Tip tip="Click to enlarge" labelsChild={false}>
+                <Tip tip={t(($) => $.game.mainMenu.clickToEnlarge)} labelsChild={false}>
                   <div
                     className={cn('hidden sm:block relative w-full cursor-zoom-in', THUMB_FRAME.landscape)}
                     onClick={() => openImageViewer(selectedWorld?.thumbnail, selectedWorld?.name)}
@@ -2865,9 +2051,9 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                         variant="outline"
                         size="sm"
                         className="h-6 px-2 text-meta"
-                        onClick={() => setShowWorldEditor(true)}
+                        onClick={() => openWorldEditor()}
                       >
-                        Repair Sources
+                        {t(($) => $.game.mainMenu.repairSources)}
                       </Button>
                     </div>
                   )}
@@ -2878,25 +2064,25 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                       disabled={!!sourceBlock}
                       onClick={startEntry}
                     >
-                      <DoorOpen className="mr-2 h-4 w-4" /> Enter World
+                      <DoorOpen className="mr-2 h-4 w-4" /> {t(($) => $.game.mainMenu.enterWorld)}
                     </WorldActionButton>
 
                     <WorldActionButton
                       tone="amberSoft"
                       className="w-1/3 rounded-l-none"
                       disabled={!!sourceBlock}
-                      onClick={() => entryFlow.current?.quickStart()}
+                      onClick={quickStart}
                     >
                       <ChevronLast className="h-4 w-4 landscape:mr-2" />
-                      <span className="hidden landscape:inline">Quick Start</span>
+                      <span className="hidden landscape:inline">{t(($) => $.game.mainMenu.quickStart)}</span>
                     </WorldActionButton>
                   </div>
 
                   <WorldActionButton
                     tone="orangeSoft"
-                    onClick={() => setShowWorldEditor(true)}
+                    onClick={() => openWorldEditor()}
                   >
-                    <Pencil className="mr-2 h-4 w-4" /> Edit World
+                    <Pencil className="mr-2 h-4 w-4" /> {t(($) => $.game.mainMenu.editWorld)}
                   </WorldActionButton>
 
                   <BlockedActionTip reason={duplicateBlock}>
@@ -2905,7 +2091,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                       disabled={!!duplicateBlock}
                       onClick={() => handleDuplicateWorld()}
                     >
-                      <ActionIcon.copy className="mr-2 h-4 w-4" /> Duplicate World
+                      <ActionIcon.copy className="mr-2 h-4 w-4" /> {t(($) => $.game.mainMenu.duplicateWorld)}
                     </WorldActionButton>
                   </BlockedActionTip>
 
@@ -2915,7 +2101,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                       disabled={!!exportBlock}
                       onClick={() => { if (selectedWorld) void exportWorld(selectedWorld.data); }}
                     >
-                      <ActionIcon.export className="mr-2 h-4 w-4" /> Export World
+                      <ActionIcon.export className="mr-2 h-4 w-4" /> {t(($) => $.game.mainMenu.exportWorld)}
                     </WorldActionButton>
                   </BlockedActionTip>
 
@@ -2927,7 +2113,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                       disabled={warmingOffline}
                       onClick={() => handleMakeAvailableOffline()}
                     >
-                      <ActionIcon.availableOffline className="mr-2 h-4 w-4" /> Make Available Offline
+                      <ActionIcon.availableOffline className="mr-2 h-4 w-4" /> {t(($) => $.game.mainMenu.makeOffline)}
                     </WorldActionButton>
                   )}
 
@@ -2938,7 +2124,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                         disabled={!!sourceBlock || !!publishBlock}
                         onClick={() => { if (selectedWorld) publishWorld(selectedWorld); }}
                       >
-                        <ActionIcon.publish className="mr-2 h-4 w-4" /> Publish World
+                        <ActionIcon.publish className="mr-2 h-4 w-4" /> {t(($) => $.game.mainMenu.publishWorld)}
                       </WorldActionButton>
                     </BlockedActionTip>
                   )}
@@ -2951,17 +2137,10 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
           <div className="shrink-0 space-y-1.5 pt-3 empty:pt-0">
             {/* Trust a pristine bundled default (id is unspoofable — imports/downloads always re-mint ids),
                 so our own example worlds don't warn. An edited default (`dirty`) forfeits that trust. */}
-            {hasStatWithCode(stats) && !(isDefaultWorldId(selectedWorld?.id ?? '') && !selectedWorld?.dirty) && (
-              <WorldNotice
-                tone="warning"
-                icon={AlertTriangle}
-                actionLabel="Examine Code"
-                actionIcon={Code}
-                onAction={() => setShowCodeModal(true)}
-              >
-                This world runs scripts. Play it only if you trust where it came from.
-              </WorldNotice>
-            )}
+            <WorldCodeNotice
+              trusted={isDefaultWorldId(selectedWorld?.id ?? '') && !selectedWorld?.dirty}
+              onExamine={() => setShowCodeModal(true)}
+            />
 
             {/* A downloaded world rewriting how the story is told should say so rather than only showing
                 up as different prose, so which passes it rewrites is named here, the text is readable, and
@@ -2970,11 +2149,11 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
               <WorldNotice
                 tone="info"
                 icon={ScrollText}
-                actionLabel="View"
+                actionLabel={t(($) => $.game.mainMenu.view)}
                 actionIcon={BookOpen}
                 onAction={() => setShowWorldPrompts(true)}
               >
-                This world uses {promptKindsPhrase(customPromptKinds)}.
+                {t(($) => $.game.mainMenu.worldUses, { prompts: promptKindsPhrase(customPromptKinds) })}
               </WorldNotice>
             )}
           </div>
@@ -2983,7 +2162,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
               the preset pin picks which prompts this world runs on, the checkboxes are entry options. */}
           <div className="shrink-0 flex flex-wrap items-center gap-x-6 gap-y-2 pt-2">
             <div className="flex items-center gap-2">
-              <label htmlFor="world-preset" className="text-helper text-muted-foreground">Prompts</label>
+              <label htmlFor="world-preset" className="text-helper text-muted-foreground">{t(($) => $.game.mainMenu.prompts)}</label>
               <Select
                 value={(selectedWorld && worldPreset(selectedWorld.id)) || GLOBAL_PRESET_VALUE}
                 onValueChange={(v) =>
@@ -2993,7 +2172,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                 <SelectTrigger id="world-preset" className="h-8 w-[210px]"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={GLOBAL_PRESET_VALUE}>
-                    {selectedGroupPreset ? 'Use group preset' : 'Use global preset'}
+                    {selectedGroupPreset ? t(($) => $.game.mainMenu.useGroupPreset) : t(($) => $.game.mainMenu.useGlobalPreset)}
                   </SelectItem>
                   {[...builtinPresets, ...promptPresets].map((p) => (
                     <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
@@ -3031,7 +2210,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                     onCheckedChange={(c) => setApplyWorldPrompt(selectedWorld.id, c === true)}
                   />
                   <label htmlFor="use-world-prompts" className="text-label cursor-pointer">
-                    Use this world&apos;s {customPromptKinds.length > 1 ? 'prompts' : 'prompt'}
+                    {t(($) => $.game.mainMenu.useWorldPrompts, { count: customPromptKinds.length })}
                   </label>
                 </div>
               )}
@@ -3046,7 +2225,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                     checked={showReadme(selectedWorld.id)}
                     onCheckedChange={(c) => setShowReadme(selectedWorld.id, c === true)}
                   />
-                  <label htmlFor="show-readme" className="text-label cursor-pointer">Show Readme on entry</label>
+                  <label htmlFor="show-readme" className="text-label cursor-pointer">{t(($) => $.game.mainMenu.showReadme)}</label>
                 </div>
               )}
             </div>
@@ -3057,8 +2236,8 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       <ConfirmDialog
         open={!!worldToDelete}
         onOpenChange={(open) => !open && setWorldToDelete(null)}
-        title="Delete World"
-        description="This world is deleted. You can't undo this."
+        title={t(($) => $.game.mainMenu.deleteWorldTitle)}
+        description={t(($) => $.game.mainMenu.deleteWorld)}
         onConfirm={async () => {
           // A run that finishes would write the world straight back.
           if (isWorldOptimizing(worldToDelete!)) return;
@@ -3075,8 +2254,8 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       <ConfirmDialog
         open={!!dictionaryToDelete}
         onOpenChange={(open) => !open && setDictionaryToDelete(null)}
-        title="Delete Dictionary"
-        description="This dictionary is deleted from your library. You can't undo this."
+        title={t(($) => $.game.mainMenu.deleteDictionaryTitle)}
+        description={t(($) => $.game.mainMenu.deleteDictionary)}
         onConfirm={async () => {
           try {
             await DictionaryStorageService.deleteDictionary(dictionaryToDelete!);
@@ -3118,16 +2297,16 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       <ConfirmDialog
         open={!!modelToDelete}
         onOpenChange={(open) => !open && setModelToDelete(null)}
-        title="Delete Avatar"
+        title={t(($) => $.game.mainMenu.deleteAvatarTitle)}
         description={deleteModelDescription(modelUsage)}
         onConfirm={async () => {
           try {
             await ModelStorageService.deleteModel(modelToDelete!);
             setModels(prev => prev.filter(m => m.id !== modelToDelete));
             await clearLibraryModelPicks(modelToDelete!)
-              .catch((error: unknown) => toastError(error, 'Could not clear the Avatar from your library entities.'));
+              .catch((error: unknown) => toastError(error, t(($) => $.game.mainMenu.clearAvatarFailed)));
           } catch (error) {
-            toastError(error, "Couldn't delete that Avatar.");
+            toastError(error, t(($) => $.game.mainMenu.deleteAvatarFailed));
           } finally {
             setModelToDelete(null);
           }
@@ -3152,22 +2331,22 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       <Dialog open={showCodeModal} onOpenChange={setShowCodeModal}>
         <DialogContent className="sm:max-w-[500px] h-[85dvh] flex flex-col">
           <DialogHeader>
-            <DialogTitle>Custom Code Execution</DialogTitle>
+            <DialogTitle>{t(($) => $.game.mainMenu.customCodeTitle)}</DialogTitle>
           </DialogHeader>
 
           <DialogDescription>
-            Scripts on this world and its stats
+            {t(($) => $.game.mainMenu.customCodeDescription)}
           </DialogDescription>
 
           <ScrollArea className="flex-1 min-h-0 bg-muted rounded-md" focusable>
             <pre className="p-4 text-label font-mono whitespace-pre-wrap">
-              {devCodeSample && !hasStatWithCode(stats) ? devCodeSample : generateConcatenatedCode(stats)}
+              <WorldCodeText devSample={devCodeSample} />
             </pre>
           </ScrollArea>
 
           <div className="flex justify-end">
             <Button onClick={() => setShowCodeModal(false)}>
-              Close
+              {t(($) => $.shared.buttons.close)}
             </Button>
           </div>
         </DialogContent>
@@ -3175,7 +2354,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
 
       <CreditsDialog open={showCredits} onOpenChange={setShowCredits} />
 
-      <UnreadableWorldsDialog onChanged={() => void refreshWorlds()} onOpenListing={handleOpenListing} />
+      <UnreadableWorldsDialog onChanged={() => void refreshWorlds()} onOpenListing={openListing} />
 
       {/* DEV only: the component update review on canned worlds. Its worlds are in memory, so Apply writes
           nothing; `devUpdates` is never set in prod. */}
@@ -3200,6 +2379,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       <ConnectReferencesModal
         rows={devReferences}
         choices={devReferenceAnswers}
+        // eslint-disable-next-line i18next/no-literal-string -- a dev route's sample label
         confirmLabel="Connect & Add"
         onChoose={(key, value) => setDevReferenceAnswers((prev) => ({ ...prev, [key]: value }))}
         onBack={() => setDevReferences(null)}
@@ -3218,19 +2398,22 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
                 doubles as the legend — its "added"/"removed" carry the diff's actual colors — so the
                 chrome costs no row of its own. */}
             <div className={cn(dialogTitleRow, 'justify-between gap-3')}>
-              <DialogTitle>Custom Prompts</DialogTitle>
+              <DialogTitle>{t(($) => $.game.mainMenu.customPromptsTitle)}</DialogTitle>
               <PromptDiffModeToggle mode={promptView} onModeChange={setPromptView} />
             </div>
           </DialogHeader>
 
           <DialogDescription className="shrink-0">
-            This world rewrites the {customPromptKinds.length > 1 ? 'prompts' : 'prompt'} below. Text
-            it <span className="bg-emerald-500/25 rounded-[2px] px-0.5 text-foreground">added</span> to the
-            default prompt is tinted, and text it{' '}
-            <span className="bg-red-500/10 text-red-600 dark:text-red-400 line-through decoration-red-500/70 rounded-[2px] px-0.5">removed</span>{' '}
-            is struck through. To use your own, clear <strong>Use this
-            world&apos;s{customPromptKinds.length > 1 ? ' prompts' : ' prompt'}</strong> in the world&apos;s
-            window.
+            <Trans
+              t={t}
+              i18nKey={($) => $.game.mainMenu.customPromptsDescription}
+              count={customPromptKinds.length}
+              components={{
+                added: <span className="bg-emerald-500/25 rounded-[2px] px-0.5 text-foreground" />,
+                removed: <span className="bg-red-500/10 text-red-600 dark:text-red-400 line-through decoration-red-500/70 rounded-[2px] px-0.5" />,
+                strong: <strong />,
+              }}
+            />
           </DialogDescription>
 
           <Tabs
@@ -3262,7 +2445,7 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
           </Tabs>
 
           <div className="shrink-0 flex justify-end">
-            <Button onClick={() => setShowWorldPrompts(false)}>Close</Button>
+            <Button onClick={() => setShowWorldPrompts(false)}>{t(($) => $.shared.buttons.close)}</Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -3270,21 +2453,6 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       {/* Community-server dialogs (auth, publish, world browser) — omitted entirely in the hosted build. */}
       {COMMUNITY_ENABLED && (
         <>
-          {/* Profile dialogs (change password/logout). Sign-in is the app-wide SignInHost. */}
-          <AuthModals
-            showProfileDialog={showProfileDialog}
-            setShowProfileDialog={setShowProfileDialog}
-            currentUser={currentUser}
-            onAvatarChanged={() => setCurrentUser(AuthService.getCurrentUser())}
-            onLogout={handleLogout}
-            onUnreadChange={setUnreadMessages}
-            onNotificationsRead={handleNotificationsRead}
-            onOpenListing={handleOpenListing}
-            onOpenFeedback={() => requestSurface({ id: 'feedbackHub.questions' })}
-            initialTab={surfaceNav.tab('profile') ?? (devRoute?.modal === 'profile' ? (devRoute.tab as ProfileTab | undefined) : undefined)}
-            requestKey={surfaceNav.key}
-          />
-
           {/* Publish Modal — form/handlers live in the component */}
           <PublishModal
             open={showPublishModal}
@@ -3297,76 +2465,8 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
             events={activeEvents}
           />
 
-          <FirstRunStep
-            open={firstRunOpen}
-            canPlay={!readDeletedDefaultWorlds().has(FIRST_RUN_WORLD_ID)}
-            onPlay={() => { closeFirstRun(); void quickStartWorld(FIRST_RUN_WORLD_ID); }}
-            onBrowse={closeFirstRun}
-          />
-
-          {/* One-time acknowledge poster for an event that has just started or just ended. It waits for
-              the welcome intro, the first-run step and What's New to finish, so a first-run player meets the
-              menu before the poster. */}
-          <EventAckModal
-            events={announceable}
-            isAuthenticated={isAuthenticated}
-            onOpenEvent={openEvent}
-            held={introActive || gateOpen || firstRunDue || whatsNewHolds}
-          />
-
-          {/* One-time CUDA engine offer; waits for the intro, the AI setup gate, the first-run step, What's New and any open modal dialog. */}
-          <CudaNoticeHost held={startupStepsWaiting || whatsNewHolds} />
-
-          {/* Community Creations. The host reads its own libraries, account and events from the services,
-              so all the menu hands it is where to open — see CommunityBrowserHost.tsx. */}
-          <CommunityBrowserHost
-            open={showCommunityBrowser}
-            onOpenChange={handleCommunityBrowserOpenChange}
-            presentation={devRoute?.modal === 'community' && devRoute.mode === 'page' ? 'page' : 'dialog'}
-            initialTab={communityTab ?? (devRoute?.modal === 'community' ? asBrowseTab(devRoute.tab) : undefined)}
-            requestKey={surfaceNav.key}
-            openListing={pendingListing}
-            onListingOpened={handleListingOpened}
-            // Only on a press, and only where a guest's like is refused: a server with the feature
-            // switched off, and the cap toast's own Sign in. Closing it leaves them on the listing.
-            onGuestLike={() => requestSignIn()}
-            promptLibrary={{ target: promptTarget, activeId: activePresetId, select: selectPreset }}
-            mascotLibrary={{ target: mascotTarget }}
-            openLikersOnMount={devRoute?.modal === 'likers'}
-            openManageAddonsOnMount={devRoute?.modal === 'manageAddons'}
-          />
         </>
       )}
-
-      {/* World Editor as a full-screen in-place modal — visually identical to the old top-level view (its own
-          back arrow + unsaved-changes guard), but MainMenu stays mounted so it animates open/closed (zoom from
-          center, like Community Creations) and only the world grid refreshes on close. `hideClose` + no back
-          arrow means the editor's guarded back arrow is the sole exit; Esc/overlay are blocked so they can't
-          bypass the dirty prompt. */}
-      <Dialog open={showWorldEditor} onOpenChange={(open) => { if (open) setShowWorldEditor(true); }}>
-        <DialogContent surface="worldEditor" placement="own" aria-describedby={undefined}
-          hideClose
-          onEscapeKeyDown={(e) => e.preventDefault()}
-          onInteractOutside={(e) => e.preventDefault()}
-          className="max-w-none w-screen h-dvh sm:max-w-none left-0 top-0 translate-x-0 translate-y-0 rounded-none sm:rounded-none p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] gap-0 flex flex-col data-[state=open]:!slide-in-from-top-0 data-[state=open]:!slide-in-from-left-0 data-[state=closed]:!slide-out-to-top-0 data-[state=closed]:!slide-out-to-left-0"
-        >
-          <DialogTitle className="sr-only">World Editor</DialogTitle>
-          <WorldEditor
-            embedded
-            backButton
-            newWorld={editorOnNewWorld}
-            startTour={editorStartsTour}
-            onPlay={playFromEditor}
-            onClose={exitWorldEditor}
-            initialTab={surfaceNav.tab('worldEditor')}
-            initialOverviewTab={surfaceNav.tab('worldEditorOverview')}
-            initialBenchTab={surfaceNav.tab('worldEditorBench')}
-            initialTarget={surfaceNav.target}
-            requestKey={surfaceNav.key}
-            leaveRef={editorLeaveRef}
-          />
-        </DialogContent>
-      </Dialog>
 
       {/* Full-size pan/zoom image viewer for the selected world */}
       <ImageZoomViewer
@@ -3377,15 +2477,6 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
       />
 
       {/* Admin Panel — user management and broadcasts; each tab owns its own fetching */}
-      <FeedbackHubDialog
-        open={showFeedback}
-        onOpenChange={setShowFeedback}
-        initialTab={surfaceNav.tab('feedbackHub') ?? (devRoute?.modal === 'feedbackHub' ? (devRoute.tab as MyFeedbackTabKey | undefined) : undefined)}
-        requestKey={surfaceNav.key}
-        onChanged={handleBugsChange}
-        notify={toastFeedbackNotify}
-      />
-
       <AdminPanelDialog
         open={showAdminPanel}
         onOpenChange={setShowAdminPanel}
@@ -3397,19 +2488,14 @@ const MainMenu = ({ onStartGame, onLoadSaveGame, onReplayIntro, introActive = fa
         onOpenListing={(listingId) => {
           // The panel stays open behind the browser: judging a listing is a step inside working the
           // queue, not a departure from it.
-          handleOpenListing({ id: listingId, kind: 'world' });
+          openListing({ id: listingId, kind: 'world' });
         }}
-        onQueuesChanged={() => setReportCountNonce((n) => n + 1)}
+        onQueuesChanged={queuesChanged}
       />
     </div>
   );
 
-  return (
-    <>
-      {flow}
-      {!(showCharacterCustomization && !showIntroReadme) && menu}
-    </>
-  );
+  return menu;
 };
 
 export default MainMenu;

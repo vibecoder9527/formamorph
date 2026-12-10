@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Columns2, Maximize2, Redo2, Square, Undo2, Braces, type LucideIcon } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tip } from '@/components/ui/tooltip';
@@ -26,7 +27,7 @@ function InsertMenu({ items, label, Icon, onPick }: {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+      <PopoverTrigger asChild pressOpen>
         <InsertMenuButton label={label} Icon={Icon} />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-1" onOpenAutoFocus={(event) => event.preventDefault()}>
@@ -95,6 +96,8 @@ interface CodeAreaProps {
   items?: readonly { id: string; name: string }[];
   /** The world's Currencies by code name, listed by the Variable menu. */
   currencies?: readonly { id: string; name: string }[];
+  /** The world's Effects by code name, listed by the Variable menu. */
+  effects?: readonly { id: string; name: string }[];
   /** The Variable menu's tree where the surface has no stat maps, built on each open. Absent there, no menu. With stat
    *  maps, these groups come before the stat tree's. */
   variables?: () => readonly VariableNode[];
@@ -132,6 +135,7 @@ function CodeAreaBody({
   /** The Variable menu's tree, built from the names as they are now. */
   variableTree: () => readonly VariableNode[];
 }) {
+  const { t } = useTranslation('game');
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [measureRef, containerWidth] = useContainerWidth();
   const [splitMode, setSplitMode] = usePromptSplitMode();
@@ -207,13 +211,13 @@ function CodeAreaBody({
         <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-1">
           {label && <Label className="leading-none">{label}</Label>}
           {info}
-          {slots && <InsertMenu items={SLOT_SNIPPETS} label="Slot" Icon={Braces} onPick={insertSnippet} />}
+          {slots && <InsertMenu items={SLOT_SNIPPETS} label={t(($) => $.game.promptEditor.toolbar.slot)} Icon={Braces} onPick={insertSnippet} />}
           {(surface.statMaps || variables) && (
             <VariableMenu build={variableTree} onPick={(field) => insert(field.insert, field.selection)} />
           )}
         </div>
         <div className="flex flex-shrink-0 items-center gap-1">
-          <Tip tip="Undo">
+          <Tip tip={t(($) => $.game.promptEditor.toolbar.undo)}>
             <button
               type="button" className={TOOLBAR_BTN}
               disabled={!session?.canUndo()}
@@ -222,7 +226,7 @@ function CodeAreaBody({
               <Undo2 className="h-4 w-4" />
             </button>
           </Tip>
-          <Tip tip="Redo">
+          <Tip tip={t(($) => $.game.promptEditor.toolbar.redo)}>
             <button
               type="button" className={TOOLBAR_BTN}
               disabled={!session?.canRedo()}
@@ -233,9 +237,10 @@ function CodeAreaBody({
           </Tip>
           {(canSplit || !fullscreen) && <span className="mx-0.5 w-hairline self-stretch bg-border" />}
           {canSplit && (
-            <Tip tip={split ? 'Show one pane at a time' : 'Show edit and preview side by side'}>
+            <Tip tip={split ? t(($) => $.game.promptEditor.toolbar.showOnePane) : t(($) => $.game.promptEditor.toolbar.showSideBySide)}>
               <button
                 type="button"
+                // eslint-disable-next-line no-restricted-syntax -- split mode ids, not text
                 onMouseDown={(event) => { event.preventDefault(); setSplitMode(split ? 'tabs' : 'split'); }}
                 className={TOOLBAR_BTN}
               >
@@ -244,9 +249,10 @@ function CodeAreaBody({
             </Tip>
           )}
           {!fullscreen && (
-            <Tip tip="Edit full screen">
+            <Tip tip={t(($) => $.game.promptEditor.toolbar.editFullScreen)}>
               <button
                 type="button"
+                data-edit-fullscreen=""
                 className={TOOLBAR_BTN}
                 onMouseDown={(event) => { event.preventDefault(); onToggleFullscreen(); }}
               >
@@ -262,10 +268,11 @@ function CodeAreaBody({
           <div className="flex-1 min-w-0 flex flex-col">{previewSurface}</div>
         </div>
       ) : (
+        // eslint-disable-next-line i18next/no-literal-string -- tab id, not text
         <Tabs defaultValue="edit" className="flex flex-col flex-1 min-h-0">
           <TabsList className="grid w-full grid-cols-2 flex-shrink-0">
-            <TabsTrigger value="edit">Edit</TabsTrigger>
-            <TabsTrigger value="preview">Preview</TabsTrigger>
+            <TabsTrigger value="edit">{t(($) => $.game.promptEditor.toolbar.edit)}</TabsTrigger>
+            <TabsTrigger value="preview">{t(($) => $.game.promptEditor.toolbar.preview)}</TabsTrigger>
           </TabsList>
           <TabsContent value="edit" className="mt-2 flex-1 min-h-0 data-[state=active]:flex flex-col">
             {editSurface}
@@ -314,13 +321,13 @@ export function CodeArea(props: CodeAreaProps) {
 
   // A template has no world, so its tree types over each name.
   const variableTree = useCallback(() => {
-    const { slots: template, statNames, owner, placeholders, traits, entities, locations, items, currencies, optionNames, surface, variables } = latest.current;
+    const { slots: template, statNames, owner, placeholders, traits, entities, locations, items, currencies, effects, optionNames, surface, variables } = latest.current;
     if (!surface.statMaps) return variables?.() ?? [];
     // A box that gives a menu beside stat maps, such as a World Tool's arguments, lists it first.
     const tree = [
       ...variables?.() ?? [],
       ...buildVariableTree(
-        template ? undefined : { statNames, placeholders, traits, entities, locations, items, currencies, optionNames }, owner, surface.selfIs ?? 'stat', timingGlobalsOf(surface),
+        template ? undefined : { statNames, placeholders, traits, entities, locations, items, currencies, effects, optionNames }, owner, surface.selfIs ?? 'stat', timingGlobalsOf(surface),
       ),
     ];
     return surface.readOnly ? readOnlyTree(tree) : tree;
@@ -364,6 +371,9 @@ export function CodeArea(props: CodeAreaProps) {
         onUpdate,
       });
       setSession(created);
+    }, (error: unknown) => {
+      // The plain text field stays in place of the editor.
+      console.warn('The code editor did not load:', error);
     });
     return () => { live = false; created?.destroy(); setSession(null); };
   }, [ariaLabel, placeholder, slots, onUpdate]);

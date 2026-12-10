@@ -1,6 +1,6 @@
 # 06: Install id and the guest heart
 
-Status: ready-for-human
+Status: done
 Status note: Built as `19b8cc2f`, review findings folded in as `baae96ea` (a separate commit, because another session committed in between). Four gates run: typecheck 0 errors, lint 0 errors, build succeeds. The suite is 11 948 passing with 1-2 intermittent failures per run in unrelated files (`MainMenu.entry`, `SettingsModal.promptOptions`); the failing set changes run to run and both pass in isolation, so it is parallel-load flakiness, not this unit. Verified live in the preview, both themes. The preflight hazard found there is now ticket 13.
 Base: 43b0faaf
 Blocked by: 01
@@ -31,7 +31,7 @@ A guest in the app presses the heart and it fills, on the tile and in the detail
 - [ ] With the setting on, a guest press never opens the dialog; only the cap toast's Sign in action does. Tests: setting off → dialog; setting on → toggle, no dialog; cap refusal → the toast action opens the dialog.
 - [ ] The cap refusal shows a short toast that offers sign-in. Other refusals restore the heart silently. A network failure toasts.
 - [ ] An own listing still shows a static count for a guest whose linked account wrote it (the server refusal restores the heart).
-- [ ] `CONTEXT.md` gains **Install**, **Anonymous Like**, and **Claim**, and the **Like** entry says the public count is the sum.
+- [ ] `GLOSSARY.md` gains **Install**, **Anonymous Like**, and **Claim**, and the **Like** entry says the public count is the sum.
 - [ ] Copy follows the player-facing voice. The word is "like".
 - [ ] Changelog In-Progress entry, 👤 bucket.
 - [ ] Tests over mocked fetch: header only without a session; guest toggle with the capability on; sign-in routing with it off or the setting off; cap toast; cache tag changes with the Install.

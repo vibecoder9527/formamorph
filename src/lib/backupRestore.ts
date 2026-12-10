@@ -4,7 +4,7 @@
  */
 import type { SaveRecord } from '@/types';
 import { openDatabase, transactionDone } from './idb';
-import { putSaveRecord } from '@/components/modals/dbUtils';
+import { copySaveRecord } from '@/components/modals/dbUtils';
 import { WORLD_LIBRARY_DB, WORLD_STORE, openWorldLibrary, putWorldRecords } from './worldLibrary';
 import {
   RECORD_IMAGES,
@@ -30,6 +30,7 @@ export interface StoreTarget {
 const plainTarget = (db: string, store: string): StoreTarget => ({
   db,
   store,
+  // eslint-disable-next-line i18next/no-literal-string -- an IndexedDB key path
   open: () => openDatabase(db, 1, [{ name: store, keyPath: 'id' }]),
   write: async (conn, records) => {
     const transaction = conn.transaction([store], 'readwrite');
@@ -39,11 +40,13 @@ const plainTarget = (db: string, store: string): StoreTarget => ({
 });
 
 /** Each id-keyed store (saves are handled via dbUtils, which owns the v2 schema). */
+/* eslint-disable no-restricted-syntax -- IndexedDB database and store names */
 export const STORE_TARGETS: Record<Exclude<BackupCategory, 'saves'>, StoreTarget> = {
   worlds: { db: WORLD_LIBRARY_DB, store: WORLD_STORE, open: () => openWorldLibrary(), write: putWorldRecords },
   entities: plainTarget('entitiesDB', 'entities'),
   dictionaries: plainTarget('dictionariesDB', 'dictionaries'),
 };
+/* eslint-enable no-restricted-syntax */
 
 async function writeStore(target: StoreTarget, records: IdRecord[]): Promise<void> {
   if (!records.length) return;
@@ -58,7 +61,7 @@ async function writeStore(target: StoreTarget, records: IdRecord[]): Promise<voi
 /** Write records for one category back into its store (saves route through the dbUtils helper). */
 async function restoreCategory(category: BackupCategory, records: IdRecord[]): Promise<void> {
   if (category === 'saves') {
-    for (const rec of records) await putSaveRecord(rec as unknown as SaveRecord);
+    for (const rec of records) await copySaveRecord(rec as unknown as SaveRecord);
     return;
   }
   await writeStore(STORE_TARGETS[category], records);

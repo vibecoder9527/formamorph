@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { overlayStatCodeResult, runStatCodeTurn, type StatCodeTurn } from './statCodeTurn';
+import { optionRows } from '@/test/traitRows';
 import type { ChoiceWorldOption, PlayerStat, Script, ScriptTiming } from '@/types';
 import { statCodeTurnOf, type FlatStatCodeTurn } from '@/test/statCodeTurnFixture';
 
@@ -12,14 +13,14 @@ import { statCodeTurnOf, type FlatStatCodeTurn } from '@/test/statCodeTurnFixtur
 const script = (code: string, timing: ScriptTiming): Script => ({ id: `${timing}:${code}`, timing, code });
 const gold = (over: Partial<PlayerStat> = {}): PlayerStat => ({
   id: 'gold', name: 'Gold', type: 'number', description: '', min: 0, max: 200, value: 150, regen: 3, descriptors: [],
-  baseMin: 0, baseMax: 100, baseRegen: 1, aiMaxDelta: 0, ...over,
+  baseMin: 0, baseMax: 100, baseRegen: 1, ...over,
 });
 
 const DIFF: ChoiceWorldOption = {
   id: 'diff', name: 'Difficulty', type: 'choice', shownToPlayer: false, midGame: true, default: 'easy',
   values: [
-    { id: 'easy', name: 'Easy', statChanges: [{ statId: 'gold', type: 'max', value: 100 }, { statId: 'gold', type: 'regen', value: 2 }] },
-    { id: 'hard', name: 'Hard', statChanges: [{ statId: 'gold', type: 'max', value: -50 }, { statId: 'gold', type: 'regen', value: -1 }] },
+    { id: 'easy', name: 'Easy', modifiers: optionRows([{ statId: 'gold', type: 'max', value: 100 }, { statId: 'gold', type: 'regen', value: 2 }]) },
+    { id: 'hard', name: 'Hard', modifiers: optionRows([{ statId: 'gold', type: 'max', value: -50 }, { statId: 'gold', type: 'regen', value: -1 }]) },
   ],
 };
 

@@ -1,9 +1,11 @@
 import { randomUUID } from "@/lib/uuid";
 import { cachedConnection, getAllReadable, promisifyRequest, transactionDone } from '@/lib/idb';
+import { withStoredFormat } from '@/lib/contentFormat';
 import type { SaveRecord } from '@/types';
 
 export const DB_NAME = 'FORMAMORPH_DB';
 /** Pre-folders store, keyed by save `name`. Read once during migration, then cleared. */
+// eslint-disable-next-line no-restricted-syntax -- IndexedDB store name
 export const LEGACY_STORE = 'saves';
 /** Current save store, keyed by a stable `id` so identical names can coexist across/within worlds. */
 export const STORE_NAME = 'saveRecords';
@@ -16,16 +18,22 @@ export const DB_VERSION = 2;
  *  The connection is cached — autosave issues several ops per turn, and a fresh connection each time
  *  leaks handles that would block a future `DB_VERSION` bump. */
 export const initDB = cachedConnection(DB_NAME, DB_VERSION, [
+  // eslint-disable-next-line i18next/no-literal-string -- IndexedDB key path
   { name: LEGACY_STORE, keyPath: 'name' },
+  // eslint-disable-next-line i18next/no-literal-string -- IndexedDB key path
   { name: STORE_NAME, keyPath: 'id' },
+  // eslint-disable-next-line i18next/no-literal-string -- IndexedDB key path
   { name: ORDER_STORE, keyPath: 'key' },
 ]);
 
 const store = async (name: string, mode: IDBTransactionMode) =>
   (await initDB()).transaction([name], mode).objectStore(name);
 
-/** Resolves at commit: a full disk aborts the transaction after the put request succeeded. */
-export const putSaveRecord = async (record: SaveRecord) => {
+/** Store a save the app wrote, stamped with the format its shape needs. */
+export const putSaveRecord = (record: SaveRecord) => copySaveRecord(withStoredFormat('save', record));
+
+/** Store a save record as it is, stamp included. Resolves at commit: a full disk aborts it after the put. */
+export const copySaveRecord = async (record: SaveRecord) => {
   const transaction = (await initDB()).transaction([STORE_NAME], 'readwrite');
   transaction.objectStore(STORE_NAME).put(record);
   await transactionDone(transaction);

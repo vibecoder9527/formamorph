@@ -13,7 +13,7 @@ import { statCodeTurnOf, type FlatStatCodeTurn } from '@/test/statCodeTurnFixtur
 
 const stat = (over: Partial<PlayerStat>): PlayerStat => ({
   id: 'x', name: 'Stat', type: 'number', description: '', min: 0, max: 1e6, value: 50, regen: 0, descriptors: [],
-  baseMin: 0, baseMax: 1e6, baseRegen: 0, aiMaxDelta: 0, ...over,
+  baseMin: 0, baseMax: 1e6, baseRegen: 0, ...over,
 });
 
 const hp = () => stat({ id: 'hp', name: 'HP' });
@@ -23,7 +23,7 @@ const echo = () => stat({ id: 'echo', name: 'Echo', value: 0 });
 const scripts = (timing: ScriptTiming, ...codes: string[]): Script[] =>
   codes.map((code, i) => ({ id: `${timing}${i}`, timing, code }));
 
-const trait = (id: string, name: string, own: Script[] = []): Trait => ({ id, name, statChanges: [], scripts: own });
+const trait = (id: string, name: string, own: Script[] = []): Trait => ({ id, name, modifiers: [], scripts: own });
 
 const held = (traits: Trait[], acquired: Trait[] = []): StatCodeOwners =>
   ({ acquired, disabledTraitIds: [], appliedValues: {}, world: { traits, groups: [] } });
@@ -85,7 +85,7 @@ describe('a script that switches a trait', () => {
 
   it('fires the switch of an item script before that event’s next script', async () => {
     const gem: Item = {
-      id: 'gem', name: 'Gem', stackable: false, statEffects: [], traitEffects: [], equipRequires: [], scripts: scripts('gained', SWITCH_ON, READ),
+      id: 'gem', name: 'Gem', stackable: false, modifiers: [], equipRequires: [], scripts: scripts('gained', SWITCH_ON, READ),
     };
     const event: ItemScriptEvent = { timing: 'gained', itemId: 'gem', instanceId: 'c', where: { kind: 'you' }, quantity: 1, by: 'story' };
     const apply: ApplyInventory = (instances, ops) => applyInventoryOps(instances, ops, { world: { items: [gem] }, source: 'script', newId: () => 'new' });
@@ -155,10 +155,10 @@ describe('the total of switch runs in one action', () => {
 
   it('counts every script of an item batch as one action', async () => {
     const gem: Item = {
-      id: 'gem', name: 'Gem', stackable: false, statEffects: [], traitEffects: [], equipRequires: [], scripts: scripts('gained', switchAll(0, 60)),
+      id: 'gem', name: 'Gem', stackable: false, modifiers: [], equipRequires: [], scripts: scripts('gained', switchAll(0, 60)),
     };
     const ring: Item = {
-      id: 'ring', name: 'Ring', stackable: false, statEffects: [], traitEffects: [], equipRequires: [], scripts: scripts('gained', switchAll(60, 120)),
+      id: 'ring', name: 'Ring', stackable: false, modifiers: [], equipRequires: [], scripts: scripts('gained', switchAll(60, 120)),
     };
     const event = (itemId: string): ItemScriptEvent => ({ timing: 'gained', itemId, instanceId: 'c', where: { kind: 'you' }, quantity: 1, by: 'story' });
     const apply: ApplyInventory = (instances, ops) => applyInventoryOps(instances, ops, { world: { items: [gem, ring] }, source: 'script', newId: () => 'new' });

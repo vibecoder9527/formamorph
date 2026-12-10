@@ -1,9 +1,13 @@
 import type { ChangeEvent } from 'react';
 import { toast } from 'react-toastify';
+import { formatList } from '@/i18n/formatLocale';
+import { i18n } from '@/i18n/instance';
 import { describeError, showErrorDetails } from '@/lib/errorDetails';
 import { filesFrom } from '@/lib/filesFrom';
 import { linkToast } from '@/lib/linkToast';
-import { isQuotaError } from '@/lib/saveFailureToast';
+import { diskWriteCause, isDiskWriteError, isQuotaError } from '@/lib/saveFailureToast';
+import { NEWER_CONTENT_ERROR, newerContentMessage } from '@/lib/contentFormat';
+import { importReportDetails, importReportNames, isEmptyImportReport, type ImportReport } from '@/lib/importReport';
 
 /**
  * Shared bits of the multi-file import handlers (worlds, characters, dictionaries, saves), which all follow
@@ -21,28 +25,45 @@ export function importPackFile(
   if (file) void importText(() => file.text());
 }
 
-/** What a batch import calls the things it imports. */
-export interface ImportNoun {
-  one: string;
-  many: string;
-}
+/** What a batch import imports; each kind has its own whole sentences. */
+export type ImportNoun = 'save' | 'world' | 'dictionary' | 'entity' | 'avatar';
 
-const importedCount = (ok: number, noun: ImportNoun, extra: string): string =>
-  `Imported ${ok} ${ok === 1 ? noun.one : noun.many}${extra}`;
+/** `Imported 3 worlds.`, or with `skipped`, `Imported 3 worlds (1 skipped).` Lorebooks join an entity count. */
+function importedSentence(count: number, noun: ImportNoun, lorebooks: number, skipped: number): string {
+  if (noun === 'entity' && lorebooks) {
+    const values = { count, skipped, lorebooks: i18n.t(($) => $.shared.import.lorebooks, { count: lorebooks }) };
+    return skipped
+      ? i18n.t(($) => $.shared.import.importedSkipped.entityLorebooks, values)
+      : i18n.t(($) => $.shared.import.imported.entityLorebooks, values);
+  }
+  const values = { count, skipped };
+  switch (noun) {
+    case 'save':
+      return skipped ? i18n.t(($) => $.shared.import.importedSkipped.save, values) : i18n.t(($) => $.shared.import.imported.save, values);
+    case 'world':
+      return skipped ? i18n.t(($) => $.shared.import.importedSkipped.world, values) : i18n.t(($) => $.shared.import.imported.world, values);
+    case 'dictionary':
+      return skipped
+        ? i18n.t(($) => $.shared.import.importedSkipped.dictionary, values)
+        : i18n.t(($) => $.shared.import.imported.dictionary, values);
+    case 'entity':
+      return skipped ? i18n.t(($) => $.shared.import.importedSkipped.entity, values) : i18n.t(($) => $.shared.import.imported.entity, values);
+    case 'avatar':
+      return skipped ? i18n.t(($) => $.shared.import.importedSkipped.avatar, values) : i18n.t(($) => $.shared.import.imported.avatar, values);
+  }
+}
 
 /**
  * The one summary a batch import reports: `Imported 5 worlds (1 skipped).` Warns when anything was skipped,
- * so a partial import can't look like a clean one. `extra` appends before the skipped count (e.g. lorebooks).
+ * so a partial import can't look like a clean one. `lorebooks` counts the lorebooks an entity import added.
  */
 export function importSummaryToast(
   ok: number,
   skipped: number,
   noun: ImportNoun,
-  extra = '',
+  lorebooks = 0,
 ): void {
-  toast[skipped ? 'warning' : 'success'](
-    `${importedCount(ok, noun, extra)}${skipped ? ` (${skipped} skipped)` : ''}.`,
-  );
+  (skipped ? toast.warning : toast.success)(importedSentence(ok, noun, lorebooks, skipped));
 }
 
 /** One file a batch import skipped. */
@@ -52,42 +73,81 @@ export interface SkippedImport {
   cause: string;
   /** The raw parser or storage failure behind `cause`; it shows only in View Details. */
   error?: unknown;
+  /** The skipped part is the lorebook inside `fileName`, not the file. */
+  lorebook?: boolean;
 }
 
 /** The written cause for a file that could not be stored. */
 export function storageCause(error: unknown, noun: ImportNoun): string {
-  return isQuotaError(error) ? 'The storage is full.' : `Formamorph cannot save the ${noun.one}.`;
+  if (isQuotaError(error)) return i18n.t(($) => $.shared.import.storageFull);
+  return isDiskWriteError(error) ? diskWriteCause() : cannotSaveCause(noun);
+}
+
+function cannotSaveCause(noun: ImportNoun): string {
+  switch (noun) {
+    case 'save': return i18n.t(($) => $.shared.import.cannotSave.save);
+    case 'world': return i18n.t(($) => $.shared.import.cannotSave.world);
+    case 'dictionary': return i18n.t(($) => $.shared.import.cannotSave.dictionary);
+    case 'entity': return i18n.t(($) => $.shared.import.cannotSave.entity);
+    case 'avatar': return i18n.t(($) => $.shared.import.cannotSave.avatar);
+  }
 }
 
 /** The written cause for a world file that failed before storing: its content, or the read itself. */
 export function worldFileCause(error: unknown): string {
-  const name = (error as { name?: unknown } | null)?.name;
+  const { name } = (error ?? {}) as { name?: unknown };
+  // A worker's error arrives as a plain Error that keeps only its name; the world parse gates worlds only.
+  if (name === NEWER_CONTENT_ERROR) return newerContentMessage('world');
   return name === 'SyntaxError' || name === 'InvalidWorldDataError'
-    ? "This isn't a valid world file."
-    : 'Formamorph cannot read this file.';
+    ? i18n.t(($) => $.shared.import.invalidWorldFile)
+    : i18n.t(($) => $.shared.import.cannotReadFile);
 }
 
-const skippedDetails = ({ fileName, cause, error }: SkippedImport): string =>
-  [fileName, cause, ...(error === undefined ? [] : [describeError(error, cause).details])].join('\n');
+const skippedDetails = ({ fileName, cause, error, lorebook }: SkippedImport): string =>
+  [lorebook ? i18n.t(($) => $.shared.import.lorebookIn, { fileName }) : fileName, cause, ...(error === undefined ? [] : [describeError(error, cause).details])].join('\n');
+
+/** One stored file and what its import could not keep. */
+export interface StoredImport {
+  fileName: string;
+  report: ImportReport;
+}
 
 /**
- * The summary with its skipped files. One skipped file shows its name and cause; several keep the count.
- * View Details lists each file, cause and raw failure. Warns when anything was imported, errors when nothing was.
+ * The summary with its skipped files and the stored files whose report is not empty. One skipped or lossy file is named; several keep a count.
+ * View Details lists each skipped file's cause and raw failure, then each lossy file's report. Warns when
+ * anything was imported, errors when nothing was.
  */
 export function importReportToast(
   ok: number,
   skipped: readonly SkippedImport[],
   noun: ImportNoun,
-  extra = '',
+  lorebooks = 0,
+  stored: readonly StoredImport[] = [],
 ): void {
-  if (!skipped.length) {
-    importSummaryToast(ok, 0, noun, extra);
+  const lossy = stored.filter(({ report }) => !isEmptyImportReport(report));
+  if (!skipped.length && !lossy.length) {
+    importSummaryToast(ok, 0, noun, lorebooks);
     return;
   }
-  const imported = importedCount(ok, noun, extra);
   const lines = skipped.length === 1
-    ? [...(ok ? [`${imported}.`] : []), `Couldn't import ${skipped[0].fileName}.`, skipped[0].cause]
-    : [`${imported} (${skipped.length} skipped).`];
-  const entry = { message: lines.join(' '), details: skipped.map(skippedDetails).join('\n\n') };
-  linkToast(lines, 'View Details →', () => showErrorDetails(entry), {}, ok ? 'warning' : 'error');
+    ? [
+      ...(ok ? [importedSentence(ok, noun, lorebooks, 0)] : []),
+      skipped[0].lorebook
+        ? i18n.t(($) => $.shared.import.couldNotImportLorebook, { fileName: skipped[0].fileName })
+        : i18n.t(($) => $.shared.import.couldNotImport, { fileName: skipped[0].fileName }),
+      skipped[0].cause,
+    ]
+    : [importedSentence(ok, noun, lorebooks, skipped.length)];
+  if (lossy.length === 1) {
+    const parts = formatList(importReportNames(lossy[0].report), 'unit');
+    lines.push(i18n.t(($) => $.shared.import.partsNotImported, { fileName: lossy[0].fileName, parts }));
+  } else if (lossy.length) {
+    lines.push(i18n.t(($) => $.shared.import.partsNotImportedFiles, { files: lossy.length }));
+  }
+  const details = [
+    ...skipped.map(skippedDetails),
+    ...lossy.map(({ fileName, report }) => importReportDetails(fileName, report)),
+  ];
+  const entry = { message: lines.join(' '), details: details.join('\n\n') };
+  linkToast(lines, i18n.t(($) => $.shared.toast.viewDetails), () => showErrorDetails(entry), {}, ok ? 'warning' : 'error');
 }

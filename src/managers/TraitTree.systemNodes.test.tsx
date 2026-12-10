@@ -24,14 +24,14 @@ vi.mock('react-toastify', () => ({
 }));
 
 const BARE: World = panelWorld({
-  traits: [{ id: 't-brave', name: 'Brave', statChanges: [] }],
+  traits: [{ id: 't-brave', name: 'Brave', modifiers: [] }],
 } as Partial<World>);
 
 const FULL: World = panelWorld({
   traits: [
-    { id: 't-brave', name: 'Brave', statChanges: [] },
-    { id: 't-paladin', name: 'Paladin', statChanges: [], groupId: 'g-blueprints' },
-    { id: 't-wizard', name: 'Wizard', statChanges: [], groupId: 'g-blueprints' },
+    { id: 't-brave', name: 'Brave', modifiers: [] },
+    { id: 't-paladin', name: 'Paladin', modifiers: [], groupId: 'g-blueprints' },
+    { id: 't-wizard', name: 'Wizard', modifiers: [], groupId: 'g-blueprints' },
   ],
   traitGroups: [{ id: 'g-blueprints', name: 'Blueprints', parentId: null, system: 'blueprints' }],
   entities: [{ id: 'e-you', name: 'Wanderer', customPersona: true, traitLinks: [
@@ -78,8 +78,8 @@ describe('removing a system node', () => {
     const world = {
       ...FULL,
       traits: [
-        ...FULL.traits.map((t) => (t.id === 't-wizard' ? { ...t, statChanges: [{ statId: 'hp', value: 1, type: 'max' as const }] } : t)),
-        { id: 't-loner', name: 'Loner', statChanges: [], groupId: 'g-blueprints' },
+        ...FULL.traits.map((t) => (t.id === 't-wizard' ? { ...t, modifiers: [{ id: 'r0', kind: 'stat', statId: 'hp', facet: 'max', amount: 1 }] } : t)),
+        { id: 't-loner', name: 'Loner', modifiers: [], groupId: 'g-blueprints' },
       ],
       entities: [...FULL.entities, { id: 'e-vex', name: 'Vex', traitLinks: [
         { id: 'l-vex', originalId: 't-wizard', kind: 'trait' as const, originalName: 'Wizard', groupId: null, order: 0 },
@@ -99,7 +99,7 @@ describe('removing a system node', () => {
     expect(marked(ctx)).not.toHaveProperty('traitLinks');
     expect(marked(ctx).traits?.map((t) => t.name).sort()).toEqual(['Paladin', 'Wizard']);
     const vex = ctx().entities.find((e) => e.id === 'e-vex')!;
-    expect(vex.traits).toMatchObject([{ name: 'Wizard', statChanges: [{ statId: 'hp', value: 1, type: 'max' }] }]);
+    expect(vex.traits).toMatchObject([{ name: 'Wizard', modifiers: [{ id: 'r0', kind: 'stat', statId: 'hp', facet: 'max', amount: 1 }] }]);
   });
 
   it('removes Blueprints with no links without mentioning them', () => {
@@ -135,6 +135,18 @@ describe('removing a system node', () => {
     openTraitFieldsTab('Availability');
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Starts' })).getByRole('radio', { name: 'On' }));
     expect(marked(ctx).traitLinks?.[0].overrides).toEqual({ 't-paladin': { isDefault: { value: true, blueprint: false } } });
+  });
+});
+
+describe('trait group rows', () => {
+  it('keeps a trait group and Blueprints on the purpose row', () => {
+    const world = { ...FULL, traitGroups: [...FULL.traitGroups!, { id: 'g-origin', name: 'Origin', parentId: null }] };
+    renderTraitsTab(world, 'advanced');
+    expect(treeRow('Origin')).not.toHaveClass('text-muted-foreground');
+    expect(treeRow('Blueprints')).not.toHaveClass('text-muted-foreground');
+    // No child count: the row reads as its name alone.
+    expect(treeRow('Origin')!.textContent).toBe('Origin');
+    expect(treeRow('Blueprints')!.textContent).toBe('Blueprints');
   });
 });
 

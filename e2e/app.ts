@@ -3,10 +3,14 @@ import { TUTORIALS } from '../src/lib/tutorials';
 import { AGE_GATE_VERSION } from '../src/lib/ageGate';
 
 /** Dev-router surface installed by `src/lib/devRouter.ts` (DEV builds only). */
-interface DevRouter {
-  goto(view?: string, opts?: { modal?: string; tab?: string; subtab?: string; surface?: string; fixture?: string; mode?: string; fullscreen?: boolean }): void;
+export interface DevRouter {
+  goto(view?: string, opts?: { modal?: string; tab?: string; subtab?: string; surface?: string; bench?: string; fixture?: string; mode?: string; fullscreen?: boolean }): void;
   listWorlds(): Promise<{ id: string; name: string }[]>;
   editWorld(id: string): Promise<void>;
+  /** Take Me There for a surface id. */
+  requestSurface(route: { id: string }): void;
+  /** What the surface registry says is open. */
+  surface(): { screen: string | null; dialog: string | null; tabs: string[] };
 }
 
 /**
@@ -158,7 +162,7 @@ export async function openEditorSection(page: Page, name: string): Promise<void>
  */
 export async function signIn(page: Page, username: string, password: string): Promise<void> {
   await page.getByRole('button', { name: 'Login' }).click();
-  const dialog = page.getByRole('dialog').filter({ has: page.getByText('Log in with your username and password') });
+  const dialog = page.getByRole('dialog').filter({ has: page.getByText('Log in with your username or email') });
   await dialog.getByLabel('Username').fill(username);
   await dialog.getByLabel('Password', { exact: true }).fill(password);
   await dialog.getByRole('button', { name: 'Login', exact: true }).click();

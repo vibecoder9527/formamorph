@@ -13,7 +13,7 @@ import { toast } from 'react-toastify';
 /** The Authoring Tour's Play, from the World Editor back through the main menu's own Enter World flow. */
 
 vi.mock('react-toastify', () => ({
-  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warn: vi.fn() },
+  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warn: vi.fn(), dismiss: vi.fn() },
   ToastContainer: () => null,
 }));
 vi.mock('./VRMViewer', async () => {
@@ -32,8 +32,8 @@ const TOUR_WORLD: StoredWorldRecord = {
     },
     stats: [], entities: [], statUpdates: [], dictionaries: [],
     traits: [
-      { id: 'touched', name: 'Tide-Touched', isDefault: true, statChanges: [] },
-      { id: 'dry', name: 'Landlubber', statChanges: [] },
+      { id: 'touched', name: 'Tide-Touched', isDefault: true, modifiers: [] },
+      { id: 'dry', name: 'Landlubber', modifiers: [] },
     ],
     locations: [
       { id: 'tidewell', name: 'The Tidewell', isStarting: true },

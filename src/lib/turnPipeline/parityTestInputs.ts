@@ -12,7 +12,7 @@ import {
   defaultCharacterPrompt, defaultStoryboardPrompt, defaultDiscoverEntityPrompt, defaultDiscoverEntityUserPrompt,
   defaultSceneTagsPrompt, defaultSceneTagsUserPrompt, defaultInventoryPrompt, defaultInventoryUserPrompt,
   defaultLocationChangePrompt, defaultLocationChangeUserPrompt, defaultNarratedMovePrompt, defaultNarratedMoveUserPrompt, defaultEntityLocationPrompt, defaultEntityLocationUserPrompt,
-  defaultNarrationUserPrompt, defaultOocDirectivePrompt, defaultActionListPrompt,
+  defaultNarrationUserPrompt, defaultOocDirectivePrompt, defaultActionListPrompt, defaultEffectsPrompt,
   defaultOpeningTimePrompt, defaultOpeningTimeUserPrompt, OPENING_SCENE_CUE,
   defaultStatUpdatesPrompt, defaultStatUpdatesUserPrompt, textStatUpdatesPrompt, textStatUpdatesUserPrompt,
   defaultSummaryPrompt, defaultSummaryUserPrompt,
@@ -74,6 +74,7 @@ export const PARITY_PROMPTS: TurnPrompts = {
   narrationUser: defaultNarrationUserPrompt,
   oocDirective: defaultOocDirectivePrompt,
   actionList: defaultActionListPrompt,
+  effects: defaultEffectsPrompt,
   openingCue: OPENING_SCENE_CUE,
   choices: defaultChoicesPrompt,
   choicesUser: defaultChoicesUserPrompt,
@@ -181,6 +182,12 @@ const RECORDED_SHAPES: Partial<Record<TurnPassId, RecordedShape>> = {
       .replace(/^- The stats under Player Character.*\n/m, '')
       .replace('a value-over-maximum. Put', 'a value-over-maximum; keep it between -20 and 20. Put')
       .replace(/^- A slight but clear shift still gets a line.*\n/m, ''),
+  },
+  // The run sent the opening turn's planners the stand-in; they now plan from the cue the story opens on.
+  director: {
+    messages: (recorded) => recorded.map((m) => ({
+      ...m, content: m.content.replace("The player's next action: START GAME", `The player's next action: ${OPENING_SCENE_CUE}`),
+    })),
   },
   // Before its closing rule named the player character.
   storyboard: { systemPrompt: (template) => template.replace("- Let the player character's stats", "- Let the player's stats") },

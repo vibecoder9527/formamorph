@@ -5,7 +5,9 @@ import { BreadcrumbPickerReference } from '@/components/design-system/Breadcrumb
 import { ItemIconPickerReference } from '@/components/design-system/ItemIconPickerReference';
 import { TravelHintPairReference } from '@/components/design-system/TravelHintPairReference';
 import { ConnectionFieldsReference } from '@/components/design-system/ConnectionFieldsReference';
+import { RequirementRowsReference } from '@/components/design-system/RequirementRowsReference';
 import { RoutineSentenceReference } from '@/components/design-system/RoutineSentenceReference';
+import { ModifierSentencesReference, QuietTrashButtonReference } from '@/components/design-system/ModifierSentencesReference';
 import { FormaquestionReference } from '@/components/design-system/FormaquestionReference';
 import { FeedbackFilterRowReference } from '@/components/design-system/FeedbackFilterRowReference';
 import { SupporterFlairReference } from '@/components/design-system/SupporterFlairReference';
@@ -13,11 +15,13 @@ import { PatreonMarkReference } from '@/components/design-system/PatreonMarkRefe
 import { PresetHeaderReference } from '@/components/design-system/PresetHeaderReference';
 import { LandingPulseReference } from '@/components/design-system/LandingPulseReference';
 import { PanelCrashCardReference } from '@/components/design-system/PanelCrashCardReference';
+import { TranslationNoticeReference } from '@/components/design-system/TranslationNoticeReference';
 import { ChipOptionsReference } from '@/components/design-system/ChipOptionsReference';
 import { CodeCardReference } from '@/components/design-system/CodeCardReference';
 import { VariableMenuReference } from '@/components/design-system/VariableMenuReference';
 import { YouMarkReference } from '@/components/design-system/YouMarkReference';
 import { BodyLayoutReference } from '@/components/design-system/BodyLayoutReference';
+import { ModifierDisplayReference } from '@/components/design-system/ModifierDisplayReference';
 import { InventoryTabReference } from '@/components/design-system/InventoryTabReference';
 import { SegmentedMultiSelectReference } from '@/components/design-system/SegmentedMultiSelectReference';
 import { CollapsingSegmentedReference } from '@/components/design-system/CollapsingSegmentedReference';
@@ -35,7 +39,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FieldError, Hint, Meta } from '@/components/ui/typography';
 import { FONT_OPTIONS, SYSTEM_FONT_STACK, fontSizeAdjust } from '@/contexts/settingsDefaults';
 import type { ParagraphLimit } from '@/lib/outputLength';
-import { SETTINGS_OPTIONS } from '@/components/modals/settingsCopy';
+import { settingsOptions } from '@/components/modals/settingsCopy';
 import { optionRowCopy, rowCopy } from '@/components/modals/settingsRowCopy';
 import { DisplaySettingsSection } from '@/components/modals/DisplaySettingsSection';
 import { OutputSettingsSection } from '@/components/modals/OutputSettingsSection';
@@ -158,12 +162,12 @@ function StateReference() {
           <Row htmlFor="reference-model-name" {...rowCopy('modelName')}>
             <Input id="reference-model-name" value={modelName} onChange={(event) => setModelName(event.target.value)} />
           </Row>
-          <Row top {...optionRowCopy('paragraphLimit', SETTINGS_OPTIONS.paragraphLimit.find((option) => option.value === paragraphLimit))}>
+          <Row top {...optionRowCopy('paragraphLimit', settingsOptions().paragraphLimit.find((option) => option.value === paragraphLimit))}>
             <OptionSwitcher
               ariaLabel="Paragraph Limit"
               value={paragraphLimit}
               onChange={setParagraphLimit}
-              options={SETTINGS_OPTIONS.paragraphLimit}
+              options={settingsOptions().paragraphLimit}
             />
           </Row>
           <Row label="Color" htmlFor="reference-color" hint="Accepts 6-digit hex values only">
@@ -506,10 +510,28 @@ const DESIGN_SYSTEM_REFERENCES: readonly ReferenceDefinition[] = [
     Component: ConnectionFieldsReference,
   },
   {
+    id: 'requirement-rows',
+    label: 'Requirement Rows',
+    description: 'Requirements read as sentences, with what an empty list means beside the add control',
+    Component: RequirementRowsReference,
+  },
+  {
     id: 'routine-sentences',
     label: 'Routine Sentences',
     description: 'A schedule read as sentences whose parts open their own editors',
     Component: RoutineSentenceReference,
+  },
+  {
+    id: 'modifier-sentences',
+    label: 'Modifier Sentences',
+    description: 'An item’s Modifiers read as sentences, grouped by When, with an Add menu at the end',
+    Component: ModifierSentencesReference,
+  },
+  {
+    id: 'quiet-trash-button',
+    label: 'Quiet Trash Button',
+    description: 'A row’s delete control with no outline, whose icon turns destructive on hover',
+    Component: QuietTrashButtonReference,
   },
   {
     id: 'formaquestion',
@@ -602,10 +624,22 @@ const DESIGN_SYSTEM_REFERENCES: readonly ReferenceDefinition[] = [
     Component: BodyLayoutReference,
   },
   {
+    id: 'modifier-display',
+    label: 'Modifier Display',
+    description: 'What acts on a stat, trait or Body, the Effects tab, and the callout when something applies',
+    Component: ModifierDisplayReference,
+  },
+  {
     id: 'paired-tiles',
     label: 'Paired Tiles',
     description: 'What’s New highlights: big changes with an accent edge and icon, each beside a related change',
     Component: WhatsNewTilesReference,
+  },
+  {
+    id: 'translation-notice',
+    label: 'New-Translation Notice',
+    description: 'The one-time main menu card for a language people have reviewed under half of',
+    Component: TranslationNoticeReference,
   },
 ];
 

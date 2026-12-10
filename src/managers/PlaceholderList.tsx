@@ -1,6 +1,8 @@
 import { createElement, useMemo, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { formatList } from '@/i18n/formatLocale';
 import { Link2, ArrowUpFromLine, CornerDownRight } from 'lucide-react';
-import { BlueprintIcon, GroupIcon } from '@/lib/elementIcons';
+import { BlueprintIcon } from '@/lib/elementIcons';
 import { OWNER_ICONS } from '@/components/prompt/OwnerHeading';
 import { removePlaceholderGroup } from '@/lib/placeholderGroups';
 import { blueprintMoveRefusal, copyName, type BlueprintRefusal } from '@/lib/placeholderBlueprints';
@@ -24,6 +26,7 @@ import { usePlaceholderRowActions } from './usePlaceholderRowActions';
 import { SortableTree, type SortableTreeAdapter } from './SortableTree';
 import type { TreeCollapse } from '@/components/treeCollapse';
 import { chipInput } from './chipInput';
+import { childCounts, organizingGroupRow } from './organizingGroupRow';
 
 /**
  * The Placeholders tab's tree. A value that is exactly one chip nests what it names, so the list already
@@ -49,6 +52,7 @@ const PlaceholderList = ({ selectedId, onSelect, openDuplicate, collapse }: {
   /** The host's collapsed groups, which outlive the tree. */
   collapse?: TreeCollapse;
 }) => {
+  const { t } = useTranslation('editor');
   const { placeholders, setPlaceholders, placedIds, lists, setLists, scope } = usePlaceholderStore();
   const world = useGameDataOptional();
   // The last move across the Blueprints edge that was refused, and whether it was the group's removal.
@@ -75,6 +79,7 @@ const PlaceholderList = ({ selectedId, onSelect, openDuplicate, collapse }: {
     () => new Set(nodes.map((r) => r.parentId).filter((id): id is string => id !== null)),
     [nodes],
   );
+  const counts = useMemo(() => childCounts(nodes.map((r) => r.parentId)), [nodes]);
   const usedByMap = useMemo(() => placeholderUsedByMap(placeholders), [placeholders]);
 
   const onDrop = (activeId: string, overId: string, offsetLeft: number, collapsed: Set<string>) => {
@@ -99,7 +104,7 @@ const PlaceholderList = ({ selectedId, onSelect, openDuplicate, collapse }: {
     rowDeps: [scope],
     rowInputs: (node) => {
       if (node.kind === 'owner') return [chipInput(placeholders, node.owner.name)];
-      if (node.kind !== 'placeholder') return [];
+      if (node.kind !== 'placeholder') return [counts.get(node.id)];
       const { copy, removeBlocked } = rowRules(node);
       const usedBy = node.holderId === null ? usedByMap.get(node.placeholder.id) : undefined;
       return [
@@ -122,11 +127,11 @@ const PlaceholderList = ({ selectedId, onSelect, openDuplicate, collapse }: {
       if (node.kind === 'group' && node.group.system === 'blueprints') {
         return {
           lead: 'chevron',
-          collapseLabels: ['Expand group', 'Collapse group'],
+          collapseLabels: [t(($) => $.editor.placeholderList.expandGroup), t(($) => $.editor.placeholderList.collapseGroup)],
           icon: <BlueprintIcon className="h-4 w-4 shrink-0" aria-hidden />,
           label: node.group.name,
           labelClass: 'font-medium',
-          removeTitle: 'Remove Blueprints',
+          removeTitle: t(($) => $.editor.placeholderList.removeBlueprints),
           remove: () => {
             if (!lists) return;
             const next = removePlaceholderGroup(lists.placeholderGroups ?? [], lists.placeholders ?? [], node.id);
@@ -135,32 +140,19 @@ const PlaceholderList = ({ selectedId, onSelect, openDuplicate, collapse }: {
           },
         };
       }
-      if (node.kind === 'group') {
-        // A folder over shared rows: deleting it lifts what it holds to its parent. Nothing to duplicate,
-        // since a copy of the placeholders inside would need re-minting nobody asked for.
-        return {
-          lead: 'chevron',
-          collapseLabels: ['Expand group', 'Collapse group'],
-          icon: <GroupIcon className="h-4 w-4 shrink-0" />,
-          label: node.group.name,
-          labelClass: 'font-medium',
-          remove: () => {
-            if (!lists || !setLists) return;
-            const next = removePlaceholderGroup(lists.placeholderGroups ?? [], lists.placeholders ?? [], node.id);
-            setLists({ placeholders: next.placeholders, entities: lists.entities ?? [], items: lists.items ?? [], dictionaries: lists.dictionaries ?? [], placeholderGroups: next.groups });
-            if (selectedId === node.id) onSelect(null);
-          },
-        };
-      }
+      if (node.kind === 'group') return { ...organizingGroupRow(counts.get(node.id) ?? 0), label: node.group.name };
       if (node.kind === 'owner') {
         // Read off the entity or book, so it is not a row an author can rename, delete or drag; selecting
         // it opens where the owner itself is edited.
         return {
           lead: 'chevron',
-          collapseLabels: [`Expand ${node.owner.name}`, `Collapse ${node.owner.name}`],
+          collapseLabels: [
+            t(($) => $.editor.placeholderList.expandOwner, { name: node.owner.name }),
+            t(($) => $.editor.placeholderList.collapseOwner, { name: node.owner.name }),
+          ],
           icon: createElement(OWNER_ICONS[node.owner.kind], { className: 'h-4 w-4 shrink-0' }),
           label: <PlaceholderText text={node.owner.name} placeholders={placeholders} />,
-          labelClass: 'font-medium',
+          heading: 'icon',
           fixed: true,
         };
       }
@@ -177,7 +169,7 @@ const PlaceholderList = ({ selectedId, onSelect, openDuplicate, collapse }: {
         <Tip tip={tip} labelsChild={false}>
           <button
             type="button"
-            aria-label={`Open ${to === placeholder.id ? placeholder.name : blueprintName}`}
+            aria-label={t(($) => $.editor.placeholderList.openNamed, { name: to === placeholder.id ? placeholder.name : blueprintName })}
             onClick={(e) => { e.stopPropagation(); select(to); }}
             className="shrink-0 px-0.5"
           >
@@ -187,32 +179,42 @@ const PlaceholderList = ({ selectedId, onSelect, openDuplicate, collapse }: {
       );
       const copyGlyph = <Link2 className="h-3.5 w-3.5 opacity-50" />;
       return {
-        // Every placeholder can hold another, so a row holding none reserves the slot for alignment.
-        lead: parentRowIds.has(node.id) ? 'chevron' : 'spacer',
-        collapseLabels: ['Expand nested placeholders', 'Collapse nested placeholders'],
-        icon: shared ? jump(placeholder.id, `Shared, opens ${placeholder.name}`, <CornerDownRight className="h-3.5 w-3.5" />)
+        lead: parentRowIds.has(node.id) ? 'chevron' : 'none',
+        collapseLabels: [t(($) => $.editor.placeholderList.expandNested), t(($) => $.editor.placeholderList.collapseNested)],
+        icon: shared ? jump(placeholder.id, t(($) => $.editor.placeholderList.sharedOpens, { name: placeholder.name }), <CornerDownRight className="h-3.5 w-3.5" />)
           // A scoped list holds no blueprint row to open.
-          : copyOwner && blueprint && !scope ? jump(blueprint.id, `Copy of ${blueprintName}, opens it${untouchedCopy ? '' : '. Modified for this entity'}`, copyGlyph)
+          : copyOwner && blueprint && !scope ? jump(
+            blueprint.id,
+            untouchedCopy
+              ? t(($) => $.editor.placeholderList.copyOfOpens, { name: blueprintName })
+              : t(($) => $.editor.placeholderList.copyOfOpensModified, { name: blueprintName }),
+            copyGlyph,
+          )
           : copyOwner ? (
-            <Tip tip={`Copy of ${blueprintName}${untouchedCopy ? '' : '. Modified for this entity'}`} labelsChild={false}>
-              <span className="shrink-0 px-0.5" aria-label="Copy">{copyGlyph}</span>
+            <Tip
+              tip={untouchedCopy
+                ? t(($) => $.editor.placeholderList.copyOf, { name: blueprintName })
+                : t(($) => $.editor.placeholderList.copyOfModified, { name: blueprintName })}
+              labelsChild={false}
+            >
+              <span className="shrink-0 px-0.5" aria-label={t(($) => $.editor.placeholderList.copy)}>{copyGlyph}</span>
             </Tip>
           ) : undefined,
-        overridden: copyOwner && !untouchedCopy ? 'Modified for this entity' : undefined,
+        overridden: copyOwner && !untouchedCopy ? t(($) => $.editor.placeholderList.modifiedForEntity) : undefined,
         // A copy reads as its owner's, named after its blueprint live.
         label: copyOwner
           ? <PlaceholderText text={copyName(copyOwner.name, blueprint?.name ?? placeholder.name)} placeholders={placeholders} />
           : placeholder.name,
-        meta: usedBy ? `Used by ${usedBy.count}` : undefined,
-        metaTitle: usedBy ? `Held as a value of ${usedBy.names.join(', ')}` : undefined,
+        meta: usedBy ? t(($) => $.editor.placeholderList.usedBy, { value: usedBy.count }) : undefined,
+        metaTitle: usedBy ? t(($) => $.editor.placeholderList.heldAsValueOf, { names: formatList(usedBy.names, 'unit') }) : undefined,
         actions: shared || holderId === null ? undefined : [{
           icon: <ArrowUpFromLine className="h-4 w-4" />,
-          title: 'Promote To Top Level',
+          title: t(($) => $.editor.placeholderList.promoteToTopLevel),
           onClick: () => setPlaceholders((prev) => promotePlaceholder(prev, placeholder.id)),
         }],
         // The affordance has to say what it does: a shared row's X unhooks the reference, and only an
         // owned or top-level row's deletes anything.
-        removeTitle: shared && holderId !== null ? 'Remove Reference' : 'Delete',
+        removeTitle: shared && holderId !== null ? t(($) => $.editor.placeholderList.removeReference) : t(($) => $.editor.placeholderList.delete),
         remove,
         removeBlocked,
         duplicate,

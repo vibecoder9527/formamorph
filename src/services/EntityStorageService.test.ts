@@ -50,7 +50,7 @@ describe('EntityStorageService', () => {
     const stored = {
       id: 'e1', name: 'Mara',
       stats: [{ id: 's', name: 'Mood', type: 'number', description: '', min: 0, max: 1, regen: 0, descriptors: [], scripts: [{ id: 'a', timing: 'after', code }] }],
-      traits: [{ id: 't', name: 'Shy', statChanges: [], scripts: [{ id: 'b', timing: 'after', code }] }],
+      traits: [{ id: 't', name: 'Shy', modifiers: [], scripts: [{ id: 'b', timing: 'after', code }] }],
     } as unknown as StoredEntityRecord['data'];
     await EntityStorageService.storeEntity({ id: 'e1', name: 'Mara', data: stored });
     const read = await EntityStorageService.getEntityData('e1');
@@ -63,7 +63,7 @@ describe('EntityStorageService', () => {
     // The flat list is what 3.2.x stored; the record type no longer allows it.
     const flat = {
       id: 'e1', name: 'Mara',
-      traits: [{ id: 't-oath', name: 'Oath', statChanges: [], requires: [paladin, { kind: 'playingAs', id: 'aldric' }] }],
+      traits: [{ id: 't-oath', name: 'Oath', modifiers: [], requires: [paladin, { kind: 'playingAs', id: 'aldric' }] }],
       traitLinks: [{
         id: 'l', originalId: 'smite', kind: 'trait', originalName: 'Smite', groupId: null,
         overrides: { smite: { requires: { value: [paladin], blueprint: [] } } },
@@ -80,7 +80,7 @@ describe('EntityStorageService', () => {
     const old = (bearer: object) => ({ kind: 'trait', id: 'w-paladin', bearer });
     const stored = {
       id: 'e1', name: 'Mara',
-      traits: [{ id: 't-oath', name: 'Oath', statChanges: [], requires: [{ all: [old(ash), old({ kind: 'you' })] }] }],
+      traits: [{ id: 't-oath', name: 'Oath', modifiers: [], requires: [{ all: [old(ash), old({ kind: 'you' })] }] }],
       traitLinks: [{
         id: 'l', originalId: 'smite', kind: 'trait', originalName: 'Smite', groupId: null,
         overrides: { smite: { requires: { value: [{ all: [old(ash)] }], blueprint: [] } } },
@@ -93,23 +93,13 @@ describe('EntityStorageService', () => {
     expect(read.traitLinks![0].overrides!.smite.requires).toEqual({ value: [{ all: [owned(ash)] }], blueprint: [] });
   });
 
-  it('reads a character stored with `player` row targets as `global`, and keeps a stored owner (Q5, Q19)', async () => {
+  it('keeps a stored owner on a trait requirement', async () => {
     const owner = { kind: 'entity', id: 'w-ash', name: 'Ash' };
-    const stored = {
-      id: 'e1', name: 'Mara',
-      traits: [{ id: 't-oath', name: 'Oath', requires: [{ all: [{ kind: 'trait', id: 'w-brave', owner }] }],
-        statChanges: [{ statId: 'rage', value: 2, target: 'player' }], statToggles: [{ statId: 'rage', enabled: false, target: 'player' }] }],
-      traitLinks: [{
-        id: 'l', originalId: 'smite', kind: 'trait', originalName: 'Smite', groupId: null,
-        overrides: { smite: { statChanges: { value: [{ statId: 'rage', value: 1, target: 'player' }], blueprint: [] } } },
-      }],
-    } as unknown as StoredEntityRecord['data'];
+    const requires = [{ all: [{ kind: 'trait', id: 'w-brave', owner }] }];
+    const stored = { id: 'e1', name: 'Mara', traits: [{ id: 't-oath', name: 'Oath', requires }] } as unknown as StoredEntityRecord['data'];
     await EntityStorageService.storeEntity({ id: 'e1', name: 'Mara', data: stored });
     const read = await EntityStorageService.getEntityData('e1');
-    expect(read.traits![0].statChanges).toEqual([{ statId: 'rage', value: 2, target: 'global' }]);
-    expect(read.traits![0].statToggles).toEqual([{ statId: 'rage', enabled: false, target: 'global' }]);
-    expect(read.traitLinks![0].overrides!.smite.statChanges).toEqual({ value: [{ statId: 'rage', value: 1, target: 'global' }], blueprint: [] });
-    expect(read.traits![0].requires).toEqual([{ all: [{ kind: 'trait', id: 'w-brave', owner }] }]);
+    expect(read.traits![0].requires).toEqual(requires);
   });
 
   it('reads a stat’s two code boxes as scripts, and keeps a link’s box override for the world that binds it', async () => {

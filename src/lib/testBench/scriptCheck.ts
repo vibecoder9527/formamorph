@@ -9,40 +9,53 @@
  */
 import type { StatCodeFailure, StatCodeResult } from '@/lib/statCodeExecutor';
 import { allPlaceholders } from '@/lib/placeholderHomes';
-import { SAMPLE_SENTENCE, sampleTurn } from '@/lib/scriptTestSamples';
+import { SAMPLE_SENTENCE } from '@/lib/scriptTestSamples';
 import { askedBy, type ScriptPromptHost } from '@/lib/scriptPrompts';
 import {
   ruleScripts, scriptFinding, scriptTreeWorldOf, SCRIPT_EXECUTION, SCRIPT_UNKNOWN_NAME, type Finding, type FindingItem, type RuleWorld,
 } from './rules';
 import { boxHomeOf } from '@/lib/codeBoxOwner';
-import { authoringStateOf, openingHomeOf, type OpeningPersona } from '@/lib/openingState';
+import { openingHomeOf, type OpeningPersona } from '@/lib/openingState';
 import { snapshotOf, type SandboxSnapshot, type UnitHome } from '@/lib/sandboxSnapshot';
-import { drawnOpeningSourcesOf, withDrawnOpening, type OpeningKey } from '@/lib/drawnOpening';
+import type { OpeningKey } from '@/lib/drawnOpening';
+import { formatList } from '@/i18n/formatLocale';
+import { i18n } from '@/i18n/instance';
 import { SCRIPT_TIMINGS } from '@/lib/scripts';
-import { turnOneClock, type RunTiming } from '@/lib/statCodeTiming';
-import { afterScript, chainSnapshotOf, playedScripts, stateInventory, type SandboxState, type StatCodeTurn } from '@/lib/statCodeTurn';
-import { runRowKeys, runRowPlace } from '@/lib/worldScripts';
-import type { Script, ScriptTiming } from '@/types';
+import type { RunTiming } from '@/lib/statCodeTiming';
+import { afterScript, chainSnapshotOf, checkWalkOf, playedScripts } from '@/lib/statCodeTurn';
+import { turnOneTurn } from '@/lib/turnPipeline/turnOneRead';
+import { runRowPlace } from '@/lib/worldScripts';
+import type { Script } from '@/types';
 
 export { SCRIPT_EXECUTION, SCRIPT_UNKNOWN_NAME } from './rules';
 
-/** How a run failed, in the author's words. */
-const FAILURE: Record<StatCodeFailure, string> = {
-  timeout: 'times out and never finishes',
-  'non-number': 'doesn’t return a number',
-  throw: 'throws when it runs',
-  'bad-write': 'writes a placeholder or trait a value of the wrong type',
-  canceled: 'asked the player and the prompt was closed',
-};
+/** What a failed run leaves behind: a During AI Output sentence passes unchanged (Q22); a stat script keeps a
+ *  value; a trait or world script, which sets no value, changes nothing. */
+type LeftBehind = 'output' | 'stat' | 'other';
 
-/** What a stat script's failure leaves behind. */
-const STAT_LEFT: Record<StatCodeFailure, string> = {
-  timeout: 'so the stat keeps its value',
-  'non-number': 'so the stat keeps its manual value',
-  throw: 'so the stat keeps its manual value',
-  'bad-write': 'so the run’s writes are ignored',
-  canceled: 'so the run’s writes are ignored',
-};
+/** How a run failed and what that leaves behind, in the author's words. */
+function failureText(ref: string, kind: StatCodeFailure, left: LeftBehind): string {
+  switch (kind) {
+    case 'timeout':
+      if (left === 'output') return i18n.t(($) => $.editor.bench.scriptCheck.failure.timeout.output, { ref });
+      if (left === 'stat') return i18n.t(($) => $.editor.bench.scriptCheck.failure.timeout.stat, { ref });
+      return i18n.t(($) => $.editor.bench.scriptCheck.failure.timeout.other, { ref });
+    case 'non-number':
+      if (left === 'output') return i18n.t(($) => $.editor.bench.scriptCheck.failure.nonNumber.output, { ref });
+      if (left === 'stat') return i18n.t(($) => $.editor.bench.scriptCheck.failure.nonNumber.stat, { ref });
+      return i18n.t(($) => $.editor.bench.scriptCheck.failure.nonNumber.other, { ref });
+    case 'throw':
+      if (left === 'output') return i18n.t(($) => $.editor.bench.scriptCheck.failure.throw.output, { ref });
+      if (left === 'stat') return i18n.t(($) => $.editor.bench.scriptCheck.failure.throw.stat, { ref });
+      return i18n.t(($) => $.editor.bench.scriptCheck.failure.throw.other, { ref });
+    case 'bad-write':
+      if (left === 'output') return i18n.t(($) => $.editor.bench.scriptCheck.failure.badWrite.output, { ref });
+      return i18n.t(($) => $.editor.bench.scriptCheck.failure.badWrite.other, { ref });
+    case 'canceled':
+      if (left === 'output') return i18n.t(($) => $.editor.bench.scriptCheck.failure.canceled.output, { ref });
+      return i18n.t(($) => $.editor.bench.scriptCheck.failure.canceled.other, { ref });
+  }
+}
 
 /** One script the check runs, named as its row names it. */
 type ScriptUnit = {
@@ -58,35 +71,52 @@ type ScriptUnit = {
   item: FindingItem;
 };
 
-/** What a failure leaves behind: a During AI Output sentence passes unchanged (Q22); a trait or world script,
- *  which sets no value, changes nothing. */
-const leftBehind = ({ script, home }: ScriptUnit, kind: StatCodeFailure) => (script.timing === 'output'
-  ? 'so its sentence passes unchanged' : 'stat' in home ? STAT_LEFT[kind] : 'so the run’s writes are ignored');
+const leftBehind = ({ script, home }: ScriptUnit): LeftBehind =>
+  (script.timing === 'output' ? 'output' : 'stat' in home ? 'stat' : 'other');
 
-const quote = (name: string) => `“${name}”`;
-const quoteAll = (names: readonly string[]) => names.map(quote).join(', ');
+const quoteAll = (names: readonly string[]) =>
+  formatList(names.map((text) => i18n.t(($) => $.editor.bench.quoted, { text })), 'unit');
 
-/** The names a run wrote that the world lacks, phrased for the row; null when every write applied. */
-function unknownNames({ unknownPlaceholders = [], unknownTraits = [] }: StatCodeResult): string | null {
-  const parts = [
-    ...(unknownPlaceholders.length ? [`no placeholder is named ${quoteAll(unknownPlaceholders)}`] : []),
-    ...(unknownTraits.length ? [`no trait is named ${quoteAll(unknownTraits)}`] : []),
-  ];
-  return parts.length ? parts.join(' and ') : null;
+/** The writes a run made to names the world lacks, as the row's first sentence; null when every write applied. */
+function unknownNames(ref: string, { unknownPlaceholders = [], unknownTraits = [] }: StatCodeResult): string | null {
+  const placeholders = quoteAll(unknownPlaceholders);
+  const traits = quoteAll(unknownTraits);
+  if (unknownPlaceholders.length && unknownTraits.length) {
+    return i18n.t(($) => $.editor.bench.scriptCheck.unknown.placeholdersAndTraits, { ref, placeholders, traits });
+  }
+  if (unknownPlaceholders.length) return i18n.t(($) => $.editor.bench.scriptCheck.unknown.placeholders, { ref, placeholders });
+  if (unknownTraits.length) return i18n.t(($) => $.editor.bench.scriptCheck.unknown.traits, { ref, traits });
+  return null;
 }
 
-/** The diary writes an open-cast run could not place, phrased for the row; null when there are none (Q2). */
-const diaryNames = ({ maybeDiary = [] }: StatCodeResult): string | null => {
+/** The diary writes an open-cast run could not place, as a sentence of the row; null when there are none (Q2).
+ *  `ref` names the script when the sentence leads the row; without it, the sentence adds to the one before. */
+const diaryNames = ({ maybeDiary = [] }: StatCodeResult, ref?: string): string | null => {
   if (!maybeDiary.length) return null;
-  const one = maybeDiary.length === 1;
-  return `a diary for ${quoteAll(maybeDiary)}, ${one ? 'a name' : 'names'} no entity has yet. ${one ? 'An entity with that name' : 'Entities with those names'} can appear during play.`;
+  const names = quoteAll(maybeDiary);
+  if (maybeDiary.length === 1) {
+    return ref === undefined
+      ? i18n.t(($) => $.editor.bench.scriptCheck.diary.alsoOne, { names })
+      : i18n.t(($) => $.editor.bench.scriptCheck.diary.one, { ref, names });
+  }
+  return ref === undefined
+    ? i18n.t(($) => $.editor.bench.scriptCheck.diary.alsoMany, { names })
+    : i18n.t(($) => $.editor.bench.scriptCheck.diary.many, { ref, names });
 };
 
-/** The memory names an empty-list run found no memory under, phrased for the row; null when there are none (Q25). */
-const memoryNames = ({ unknownMemories = [] }: StatCodeResult): string | null => {
+/** The memory names an empty-list run found no memory under, as a sentence of the row; null when there are none
+ *  (Q25). `ref` as for {@link diaryNames}. */
+const memoryNames = ({ unknownMemories = [] }: StatCodeResult, ref?: string): string | null => {
   if (!unknownMemories.length) return null;
-  const one = unknownMemories.length === 1;
-  return `to ${one ? 'the memory' : 'the memories'} ${quoteAll(unknownMemories)}, ${one ? 'a name' : 'names'} no memory has yet. A script can pin ${one ? 'it' : 'them'} during play.`;
+  const names = quoteAll(unknownMemories);
+  if (unknownMemories.length === 1) {
+    return ref === undefined
+      ? i18n.t(($) => $.editor.bench.scriptCheck.memory.alsoOne, { names })
+      : i18n.t(($) => $.editor.bench.scriptCheck.memory.one, { ref, names });
+  }
+  return ref === undefined
+    ? i18n.t(($) => $.editor.bench.scriptCheck.memory.alsoMany, { names })
+    : i18n.t(($) => $.editor.bench.scriptCheck.memory.many, { ref, names });
 };
 
 /** Every filled script in the world, in check order: the world's, then each stat's, then each trait's. A linked
@@ -110,43 +140,27 @@ export interface BenchRun {
   opening?: OpeningKey | null;
 }
 
-/** The Bench's state of `world` at turn one for a `timing` run: Test Code's clock and the authored enabled map. */
-const benchStateOf = (world: RuleWorld, timing: RunTiming, { persona, opening }: BenchRun): SandboxState => withDrawnOpening({
-  ...authoringStateOf(world, undefined, persona), clock: turnOneClock(timing), turn: sampleTurn(world.worldOverview, timing),
-  items: world.items ?? [], slots: world.slots ?? [],
-  ...(world.currencies?.length ? { money: { currencies: world.currencies, placements: world.placements ?? [] } } : {}),
-}, opening, drawnOpeningSourcesOf(world));
-
-/** The Bench's snapshot of `world` at turn one for a `timing` run: its state and the open cast, with no editor
- *  overlays (Q2, Q6). */
+/** The Bench's snapshot of `world` at turn one for a `timing` run: the Script Landing's assembly over the turn-one
+ *  read, and the open cast, with no editor overlays (Q2, Q6; Script Landing Q11). */
 export const benchSnapshotOf = (world: RuleWorld, timing: RunTiming, run: BenchRun = {}): SandboxSnapshot =>
-  snapshotOf(benchStateOf(world, timing, run), { openCast: true });
+  snapshotOf(turnOneTurn(world, timing, run).state, { openCast: true });
 
 /** What a run of `unit` reports, or null when it ran clean and every write named something. */
 function findingOf(unit: ScriptUnit, result: StatCodeResult): Finding | null {
   const { ref, item } = unit;
-  if (result.error) {
-    const kind = result.kind ?? 'throw';
-    return scriptFinding(SCRIPT_EXECUTION, `${ref} ${FAILURE[kind]}, ${leftBehind(unit, kind)}`, item);
+  if (result.error) return scriptFinding(SCRIPT_EXECUTION, failureText(ref, result.kind ?? 'throw', leftBehind(unit)), item);
+  const unknown = unknownNames(ref, result);
+  if (unknown) {
+    const also = [diaryNames(result), memoryNames(result)].filter((part) => part !== null);
+    const message = also.reduce((text, next) => i18n.t(($) => $.editor.bench.scriptCheck.thenAlso, { text, next }), unknown);
+    return scriptFinding(SCRIPT_UNKNOWN_NAME, message, item);
   }
-  const unknown = unknownNames(result);
-  const diary = diaryNames(result);
-  const ignored = `${ref} writes to unknown names. Writes ignored: ${unknown}`;
-  const named = memoryNames(result);
+  const diary = diaryNames(result, ref);
+  const named = memoryNames(result, diary === null ? ref : undefined);
   const maybes = [diary, named].filter((part) => part !== null);
-  if (unknown) return scriptFinding(SCRIPT_UNKNOWN_NAME, [ignored, ...maybes.map((part) => `It also writes ${part}`)].join('. '), item);
-  if (maybes.length) return scriptFinding(SCRIPT_UNKNOWN_NAME, maybes.map((part, i) => `${i ? 'It also writes' : `${ref} writes`} ${part}`).join(' '), item);
+  if (maybes.length) return scriptFinding(SCRIPT_UNKNOWN_NAME, maybes.join(' '), item);
   return null;
 }
-
-/** The turn a check walks one timing with, from the world at turn one. */
-const benchTurnOf = (world: RuleWorld, timing: ScriptTiming, run: BenchRun): StatCodeTurn => {
-  const state = benchStateOf(world, timing, run);
-  return {
-    state, timing, worldScripts: world.scripts, switchRowOrder: runRowKeys(scriptTreeWorldOf(world), 'switch'), inventory: stateInventory(state), previous: state.stats, asks: [], regenApplied: {},
-    statNameOf: (stat) => stat.name, traitNameOf: (trait) => trait.name,
-  };
-};
 
 /** A Blueprint box runs once under its own Owner, not under the first owner a play run reaches it through. */
 const isBlueprintHome = ({ kind }: UnitHome) => kind === 'blueprintStat' || kind === 'blueprintTrait';
@@ -170,12 +184,12 @@ export async function checkScripts(
     const placeOf = runRowPlace(treeWorld, timing);
     const rows = units.filter((unit) => unit.script.timing === timing).sort((a, b) => placeOf(a.key) - placeOf(b.key));
     if (!rows.length) continue;
-    let now = benchTurnOf(world, timing, run);
+    let walk = checkWalkOf(turnOneTurn(world, timing, run));
     let sentence = SAMPLE_SENTENCE;
     let choices: readonly string[] | undefined;
     for (const unit of rows) {
-      const played = playedScripts(now).get(unit.key);
-      const result = await chainSnapshotOf(now, { openCast: true }).run({
+      const played = playedScripts(walk.turn).get(unit.key);
+      const result = await chainSnapshotOf(walk.turn, { openCast: true }).run({
         // A script in play reads its own stat as the chain left it.
         home: played && !isBlueprintHome(unit.home) ? played.unit.home : unit.home, timing, code: unit.script.code,
         ...(prompts && { prompts: askedBy(prompts, unit.label) }),
@@ -185,7 +199,7 @@ export async function checkScripts(
       });
       found.set(unit, findingOf(unit, result));
       if (!played || result.error) continue;
-      now = afterScript(now, played, result);
+      walk = afterScript(walk, played, result);
       sentence = result.sentence ?? sentence;
       choices = result.choices ?? choices;
     }

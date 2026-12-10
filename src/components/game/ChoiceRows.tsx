@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Fragment } from 'react';
 import type { BubbleAction } from '@/lib/bubbleActions';
 import { CONTINUE_CHOICE, choiceWordCount } from '@/lib/choices';
@@ -27,8 +28,12 @@ export function ChoiceRows({ choices, showContinue, disabled, isSelected, contin
   choicePress: ChoicePress;
   actions: BubbleAction[];
 }) {
+  const { t } = useTranslation('play');
   const rows = showContinue ? [...choices, CONTINUE_CHOICE] : choices;
-  const reveal = useRowReveal(rows, choiceWordCount, stream);
+  // What each row shows; Continue stages its prompt copy and shows its catalog label.
+  const continueLabel = t(($) => $.play.choices.continueStory);
+  const shown = showContinue ? [...choices, continueLabel] : choices;
+  const reveal = useRowReveal(shown, choiceWordCount, stream);
   if (rows.length === 0 && actions.length === 0) return null;
   const actionButtons = actions.map((action) => (
     <BubbleActionButton key={action.key} action={action} className={showContinue ? 'h-auto w-10 rounded-none border-0' : undefined} />
@@ -48,7 +53,7 @@ export function ChoiceRows({ choices, showContinue, disabled, isSelected, contin
                 {isContinue && choices.length > 0 && (
                   <div className="mx-3 mt-2 mb-1.5 flex items-center gap-3 text-muted-foreground" style={reveal.row(index)} aria-hidden>
                     <span className="h-hairline flex-1 bg-border" />
-                    <span className="text-helper">or</span>
+                    <span className="text-helper">{t(($) => $.play.choices.or)}</span>
                     <span className="h-hairline flex-1 bg-border" />
                   </div>
                 )}
@@ -63,8 +68,8 @@ export function ChoiceRows({ choices, showContinue, disabled, isSelected, contin
                     {/* On the primary fill the dialogue color loses contrast, so a picked row's quotes inherit. */}
                     <span className="min-w-0 flex-1 break-words">
                       {!reveal.streaming && isContinue
-                        ? choice
-                        : <ChoiceText choice={choice} plainQuotes={selected} word={reveal.streaming ? (w) => reveal.word(index, w) : undefined} />}
+                        ? continueLabel
+                        : <ChoiceText choice={shown[index]} plainQuotes={selected} word={reveal.streaming ? (w) => reveal.word(index, w) : undefined} />}
                     </span>
                   </button>
                   {isContinue && actions.length > 0 && (

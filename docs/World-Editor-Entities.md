@@ -45,7 +45,7 @@ To add a copy of an entity from your library, select the **+** button, then **Ad
 
 > 💡 You can pick several files at once. A SillyTavern persona backup `.json` imports as personas.
 
-You can also import a card directly into a world. On the **Entities** tab, select the **+** button, then **Import Entity…**. Pick the file, keep or clear **Link through my library**, and select **Add Entity**. This route doesn't bring in the card's lorebook.
+You can also import a card directly into a world. On the **Entities** tab, select the **+** button, then **Import Entity…**. Pick the file, keep or clear **Link through my library**, and select **Add Entity**. This route doesn't bring in the card's lorebook. A warning names the lorebook.
 
 See [SillyTavern cards](#sillytavern-cards) for what each part of the card becomes.
 
@@ -71,7 +71,7 @@ Select an entity to open its panel.
 
 | Tab | Holds | Mode |
 |---|---|---|
-| **Profile** | **Name**, **Pronouns**, **Relationships**, the **Image** and the **Avatar** dropdown (**None**, **User's Default**, or an Avatar of the world; see [World Avatars](Avatars#world-avatars)). In Advanced mode, also **Aliases**, [**Stranger Name**](#stranger-name) beside **Name**, the **Persona** control, **Type**, **Image Tags**, the [**Sound**](#sound-slots) and the **3D Model**. | Simple and Advanced |
+| **Profile** | **Name**, **Pronouns**, **Relationships**, the **Image** and the **Avatar** dropdown (**None**, **User's Default**, or an Avatar of the world; see [World Avatars](Avatars#world-avatars)). In Advanced mode, also **Aliases**, [**Stranger Name**](#stranger-name) beside **Name**, **Quote Color** (the color of this entity's quotes in the narration; **Auto** picks one), the **Persona** control, **Type**, **Image Tags**, the [**Sound**](#sound-slots) and the **3D Model**. | Simple and Advanced |
 | **Descriptions** | **Player-Facing Description** and **AI-Facing Description**. In Advanced mode, also [**Stranger Description**](#stranger-description) under **Player-Facing Description**, and **AI-Facing Summary**. | Simple and Advanced |
 | **Items** | The entity's [Starting Items](World-Editor-Items#starting-items) | Simple and Advanced |
 | **Presence** | When the entity is on ([Enabled](#enabled)), its [Routines](#routines), where it starts, its daily [schedule](#the-schedule), and where the AI knows of it ([Known In](#known-in)) | Simple and Advanced |
@@ -115,14 +115,14 @@ Until the player meets an entity with a **Stranger Name**, the map shows it unde
 ### Routines
 <!-- keywords: routine, add routine, requires, move earlier, move later, delete routine, behaves differently, second schedule -->
 
-An entity can have more than one Routine. Each Routine has its own starts and schedules, its own **Can Also Go**, and its own **Requires** rows. In play, the first Routine whose **Requires** holds applies.
+An entity can have more than one Routine. Each Routine has its own starts and schedules, its own **Can Also Go**, and its own **Requires** field. In play, the first Routine whose **Requires** holds applies.
 
 - ➕ **Add Routine** adds a Routine with no starts. With one Routine and no gate, the tab shows only this button above the starts.
 - 👆 The **Routines** list shows each Routine's name and when it applies. Click a row to show that Routine. Its **Name** and **Requires** come next, then its starts and schedule, then **Can Also Go**.
 - ✏️ Type in **Name** to rename it. A blank name shows as *Routine 2*, *Routine 3* and so on.
 - ↕️ Each row's **Move Earlier** and **Move Later** buttons change the order. When more than one Routine's **Requires** holds, the earliest applies.
 - 🗑 Each row's **Delete Routine** button removes that Routine. The last Routine can't be deleted.
-- 🔐 **Requires** takes rows of conditions, the same kind **Enabled** uses. The Routine applies while any row holds. With no rows, it always applies. A condition with no owner checks this entity.
+- 🔐 **Requires** takes requirements, the same kind **Enabled** uses. The Routine applies while any requirement is met. With no requirements, it always applies. A condition with no owner checks this entity.
 - ⚠️ A Routine with no starts shows a warning, because it never applies.
 
 Switching **Placement** keeps every Routine. Deleting a location removes it from every Routine.
@@ -197,7 +197,7 @@ Each Routine has its own **Can Also Go**. With two or more Routines, it sits und
 ### Enabled
 <!-- keywords: enabled, turn an entity off, hide an entity, appear later, disappear, gate, only exists when -->
 
-**Enabled** decides when the entity is on. Add rows of conditions, the same kind a trait's **Requires** uses. The entity is on while any row holds. With no rows, it's always on.
+**Enabled** decides when the entity is on. Add requirements, the same kind a trait's **Requires** uses. The entity is on while any requirement is met. With no requirements, it's always on.
 
 - 🙈 **While it's off,** the player and the AI never see it: not in the scene, on the map, in lists or in what the AI reads. Scripts can't find it by name.
 - ⏸️ **It pauses.** Its stats, regen, traits, scripts and schedule stop where they are. When it turns back on, it picks up from there, in the same place.
@@ -205,7 +205,7 @@ Each Routine has its own **Can Also Go**. With two or more Routines, it sits und
 - 👤 **A condition with no owner** checks this entity's own traits, stats and items.
 - 🎭 **The character the player plays** is always on.
 
-⚠️ If every condition checks only this entity's own traits or stats, a warning shows under the rows. Those pause while the entity is off, so once it turns off it can't turn back on. Add a condition on something else, such as a World Option, a global stat or the time of day.
+⚠️ If every condition checks only this entity's own traits or stats, a warning shows under the requirements. Those pause while the entity is off, so once it turns off it can't turn back on. Add a condition on something else, such as a World Option, a global stat or the time of day.
 
 ### Known In
 
@@ -504,7 +504,7 @@ A **Visibility rule** makes an image show only in the right state. Give the woun
 - During a game, the entity shows the **first image that is visible**, counting from the left.
 - An entity with an Avatar or a 3D model shows that first, unless the player picks another default view. Its image is then behind the **View Image** button.
 
-The rule uses the same [requirement rows](World-Editor-Traits#requirements) as a trait's **Requires** field, including [stat conditions](World-Editor-Traits#stat-conditions) and [time conditions](World-Editor-Traits#time-conditions). Give a night portrait the rule *night*, and it shows only at night.
+The rule uses the same [requirements](World-Editor-Traits#requirements) as a trait's **Requires** field, including [stat conditions](World-Editor-Traits#stat-conditions) and [time conditions](World-Editor-Traits#time-conditions). Give a night portrait the rule *night*, and it shows only at night.
 
 ### How to add a rule
 <!-- keywords: eye button on image, add visibility rule, edit rule, shown while, badge on image, eye badge -->
@@ -512,9 +512,9 @@ The rule uses the same [requirement rows](World-Editor-Traits#requirements) as a
 1. Select the entity, then open its **Profile** tab.
 2. Select the image's thumbnail, then select the eye button on the top-right corner of the large image.
 3. Select **Add a requirement…**, then pick a trait, a stat, **Time of Day**, **Weather** (while the world allows two or more kinds), or a persona under **Playing As**.
-4. Select **and…** at the end of the sentence to add a condition to the same row. Select **or…** to add a row.
+4. Select **and…** at the end of the sentence to add a condition to the same requirement. Select **or…** to add another requirement.
 
-An image shows while **any one row** holds. A row holds when **all** its conditions hold.
+An image shows while **any one requirement** is met. A requirement is met when **all** its conditions hold.
 
 A thumbnail with a rule carries an eye badge, and its eye button is highlighted. The eye button's tooltip reads the rule: *Shown while Health < 20% and not Healed*.
 
@@ -558,18 +558,43 @@ The narrator never sees the images or their rules.
 > 💡 **Locations have rules too.** A location's background images take the same rules. There, a condition with no owner reads the persona. See [Background Visibility rules](World-Editor-Locations#background-visibility-rules).
 
 ## SillyTavern cards
-<!-- keywords: field mapping, what converts, card fields, alternate greetings, example dialogue, v2 spec, user tag, char tag -->
+<!-- keywords: field mapping, what converts, card fields, alternate greetings, group greetings, example dialogue, character's note, nickname, creator notes, system prompt, dropped fields, warning, v2 spec, v3 spec, user tag, char tag, bot tag -->
 
-Import a SillyTavern PNG or JSON card, and it becomes an entity. The card's description, personality and scenario become the **AI-Facing Description**. Its creator becomes the **Author** and its tags the **Tags**. Example dialogue, creator notes, the system prompt and post-history instructions don't come in. The card's greetings become [Entity Openings](World-Editor-Openings#entity-openings):
+Import a SillyTavern PNG or JSON card, and it becomes an entity. Its creator becomes the **Author** and its tags the **Tags**.
+
+The **AI-Facing Description** starts with the card's description. Each of these fields follows it under a label, in this order:
+
+| On the card | Label |
+|---|---|
+| Personality | **Personality** |
+| Scenario | **Scenario** |
+| Character's Note | **Character's Note**. Its depth and role don't apply. |
+| Example dialogue | **Example dialogue**. Each `<START>` line becomes a blank line. |
+
+The rest of the card maps like this:
 
 | On the card | Becomes |
 |---|---|
+| **Nickname** | One of the entity's **Aliases**, unless it matches the name |
 | **First message** | The entity's first Opening Narration |
-| Each **alternate greeting** | One more Opening Narration, in card order, at weight 1 |
+| Each **alternate greeting**, then each **group greeting** | One more [Entity Opening](World-Editor-Openings#entity-openings), as Opening Narration in card order, at weight 1 |
 | The name macro, `{{char}}` | The **Entity Name** chip, in the entity's description and openings. In the card's lorebook, the entity's name as plain text. |
 | The user macro, `{{user}}` | The [Persona Name chip](Persona-Authoring#the-persona-name-chip) |
+| The old macros `<BOT>`, `<CHAR>` and `<USER>` | The same chips, in the entity's description and openings |
 
-When these openings are in the draw, **Regenerate Narration** on page one shows another greeting, like a swipe in SillyTavern. A card with no first message and no alternate greetings imports with no openings.
+When these openings are in the draw, **Regenerate Narration** on page one shows another greeting, like a swipe in SillyTavern. A card with no greetings imports with no openings.
+
+### Card Fields That Don't Import
+
+Formamorph has no place for these fields:
+
+- `system_prompt` and `post_history_instructions`
+- `creator_notes` (`creatorcomment` on older cards)
+- `character_version`
+- `extensions.world` and `extensions.regex_scripts`
+- `extensions.talkativeness`, when it isn't 0.5
+
+When a card uses one, the import shows a warning. If only one file lost parts, the warning names the file and its fields. Select **View Details** to see each file's fields and copy their text.
 
 > 💡 **The Entity Name chip shows the entity's name, and it follows a rename.** Rename the entity, and its description and openings use the new name.
 

@@ -3,11 +3,12 @@
  * stores, the AppData snapshot and records through the desktop bridge, and the writes through the Backup &
  * Restore store targets.
  */
+import { i18n } from '@/i18n/instance';
 import type { SaveRecord } from '@/types';
 import { getAllReadable } from '@/lib/idb';
 import { libraryRevision } from '@/lib/linkedContent';
 import { STORE_TARGETS } from '@/lib/backupRestore';
-import { getAllSaveRecords, getOrder, getSaveRecord, putSaveRecord, setOrder } from '@/components/modals/dbUtils';
+import { getAllSaveRecords, getOrder, getSaveRecord, copySaveRecord, setOrder } from '@/components/modals/dbUtils';
 import { openWorldLibrary, readAllWorldMeta } from '@/lib/worldLibrary';
 import type { IdRecord } from '@/lib/backupIndex';
 import type { SaveMeta } from '@/lib/saveOrdering';
@@ -22,12 +23,15 @@ import { MERGE_KEYS } from './keys';
 
 type LibraryKey = typeof MERGE_KEYS.worlds | typeof MERGE_KEYS.entities | typeof MERGE_KEYS.dictionaries;
 
-const LABELS: Record<LibraryKey | typeof MERGE_KEYS.saves, string> = {
-  [MERGE_KEYS.worlds]: 'Worlds',
-  [MERGE_KEYS.saves]: 'Saves',
-  [MERGE_KEYS.entities]: 'Entities',
-  [MERGE_KEYS.dictionaries]: 'Dictionaries',
-};
+/** A library category's name, in the UI Language of the moment. */
+function labelOf(key: LibraryKey | typeof MERGE_KEYS.saves): string {
+  switch (key) {
+    case MERGE_KEYS.worlds: return i18n.t(($) => $.game.profileMergeCopy.worlds);
+    case MERGE_KEYS.saves: return i18n.t(($) => $.game.profileMergeCopy.saves);
+    case MERGE_KEYS.entities: return i18n.t(($) => $.game.profileMergeCopy.entities);
+    case MERGE_KEYS.dictionaries: return i18n.t(($) => $.game.profileMergeCopy.dictionaries);
+  }
+}
 
 interface Stamped {
   id: string;
@@ -68,7 +72,7 @@ const writeLibrary = (key: LibraryKey, record: IdRecord) => withDb(STORE_TARGETS
 function libraryCategory(bridge: ProfileMergeBridge, key: LibraryKey): MergeCategory {
   return {
     key,
-    label: LABELS[key],
+    label: labelOf(key),
     stamped: true,
     unit: 'items',
     target: () => (key === MERGE_KEYS.worlds ? worldTargets() : storeTargets(key)),
@@ -95,7 +99,7 @@ async function appendImportedSaves(added: MergeItem[]): Promise<void> {
 function savesCategory(bridge: ProfileMergeBridge): MergeCategory {
   return {
     key: MERGE_KEYS.saves,
-    label: LABELS.saves,
+    label: labelOf(MERGE_KEYS.saves),
     stamped: true,
     unit: 'items',
     target: async () => (await getAllSaveRecords()).map((record) => ({
@@ -108,7 +112,7 @@ function savesCategory(bridge: ProfileMergeBridge): MergeCategory {
     copy: async (item) => {
       // The AppData profile wrote this record as a SaveRecord; the read boundary migrates its shape on load.
       const record = (await readRecord(bridge, MERGE_KEYS.saves, item.id)) as unknown as SaveRecord;
-      await putSaveRecord(importedSave(record, await getSaveRecord(item.id)));
+      await copySaveRecord(importedSave(record, await getSaveRecord(item.id)));
     },
     finish: appendImportedSaves,
   };

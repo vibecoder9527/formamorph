@@ -19,7 +19,7 @@ import { serverEvent } from '@/test/serverEvents';
  */
 
 vi.mock('react-toastify', () => ({
-  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warn: vi.fn() },
+  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warn: vi.fn(), dismiss: vi.fn() },
   ToastContainer: () => null,
 }));
 
@@ -147,10 +147,10 @@ const stallAccountLookup = () => { readAccount = () => new Promise<Response>(() 
 
 const openCommunity = () => fireEvent.click(screen.getByRole('button', { name: /Community Creations/ }));
 const gate = () => screen.queryByRole('dialog', { name: /Adult Content Ahead/ });
-const browser = () => screen.queryByRole('dialog', { name: /Community Creations/ });
+const browser = () => screen.queryByRole('region', { name: 'Community Creations' });
 
 const submitLogin = () => {
-  fireEvent.change(screen.getByPlaceholderText('Enter your username'), { target: { value: 'alice' } });
+  fireEvent.change(screen.getByPlaceholderText('Enter your username or email'), { target: { value: 'alice' } });
   fireEvent.change(screen.getByPlaceholderText('Enter your password'), { target: { value: 'hunter22' } });
   fireEvent.click(screen.getByRole('button', { name: 'Login' }));
 };
@@ -225,7 +225,7 @@ describe('the account lookup at boot', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not check your answer');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
-    expect(await screen.findByRole('dialog', { name: /Community Creations/ })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Community Creations' })).toBeInTheDocument();
     expect(reads).toBe(2);
   });
 

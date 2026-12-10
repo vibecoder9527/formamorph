@@ -8,8 +8,8 @@ import { editorPromptRun } from './editorScriptPrompts';
 import type { Item, Stat, Trait } from '@/types';
 
 const health: Stat = { id: 'h', name: 'Health', type: 'number', description: '', min: 0, max: 100, value: 50, regen: 0, descriptors: [] };
-const brave: Trait = { id: 'b', name: 'Brave', statChanges: [], groupId: 'g' };
-const calm: Trait = { id: 'c', name: 'Calm', statChanges: [] };
+const brave: Trait = { id: 'b', name: 'Brave', modifiers: [], groupId: 'g' };
+const calm: Trait = { id: 'c', name: 'Calm', modifiers: [] };
 const world: StatCodeWorld = {
   // Calm sits first in the list but after Brave in the tree, whose group holds Brave and sits first.
   stats: [health], statGroups: [], traits: [calm, brave], traitGroups: [{ id: 'g', name: 'Mood', parentId: null }],
@@ -75,7 +75,7 @@ describe('Test Code on a When a Trait Switches script', () => {
 });
 
 describe('Test Code on an item script', () => {
-  const gem: Item = { id: 'gem', name: 'Gem', stackable: false, statEffects: [], traitEffects: [], equipRequires: [] };
+  const gem: Item = { id: 'gem', name: 'Gem', stackable: false, modifiers: [], equipRequires: [] };
   const home = { kind: 'item' as const, item: gem, where: { kind: 'you' as const } };
   const code = `
     if (self.name !== 'Gem' || instance.quantity !== 1 || instance.item !== 'Gem' || !persona.items.includes(instance)) throw new Error('instance');

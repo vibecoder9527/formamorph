@@ -4,6 +4,7 @@ import { encodePlaceholderToken } from '@/lib/placeholders';
 import type { World } from '@/types';
 import { renderPlaceholdersTab } from '@/test/placeholdersTabBench';
 import { panelWorld } from '@/test/panelBench';
+import { footerButton, footerButtons } from '@/test/detailFooter';
 
 /** The Placeholders tab's search rows: world rows by their chain, owned rows under their owner, and a copy as its tree row reads. */
 
@@ -42,7 +43,7 @@ const WORLD: World = panelWorld({
     { id: 'grain', name: 'Grain', ownerId: 'tone', values: [value('v-fine', 'fine')] },
   ],
   traitGroups: [{ id: 'tbp', name: 'Blueprints', parentId: null, system: 'blueprints' }],
-  traits: [{ id: 't-paladin', name: 'Paladin', statChanges: [], groupId: 'tbp', aiDescription: `Wears ${chip('garb')}.` }],
+  traits: [{ id: 't-paladin', name: 'Paladin', modifiers: [], groupId: 'tbp', aiDescription: `Wears ${chip('garb')}.` }],
   entities: [{
     id: 'molly', name: 'Molly', playerDescription: '', aiDescription: '', locations: [],
     // Molly links Paladin, whose text places the blueprint, so her copy is in use.
@@ -156,5 +157,30 @@ describe('the Placeholders tab search', () => {
 
     expect(ctx().placeholders.map((p) => p.name)).toContain('Tone (Copy)');
     expect(screen.getByDisplayValue('Tone (Copy)')).toBeInTheDocument();
+  });
+});
+
+describe('a placeholder folder panel footer', () => {
+  const openGroup = (name: string) => fireEvent.click(screen.getByText(name, { exact: true }));
+
+  it('offers Delete Group alone, which lifts what the folder held and closes the panel', () => {
+    const { ctx, selectedId } = openTab();
+    openGroup('Looks');
+    expect(footerButtons()).toEqual(['Delete Group']);
+    fireEvent.click(footerButton('Delete Group'));
+    expect(selectedId()).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(ctx().placeholderGroups.map((g) => g.id)).toEqual(['bp']);
+    expect(ctx().placeholders.find((p) => p.id === 'hair')).not.toHaveProperty('groupId');
+    expect(screen.queryByText('Group Name')).toBeNull();
+    expect(footerButtons()).toEqual([]);
+  });
+
+  it('draws nothing for the Blueprints group, whose row keeps its delete', () => {
+    openTab();
+    openGroup('Blueprints');
+    expect(screen.getByText('Group Name')).toBeInTheDocument();
+    expect(footerButtons()).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Remove Blueprints' })).toBeInTheDocument();
   });
 });

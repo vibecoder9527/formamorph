@@ -6,17 +6,20 @@ import path from 'path'
 import { readFileSync, realpathSync } from 'fs'
 import { createRequire } from 'module'
 import { releasedMinorChangelog } from './src/lib/docs/changelogSlice.ts'
-import { zhTwPlugin } from './scripts/zhTw.mjs'
+import { summaryVersion } from './src/lib/whatsNew/releaseKind.ts'
 import { recentChanges } from './scripts/recentChangesSlice.mjs'
 import { shipBundledWorlds } from './scripts/shipBundledWorlds.mjs'
 import { stripSeededWorlds } from './scripts/stripSeededWorlds.mjs'
 import { bundledWorldHashes } from './scripts/bundledWorldHashes.mjs'
 import { shipNotices } from './scripts/shipNotices.mjs'
 import { bundledAvatarCheck } from './scripts/bundledAvatarCheck.mjs'
+import { bundledWorldImportCheck } from './scripts/bundledWorldImportCheck.mjs'
 import { espeakCheck } from './scripts/espeakCheck.mjs'
 import { corefDevManifest } from './scripts/corefDevManifest.mjs'
 import { remoteOrtRuntime } from './scripts/remoteOrtRuntime.mjs'
 import { stashSourceMaps } from './scripts/stashSourceMaps.mjs'
+import { sharedCjs } from './scripts/sharedCjs.mjs'
+import { languageSummaryPlugin } from './scripts/catalog/languageSummaryPlugin.mjs'
 
 const pkg = JSON.parse(readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf-8'))
 // The ONNX runtime's dist folder, which its package exports do not expose (src/lib/embeddingWorker.ts).
@@ -35,6 +38,15 @@ const directSyncAppModules = {
   transformIndexHtml(html) {
     if (!syncAppOrigin) return html
     return html.replace(/src="(\/play\/(?:@vite\/client|src\/main\.tsx))"/g, `src="${syncAppOrigin}$1"`)
+  },
+}
+
+// The fs module cache keys a file by its own source, so a cached glob misses added and removed files.
+// Vitest skips only the literal `import.meta.glob(`, which a type argument (`glob<string>(`) slips past.
+const uncacheGlobImporters = {
+  name: 'uncache-glob-importers',
+  configureVitest({ defineCacheKeyGenerator }) {
+    defineCacheKeyGenerator(({ sourceCode }) => (/import\.meta\.glob\b/.test(sourceCode) ? false : undefined))
   },
 }
 
@@ -94,8 +106,9 @@ const docsIndexMarkdown = {
   },
 }
 
-// `virtual:whats-new-summary`: the installed version's Release Summary text, or null when the build has none.
-// Only that one file ships (src/components/whatsNew/WhatsNewHost.tsx).
+// `virtual:whats-new-summary`: the Release Summary text the installed version shows, or null when the build
+// has none. A Patch Release ships its Feature Release's file. Only that one file ships
+// (src/components/whatsNew/WhatsNewHost.tsx).
 const WHATS_NEW_ID = 'virtual:whats-new-summary'
 const whatsNewSummary = {
   name: 'whats-new-summary',
@@ -104,7 +117,7 @@ const whatsNewSummary = {
   },
   load(id) {
     if (id !== `\0${WHATS_NEW_ID}`) return null
-    const file = path.resolve(import.meta.dirname, 'docs/whats-new', `${pkg.version}.md`)
+    const file = path.resolve(import.meta.dirname, 'docs/whats-new', `${summaryVersion(pkg.version)}.md`)
     this.addWatchFile(file)
     let text = null
     try { text = readFileSync(file, 'utf-8') } catch { /* no summary for this version */ }
@@ -128,28 +141,11 @@ const whatsNewRecent = {
   },
 }
 
-// Pure CommonJS files that main and the renderer both load. Dev serves a .cjs raw, so wrap each as an ES
-// module with the names from its `module.exports = { ... }` statement.
-const SHARED_CJS = ['/electron/cacheTypes.cjs', '/electron/engineDevice.cjs']
-const sharedCjs = {
-  name: 'shared-cjs',
-  apply: 'serve',
-  enforce: 'pre',
-  transform(code, id) {
-    const file = SHARED_CJS.find((f) => id.split('?')[0].endsWith(f))
-    if (!file) return null
-    const names = /module\.exports\s*=\s*\{([^}]*)\}/.exec(code)?.[1].split(',').map((n) => n.trim()).filter(Boolean) ?? []
-    if (names.length === 0) this.error(`${file} must end in \`module.exports = { a, b }\``)
-    const exports = names.map((n) => `export const ${n} = shared.${n};`).join('\n')
-    return { moduleType: 'js', code: `const shared = (() => {\nconst module = { exports: {} };\n${code}\nreturn module.exports;\n})();\nexport default shared;\n${exports}\n` }
-  },
-}
-
 const shippedWorlds = shipBundledWorlds(import.meta.dirname)
 const notices = shipNotices(import.meta.dirname)
 
 export default defineConfig({
-  plugins: [zhTwPlugin(), react(), directSyncAppModules, holdUpdates, docsIndexMarkdown, whatsNewSummary, whatsNewRecent, sharedCjs, shippedWorlds, stripSeededWorlds(), bundledWorldHashes(shippedWorlds.api.shippedText), notices, stashSourceMaps(), bundledAvatarCheck(), espeakCheck(), corefDevManifest(import.meta.dirname), remoteOrtRuntime(ortDist, process.env.FORMAMORPH_BUILD === 'web')],
+  plugins: [react(), directSyncAppModules, holdUpdates, uncacheGlobImporters, docsIndexMarkdown, whatsNewSummary, whatsNewRecent, languageSummaryPlugin(import.meta.dirname), sharedCjs, shippedWorlds, stripSeededWorlds(), bundledWorldHashes(shippedWorlds.api.shippedText), notices, stashSourceMaps(), bundledAvatarCheck(), bundledWorldImportCheck(), espeakCheck(), corefDevManifest(import.meta.dirname), remoteOrtRuntime(ortDist, process.env.FORMAMORPH_BUILD === 'web')],
   cacheDir: process.env.E2E_SYNC_APP ? path.resolve(import.meta.dirname, 'node_modules/.vite-sync-app') : devCacheDir,
   base: './',
   // Maps for reading crash stacks; stashSourceMaps moves them out of the shipped output.
@@ -217,6 +213,7 @@ export default defineConfig({
               '**/GRAPH_REPORT.md',
               path.resolve(import.meta.dirname, '.claude/worktrees/**').replace(/\\/g, '/'),
               '**/.scratch/**',
+              '**/.stryker-tmp/**',
               '**/dist/**',
               '**/sourcemaps/**',
             ],
@@ -233,14 +230,18 @@ export default defineConfig({
       'package.json',
       'package-lock.json',
       'vite.config.js',
-      'scripts/zhTw.mjs',
       'src/lib/docs/changelogSlice.ts',
+      'src/lib/whatsNew/releaseKind.ts',
       'scripts/recentChangesSlice.mjs',
       'scripts/bundledAvatarCheck.mjs',
+      'scripts/bundledWorldImportCheck.mjs',
       'scripts/espeakCheck.mjs',
       'scripts/corefDevManifest.mjs',
       'scripts/remoteOrtRuntime.mjs',
       'scripts/stashSourceMaps.mjs',
+      'scripts/sharedCjs.mjs',
+      'scripts/catalog/languageSummaryPlugin.mjs',
+      'scripts/catalog/catalogTools.mjs',
       'scripts/shipBundledWorlds.mjs',
       'scripts/stripSeededWorlds.mjs',
       'scripts/shipNotices.mjs',
@@ -251,6 +252,8 @@ export default defineConfig({
       'scripts/stripWorldImages.mjs',
       'tsconfig*.json',
       '.env*',
+      // The shared setup loads it through a path the walk cannot follow.
+      'src/test/i18nSetup.ts',
     ].map((file) => path.resolve(import.meta.dirname, file).replace(/\\/g, '/')),
     css: false,
     // Vitest clears this folder when the lockfile hash differs, and its keys include the root, so checkouts can't share it.

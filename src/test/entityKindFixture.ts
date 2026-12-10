@@ -1,4 +1,5 @@
-import { PLAYER_START, type Entity, type EntityStart, type GameLocation, type PlayerStat, type Script } from '@/types';
+import type { Entity, EntityStart, GameLocation, PlayerStat, Script } from '@/types';
+import { PLAYER_START } from '@/lib/playerStart';
 import { castCourses } from '@/lib/entityKind';
 import { EMPTY_BOOK, type PositionBook } from '@/lib/positionEngine';
 import { placeAll, positionWorld, scriptPlaces, type PositionWorld } from '@/lib/positionPlay';
@@ -61,7 +62,7 @@ export const placedBook = (playerAt: string, cast: Entity[] = KIND_CAST): Positi
 
 const echo = (): PlayerStat => ({
   id: 'echo', name: 'Echo', type: 'number', description: '', min: 0, max: 100000, value: 0, regen: 0, descriptors: [],
-  baseMin: 0, baseMax: 100000, baseRegen: 0, aiMaxDelta: 0,
+  baseMin: 0, baseMax: 100000, baseRegen: 0,
 });
 
 const ownersOf = (cast: Entity[]): StatCodeOwners => {

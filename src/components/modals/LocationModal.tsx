@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, List, Map as MapIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import LocationMap from "@/components/game/LocationMap";
 import { LockLineText, LockMark } from "@/components/game/LockLineText";
-import { UNNAMED_LOCATION } from "@/lib/locationCanvas";
+import { unnamedLocation } from "@/lib/locationCanvas";
 import { defaultCollapsedLocations, locationRows, removeCollapsedChildren } from "@/lib/locationTree";
 import { ancestors, parentLookup } from "@/lib/ancestors";
 import { useTravelView, type TravelView } from "@/lib/travelPrefs";
 import { cn } from "@/lib/utils";
-import { LOCKED_LINE, type LockLine } from "@/lib/inPlayWorld";
+import { lockedLine, type LockLine } from "@/lib/inPlayWorld";
 import type { MapRoster } from "@/lib/mapRoster";
 import type { MapBackdrop } from "@/lib/useLocationBackdrop";
 import type { Connection, GameLocation } from "@/types";
@@ -46,6 +47,7 @@ export const LocationModal = ({
   /** Why a refused location is locked. */
   lockLineOf?: (locationId: string) => LockLine | null;
 }) => {
+  const { t } = useTranslation('game');
   const [view, setView] = useTravelView();
 
   const allRows = useMemo(() => locationRows(locations), [locations]);
@@ -56,7 +58,7 @@ export const LocationModal = ({
   useEffect(() => {
     if (isOpen) setCollapsed(defaultCollapsedLocations(locations, connections, currentLocationId));
     // The defaults follow the player, not the world: only reopening recomputes them.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only reopening recomputes the defaults
   }, [isOpen]);
 
   const rows = useMemo(() => removeCollapsedChildren(allRows, collapsed), [allRows, collapsed]);
@@ -86,7 +88,7 @@ export const LocationModal = ({
 
   /** The lock line of each location the gate refuses. */
   const refusedLine = useCallback(
-    (id: string): LockLine | null => (canEnter && !canEnter(id) ? lockLineOf?.(id) ?? LOCKED_LINE : null),
+    (id: string): LockLine | null => (canEnter && !canEnter(id) ? lockLineOf?.(id) ?? lockedLine() : null),
     [canEnter, lockLineOf],
   );
 
@@ -98,7 +100,7 @@ export const LocationModal = ({
         className="flex h-[85dvh] w-[95vw] max-w-[900px] flex-col gap-0 overflow-hidden p-0"
       >
         <DialogHeader className="px-6 pb-3 pt-6">
-          <DialogTitle>Change Location</DialogTitle>
+          <DialogTitle>{t(($) => $.game.locationModal.title)}</DialogTitle>
         </DialogHeader>
         <Tabs
           value={view}
@@ -108,11 +110,11 @@ export const LocationModal = ({
           <TabsList className="mx-6 self-start">
             <TabsTrigger value="list" className="gap-1.5">
               <List className="h-4 w-4" aria-hidden="true" />
-              List
+              {t(($) => $.game.locationModal.list)}
             </TabsTrigger>
             <TabsTrigger value="map" className="gap-1.5">
               <MapIcon className="h-4 w-4" aria-hidden="true" />
-              Map
+              {t(($) => $.game.locationModal.map)}
             </TabsTrigger>
           </TabsList>
           <TabsContent value="list" className="min-h-0 flex-1">
@@ -123,7 +125,7 @@ export const LocationModal = ({
                 {rows.map(({ id, depth, location }) => {
                   const here = id === currentLocationId;
                   const description = resolveText(location.playerDescription || location.description || "").trim();
-                  const name = location.name || UNNAMED_LOCATION;
+                  const name = location.name || unnamedLocation();
                   const hidden = descendantCount.get(id) ?? 0;
                   const isParent = hidden > 0;
                   const isCollapsed = collapsed.has(id);
@@ -143,7 +145,9 @@ export const LocationModal = ({
                           <button
                             type="button"
                             aria-expanded={!isCollapsed}
-                            aria-label={`${isCollapsed ? "Expand" : "Collapse"} ${name}`}
+                            aria-label={isCollapsed
+                              ? t(($) => $.game.locationModal.expand, { name })
+                              : t(($) => $.game.locationModal.collapse, { name })}
                             onClick={(event) => { event.stopPropagation(); toggle(id); }}
                             className="-ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-md"
                           >
@@ -160,7 +164,7 @@ export const LocationModal = ({
                           className={cn("min-w-0 flex-1 rounded-md py-2 pr-3 text-left text-label", lockLine && "cursor-not-allowed")}
                         >
                           <span className="flex items-center gap-1.5">
-                            <span className="truncate font-semibold">{name}</span>
+                            <span data-content-clamp className="truncate font-semibold">{name}</span>
                             {lockLine && <LockMark />}
                             {isCollapsed && (
                               <span
@@ -169,13 +173,13 @@ export const LocationModal = ({
                                   here ? "bg-primary-foreground/20" : "bg-muted text-muted-foreground",
                                 )}
                               >
-                                {hidden}
-                                <span className="sr-only">{hidden === 1 ? " place" : " places"}</span>
+                                <Trans t={t} i18nKey={($) => $.game.locationModal.hiddenPlaces} count={hidden} components={{ sr: <span className="sr-only" /> }} />
                               </span>
                             )}
                           </span>
                           {description && (
                             <span
+                              data-content-clamp
                               className={cn(
                                 "block truncate font-normal text-helper",
                                 here ? "text-primary-foreground/75" : "text-muted-foreground",

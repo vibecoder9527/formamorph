@@ -417,7 +417,7 @@ describe('PlaceholderManager — kind', () => {
         <PlaceholderManager tab="details" onTabChange={() => {}} placeholder={ph({ values: phValues([`The ${chip('adj')} ${chip('noun')}`]) })} />,
       );
       expect(screen.getByText(
-        'A template Variable. It rolls its chips, and picks World or Unique like a Wildcard.',
+        'A template Variable, so it rolls its chips',
       )).toBeInTheDocument();
       rerender(<PlaceholderManager tab="details" onTabChange={() => {}} placeholder={ph({ values: phValues([`King ${chip('king')}`]) })} />);
       expect(screen.getByText('A Variable, so it always resolves to its one value')).toBeInTheDocument();
@@ -602,6 +602,8 @@ describe('PlaceholderManager — a shared row', () => {
     expect(kindOption('Object')).toBeDisabled();
     expect(screen.queryByRole('textbox', { name: 'Add keyword' })).not.toBeInTheDocument();
     expect(screen.queryByRole('radiogroup', { name: 'Value editor style' })).not.toBeInTheDocument();
+    expect(screen.getByText('Shared row. Only its draw weights change here.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'More about Shared Row' }));
     expect(screen.getByText(/values come from the original/i)).toBeInTheDocument();
   });
 
@@ -639,6 +641,8 @@ describe('PlaceholderManager — a shared row', () => {
   it('offers no weight on a shared Object, and says why', () => {
     shared({ roll: false });
     expect(screen.queryByRole('button', { name: /Draw weight for/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Shared row. Its values come from the original.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'More about Shared Row' }));
     expect(screen.getByText(/never draws/i)).toBeInTheDocument();
   });
 
@@ -656,14 +660,14 @@ describe('PlaceholderManager — a shared row', () => {
     const rows = screen.getAllByRole('button', { name: 'Duplicate' })
       .map((b) => b.parentElement as HTMLElement);
     const named = (name: string) =>
-      rows.filter((r) => r.querySelector('span.flex-grow')?.textContent === name);
+      rows.filter((r) => r.querySelector(':scope > span.truncate')?.textContent === name);
     // Molly, then Scene under her, then Scene at the top level.
     expect(named('Scene')).toHaveLength(2);
 
-    fireEvent.click(named('Scene')[0].querySelector('span.flex-grow') as HTMLElement);
+    fireEvent.click(named('Scene')[0].querySelector(':scope > span.truncate') as HTMLElement);
     expect(screen.getByDisplayValue('Scene')).toBeDisabled();
 
-    fireEvent.click(named('Scene')[1].querySelector('span.flex-grow') as HTMLElement);
+    fireEvent.click(named('Scene')[1].querySelector(':scope > span.truncate') as HTMLElement);
     expect(screen.getByDisplayValue('Scene')).toBeEnabled();
   });
 });
@@ -927,7 +931,7 @@ describe('PlaceholderManager — value pins', () => {
  */
 describe('PlaceholderManager — the Pins section', () => {
   const TOWN = ph({ id: 'town', name: 'Town', values: phValues(['Marrow', 'Fen Town']) });
-  const sworn: Trait = { id: 'sworn', name: 'Sworn', statChanges: [], placeholderPins: [{ placeholderId: 'town', value: 'Marrow' }] };
+  const sworn: Trait = { id: 'sworn', name: 'Sworn', modifiers: [], placeholderPins: [{ placeholderId: 'town', value: 'Marrow' }] };
   const fen: GameLocation = { id: 'fen', name: 'The Fen' };
   const moor: GameLocation = { id: 'moor', name: 'The Moor' };
   const hunger: Stat = {

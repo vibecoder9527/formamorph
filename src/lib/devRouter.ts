@@ -10,7 +10,7 @@
  * Every export short-circuits when `!import.meta.env.DEV`, so production builds dead-code-eliminate the
  * body and nothing ships (same guard as `baselineTestHook.ts`).
  */
-import { useSyncExternalStore } from 'react';
+import { useCallback, useRef, useSyncExternalStore } from 'react';
 import { randomUUID } from '@/lib/uuid';
 import { coverData } from '@/lib/mediaImages';
 
@@ -60,6 +60,12 @@ export interface DevRoute {
   vramClass?: string;
   /** Open `memoryManager` on this character's diary, by name. */
   diary?: string;
+  /** Save this UI Language choice on the device; `none` clears it. It holds across reloads. */
+  uiLanguage?: string;
+  /** `YYYY-MM-DD` (from noon) or `YYYY-MM-DDTHH:MM[:SS]`: the local time the main menu's seasonal scene starts its clock at. */
+  date?: string;
+  /** Seconds into the midnight show: the New Year scene paints that one frame of the show, with no frame loop. */
+  showAt?: string;
 }
 
 /** Parse the current hash into a DevRoute, or null when it isn't a `#dev` hash. */
@@ -90,6 +96,12 @@ function parseHash(hash: string): DevRoute | null {
   if (vramClass) route.vramClass = vramClass;
   const diary = params.get('diary');
   if (diary) route.diary = diary;
+  const uiLanguage = params.get('uiLanguage');
+  if (uiLanguage) route.uiLanguage = uiLanguage;
+  const date = params.get('date');
+  if (date) route.date = date;
+  const showAt = params.get('showAt');
+  if (showAt) route.showAt = showAt;
   if (avatars) route.avatars = avatars;
   if (allowance) route.allowance = allowance;
   if (pick) route.pick = pick;
@@ -136,6 +148,19 @@ export function useDevRoute(): DevRoute | null {
   return useSyncExternalStore(subscribe, getDevRoute, () => null);
 }
 
+/**
+ * True the first time it sees a route, false on a later look at the same one, as when an effect runs again
+ * because a hidden Activity shows. A route effect guarded by it acts once per route change.
+ */
+export function useFirstSightOfRoute(): (route: DevRoute | null) => boolean {
+  const seen = useRef<DevRoute | null | undefined>(undefined);
+  return useCallback((route: DevRoute | null) => {
+    if (seen.current === route) return false;
+    seen.current = route;
+    return true;
+  }, []);
+}
+
 /** Install `window.__fmDev` (goto/route/clear). Returns a cleanup; a no-op outside DEV. Call once from App. */
 /**
  * Seed the `#dev` hash from `VITE_DEV_ROUTE` (the query part, e.g. `modal=designSystem`) so a launch
@@ -154,7 +179,7 @@ export function installDevRouter(): () => void {
   // SettingsContext) survive regardless of effect order — child effects run before this parent effect.
   w.__fmDev = Object.assign(w.__fmDev ?? {}, {
     /** Jump to a screen/modal/tab in one call — sets the `#dev` hash the consumers react to. */
-    goto(view?: string, opts?: { modal?: string; tab?: string; subtab?: string; surface?: string; bench?: string; tour?: string; find?: string; history?: string; fixture?: string; probe?: string; mode?: string; fullscreen?: boolean; attach?: string; allowance?: string; pick?: string; avatars?: string; vram?: string; vramClass?: string }) {
+    goto(view?: string, opts?: { modal?: string; tab?: string; subtab?: string; surface?: string; bench?: string; tour?: string; find?: string; history?: string; fixture?: string; probe?: string; mode?: string; fullscreen?: boolean; attach?: string; allowance?: string; pick?: string; avatars?: string; vram?: string; vramClass?: string; uiLanguage?: string; date?: string; showAt?: string }) {
       const params = new URLSearchParams();
       if (view) params.set('view', view);
       if (opts?.modal) params.set('modal', opts.modal);
@@ -174,13 +199,16 @@ export function installDevRouter(): () => void {
       if (opts?.avatars) params.set('avatars', opts.avatars);
       if (opts?.vram) params.set('vram', opts.vram);
       if (opts?.vramClass) params.set('vramClass', opts.vramClass);
+      if (opts?.uiLanguage) params.set('uiLanguage', opts.uiLanguage);
+      if (opts?.date) params.set('date', opts.date);
+      if (opts?.showAt) params.set('showAt', opts.showAt);
       // A probe outlives the screen it was turned on over, so it carries across a goto unless replaced.
       const probe = opts?.probe ?? getDevRoute()?.probe;
       if (probe) params.set('probe', probe);
       const qs = params.toString();
       window.location.hash = qs ? `#dev?${qs}` : '#dev';
     },
-    /** Pin a diagnostic overlay over whatever is on screen (`'viewport'`), or drop it with no argument. */
+    /** Pin a diagnostic overlay over whatever is on screen (`'viewport'`, `'uiLanguage'`), or drop it with no argument. */
     probe(name?: string) {
       const params = new URLSearchParams(window.location.hash.replace(/^#dev\??/, ''));
       if (name) params.set('probe', name);
@@ -210,10 +238,8 @@ export function installDevRouter(): () => void {
      *  import path: migrate first, then derive the record's metadata from the migrated overview. `wrapper`
      *  sets local-only record fields, such as a download link. */
     async putWorld(world: unknown, wrapper: { sourceId?: string; downloadedAt?: string } = {}) {
-      const [{ default: svc }, { migrateWorld }] = await Promise.all([
-        import('@/services/WorldStorageService'),
-        import('@/lib/version'),
-      ]);
+      const { default: svc } = await import('@/services/WorldStorageService');
+      const { migrateWorld } = await import('@/lib/version');
       const data = migrateWorld(world);
       const id = (world as { id?: string }).id ?? randomUUID();
       await svc.storeWorld({

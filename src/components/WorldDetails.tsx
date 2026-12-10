@@ -1,11 +1,14 @@
 /* eslint-disable react-refresh/only-export-components -- shared world-detail module: exports the
    WorldRecord type and the splitColumnClasses helper alongside its presentation components. */
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { flushSync } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { parseServerDate } from "@/lib/serverDate"
 import { cn } from "@/lib/utils";
 import { CHIP_BASE } from "@/components/Chip";
 import { MarkdownRenderer } from "@/components/game/MarkdownRenderer";
 import { Tip } from "@/components/ui/tooltip";
+import { formatDate, TIME_WITH_SECONDS } from '@/i18n/formatLocale';
 
 /** Loose shape for server/catalog world payloads, whose fields vary by endpoint and save version.
  *  Shared by the main menu and the Community Creations browser; the one sanctioned dynamic-JSON bag. */
@@ -21,8 +24,8 @@ export function DateTimeText({ value }: { value?: string }) {
   if (!d) return <>-</>;
   return (
     <>
-      {d.toLocaleDateString()}{' '}
-      <span className="text-muted-foreground/60">{d.toLocaleTimeString()}</span>
+      {formatDate(d)}{' '}
+      <span className="text-muted-foreground/60">{formatDate(d, TIME_WITH_SECONDS)}</span>
     </>
   );
 }
@@ -48,9 +51,10 @@ export function splitColumnClasses(collapsed: boolean) {
 
 /** The labeled tag chips of a details view. */
 export function DetailTags({ tags }: { tags: string[] }) {
+  const { t } = useTranslation('shared');
   return (
     <div>
-      <h3 className="text-helper font-semibold text-muted-foreground">Tags</h3>
+      <h3 className="text-helper font-semibold text-muted-foreground">{t(($) => $.shared.worldDetails.tags)}</h3>
       <div className="flex flex-wrap gap-2 mt-1">
         {tags.length > 0 ? (
           tags.map((tag, index) => (
@@ -62,7 +66,7 @@ export function DetailTags({ tags }: { tags: string[] }) {
             </span>
           ))
         ) : (
-          <span className="text-muted-foreground text-helper">No tags</span>
+          <span className="text-muted-foreground text-helper">{t(($) => $.shared.worldDetails.noTags)}</span>
         )}
       </div>
     </div>
@@ -86,13 +90,14 @@ export function WorldDetailsColumn({ thumbnail, actions, description, omitEmptyD
   // When set (with split), force the single-column layout regardless of viewport width.
   collapsed?: boolean;
 }) {
+  const { t } = useTranslation('shared');
   const info = (
     <div className="space-y-4">
       {(description || !omitEmptyDescription) && (
         <div>
-          <h3 className="text-title font-semibold">Description</h3>
+          <h3 className="text-title font-semibold">{t(($) => $.shared.worldDetails.description)}</h3>
           <div className="text-muted-foreground mt-1">
-            <MarkdownRenderer text={description || "No description available."} />
+            <MarkdownRenderer text={description || t(($) => $.shared.worldDetails.noDescription)} />
           </div>
         </div>
       )}
@@ -139,23 +144,27 @@ const MAX_MEASURED_CHIPS = 40;
  * clickable to hide that tag. `omitEmpty` draws nothing for an empty set instead of "No tags".
  */
 export function CardTags({ tags, onHide, omitEmpty }: { tags: string[]; onHide?: (tag: string) => void; omitEmpty?: boolean }) {
+  const { t } = useTranslation('shared');
   const ref = useRef<HTMLDivElement>(null);
   const measuredFrom = Math.min(tags.length, MAX_MEASURED_CHIPS);
   const [count, setCount] = useState(measuredFrom); // visible chips before the link
   const [open, setOpen] = useState(false);
-  const lastWidth = useRef(0);
+  // The width the chips were last fitted at; 0 while the row had no layout to fit against.
+  const fittedWidth = useRef(0);
+  // Bumped to refit when the count already stands at its starting value.
+  const [fitRun, setFitRun] = useState(0);
   const truncated = count < tags.length;
 
   // Re-measure from scratch when the tag set changes.
   useLayoutEffect(() => { setCount(measuredFrom); }, [tags, measuredFrom]);
 
-  // Re-measure when the available width changes (but not as our own height shrinks during fitting).
+  // Refit when the width differs from the fitted one, before the frame paints.
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const ro = new ResizeObserver((entries) => {
-      const w = entries[0].contentRect.width;
-      if (w !== lastWidth.current) { lastWidth.current = w; setCount(measuredFrom); }
+      if (entries[0].contentRect.width === fittedWidth.current) return;
+      flushSync(() => { setCount(measuredFrom); setFitRun((n) => n + 1); });
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -165,15 +174,17 @@ export function CardTags({ tags, onHide, omitEmpty }: { tags: string[]; onHide?:
   // Re-runs after each setCount (and on reset) until it fits — a converging loop.
   useLayoutEffect(() => {
     const el = ref.current;
-    if (el && el.scrollHeight > el.clientHeight + 1 && count > 0) setCount((c) => c - 1);
-  }, [count, tags]);
+    if (!el) return;
+    if (el.scrollHeight > el.clientHeight + 1 && count > 0) setCount((c) => c - 1);
+    else fittedWidth.current = el.clientWidth;
+  }, [count, tags, fitRun]);
 
   if (!tags || tags.length === 0) {
-    return omitEmpty ? null : <span className="text-muted-foreground text-meta italic">No tags</span>;
+    return omitEmpty ? null : <span className="text-muted-foreground text-meta italic">{t(($) => $.shared.worldDetails.noTags)}</span>;
   }
 
   const chip = (tag: string, i: number) => (
-    <Tip key={i} tip={onHide ? `Hide everything tagged "${tag}"` : undefined} labelsChild={false}>
+    <Tip key={i} tip={onHide ? t(($) => $.shared.worldDetails.hideTagged, { tag }) : undefined} labelsChild={false}>
       <span
         onClick={onHide ? (e) => { e.stopPropagation(); onHide(tag); } : undefined}
         className={cn(
@@ -201,7 +212,7 @@ export function CardTags({ tags, onHide, omitEmpty }: { tags: string[]; onHide?:
         {tags.slice(0, count).map(chip)}
         {truncated && (
           <span className="self-center whitespace-nowrap px-1 text-meta font-medium text-primary">
-            (Show More)
+            {t(($) => $.shared.worldDetails.showMore)}
           </span>
         )}
       </div>

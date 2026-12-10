@@ -30,7 +30,7 @@ afterEach(() => {
 
 const signIn = async (username = 'alice', password = 'hunter22') => {
   const user = userEvent.setup();
-  await user.type(screen.getByLabelText('Username'), username);
+  await user.type(screen.getByLabelText('Username or Email'), username);
   await user.type(screen.getByLabelText('Password'), password);
   await user.click(screen.getByRole('button', { name: 'Sign In' }));
 };
@@ -316,12 +316,34 @@ describe('LoginPage', () => {
     expect(leaveTo).not.toHaveBeenCalled();
   });
 
+  it('keeps a keyboard from changing the username', () => {
+    render(<LoginPage />);
+
+    const box = screen.getByLabelText('Username or Email');
+    expect(box).toHaveAttribute('autocapitalize', 'off');
+    expect(box).toHaveAttribute('autocorrect', 'off');
+    expect(box).toHaveAttribute('spellcheck', 'false');
+    expect(box).toHaveAttribute('autocomplete', 'username');
+  });
+
+  it('sends the username exactly as typed', async () => {
+    vi.mocked(fetch).mockResolvedValue(res({ token: 'tok', user: { username: 'alice' } }));
+    render(<LoginPage />);
+
+    await signIn(' Ann  Lee ');
+
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    expect(String(url)).toMatch(/\/auth\/login$/);
+    expect(JSON.parse(String(init?.body)).username).toBe(' Ann  Lee ');
+  });
+
   it('refuses an empty form without asking the server', async () => {
     render(<LoginPage />);
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Sign In' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Enter your username and password');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter your username or email, and your password');
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -396,7 +418,7 @@ describe('a direct visit with no age answer', () => {
     render(<LoginPage />);
 
     expect(screen.getByText('Adult Content Ahead')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Username')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Username or Email')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign In' })).not.toBeInTheDocument();
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Accept' }));
@@ -444,7 +466,7 @@ describe('a direct visit with no age answer', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Decline' }));
 
     await waitFor(() => expect(leaveTo).toHaveBeenCalledWith('/'));
-    expect(screen.queryByLabelText('Username')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Username or Email')).not.toBeInTheDocument();
     expect(AuthService.isAuthenticated()).toBe(false);
     expect(localStorage.getItem('FORMAMORPH_ageGate')).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
@@ -488,7 +510,7 @@ describe('a direct visit with no age answer', () => {
 
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Accept' }));
 
-    expect(await screen.findByLabelText('Username')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Username or Email')).toBeInTheDocument();
     expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toEqual([
       expect.stringMatching(/\/policies\/age-gate$/),
       expect.stringMatching(/\/policies\/age-gate\/accept$/),

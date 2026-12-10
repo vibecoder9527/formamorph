@@ -34,18 +34,18 @@ The import adds a new world. It never replaces the world you exported. Import sk
 ```
 
 ## How to Add a Trait
-<!-- keywords: json, file, list, by hand, manual, schema, field, perk object, statchanges key, groupid, ai text key, unique ids -->
+<!-- keywords: json, file, list, by hand, manual, schema, field, perk object, modifiers key, groupid, ai text key, unique ids -->
 
 1. Add an object to the top-level `traits` list. For a trait that one entity owns, add it to that entity's `traits` list.
 2. Give it a new `id` and a `name`. Trait ids must be unique across the world and every entity.
 3. Write `playerDescription` and `aiDescription`.
-4. Set `statChanges` to `[]` or to a list of [stat changes](#stat-changes).
+4. Set `modifiers` to `[]` or to a list of [trait rows](#trait-rows).
 5. To put it in a group, set `groupId` to the [group's](#trait-groups) `id`.
 
 ```json
 { "id": "strong", "name": "Strong", "playerDescription": "Above-average strength",
   "aiDescription": "This person is unusually strong.", "groupId": "physical",
-  "statChanges": [{ "statId": "stamina", "value": 10, "type": "max" }] }
+  "modifiers": [{ "id": "strong-stamina", "kind": "stat", "statId": "stamina", "facet": "max", "amount": 10 }] }
 ```
 
 ## How to Add an Entity
@@ -104,6 +104,8 @@ The import adds a new world. It never replaces the world you exported. Import sk
 | `slots` | | [Slot](#slots-and-bodies)[] | Where items equip, such as Hand. Absent = none |
 | `bodies` | | [Body](#slots-and-bodies)[] | Which slots each owner has. The first is the **Default**. Absent = no owner has slots |
 | `placements` | | [Placement](#starting-items)[] | The Starting Items. Absent = none |
+| `effects` | | [Effect](#effects)[] | The world's Effects. Absent = none |
+| `effectGroups` | | [Group](#effect-groups)[] | Editor-only groups for Effects. Absent = none |
 
 A stored world also has an `id`. Export leaves it out, and import gives the world a new one.
 
@@ -136,6 +138,7 @@ Import runs every world through a migration. The migration changes an older shap
 | A script that uses `stats.find(…)` | The same code with the stat map |
 | A root `customPlayerVRM` | An Avatar in `worldOverview.vrmStore`. See [Avatar Picks](#avatar-picks) |
 | An entity `startingLocationId` | Removed. A persona's Starts are where it can start |
+| An Option value's `statChanges`, and a Boolean Option's `onStatChanges` and `offStatChanges` (3.9.0 and older) | `modifiers`, `onModifiers` and `offModifiers` [rows](#option-rows). A change with no `type` did nothing, so it's dropped |
 | An entity `starts` and `traversable` (3.7.0 and older) | One Routine with no gate, named "Routine 1", that holds them |
 | A stat with `type: "list"` | A `number` stat at its `min`. The items are dropped |
 | A Stomach, Fatness or Breastsize stat with no `morphBindings` | The matching body morphs |
@@ -215,12 +218,14 @@ Each stat is a number the game tracks. A stat in the top-level `stats` is global
 | `scripts` | | [Script](#scripts)[] | Code with this stat as `self`. See the [Scripts Guide](ScriptsGuide) |
 | `morphBindings` | | `{ name, by? }`[] | Avatar sliders this stat changes. From `min` to `max`, the stat adds 0 up to `by` to slider `name`. Absent `by` = 1. A negative `by` makes the slider smaller. The changes of several stats on one slider add up |
 | `colorBindings` | | `{ channel, color }`[] | Avatar colors this stat blends toward `color` (`#rrggbb`), in OKLab. `channel` is `skin`, `eye` or `hair`, once each. From `min` to `max`, the blend goes from 0 to the full target, and stops there. Several stats on one channel apply in stat-tree order. Avatars only |
-| `enabled` | | Boolean | `false` starts the stat off. The player and the AI don't see it, and regen and code stop. A trait's `statToggles` switches it on. Absent = on |
+| `enabledWhen` | | [Requirement Row](#trait-requirements)[] | The **Enabled** rows: the stat is live while any row holds. Off, the player and the AI don't see it, and regen and code stop. A condition with no `owner` reads the stat's holder: the played persona for a world stat, else the entity that holds it. Absent or empty = always on |
 | `hidden` | | Boolean | `true` hides the stat from the player. The AI still reads it, and regen and code still run |
 | `noIncrease` / `noDecrease` | | Boolean | The AI can't raise or lower the value |
 | `noIncreaseMax` / `noDecreaseMax` | | Boolean | The AI can't raise or lower the max |
 | `groupId` | | String \| `null` | The [stat group's](#stat-groups) `id`. Absent, `null` or a group the owner lacks = the top level |
 | `order` | | Number | The order among the stats and groups with the same parent |
+
+> 🔁 Files from Formamorph 3.9 and earlier carry a stat's `enabled: false` and a trait's or Option's `statToggles`. The app reads them as `enabledWhen` rows: each "on" toggle becomes a row that checks its trait or Option value, each "off" toggle a **Not** condition, and a stat that started off with nothing to turn it on gets a row that never holds.
 
 ### Scripts
 <!-- keywords: scripts, beforeCode, code field, before the ai, after the ai, during ai output, at game start, when a trait switches, run order, timing -->
@@ -250,21 +255,21 @@ A descriptor gives the AI a word or phrase for a band of values.
 
 The lowest band that holds the value wins, in any list order. A value above every threshold has no descriptor.
 
-### Stat Changes
+### Trait Rows
 
-A trait changes a stat with a list of these.
+A trait changes its holder's stats with a list of these. Every row holds while the trait is active.
 
 | Field | Req. | Type | Meaning |
 |---|---|---|---|
+| `id` | ✓ | String | Unique within the trait |
+| `kind` | ✓ | `"stat"` | What the row changes |
 | `statId` | ✓ | String | The stat's `id` |
-| `value` | ✓ | Number | The amount to add. Negative subtracts |
-| `type` | | `"min"` \| `"max"` \| `"starting"` \| `"regen"` | What the change adds to. `"starting"` adds to the value. Absent = no change |
-| `interval` | | String | An older field. Nothing reads it |
+| `facet` | ✓ | `"value"` \| `"min"` \| `"max"` \| `"regen"` | The part of the stat it changes. A `"value"` row moves the value when the trait goes on, and moves it back when the trait goes off |
+| `amount` | ✓ | Number | The amount to add. Negative subtracts. A `"regen"` row's amount is per story hour |
+| `regenUnit` | | `"minutes"` \| `"hours"` \| `"days"` \| `"weeks"` | `"regen"` rows only: the span the editor shows the amount per. `amount` stays per hour. Absent = `"hours"` |
 | `target` | | `"global"` | On an entity's trait, `"global"` moves the global stat with this `id`, even when the entity has its own stat with the same `id`. Absent = the entity's own stat first, else the global stat |
 
-A `statToggles` entry takes the same `target`.
-
-> 🔁 Older files write `"target": "player"`. The app reads it as `"global"`, and new files write `"global"` only. Formamorph 3.2 and earlier don't read `"global"`, so they apply these rows to the entity's own stat.
+> 🔁 Files from Formamorph 3.7 and earlier write a trait's rows as `statChanges`, each with `value` and `type` (`"starting"` for `"value"`). The app reads them as trait rows. A row with no `type` changed nothing, so it's dropped.
 
 ### Stat Groups
 
@@ -308,14 +313,13 @@ A trait describes the player or an entity. The player picks traits before play. 
 | `name` | ✓ | String | The name |
 | `playerDescription` | | String | What the player reads on the setup screen |
 | `aiDescription` | | String | What the AI reads while the trait is active |
-| `statChanges` | ✓ | [StatChange](#stat-changes)[] | Changes to stats while the trait is active. A global trait changes global stats. An entity's trait changes the entity's own stats, and global stats through a `"global"` row |
+| `modifiers` | ✓ | [Trait row](#trait-rows)[] | Changes to stats while the trait is active. A global trait changes global stats. An entity's trait changes the entity's own stats, and global stats through a `"global"` row |
 | `groupId` | | String \| `null` | The [group's](#trait-groups) `id`. Absent or `null` = the top level |
 | `order` | | Number | The order among items in the same group |
 | `isDefault` | | Boolean | The trait starts selected |
 | `playerToggle` | | Boolean | The player can switch the trait on and off during the game |
 | `mode` | | `"alwaysOn"` \| `"hidden"` | Absent = Optional: the player picks. `"alwaysOn"` is active while its requirements hold, and the player can't switch it. `"hidden"` acts as `"alwaysOn"`, and the player never sees it. Both ignore `isDefault` and `playerToggle` |
 | `requires` | | [Requirement row](#trait-requirements)[] | Any one row that holds makes the trait available. Absent or empty = always available |
-| `statToggles` | | `{ "statId", "enabled" }`[] | Stats switched on or off while the trait is active |
 | `placeholderPins` | | [Pin](#placeholder-pins)[] | Placeholder values pinned while the trait is active |
 | `body` | | `{ "pick"? }` | The Body its owner takes while the trait is active. `pick` is a [Body pick](#slots-and-bodies) other than absent. No `pick` = the row sets no Body |
 | `morphPins` | | `{ "name", "value" }`[] | Avatar sliders held at `value` while the trait is active, in place of the player's own. Any number. Bound stats add on top. When two active traits set one slider, the one switched on last wins. A link can't override it |
@@ -527,7 +531,7 @@ A Generic entity is one entity with one set of stats, items and memories. Each o
 > - With neither, in a world where some entity has them: a Generic entity with one Start per location and no rows.
 > - In a world where no entity has them: the same wandering Unique entity.
 
-`statChanges` and `statToggles` on an entity's own traits act on the entity's own stats. A row acts on the global stat when its `target` is `"global"`, or when the entity has no stat with that `id`.
+`modifiers` on an entity's own traits act on the entity's own stats. A row acts on the global stat when its `target` is `"global"`, or when the entity has no stat with that `id`.
 
 ### Persona Marks
 
@@ -557,7 +561,7 @@ A link gives a [Blueprints](#blueprints) trait or group to an entity. The entity
 | `overrides` | | Object | Overrides per trait. The key is the original trait's `id`. A linked group keys each of its traits here |
 | `keyNames` | | Object | Outside a world only, such as in an entity file: trait `id` to name, for each key of `overrides` |
 
-Each override map can hold `isDefault`, `requires`, `placeholderPins`, `playerToggle`, `statChanges`, `mode` and `scripts`. `scripts` overrides the whole list. `mode` takes `"optional"`, `"alwaysOn"` or `"hidden"`. Each field holds `{ "value": …, "blueprint": … }`: your value, and the original's value when you set it. The app uses `blueprint` to tell you when the original changed.
+Each override map can hold `isDefault`, `requires`, `placeholderPins`, `playerToggle`, `modifiers`, `mode` and `scripts`. `scripts` overrides the whole list. `mode` takes `"optional"`, `"alwaysOn"` or `"hidden"`. Each field holds `{ "value": …, "blueprint": … }`: your value, and the original's value when you set it. The app uses `blueprint` to tell you when the original changed.
 
 An entity links each original one time.
 
@@ -766,24 +770,64 @@ An item is a kind of object. During the game, a save holds Item Instances of it.
 | `state` | | String | The State word each Item Instance starts with. Absent = none |
 | `bound` | | Boolean | `true` = the player can't drop or give its instances |
 | `slotRule` | | Object | The [slots](#slots-and-bodies) it equips into: `{ "mode": "either", "slotIds": ["<slot id>", …] }` takes one of them, the first free in this order. `"mode": "all"` takes all of them. Absent = not equippable |
-| `statEffects` | ✓ | Stat effect[] | Changes to the owner's own stats. See below |
-| `traitEffects` | ✓ | Trait effect[] | Traits the owner holds. See below |
+| `modifiers` | ✓ | Item row[] | What the item does to its owner. See below |
 | `equipRequires` | ✓ | [Requirement row](#trait-requirements)[] | Any one row that holds lets an owner equip it. Empty = any owner can |
 | `scripts` | | [Script](#scripts)[] | Code that runs on an event of one of its Item Instances. `timing` is `"gained"`, `"lost"`, `"equipped"`, `"unequipped"` or `"used"` |
 
-Each stat effect:
+Each item row:
 
 | Field | Req. | Type | Meaning |
 |---|---|---|---|
 | `id` | ✓ | String | Unique id |
-| `statId` | ✓ | String | The owner's stat with this `id` |
-| `facet` | ✓ | `"value"` \| `"min"` \| `"max"` \| `"regen"` | The part of the stat it changes |
-| `timing` | ✓ | `"equipped"` \| `"owned"` \| `"used"` \| `"firstObtain"` | **While Equipped**, **While Owned**, **After Use** or **On First Obtain** |
-| `duration` | | Object | Under `"used"` only: `{ "kind": "permanent" }`, or `{ "kind": "time", "hours": N }` of story time |
-| `amount` | ✓ | Number | The amount to add. Negative subtracts |
-| `op` | ✓ | `"add"` | Write `"add"` |
+| `when` | ✓ | `"equipped"` \| `"owned"` \| `"firstObtain"` \| `"used"` | **While Equipped**, **While Owned**, **On First Obtain** or **After Use** |
+| `kind` | ✓ | `"stat"` \| `"trait"` \| `"effect"` | What the row changes |
+| `statId` | | String | `"stat"` only: the owner's stat with this `id` |
+| `facet` | | `"value"` \| `"min"` \| `"max"` \| `"regen"` | `"stat"` only: the part of the stat it changes |
+| `amount` | | Number | `"stat"` only: the amount to add. Negative subtracts. A `"regen"` row's amount is per story hour |
+| `regenUnit` | | `"minutes"` \| `"hours"` \| `"days"` \| `"weeks"` | `"regen"` rows only: the span the editor shows the amount per. `amount` stays per hour. Absent = `"hours"` |
+| `traitId` | | String | `"trait"` only: the owner's trait with this `id` |
+| `effectId` | | String | `"effect"` only: the [Effect](#effects) it applies |
+| `power` | | Number | `"effect"` only: multiplies the Effect's stat amounts. Absent = 1 |
+| `duration` | | Object | Under `"firstObtain"` and `"used"` only. A `"stat"` or `"trait"` row takes `{ "kind": "time", "hours": N }` of story time; absent = Instant, for good. An `"effect"` row also takes `{ "kind": "instant" }` or `{ "kind": "permanent" }`; absent = the Effect's own duration |
 
-Each trait effect has `id`, `traitId`, `timing` and `duration`, with the same meanings. The owner holds the trait with that `id` while the timing holds.
+Under `"equipped"` and `"owned"`, every row holds while the item does. A timed row applied again runs as a second copy.
+
+## Effects
+<!-- keywords: effect object, effect modifiers, effect groups array, effectGroups, effect groupId, effect order -->
+
+An Effect is a named condition that changes stats or gives traits. See [World Editor: Effects](World-Editor-Effects) for its other fields as the editor shows them. These fields hold what it changes and set its place on the **Effects** tab:
+
+| Field | Req. | Type | Meaning |
+|---|---|---|---|
+| `modifiers` | ✓ | Object[] | What the Effect changes, as [Effect rows](#effect-rows) in the author's order |
+| `groupId` | | String \| `null` | Editor-only. The [Effect group's](#effect-groups) `id`. Absent or `null` = the top level |
+| `order` | | Number | Editor-only. The order among the Effects and groups in the same place. With no `order`, Effects keep their order in the file |
+
+### Effect Rows
+
+Each row in an Effect's `modifiers` holds while the Effect does, so it has no `when` and no `duration`. An Instant Effect's rows stay for good. The app drops a `"stat"` or `"trait"` row that lacks one of its kind's fields.
+
+| Field | Req. | Type | Meaning |
+|---|---|---|---|
+| `id` | ✓ | String | Unique id |
+| `kind` | ✓ | `"stat"` \| `"trait"` \| `"body"` | What the row changes. The app drops a row of any other kind |
+| `statId` | | String | `"stat"` only: the holder's stat with this `id` |
+| `facet` | | `"value"` \| `"min"` \| `"max"` \| `"regen"` | `"stat"` only: the part of the stat it changes |
+| `amount` | | Number | `"stat"` only: the amount to add. Negative subtracts. A `"regen"` row's amount is per story hour |
+| `regenUnit` | | `"minutes"` \| `"hours"` \| `"days"` \| `"weeks"` | `"regen"` rows only: the span the editor shows the amount per. `amount` stays per hour. Absent = `"hours"` |
+| `traitId` | | String | `"trait"` only: the holder's trait with this `id` |
+| `pick` | | Object | `"body"` only: `{ "kind": "body", "id": "…" }` or `{ "kind": "none" }`. Absent = the row sets no Body. The app keeps only the first Body row |
+
+### Effect Groups
+
+Editor-only groups for Effects.
+
+| Field | Req. | Type | Meaning |
+|---|---|---|---|
+| `id` | ✓ | String | Unique id |
+| `name` | ✓ | String | The group name |
+| `parentId` | ✓ | String \| `null` | The parent group's `id`. `null` = the top level |
+| `order` | | Number | The order among the Effects and groups with the same parent |
 
 ## Currencies
 
@@ -873,7 +917,7 @@ A trait's `body` row overrides this while the trait is active. A world trait set
 | `source` | ✓ | Object | `{ "kind": "item", "itemId": "<item id>" }` |
 
 ## World Options
-<!-- keywords: options key, world option json, choice boolean number, values, default, onPins offPins, shownToPlayer, midGame -->
+<!-- keywords: options key, world option json, choice boolean number, values, default, onPins offPins, onModifiers offModifiers, option rows, shownToPlayer, midGame -->
 
 `options` lists the world's [Options](World-Editor-Options).
 
@@ -886,12 +930,27 @@ A trait's `body` row overrides this while the trait is active. A world trait set
 | `shownToPlayer` | ✓ | Boolean | `false` keeps the Option off every player screen |
 | `midGame` | ✓ | Boolean | `true` lets the player change it during play |
 | `playerDescription` | | String | Shows under the Option at new game. Never sent to the AI |
-| `values` | choice | Value[] | The named values: `id`, `name`, optional `placeholderPins` |
+| `values` | choice | Value[] | The named values: `id`, `name`, optional `placeholderPins`, optional `modifiers` ([Option rows](#option-rows)) |
 | `onPins`, `offPins` | | Pin[] | A boolean's [placeholder pins](#placeholder-pins) for each state |
+| `onModifiers`, `offModifiers` | | Object[] | A boolean's [Option rows](#option-rows) for each state. Absent = none |
 | `min`, `max` | number | Number | The whole-number range |
 | `step` | | Number | The slider's step. Absent = 1 |
 
 A save holds the values under `worldOptionValues`, by Option `id`. A missing value, or one the Option no longer accepts, reads the `default`.
+
+### Option Rows
+
+Each row changes one stat while its value is picked.
+
+| Field | Req. | Type | Meaning |
+|---|---|---|---|
+| `id` | ✓ | String | Unique within the list |
+| `kind` | ✓ | `"stat"` | What the row changes |
+| `statId` | ✓ | String | The stat's `id` |
+| `facet` | ✓ | `"value"` \| `"min"` \| `"max"` \| `"regen"` | The part of the stat it changes. A `"value"` row is a **Starting Value**: it applies once, when a new game starts |
+| `amount` | ✓ | Number | The amount to add. Negative subtracts. A `"regen"` row's amount is per story hour |
+| `regenUnit` | | `"minutes"` \| `"hours"` \| `"days"` \| `"weeks"` | `"regen"` rows only: the span the editor shows the amount per. `amount` stays per hour. Absent = `"hours"` |
+| `ownerId` | | String | The `id` of the entity whose own stat it changes. Absent = the global stat |
 
 ## World Tools
 <!-- keywords: tools key, world tool json, function object, params array, handler object, lookup, template, script handler, offered to, call limit -->
@@ -1046,7 +1105,7 @@ A short world. `...` replaces the media data.
       "playerDescription": "Above-average strength",
       "aiDescription": "This person is unusually strong.",
       "groupId": "body",
-      "statChanges": [{ "statId": "health", "value": 20, "type": "max" }]
+      "modifiers": [{ "id": "strong-health", "kind": "stat", "statId": "health", "facet": "max", "amount": 20 }]
     }
   ],
   "traitGroups": [

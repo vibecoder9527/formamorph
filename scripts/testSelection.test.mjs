@@ -1,11 +1,12 @@
 // @vitest-environment node
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ALWAYS_RUN, GRAPH_COVERED, PATH_TRIGGERS, changedSince, cjsRequires, gateOptions, gitFiles, importersOfGone, relatedFiles, requirersOf, touchedSince } from './testSelection.mjs';
+import { LAZY_NAMESPACES as SCREEN_GROUPS } from '../src/i18n/instance';
+import { ALWAYS_RUN, GRAPH_COVERED, NEVER_SKIP, PATH_TRIGGERS, TYPE_MANIFESTS, TYPE_SNAPSHOTS, catalogReach, changedCatalogKeys, changedSince, cjsRequires, gateOptions, gitFiles, importersOfGone, relatedFiles, requirersOf, touchedSince, typeManifestsOnDisk } from './testSelection.mjs';
 
 // Tracked and new files; a tracked file deleted in the working tree is gone.
 const FILES = gitFiles('ls-files', '--cached', '--others', '--exclude-standard').filter((file) => existsSync(file));
@@ -82,6 +83,19 @@ describe('the test selection lists', () => {
     expect(problems).toEqual([]);
   });
 
+  it('list as never skipped only existing tests, each with a reason, and every test that runs a Vite build without a trigger', () => {
+    const problems = Object.entries(NEVER_SKIP).flatMap(([file, reason]) => [
+      ...(TESTS.includes(file) ? [] : [`${file} is no existing test`]),
+      ...(reason.trim() ? [] : [`${file} has no reason`]),
+      ...(file in ALWAYS_RUN ? [`${file} is on ALWAYS_RUN too`] : []),
+    ]);
+    const VITE_BUILD = /import \{[^}]*\bbuild\b[^}]*\} from 'vite'/;
+    const builders = TESTS.filter((file) => VITE_BUILD.test(read(file)));
+    expect(builders).toEqual(expect.arrayContaining(Object.keys(NEVER_SKIP)));
+    const unlisted = builders.filter((file) => !(file in NEVER_SKIP || file in ALWAYS_RUN || triggerTargets.has(file)));
+    expect([...problems, ...unlisted]).toEqual([]);
+  });
+
   it('give every ?query import a path trigger', () => {
     const missing = [];
     for (const file of SOURCES) {
@@ -103,6 +117,14 @@ describe('the test selection lists', () => {
       for (const file of files) if (!existsSync(file)) problems.push(`${glob}: ${file} does not exist`);
     }
     expect(problems).toEqual([]);
+  });
+
+  it('name every type snapshot on disk, and a readable manifest for each', () => {
+    const onDisk = FILES.filter((file) => file.endsWith('.types.txt')).sort();
+    const named = Object.entries(TYPE_SNAPSHOTS).flatMap(([test, kinds]) => kinds.map((kind) => `${path.posix.dirname(test)}/__snapshots__/${kind}.types.txt`)).sort();
+    expect(named).toEqual(onDisk);
+    expect(Object.keys(TYPE_SNAPSHOTS).filter((test) => !TESTS.includes(test))).toEqual([]);
+    expect([...typeManifestsOnDisk()].filter(([, listed]) => !listed).map(([manifest]) => manifest)).toEqual([]);
   });
 
   it('can follow every CommonJS require', () => {
@@ -149,7 +171,7 @@ describe('relatedFiles', () => {
 
   it('reaches the llama-server module from the pin, and its test from the recorded asset list', () => {
     expect(relatedFiles(['scripts/llamaServerPin.json'], new Map())).toContain('scripts/fetchLlamaServer.mjs');
-    expect(relatedFiles(['scripts/fixtures/llamaServerAssets.b12756.json'], new Map())).toContain('scripts/fetchLlamaServer.test.mjs');
+    expect(relatedFiles(['scripts/fixtures/llamaServerAssets.b12199.json'], new Map())).toContain('scripts/fetchLlamaServer.test.mjs');
   });
 
   it.each(['public/default-avatar.vrm', 'build-assets/alternate-avatar.vrm', 'build-assets/praline-avatar.vrm', 'vite.site.config.js', 'legal/notices-map.json'])(
@@ -159,8 +181,61 @@ describe('relatedFiles', () => {
     },
   );
 
+  it.each(['src/i18n/locales/en/game.json', 'src/i18n/testLocales/qaa/status.json', 'src/i18n/locales/en/terms.json', 'scripts/fixtures/catalog/pl/game.json'])(
+    'reaches the catalog tooling when %s changes',
+    (file) => {
+      expect(relatedFiles([file], new Map())).toContain('scripts/catalog/catalogTools.mjs');
+    },
+  );
+
+  it.each(['src/i18n/app.ts', 'src/i18n/siteStart.ts', 'src/test/i18nSetup.ts'])('selects the non-UI file test when the loader %s changes', (file) => {
+    expect(relatedFiles([file], new Map())).toContain('src/i18n/nonUiCatalogFiles.test.ts');
+  });
+
   it('always adds the always-run tests', () => {
     expect(relatedFiles([], new Map())).toEqual(Object.keys(ALWAYS_RUN).sort());
+  });
+
+  describe('for the type snapshots', () => {
+    const WORLD = 'src/lib/worldTypeSnapshot.test.ts';
+    const SAVE = 'src/lib/saveTypeSnapshot.test.ts';
+    const SNAPSHOT_TESTS = Object.keys(TYPE_SNAPSHOTS);
+    /** Every manifest lists the shared file, the world one also its own; the `missing` one can't be read. */
+    const manifests = (missing) => {
+      const map = new Map(Object.keys(TYPE_MANIFESTS).map((manifest) => [manifest, new Set(['src/types/shared.ts'])]));
+      map.set('src/lib/__snapshots__/world.files.txt', new Set(['src/types/shared.ts', 'src/types/world.ts']));
+      if (missing) map.set(missing, null);
+      return map;
+    };
+    const selected = (changed, map = manifests(), reached = []) => relatedFiles(changed, new Map(), { manifests: map, reached }).filter((file) => SNAPSHOT_TESTS.includes(file));
+
+    it('adds the test whose manifest lists a changed file, and only that one', () => {
+      expect(selected(['src/types/world.ts'])).toEqual([WORLD]);
+      expect(selected(['src/types/shared.ts'])).toEqual([...SNAPSHOT_TESTS].sort());
+    });
+
+    it('adds no snapshot test for a file no manifest lists', () => {
+      expect(selected(['src/lib/unlisted.ts'])).toEqual([]);
+    });
+
+    it('adds no snapshot test for a listed file that is only reached, not changed', () => {
+      expect(selected([], manifests(), ['src/types/world.ts'])).toEqual([]);
+    });
+
+    it('adds the test of a missing manifest whatever changed', () => {
+      expect(selected([], manifests('src/lib/__snapshots__/save.files.txt'))).toEqual([SAVE]);
+    });
+
+    it.each(Object.entries(TYPE_SNAPSHOTS).flatMap(([test, kinds]) => kinds.flatMap((kind) => ['types', 'files'].map((part) => [`src/lib/__snapshots__/${kind}.${part}.txt`, test]))))(
+      'adds the test that owns an edited %s',
+      (file, test) => {
+        expect(selected([file], new Map())).toEqual([test]);
+      },
+    );
+
+    it.each(['package.json', 'package-lock.json'])('adds every type snapshot test when %s changes', (file) => {
+      expect(selected([file], new Map())).toEqual([...SNAPSHOT_TESTS].sort());
+    });
   });
 });
 
@@ -209,10 +284,23 @@ describe('the affected-test listing', () => {
     'src/lib/g2p.ts': "import vocab from './vocab.json';",
     'src/worlds/forest.json': '{}',
     'src/lib/worlds.test.ts': "const worlds = import.meta.glob('../worlds/*.json');",
+    'src/i18n/locales/en/game.json': JSON.stringify({ menu: { open: 'Open', items_one: '{{count}} item', items_other: '{{count}} items' }, map: { title: 'Map' } }),
+    'src/components/Menu.tsx': 'export const Menu = ({ t }) => t(($) => $.game.menu.open) + t(($) => $.game.menu.items, { count: 2 });',
+    'src/components/MapTitle.tsx': 'export const MapTitle = ({ t }) => t(($) => $.game.map.title);',
+    // Two type snapshot tests: one with a readable manifest, one with none. The others are absent with their manifests.
+    'src/lib/worldTypeSnapshot.test.ts': '',
+    'src/lib/saveTypeSnapshot.test.ts': '',
+    'src/lib/shapes.ts': 'export type Shape = string;',
+    'src/lib/__snapshots__/world.files.txt': 'src/components/Menu.tsx\nsrc/lib/shapes.ts\n',
+    // One catalog and one reader per screen-group namespace.
+    ...Object.fromEntries(SCREEN_GROUPS.flatMap((namespace) => [
+      [`src/i18n/locales/en/${namespace}.json`, JSON.stringify({ panel: { title: 'Title', close: 'Close' } })],
+      [`src/components/${namespace}/PanelTitle.tsx`, `export const PanelTitle = ({ t }) => t(($) => $.${namespace}.panel.title);`],
+    ])),
   };
 
-  /** The listing of a real git repo holding FIXTURE, after `change` runs in it. */
-  const listing = (change, base = 'HEAD') => {
+  /** The listing and the stderr notes of a real git repo holding FIXTURE, after `change` runs in it. */
+  const listed = (change, base = 'HEAD') => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'gate-listing-'));
     const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir, stdio: 'ignore' });
     try {
@@ -224,11 +312,14 @@ describe('the affected-test listing', () => {
       git('add', '.');
       git('commit', '-m', 'start');
       change({ dir, git });
-      return execFileSync(process.execPath, [SCRIPT, base, '--list'], { cwd: dir, encoding: 'utf8' }).split(/\r?\n/);
+      const result = spawnSync(process.execPath, [SCRIPT, base, '--list'], { cwd: dir, encoding: 'utf8' });
+      if (result.status !== 0) throw new Error(result.stderr);
+      return { paths: result.stdout.split(/\r?\n/), notes: result.stderr };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   };
+  const listing = (change, base) => listed(change, base).paths;
   const gone = (file) => ({ dir }) => rmSync(path.join(dir, file));
 
   it('fires the path triggers of a doc deleted in the working tree', () => {
@@ -281,6 +372,112 @@ describe('the affected-test listing', () => {
     expect(onlyTriggered.length).toBeGreaterThan(0);
     expect(listing(() => {}).filter((file) => onlyTriggered.includes(file))).toEqual([]);
   });
+
+  it('lists a type snapshot test when a file its manifest on disk lists changes', () => {
+    expect(listing(({ dir }) => writeFileSync(path.join(dir, 'src/lib/shapes.ts'), 'export type Shape = number;'))).toContain('src/lib/worldTypeSnapshot.test.ts');
+  });
+
+  it('lists the test of a missing manifest, and no test whose manifest lists nothing that changed or that does not exist', () => {
+    const idle = listing(() => {});
+    expect(idle).toContain('src/lib/saveTypeSnapshot.test.ts');
+    expect(idle).not.toContain('src/lib/worldTypeSnapshot.test.ts');
+    expect(idle).not.toContain('src/lib/componentTypeSnapshot.test.ts');
+  });
+
+  it.each(SCREEN_GROUPS)('lists the reader of a changed key in the %s namespace, and no reader of another group', (namespace) => {
+    const related = listing(({ dir }) => writeFileSync(path.join(dir, `src/i18n/locales/en/${namespace}.json`), JSON.stringify({ panel: { title: 'New Title', close: 'Close' } })));
+    expect(related.filter((file) => file.endsWith('/PanelTitle.tsx'))).toEqual([`src/components/${namespace}/PanelTitle.tsx`]);
+  });
+
+  describe('for a catalog edit', () => {
+    const CATALOG = 'src/i18n/locales/en/game.json';
+    const edit = (catalog) => ({ dir }) => writeFileSync(path.join(dir, CATALOG), typeof catalog === 'string' ? catalog : JSON.stringify(catalog));
+
+    it('lists the source that names the changed key, and not the source of an unchanged one or the type snapshot whose manifest lists it', () => {
+      const related = listing(edit({ menu: { open: 'Open Now', items_one: '{{count}} item', items_other: '{{count}} items' }, map: { title: 'Map' } }));
+      expect(related).toContain('src/components/Menu.tsx');
+      expect(related).not.toContain('src/components/MapTitle.tsx');
+      // The reader's text is unchanged, so its type closure is too.
+      expect(related).not.toContain('src/lib/worldTypeSnapshot.test.ts');
+    });
+
+    it('lists the source of a plural key when one of its forms changes', () => {
+      const related = listing(edit({ menu: { open: 'Open', items_one: '{{count}} entry', items_other: '{{count}} items' }, map: { title: 'Map' } }));
+      expect(related).toContain('src/components/Menu.tsx');
+      expect(related).not.toContain('src/components/MapTitle.tsx');
+    });
+
+    it('lists no extra source for a new key nothing names yet', () => {
+      const related = listing(edit({ menu: { open: 'Open', items_one: '{{count}} item', items_other: '{{count}} items', close: 'Close' }, map: { title: 'Map' } }));
+      expect(related).not.toContain('src/components/Menu.tsx');
+      expect(related).not.toContain('src/components/MapTitle.tsx');
+    });
+
+    it.each([
+      ['deleted', gone(CATALOG), 'it was deleted or renamed'],
+      ['not valid JSON', edit('{ "menu": '), 'it is not valid JSON'],
+    ])('lists every source of the namespace when the file is %s, and says why', (_case, change, reason) => {
+      const { paths, notes } = listed(change);
+      expect(paths).toEqual(expect.arrayContaining(['src/components/Menu.tsx', 'src/components/MapTitle.tsx']));
+      expect(notes).toContain(`every source of the "game" namespace is related, because ${reason}.`);
+    });
+
+    it.each(['status', 'terms'])('reads a new %s file as no namespace, and lists the catalog tooling', (name) => {
+      const { paths, notes } = listed(({ dir }) => {
+        mkdirSync(path.join(dir, 'src/i18n/testLocales/qaa'), { recursive: true });
+        writeFileSync(path.join(dir, `src/i18n/testLocales/qaa/${name}.json`), '{}');
+      });
+      expect(notes).not.toContain(`"${name}" namespace`);
+      expect(paths).toContain('scripts/catalog/catalogTools.mjs');
+      expect(paths).not.toContain('src/components/Menu.tsx');
+    });
+  });
+});
+
+describe('changedCatalogKeys', () => {
+  it('names the changed, added and removed keys, plural forms folded into their key', () => {
+    const before = { a: { b: 'B', gone: 'G' }, n_one: 'one', n_other: 'many', same: 'S' };
+    const after = { a: { b: 'B2', added: 'A' }, n_one: 'one', n_other: 'lots', same: 'S' };
+    expect(changedCatalogKeys(before, after)).toEqual(['a.added', 'a.b', 'a.gone', 'n']);
+  });
+});
+
+describe('catalogReach', () => {
+  const sources = {
+    'a.tsx': 't(($) => $.game.library.title)',
+    'b.tsx': 't(($) => $.game.library.titleShort)',
+    'c.tsx': 't(($) => $.shared.library.title)',
+  };
+
+  it('matches the whole key in its namespace only', () => {
+    expect(catalogReach([{ namespace: 'game', keys: ['library.title'] }], sources)).toEqual(['a.tsx']);
+  });
+
+  it('matches every key under a changed key', () => {
+    expect(catalogReach([{ namespace: 'game', keys: ['library'] }], sources)).toEqual(['a.tsx', 'b.tsx']);
+  });
+
+  it('matches the whole namespace when the keys are unknown', () => {
+    expect(catalogReach([{ namespace: 'shared', keys: null }], sources)).toEqual(['c.tsx']);
+  });
+
+  it('matches any selector argument name and a path split across lines', () => {
+    const split = { 'd.tsx': 't((p) => p.game\n  .library\n  .title)' };
+    expect(catalogReach([{ namespace: 'game', keys: ['library.title'] }], split)).toEqual(['d.tsx']);
+  });
+
+  it('matches a parent key read whole', () => {
+    const whole = { 'e.tsx': 't(($) => $.game.library, { returnObjects: true })' };
+    expect(catalogReach([{ namespace: 'game', keys: ['library.title'] }], whole)).toEqual(['e.tsx']);
+  });
+
+  it('matches the landing template markers by key and by namespace', () => {
+    const template = { 'landing/template.html': '<h2>{{$.landing.tour.heading <accent>=<span>}}</h2><script>const N = {{json $.landing.downloads.note}};</script>' };
+    expect(catalogReach([{ namespace: 'landing', keys: ['tour.heading'] }], template)).toEqual(['landing/template.html']);
+    expect(catalogReach([{ namespace: 'landing', keys: ['downloads.note'] }], template)).toEqual(['landing/template.html']);
+    expect(catalogReach([{ namespace: 'landing', keys: ['tour.label'] }], template)).toEqual([]);
+    expect(catalogReach([{ namespace: 'landing', keys: null }], template)).toEqual(['landing/template.html']);
+  });
 });
 
 describe('importersOfGone', () => {
@@ -331,14 +528,22 @@ describe('cjsRequires', () => {
 });
 
 describe('gateOptions', () => {
-  it('reads no option, --list, or --project with a name', () => {
-    expect(gateOptions([])).toEqual({ list: false, vitest: [] });
-    expect(gateOptions(['--list'])).toEqual({ list: true, vitest: [] });
-    expect(gateOptions(['--project', 'node'])).toEqual({ list: false, vitest: ['--project', 'node', '--passWithNoTests'] });
+  it('reads no option, --list, --plan, or --project with a name', () => {
+    expect(gateOptions([])).toEqual({ list: false, plan: false, vitest: [], also: [] });
+    expect(gateOptions(['--list'])).toEqual({ list: true, plan: false, vitest: [], also: [] });
+    expect(gateOptions(['--plan'])).toEqual({ list: false, plan: true, vitest: [], also: [] });
+    expect(gateOptions(['--project', 'node'])).toEqual({ list: false, plan: false, vitest: ['--project', 'node', '--passWithNoTests'], also: [] });
+  });
+
+  it('reads each --also file, before or after the other options', () => {
+    expect(gateOptions(['--project', 'node', '--also', 'a.test.mjs', '--also', 'b\\c.test.mjs'])).toEqual({
+      list: false, plan: false, vitest: ['--project', 'node', '--passWithNoTests'], also: ['a.test.mjs', 'b\\c.test.mjs'],
+    });
+    expect(gateOptions(['--also', 'a.test.mjs', '--plan'])).toEqual({ list: false, plan: true, vitest: [], also: ['a.test.mjs'] });
   });
 
   it('refuses a project without a name, a stray word, or extra options', () => {
-    for (const args of [['--project'], ['--project', '--list'], ['--lst'], ['--list', 'node'], ['--project', 'node', '--list']]) {
+    for (const args of [['--project'], ['--project', '--list'], ['--lst'], ['--list', 'node'], ['--project', 'node', '--list'], ['--also'], ['--also', '--plan'], ['--list', '--also', 'a.test.mjs']]) {
       expect(gateOptions(args), args.join(' ')).toBeNull();
     }
   });

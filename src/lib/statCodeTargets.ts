@@ -7,13 +7,15 @@
  * Every authored entity counts as in the game, and `persona` may be any entity that can be played (Q11).
  */
 
-import type { Entity, Placeholder, Script, Stat, StatGroup, StatLink, Tool, Trait, TraitGroup, TraitLink } from '@/types';
+import type { EffectGroup, Entity, Placeholder, Script, Stat, StatGroup, StatLink, Tool, Trait, TraitGroup, TraitLink } from '@/types';
 import { canBePlayer } from './owners';
+import { effectsInTabOrder } from './effectGroupTree';
 import { codeRenameChains, type CodeRenameKey } from './codeRenameChains';
 import { hasEntityKey, statCodeName, statsByCodeName } from './statCodeNames';
 import { filledCodeBoxes } from './statCodeTiming';
 import { filledScripts, hasCode, type ScriptHome } from './scripts';
 import { SCRIPT_TIMING_OF_TOOL, toolTimingOf } from './tools/worldTools';
+import type { EffectScriptHome } from './worldScripts';
 import { effectiveLinkTrait, linkTraitState } from './blueprints';
 import { blueprintItemIds, isDescendantGroup } from './traitTree';
 import {
@@ -58,15 +60,12 @@ export interface CodeOwners {
   codeName: (name: string | undefined) => string;
 }
 
-/** A stat authored off runs no code and takes no write. */
-export const isStatOn = (stat: Stat): boolean => stat.enabled !== false;
-
 const NO_LINKS: ReadonlyMap<string, StatLink> = new Map();
 
 export function statCodeOwners(world: StatRouteWorld): CodeOwners {
   const codeName = (text: string | undefined) => statCodeName(text, world.placeholders);
   const statWorld = { stats: [...world.stats ?? []], statGroups: [...world.statGroups ?? []] };
-  const byCodeName = (stats: readonly Stat[]) => statsByCodeName(stats, (stat) => codeName(stat.name), isStatOn);
+  const byCodeName = (stats: readonly Stat[]) => statsByCodeName(stats, (stat) => codeName(stat.name), () => true);
   const worldStats = globalStatsOf(statWorld.stats, statWorld.statGroups);
   const worldOwner: CodeOwner = { entity: null, stats: worldStats, byCodeName: byCodeName(worldStats), linkOf: NO_LINKS };
   const entities = (world.entities ?? []).map((entity): EntityOwner => {
@@ -230,6 +229,31 @@ export function itemScriptBoxes(world: ItemScriptsSource): ItemScriptBox[] {
   return (world.items ?? []).flatMap(({ id, name, scripts }) => (id === undefined ? [] : filledScripts({ scripts }).map(
     (script): ItemScriptBox => ({ home: { kind: 'item', itemId: id }, ...script, script, item: { id, name }, owner: null, runs: [] }),
   )));
+}
+
+/** One Effect's Each Turn script that holds code. Its `owner` is whoever holds the Effect Copy, which authoring can't know. */
+export interface EffectScriptBox extends Script {
+  home: EffectScriptHome;
+  script: Script;
+  effect: { id: string; name: string };
+  owner: null;
+  runs: TraitRun[];
+}
+
+/** What a walk of Effect scripts reads from a world. */
+export interface EffectScriptsSource {
+  effects?: readonly { id: string; name: string; scripts?: Script[]; groupId?: string | null; order?: number }[];
+  effectGroups?: readonly EffectGroup[];
+}
+
+/** Whether a box is an Effect script's. */
+export const isEffectScriptBox = (box: { home: { kind: string } }): box is EffectScriptBox => box.home.kind === 'effect';
+
+/** Each Effect's filled scripts, in Effects-tab and stored order. */
+export function effectScriptBoxes(world: EffectScriptsSource): EffectScriptBox[] {
+  return effectsInTabOrder(world.effectGroups, world.effects ?? []).flatMap(({ id, name, scripts }) => filledScripts({ scripts }).map(
+    (script): EffectScriptBox => ({ home: { kind: 'effect', effectId: id }, ...script, script, effect: { id, name }, owner: null, runs: [] }),
+  ));
 }
 
 /** Where a World Tool's script is authored: the Tool on the Tools tab. */
@@ -398,6 +422,7 @@ type StatReferenceRoute = StatRoute & { root: StatCodeReference['route']; stat: 
 /** The route each chain off a global spells, in text order. */
 export function routesIn(code: string): RouteKey[] {
   const found: RouteKey[] = codeRenameChains(code, 'stats').map((chain) => ({ route: { root: 'stats', stat: chain[0].name }, key: chain[0] }));
+  // eslint-disable-next-line i18next/no-literal-string -- script globals, code
   for (const root of ['owner', 'persona'] as const) {
     for (const chain of codeRenameChains(code, root)) {
       if (chain[0].name === 'stats' && chain[1]) found.push({ route: { root, stat: chain[1].name }, key: chain[1] });

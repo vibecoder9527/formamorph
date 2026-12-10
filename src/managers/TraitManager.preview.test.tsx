@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import type { Entity, Stat, Trait } from '@/types';
 import { EditorModeContext } from '@/lib/editorMode';
 import { DetailFooter, DetailFooterScope } from '@/components/ui/detail-footer';
-import { NO_AVATAR_PREVIEW_HINT, NO_MODEL_HINT } from '@/lib/useSliderPicker';
 import type { VRMCapabilities } from '@/views/VRMViewer';
 import TraitManager from './TraitManager';
 
@@ -22,13 +21,13 @@ const CAPS: VRMCapabilities = {
 const BRYN_CAPS: VRMCapabilities = { ...CAPS, headMorphs: [], bodyMorphs: ['Fat', 'Tail'], colors: { hair: '#111111' } };
 
 const elf: Trait = {
-  id: 'elf', name: 'Elf', statChanges: [],
+  id: 'elf', name: 'Elf', modifiers: [],
   morphPins: [{ name: 'Ear Shape', value: 0.6 }],
   colorPins: [{ channel: 'hair', color: '#ffffff' }],
 };
 // Another trait's rows on the same sliders and colors; the Preview never shows them.
 const human: Trait = {
-  id: 'human', name: 'Human', statChanges: [],
+  id: 'human', name: 'Human', modifiers: [],
   morphPins: [{ name: 'Ear Shape', value: 0 }, { name: 'Fat', value: 0.9 }],
   colorPins: [{ channel: 'skin', color: '#000000' }],
 };
@@ -323,18 +322,18 @@ describe("a world trait's Preview with two playable Avatars", () => {
 });
 
 describe('the Preview button without an Avatar', () => {
-  const ownerTrait: Trait = { id: 'scaled', name: 'Scaled', statChanges: [] };
+  const ownerTrait: Trait = { id: 'scaled', name: 'Scaled', modifiers: [] };
 
   it('is disabled beside the no-model hint when the row has no model', async () => {
     renderTrait({ id: 'e1', name: 'Wick', traits: [ownerTrait] });
-    expect(await screen.findByText(NO_MODEL_HINT)).toBeInTheDocument();
+    expect(await screen.findByText('Set an Avatar or 3D model on the Profile tab to bind sliders')).toBeInTheDocument();
     expect(previewButton()).toBeDisabled();
-    expect(screen.queryByText(NO_AVATAR_PREVIEW_HINT)).toBeNull();
+    expect(screen.queryByText('Set an Avatar on the Profile tab to preview')).toBeNull();
   });
 
   it('is disabled beside its own hint when the entity has only a 3D model', async () => {
     renderTrait({ id: 'e1', name: 'Wick', traits: [ownerTrait], model: { type: 'model/gltf-binary', data: 'data:model/gltf', name: 'wick.glb' } });
-    expect(await screen.findByText(NO_AVATAR_PREVIEW_HINT)).toBeInTheDocument();
+    expect(await screen.findByText('Set an Avatar on the Profile tab to preview')).toBeInTheDocument();
     expect(previewButton()).toBeDisabled();
   });
 });

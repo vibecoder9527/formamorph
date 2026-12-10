@@ -1,6 +1,6 @@
 # 01: Extract the List Editor with the Traits editors
 
-Status: ready-for-human
+Status: done
 Base: f4e04f49
 Blocked by: None (can start immediately)
 Recommended model: Claude Opus 5.5 (`claude-opus-5-5`)
@@ -20,7 +20,7 @@ The entity panel's **Traits** tab and the library entity editor's **Traits** tab
 - [x] The caller supplies an adapter: tree, flat rows with their actions, detail per selection, optional footer, the **+** slot, box text, whether an id is held, and the empty hint.
 - [x] The shell exposes its parts for a host that lays them out itself, and a `ListDetail` wrapper with `stacked` and `sideBySide` layouts.
 - [x] `EntityTraitsEditor` becomes the Traits adapter on the shell. The mirror and the library Traits tab keep their current behavior, and existing tests pass unchanged.
-- [x] `CONTEXT.md` gains a **List Editor** entry.
+- [x] `GLOSSARY.md` gains a **List Editor** entry.
 - [x] `drift.md` exists with its table and the three quirks the spec lists.
 
 ## Completion checks

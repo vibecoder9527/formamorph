@@ -1,8 +1,8 @@
 import { useMemo, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link2 } from 'lucide-react';
 import { originalsOf, useTraitStore } from '@/contexts/TraitStoreContext';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Hint } from '@/components/ui/typography';
 import { Section } from '@/components/SettingsRows';
 import PlaceholderText from '@/components/prompt/PlaceholderText';
 import { BlueprintFooter, EditBlueprintButton, FieldReset, LabelRow } from '@/components/editor/BlueprintReset';
@@ -16,11 +16,16 @@ import TraitManager, { type TraitLinkEdit } from './TraitManager';
 
 /** The line above a link's original: where the original lives. */
 export function LinkedFromLine({ originalId }: { originalId: string }) {
+  const { t } = useTranslation('editor');
   const store = useTraitStore();
   const path = originalPath(originalsOf(store), originalId).join(' › ');
   return (
     <LinkNotice>
-      Linked from <strong><PlaceholderText text={path} placeholders={store.placeholders} /></strong>
+      <Trans
+        t={t}
+        i18nKey={($) => $.editor.traitLinkPanel.linkedFrom}
+        components={{ path: <strong><PlaceholderText text={path} placeholders={store.placeholders} /></strong> }}
+      />
     </LinkNotice>
   );
 }
@@ -34,10 +39,6 @@ export function LinkNotice({ children }: { children: ReactNode }) {
     </div>
   );
 }
-
-/** The hint under a linked group's Enabled by Default list: the Custom Persona entity's links are the player's. */
-const defaultHintFor = (owner: Entity) =>
-  (owner.customPersona ? 'Selected when a new game starts' : 'Selected for this entity when a new game starts');
 
 /**
  * The trait panel for one trait a link brings, as that link reads it. Edits write the link's overrides on the
@@ -77,6 +78,7 @@ export function LinkedTraitManager({ owner, link, original, ...panel }: {
  * written as this link's override with a Reset while overridden, and the stat note.
  */
 export function ThisLinkSection({ entity, link, originalId }: { entity: Entity; link: TraitLink; originalId: string }) {
+  const { t } = useTranslation('editor');
   const store = useTraitStore();
   const { placeholders, editEntity } = store;
   const originals = originalsOf(store);
@@ -89,26 +91,28 @@ export function ThisLinkSection({ entity, link, originalId }: { entity: Entity; 
   };
 
   return (
-    <Section title="This Link">
+    <Section title={t(($) => $.editor.traitLinkPanel.thisLink)}>
       {rows.length > 0 && (
         <div className="space-y-2">
-          <div>
-            <p className="text-label">Enabled by Default</p>
-            <Hint>{defaultHintFor(entity)}</Hint>
-          </div>
-          <ul className="space-y-1" aria-label="Enabled by Default">
-            {rows.map((t) => {
-              const state = stateOf(t.id);
+          <p className="text-label">{t(($) => $.editor.traitLinkPanel.enabledByDefault)}</p>
+          <ul className="space-y-1" aria-label={t(($) => $.editor.traitLinkPanel.enabledByDefault)}>
+            {rows.map((row) => {
+              const state = stateOf(row.id);
               return (
-                <li key={t.id}>
+                <li key={row.id}>
                   <LabelRow
                     reset={state?.overridden.includes('isDefault') && (
-                      <FieldReset field={`${labelPlaceholders(t.name, placeholders)} Enabled by Default`} stale={state.stale.includes('isDefault')} onReset={() => reset(t.id)} />
+                      <FieldReset
+                        field={t(($) => $.editor.traitLinkPanel.enabledByDefaultNamed, { name: labelPlaceholders(row.name, placeholders) })}
+                        stale={state.stale.includes('isDefault')}
+                        onReset={() => reset(row.id)}
+                      />
                     )}
                   >
-                    <label className="flex items-center gap-2 cursor-pointer" {...fieldFrame('links', link.id, t.id, 'isDefault')}>
-                      <Checkbox checked={!!t.isDefault} onCheckedChange={(c) => set(t.id, c === true)} />
-                      <PlaceholderText text={t.name} placeholders={placeholders} />
+                    {/* eslint-disable-next-line i18next/no-literal-string -- history field path, not text */}
+                    <label className="flex items-center gap-2 cursor-pointer" {...fieldFrame('links', link.id, row.id, 'isDefault')}>
+                      <Checkbox checked={!!row.isDefault} onCheckedChange={(c) => set(row.id, c === true)} />
+                      <PlaceholderText text={row.name} placeholders={placeholders} />
                     </label>
                   </LabelRow>
                 </li>

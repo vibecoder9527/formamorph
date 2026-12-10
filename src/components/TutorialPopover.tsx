@@ -1,10 +1,11 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Slot } from '@radix-ui/react-slot';
+import { useTranslation } from 'react-i18next';
 import { Popover, PopoverAnchor, PopoverArrow, PopoverContent } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
 import { usePrefersReducedMotion } from '@/lib/usePrefersReducedMotion';
 import { useAnchorCovered } from '@/lib/useAnchorCovered';
-import type { TutorialEntry, TutorialNav } from '@/lib/tutorials';
+import { registerShownTutorialNote, type TutorialEntry, type TutorialNav } from '@/lib/tutorials';
 import { Hint, Meta } from '@/components/ui/typography';
 
 type Side = 'top' | 'bottom' | 'left' | 'right';
@@ -44,6 +45,7 @@ export function TutorialNote({ open, title, body, points, action, footer, anchor
   const covered = useAnchorCovered(target, open);
   const virtualRef = useMemo(() => ({ current: anchor ?? null }), [anchor]);
   const shown = open && !!target && !covered;
+  useEffect(() => (shown ? registerShownTutorialNote() : undefined), [shown]);
   return (
     <Popover open={shown}>
       {anchor === undefined ? (
@@ -108,6 +110,7 @@ export function TutorialPopover({ entry, nav, side = 'bottom', align = 'end', an
   onSecondary?: () => void;
   children?: ReactNode;
 }) {
+  const { t } = useTranslation('game');
   const isTour = nav.total > 1;
   const isLast = nav.step >= nav.total;
   const primary = () => { if (onPrimary?.() !== false) nav.next(); };
@@ -132,14 +135,14 @@ export function TutorialPopover({ entry, nav, side = 'bottom', align = 'end', an
               </Meta>
               {/* "Previous", not "Back": screens that host a tour have their own Back control, and two
                   of them differ only in whether they leave the screen. */}
-              <Button size="xs" variant="ghost" onClick={nav.prev} disabled={nav.step === 1}>Previous</Button>
+              <Button size="xs" variant="ghost" onClick={nav.prev} disabled={nav.step === 1}>{t(($) => $.game.tutorial.previous)}</Button>
             </>
           )}
           {entry?.secondaryLabel && (
             <Button size="xs" variant="ghost" onClick={secondary}>{entry.secondaryLabel}</Button>
           )}
           <Button size="xs" onClick={primary}>
-            {isTour && !isLast ? 'Next' : entry?.primaryLabel ?? 'Got It'}
+            {isTour && !isLast ? t(($) => $.game.tutorial.next) : entry?.primaryLabel ?? t(($) => $.game.tutorial.gotIt)}
           </Button>
         </>
       )}

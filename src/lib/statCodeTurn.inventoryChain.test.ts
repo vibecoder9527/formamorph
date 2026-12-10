@@ -15,7 +15,7 @@ import { statCodeTurnOf, type FlatStatCodeTurn } from '@/test/statCodeTurnFixtur
 
 const stat = (over: Partial<PlayerStat>): PlayerStat => ({
   id: 'x', name: 'Stat', type: 'number', description: '', min: 0, max: 1000, value: 0, regen: 0, descriptors: [],
-  baseMin: 0, baseMax: 1000, baseRegen: 0, aiMaxDelta: 0, ...over,
+  baseMin: 0, baseMax: 1000, baseRegen: 0, ...over,
 });
 const echo = () => stat({ id: 'echo', name: 'Echo', max: 1e6, baseMax: 1e6 });
 const funds = (value: number) => stat({ id: 'funds', name: 'Funds', value });
@@ -35,9 +35,9 @@ const world = (traits: Trait[] = []): StatCodeOwners => {
 
 const scripts = (timing: ScriptTiming | ItemScriptTiming, ...codes: string[]): Script[] => codes.map((code, i) => ({ id: `${timing}${i}`, timing, code }));
 const item = (id: string, name: string, over: Partial<Item> = {}): Item =>
-  ({ id, name, stackable: false, statEffects: [], traitEffects: [], equipRequires: [], ...over });
+  ({ id, name, stackable: false, modifiers: [], equipRequires: [], ...over });
 const instance = (id: string, itemId: string, quantity = 1): ItemInstance => ({ id, item: { kind: 'item', itemId }, where: { kind: 'you' }, quantity, visibility: 'visible' });
-const trait = (id: string, name: string, own: Script[] = []): Trait => ({ id, name, statChanges: [], scripts: own });
+const trait = (id: string, name: string, own: Script[] = []): Trait => ({ id, name, modifiers: [], scripts: own });
 
 const CREDITS: Currency = { id: 'credits', name: 'Credits', backing: { kind: 'stat', statId: 'funds' } };
 const COIN: Currency = { id: 'coin', name: 'Coin', backing: { kind: 'items', items: [{ itemId: 'copper', worth: 1 }, { itemId: 'gold', worth: 100 }] } };

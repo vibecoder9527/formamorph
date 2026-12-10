@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { expectDividerRow } from '@/test/dividerRow';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -133,12 +134,66 @@ describe('the World Editor Openings tab', () => {
     expect(within(pane('editor-list')).queryByRole('button', { name: 'Select Salt Marsh' })).toBeNull();
   });
 
+  it.each([
+    ['location', 'Black Fen', 'map-pin'],
+    ['folder', 'River Folk', 'folder'],
+  ])('draws a %s context row as a divider header with its icon, which folds on a click anywhere', async (_kind, name, icon) => {
+    await openOpeningsTab();
+    const context = () => within(pane('editor-list')).getByText(name).closest<HTMLElement>('[data-testid="openings-context-row"]')!;
+    expectDividerRow(context(), name, icon, { gripless: true });
+    expect(context().textContent).toBe(name);
+    expect(context().querySelector('.opacity-60, .opacity-70')).toBeNull();
+    const held = selectedOwner();
+    const shown = listRows().length;
+    fireEvent.click(context());
+    expect(selectedOwner()).toBe(held);
+    expect(listRows().length).toBeLessThan(shown);
+    fireEvent.click(within(context()).getByText(name));
+    expect(listRows()).toHaveLength(shown);
+    fireEvent.click(within(context()).getByRole('button', { name: `Collapse ${name}` }));
+    expect(selectedOwner()).toBe(held);
+    expect(listRows().length).toBeLessThan(shown);
+  });
+
   it("shows the selected owner's openings, with its No Starting Location note", async () => {
     await openOpeningsTab();
     selectOwner('Old Mill');
     expect(paneHeading()).toBe('Old Mill');
     expect(paneCards()).toHaveLength(1);
     expect(pane('editor-detail')).toHaveTextContent("Isn't a starting location, so its openings never come up");
+  });
+
+  it('deselects the selected owner when its row is clicked again, falling back to the World', async () => {
+    await openOpeningsTab();
+    const fallback = selectedOwner();
+    selectOwner('Old Mill');
+    expect(selectedOwner()).toBe('Old Mill');
+    selectOwner('Old Mill');
+    expect(selectedOwner()).toBe(fallback);
+    expect(paneHeading()).not.toBe('Old Mill');
+  });
+
+  it('draws the group guides of the other trees, and fills a selected nested owner from its own indent', async () => {
+    // Ferryman moves into a Boatmen folder inside River Folk, so a context row nests too.
+    await openOpeningsTab({
+      ...WORLD,
+      entityGroups: [...(WORLD.entityGroups ?? []), { id: 'boat', name: 'Boatmen', parentId: 'folk' }],
+      entities: (WORLD.entities ?? []).map((e) => (e.id === 'ferryman' ? { ...e, groupId: 'boat' } : e)),
+    } as World);
+    const rowOf = (name: string) => within(pane('editor-list')).getByText(name).closest<HTMLElement>('div.cursor-pointer, [data-testid="openings-context-row"]')!;
+    const guides = (name: string) => [...rowOf(name).querySelectorAll('[data-tree-guide]')].map((g) => g.getAttribute('data-tree-guide'));
+    expect(guides('Black Fen')).toEqual([]);
+    expect(guides('Old Mill')).toEqual(['end']);
+    expect(guides('Boatmen')).toEqual(['line']);
+    expect(guides('Ferryman')).toEqual(['end', 'end']);
+    // No row drags, so no row keeps a blank grip slot: the guide sits under the parent's chevron.
+    expect(rowOf('Boatmen').querySelector('span.w-6')).toBeNull();
+    expect(rowOf('Old Mill').querySelector('span.w-6')).toBeNull();
+    expect(rowOf('Boatmen').querySelector<HTMLElement>('[data-tree-guide]')?.style.left).toBe('16px');
+    selectOwner('Old Mill');
+    const fill = rowOf('Old Mill').querySelector<HTMLElement>('[data-row-fill]');
+    expect(fill?.className).toContain('bg-primary');
+    expect(fill?.style.left).toBe('24px');
   });
 
   it('adds a blank opening to the selected owner, This World included', async () => {

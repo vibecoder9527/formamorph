@@ -12,7 +12,7 @@ import { statCodeTurnOf } from '@/test/statCodeTurnFixture';
 
 const stat = (over: Partial<PlayerStat>): PlayerStat => ({
   id: 'x', name: 'Stat', type: 'number', description: '', min: 0, max: 1000, value: 0, regen: 0, descriptors: [],
-  baseMin: 0, baseMax: 1000, baseRegen: 0, aiMaxDelta: 0, ...over,
+  baseMin: 0, baseMax: 1000, baseRegen: 0, ...over,
 });
 const mira: Entity = { id: 'mira', name: 'Mira', persona: true, traits: [] };
 const rook: Entity = { id: 'rook', name: 'Rook', traits: [] };
@@ -29,7 +29,7 @@ const world = (): StatCodeOwners => {
 
 const CREDITS: Currency = { id: 'credits', name: 'Credits', backing: { kind: 'stat', statId: 'funds' } };
 const MONEY: Currency = { id: 'coin', name: 'Coin', backing: { kind: 'items', items: [{ itemId: 'copper', worth: 1 }, { itemId: 'gold', worth: 100 }] } };
-const item = (id: string, name: string): Item => ({ id, name, statEffects: [], traitEffects: [], equipRequires: [], stackable: true });
+const item = (id: string, name: string): Item => ({ id, name, modifiers: [], equipRequires: [], stackable: true });
 const moneyInstance = (id: string, itemId: string, quantity: number): ItemInstance =>
   ({ id, item: { kind: 'item', itemId }, where: { kind: 'you' }, quantity, visibility: 'visible' });
 

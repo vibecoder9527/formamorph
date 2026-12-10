@@ -34,6 +34,7 @@ export interface SurfaceRoute {
 type DialogRoute = { host: DevView | 'any' } | { ancestor: SurfaceId | null };
 type LedgerRoute = { parent: SurfaceId } | { ancestor: SurfaceId };
 
+/* eslint-disable no-restricted-syntax -- surface, dialog and tab ids */
 const DIALOGS: Record<DevModal, DialogRoute> = {
   settings: { host: 'any' },
   worldEditor: { host: 'any' },
@@ -52,13 +53,17 @@ const DIALOGS: Record<DevModal, DialogRoute> = {
   backup: { host: 'mainMenu' },
   aiSetup: { host: 'mainMenu' },
   community: { host: 'mainMenu' },
-  profile: { host: 'mainMenu' },
-  auth: { host: 'mainMenu' },
-  feedbackHub: { host: 'mainMenu' },
+  profile: { host: 'any' },
+  auth: { host: 'any' },
+  feedbackHub: { host: 'any' },
+  corrections: { host: 'any' },
+  // It needs a picked text; from outside, the strings list stands in.
+  correctionPick: { ancestor: 'corrections' },
   adminPanel: { host: 'mainMenu' },
   whatsNew: { ancestor: 'mainMenu' },
   credits: { ancestor: 'mainMenu' },
   profileMerge: { ancestor: 'mainMenu' },
+  translationNotice: { ancestor: 'mainMenu' },
   unreadableWorlds: { ancestor: 'mainMenu' },
   entityEditor: { ancestor: 'mainMenu.entities' },
   dictionaryEditor: { ancestor: 'mainMenu.dictionaries' },
@@ -114,8 +119,17 @@ const DIALOGS: Record<DevModal, DialogRoute> = {
   usernameRename: { ancestor: null },
   errorDetails: { ancestor: null },
   imageSetup: { ancestor: null },
+  cantFit: { ancestor: null },
+  cantFitNoLink: { ancestor: null },
+  cantFitOpening: { ancestor: null },
+  cantFitOpeningNoLink: { ancestor: null },
+  cantFitLocation: { ancestor: null },
+  cantFitLocationNoLink: { ancestor: null },
+  cantFitEngine: { ancestor: null },
+  cantFitEndpoint: { ancestor: null },
   exitApp: { ancestor: null },
   designSystem: { ancestor: null },
+  modifierDisplay: { ancestor: null },
 
   // Dev-only mounts of one pane on canned props; players reach these panes through their real hosts.
   ...(Object.fromEntries(DEV_PANE_MODALS.map((id) => [id, { ancestor: null }])) as Record<DevPaneModal, DialogRoute>),
@@ -129,6 +143,7 @@ const LEDGERS: Record<TabKey, LedgerRoute> = {
   gameViewerAllowance: { ancestor: 'gameViewer' },
   scriptPrompt: { ancestor: 'gameViewer' },
   designSystemGroupPicker: { ancestor: 'mainMenu' },
+  modifierDisplay: { ancestor: 'modifierDisplay' },
 
   settings: { parent: 'settings' },
   settingsEndpoints: { parent: 'settings.endpoints' },
@@ -146,6 +161,7 @@ const LEDGERS: Record<TabKey, LedgerRoute> = {
   worldEditorLocation: { ancestor: 'worldEditor.locations' },
   worldEditorEntity: { ancestor: 'worldEditor.entities' },
   worldEditorItem: { ancestor: 'worldEditor.items' },
+  worldEditorEffect: { ancestor: 'worldEditor.effects' },
   worldEditorStat: { ancestor: 'worldEditor.stats' },
   worldEditorTrait: { ancestor: 'worldEditor.traits' },
   worldEditorEntry: { ancestor: 'worldEditor.dictionary' },
@@ -160,6 +176,8 @@ const LEDGERS: Record<TabKey, LedgerRoute> = {
   profile: { parent: 'profile' },
   credits: { parent: 'credits' },
   feedbackHub: { parent: 'feedbackHub' },
+  corrections: { parent: 'corrections' },
+  correctionPick: { ancestor: 'corrections' },
   eventAck: { ancestor: 'eventAck' },
   whatsNew: { ancestor: 'whatsNew' },
   adminPanel: { parent: 'adminPanel' },
@@ -172,6 +190,7 @@ const LEDGERS: Record<TabKey, LedgerRoute> = {
   formaquestionSettings: { parent: 'formaquestionSettings' },
   profileMerge: { ancestor: 'mainMenu' },
 };
+/* eslint-enable no-restricted-syntax */
 
 const KNOWN: ReadonlySet<string> = new Set(SURFACE_IDS);
 const VIEWS: ReadonlySet<string> = new Set(DEV_VIEWS);
@@ -207,7 +226,9 @@ function surfaceSteps(id: string): SurfaceSteps | null {
   return parent && { ...parent, tabs: [...parent.tabs, id as SurfaceId] };
 }
 
+/* eslint-disable no-restricted-syntax -- surface ids */
 const HELP_WINDOW: ReadonlySet<DevModal> = new Set(['formaquestion', 'formaquestionSettings', 'formaquestionAiContext']);
+/* eslint-enable no-restricted-syntax */
 
 /** Whether the help window opens these steps itself. The app's screens leave them alone. */
 export function opensInHelpWindow(steps: SurfaceSteps): boolean {

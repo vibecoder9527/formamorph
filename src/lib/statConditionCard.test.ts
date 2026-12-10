@@ -9,7 +9,7 @@ import { gateLine } from './traitGateLine';
 
 const S = (id: string, name: string, extra: Partial<Stat> = {}): Stat =>
   ({ id, name, type: 'number', description: '', min: 0, max: 100, regen: 0, descriptors: [], ...extra });
-const T = (id: string, extra: Partial<Trait> = {}): Trait => ({ id, name: id, statChanges: [], ...extra });
+const T = (id: string, extra: Partial<Trait> = {}): Trait => ({ id, name: id, modifiers: [], ...extra });
 
 const outward: StatRequirement = { kind: 'stat', id: 'w-rage', owner: { kind: 'you' }, operator: '>=', value: 80, unit: 'raw', not: true };
 const inward: StatRequirement = { kind: 'stat', id: 'hp', operator: '<', value: 20, unit: 'percent' };
@@ -110,6 +110,6 @@ describe('a stat Condition at setup (Q23)', () => {
     const line = (rage: Partial<Stat>) => gateLine(gateOf(gateStates(entryGateInput(world(rage), emptyEntryDraft())), null, 'Berserk'));
     expect(line({ starting: 40 })).toBe('Requires: Rage is at least 80.');
     expect(line({ starting: 40, hidden: true })).toBe('Locked');
-    expect(line({ starting: 40, enabled: false })).toBe('Locked');
+    expect(line({ starting: 40, enabledWhen: [{ all: [{ kind: 'opening', openings: [] }] }] })).toBe('Locked');
   });
 });

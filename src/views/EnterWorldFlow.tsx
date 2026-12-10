@@ -1,5 +1,6 @@
 import { randomUUID } from '@/lib/uuid';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useGameData } from '@/contexts/GameDataContext';
 import { usePlaceholderSession } from '@/contexts/PlaceholderSessionContext';
 import { getDevRoute } from '@/lib/devRouter';
@@ -10,7 +11,9 @@ import { useResolvedAuthoredWorld } from '@/lib/useResolvedWorld';
 import { inAuthoredOrder, isHidden, traitOrderIndex } from '@/lib/traitEffects';
 import { ownerPins, inPlayOwners, pinBlueprintsOf, playedEntityId } from '@/lib/ownedTraitsInPlay';
 import { playedEntityIdOf, startLocationIdsOpen } from '@/lib/inPlayWorld';
-import { cascadeOffInput, startingTraitState } from '@/lib/traitRuntime';
+import { cascadeOffInput, startingTraitState, traitGateInput, type TraitWorld } from '@/lib/traitRuntime';
+import { offStatsOf, statGateHolders } from '@/lib/inPlayGates';
+import { playStatWorld } from '@/lib/statLinks';
 import { startRead } from '@/lib/openings';
 import { seedWorldEntityStats } from '@/lib/entityStatSeed';
 import { toastError } from '@/lib/linkToast';
@@ -24,6 +27,7 @@ import {
 import { playedEntityIds, scoped, type OwnerId } from '@/lib/scope';
 import { checkedAvatarLock } from '@/lib/customizationLock';
 import type { TraitCascade } from '@/components/game/SetupTraitList';
+import { cascadeReason, type CascadeReason } from '@/lib/cascadeReason';
 import { buildInitialSelection, finalizeSelection, shouldShowDictionaryChoices } from '@/lib/dictionarySelection';
 import { libraryLines } from '@/lib/librarySources';
 import { followedLibraryId } from '@/lib/publishLinks';
@@ -50,7 +54,7 @@ import ModelStorageService from '../services/ModelStorageService';
 import { LibraryRecordNotFoundError } from '../services/LibraryStore';
 import type { WorldRecord } from '@/components/WorldDetails';
 import ReadmeModal from '@/components/game/ReadmeModal';
-import { readUserDefaultAvatar } from '@/lib/defaultAvatar';
+import { readUserDefaultAvatar, setUserDefaultAvatar } from '@/lib/defaultAvatar';
 import { supporterCopyBlock } from '@/lib/supporterCopy';
 import { OpenWorldIdProvider } from '@/lib/useSupporterCopyBlock';
 import {
@@ -65,6 +69,15 @@ export type StartGame = (
   dictionaries?: Dictionary[] | null, characters?: Entity[] | null, persona?: PersonaPick, ownedTraits?: OwnedTraitPicks,
   optionValues?: WorldOptionValues,
 ) => void;
+
+/**
+ * Where Character Customization shows. While `showing` is false the frame may keep it mounted to animate out.
+ * `onBack` is its back step; `onLeave` ends it outright, for a frame that is left another way.
+ */
+export type AvatarFrame = ComponentType<{ showing: boolean; onBack: () => void; onLeave: () => void; children: ReactNode }>;
+
+/** Shows Character Customization in place, with nothing around it. */
+const InPlace: AvatarFrame = ({ showing, children }) => (showing ? children : null);
 
 export interface EnterWorldFlowHandle {
   /** Opens the first entry step for the selected world, on its remembered and default choices. */
@@ -83,12 +96,19 @@ interface EnterWorldFlowProps {
   defaultPersona: string | undefined;
   showReadme: (worldId: string) => boolean;
   setShowReadme: (worldId: string, show: boolean) => void;
-  /** Held by the menu, which gives the whole screen to the Avatar step while the Introduction is closed. */
+  /** Held by the host. The Avatar step waits while the Introduction is open. */
   introOpen: boolean;
   setIntroOpen: (open: boolean) => void;
   avatarOpen: boolean;
   setAvatarOpen: (open: boolean) => void;
+  /** Character Customization is open for an avatar request: Finalize stores the default avatar and starts nothing. */
+  avatarRequested?: boolean;
+  onAvatarRequestEnd?: () => void;
+  /** Where Character Customization shows. In place by default. */
+  AvatarFrame?: AvatarFrame;
   onStartGame: StartGame;
+  /** Whether an entry or an avatar request is under way. */
+  onRunningChange?: (running: boolean) => void;
 }
 
 /**
@@ -98,8 +118,10 @@ interface EnterWorldFlowProps {
 const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(function EnterWorldFlow({
   world: selectedWorld, libraryEntities: entities, libraryDictionaries: dictionaries, signedInId, defaultPersona,
   showReadme, setShowReadme, introOpen: showIntroReadme, setIntroOpen: setShowIntroReadme,
-  avatarOpen: showCharacterCustomization, setAvatarOpen: setShowCharacterCustomization, onStartGame,
+  avatarOpen: showCharacterCustomization, setAvatarOpen: setShowCharacterCustomization, avatarRequested = false,
+  onAvatarRequestEnd, AvatarFrame = InPlace, onStartGame, onRunningChange,
 }, ref) {
+  const { t, i18n } = useTranslation('game');
   const isMountedRef = useMountedRef();
   const {
     traits: rawTraits, traitGroups: rawTraitGroups, stats: rawStats, statGroups: rawStatGroups, locations: rawLocations, placeholders,
@@ -120,6 +142,8 @@ const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(fun
     traitIds: selectedTraits, ownedTraitIds: ownedTraitPicks, persona: draftPersona, locationId: selectedLocationId,
   } = entryDraft;
   const [resolvingEntry, setResolvingEntry] = useState(false);
+  // A Quick Start reading its persona, until the game starts or the read fails.
+  const [quickStarting, setQuickStarting] = useState(false);
   const entryRequest = useRef<object | null>(null);
   const entryStarted = useRef(false);
   const cancelEntryResolution = () => {
@@ -155,7 +179,7 @@ const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(fun
     if (isMountedRef.current) setLibraryIds(ids);
     return ids;
   };
-  useEffect(() => { void readLibraryIds(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void readLibraryIds(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- reads the library once on mount
 
   // The raw world's traits, whose names carried requirements were stored under and bind to, and its blueprints.
   const rawTraitWorld = useMemo(
@@ -208,12 +232,16 @@ const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(fun
     const world = { traits: rawTraits, traitGroups: rawTraitGroups, entities: worldEntities };
     // The persona's linked stat traits apply after the world picks, as the game's seed does.
     const seeded = seedWorldEntityStats({ stats: rawStats, statGroups: rawStatGroups, entities: [...worldEntities, ...libraryCast] });
-    const starting = startingTraitState(rawStats, chosen, {
+    const traitWorld: TraitWorld = {
       traits: rawTraits, groups: rawTraitGroups, entities: worldEntities, persona: draftPersona,
       options: worldOptions, ...(entryDraft.optionValues && { optionValues: entryDraft.optionValues }),
       ...startRead(null, worldOverview),
       ...inPlayOwners(world, draftPersona, libraryCast),
-    }, ownedTraitPicks, seeded).state;
+    };
+    const starting = startingTraitState(rawStats, chosen, traitWorld, ownedTraitPicks, seeded).state;
+    // A stat whose Enabled gate fails at the start pins no band, as at the opening.
+    const held = playStatWorld({ stats: rawStats, statGroups: rawStatGroups, entities: [...worldEntities, ...libraryCast] });
+    const statGatesOff = offStatsOf(statGateHolders(held.stats, held.entities), traitGateInput(starting, traitWorld));
     return ownerPins({
       world,
       persona: draftPersona,
@@ -224,6 +252,7 @@ const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(fun
       entityStats: starting.entityStats,
       blueprints: pinBlueprintsOf({ stats: rawStats, statGroups: rawStatGroups, placeholders: worldPlaceholders, placeholderGroups }),
       optionStats: { options: worldOptions, optionValues: entryDraft.optionValues },
+      statGatesOff,
     }, {
       location: rawLocations.find((l) => l.id === selectedLocationId),
       stats: starting.stats,
@@ -259,7 +288,8 @@ const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(fun
     setEntryDraft((draft) => withLibraryDefaults(draft, entryWorld));
   }, [entryWorld]);
   const castTrees = useMemo(() => entryTrees(entryWorld, entryDraft.persona), [entryWorld, entryDraft.persona]);
-  const traitGates = useMemo(() => gateStates(entryGateInput(entryWorld, entryDraft)), [entryWorld, entryDraft]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language is the trigger for the clauses' words, not an input
+  const traitGates = useMemo(() => gateStates(entryGateInput(entryWorld, entryDraft), 'ui'), [entryWorld, entryDraft, i18n.language]);
   // A cast entity's trait carries its owner's name; a global trait, and the played persona's, read bare.
   const traitName = (ownerId: OwnerId, traitId: string) => {
     const owner = gateTreeOf(castTrees, ownerId);
@@ -279,7 +309,7 @@ const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(fun
     ownedIds: entryDraft.ownedTraitIds,
     inOrder: (checked) => inAuthoredOrder(checked, traitOrderIndex(rawTraits, rawTraitGroups)),
   }), [castTrees, entryDraft.persona, entryDraft.traitIds, entryDraft.ownedTraitIds, resolvedWorldEntities, rawTraits, rawTraitGroups]);
-  const cascadeFrom = (result: Pick<SettleResult, 'turnedOff'>, because: string): TraitCascade | null => {
+  const cascadeFrom = (result: Pick<SettleResult, 'turnedOff'>, because: CascadeReason): TraitCascade | null => {
     const names = shownRefs(castTrees, result.turnedOff).map((ref) => traitName(ref.ownerId, ref.traitId));
     return names.length ? { off: names, because } : null;
   };
@@ -289,7 +319,7 @@ const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(fun
     const result = switchTrait(entryGateInput(entryWorld, entryDraft), ownerId, traitId, cascadeOffInput(entryDraft.cascadeOffTraitIds));
     if (!result) return;
     reviseDraft((draft) => withSettledEntry(draft, result, entryWorld));
-    setTraitCascade(cascadeFrom(result, traitName(ownerId, traitId)));
+    setTraitCascade(cascadeFrom(result, { kind: 'name', name: traitName(ownerId, traitId) }));
   };
 
   // A persona pick can open or close "playing as" gates, so the traits settle against the new persona.
@@ -300,7 +330,7 @@ const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(fun
     reviseDraft(() => withSettledEntry(next, result, entryWorld));
     const picked = ref.source === 'world' ? worldPersonaOptions.find((p) => p.id === ref.entityId)
       : ref.source === 'library' ? personaOptions.find((p) => p.id === ref.entityId) : undefined;
-    setTraitCascade(cascadeFrom(result, picked?.name ?? 'the persona change'));
+    setTraitCascade(cascadeFrom(result, cascadeReason(picked?.name, 'personaChange')));
   };
 
   // An Option pick can open or close Option gates, so the traits settle against the new value (Q43).
@@ -308,7 +338,7 @@ const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(fun
     const next = { ...entryDraft, optionValues: { ...entryDraft.optionValues, [id]: value } };
     const result = settle(entryGateInput(entryWorld, next), cascadeOffInput(next.cascadeOffTraitIds));
     reviseDraft(() => withSettledEntry(next, result, entryWorld));
-    setTraitCascade(cascadeFrom(result, worldOptions.find((o) => o.id === id)?.name ?? 'the World Option change'));
+    setTraitCascade(cascadeFrom(result, cascadeReason(worldOptions.find((o) => o.id === id)?.name, 'worldOptionChange')));
   };
 
   // A Preset click settles the whole target at once, so click order never blocks it.
@@ -325,12 +355,12 @@ const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(fun
       const { trait, owner } = found;
       if (!owner) return [trait.name];
       const name = resolveTraitText(trait, trait.name, owner.entity);
-      return [ownerId !== playedEntityId(applied.draft.persona) ? `${owner.name}: ${name}` : name];
+      return [ownerId !== playedEntityId(applied.draft.persona) ? t(($) => $.game.enterWorld.ownedTrait, { owner: owner.name, trait: name }) : name];
     };
     const traitsNotApplied = notice.skipped.flatMap((row) => (row.kind === 'trait' ? presetTraitName(presetRowRef(row)) : []));
     const notSet = notice.skipped.flatMap((row) => {
-      if (row.kind === 'persona') return entryWorld.entities.some((e) => e.id === row.entityId) ? ['Persona'] : [];
-      if (row.kind === 'location') return locations.some((l) => l.id === row.locationId) ? ['Starting Location'] : [];
+      if (row.kind === 'persona') return entryWorld.entities.some((e) => e.id === row.entityId) ? [t(($) => $.game.enterWorld.persona)] : [];
+      if (row.kind === 'location') return locations.some((l) => l.id === row.locationId) ? [t(($) => $.game.enterWorld.startingLocation)] : [];
       const option = row.kind === 'option' ? worldOptions.find((o) => o.id === row.optionId) : undefined;
       return option ? [resolvePH(option.name)] : [];
     });
@@ -338,10 +368,10 @@ const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(fun
     const off = notice.off.flatMap(presetTraitName);
     const picked = notice.persona;
     // A persona row picks a world persona or the Custom Persona (Q36).
-    const persona = picked && (picked.source === 'none' ? personaOffer.custom?.name ?? 'None'
+    const persona = picked && (picked.source === 'none' ? personaOffer.custom?.name ?? t(($) => $.game.enterWorld.noPersona)
       : worldPersonaOptions.find((p) => p.id === picked.entityId)?.name);
     const location = notice.locationId === undefined ? undefined
-      : notice.locationId === null ? 'Random' : locations.find((l) => l.id === notice.locationId)?.name;
+      : notice.locationId === null ? t(($) => $.game.enterWorld.random) : locations.find((l) => l.id === notice.locationId)?.name;
     setTraitCascade(on.length || off.length || traitsNotApplied.length || notSet.length || persona || location
       ? { kind: 'preset', value: resolvePH(notice.value.name), on, off, persona, location, traitsNotApplied, notSet } : null);
   };
@@ -510,7 +540,7 @@ const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(fun
       if (entryRequest.current === request) {
         entryStarted.current = false;
         console.error('Could not finalize enter-world library additions', error);
-        toastError(error, { headline: "Couldn't prepare those library additions. Try again." });
+        toastError(error, { headline: t(($) => $.game.enterWorld.prepareAdditionsFailed) });
       }
     } finally {
       if (entryRequest.current === request) cancelEntryResolution();
@@ -611,6 +641,7 @@ const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(fun
     if (entryStarted.current) return;
     cancelEntryResolution();
     entryStarted.current = true;
+    setQuickStarting(true);
     setEntryDraft(draft);
     loadPersonaPick(persona).then(
       async (pick) => {
@@ -630,44 +661,72 @@ const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(fun
       },
       (error: unknown) => {
         entryStarted.current = false;
+        if (isMountedRef.current) setQuickStarting(false);
         console.error('Could not read the Quick Start persona', error);
-        toastError(error, { headline: "Couldn't read that persona. Try again." });
+        toastError(error, { headline: t(($) => $.game.enterWorld.readPersonaFailed) });
       },
     );
   };
 
   useImperativeHandle(ref, () => ({ start, quickStart }));
 
-  if (showCharacterCustomization && !showIntroReadme) {
-    return (
-      <CharacterCustomization
-        vrm={import.meta.env.DEV && getDevRoute()?.avatars === 'lockedMissing' ? DEV_MISSING_PICK : selectedVrm}
-        lock={avatarLock}
-        onCharacterCustomized={(customizedData) => {
-          if (entryStarted.current) return;
-          entryStarted.current = true;
-          setShowCharacterCustomization(false);
-          onStartGame(
-            selectedTraits, customizedData, true, selectedLocationId, selectedDictionaries, selectedCharacters, selectedPersona,
-            selectedCastPicks, entryDraft.optionValues,
-          );
-        }}
-        onBack={backFrom('avatar')}
-        onAbort={() => {
-          setShowCharacterCustomization(false);
-          abandonEnterFlow();
-        }}
-      />
-    );
-  }
+  const running = workspaceMounted || showIntroReadme || showCharacterCustomization || avatarRequested
+    || enterAfterIntro !== null || resolvingEntry || quickStarting;
+  useEffect(() => { onRunningChange?.(running); }, [running, onRunningChange]);
+
+  const abortAvatarStep = () => {
+    setShowCharacterCustomization(false);
+    abandonEnterFlow();
+  };
+  const endAvatarRequest = () => onAvatarRequestEnd?.();
+  // The entry's step wins over a request, and the last one shown stays through the frame's close.
+  // eslint-disable-next-line i18next/no-literal-string -- frame ids, not text
+  const avatarShownFor = showCharacterCustomization && !showIntroReadme ? 'entry' : avatarRequested ? 'request' : null;
+  const [avatarFor, setAvatarFor] = useState<'entry' | 'request'>('entry');
+  if (avatarShownFor && avatarShownFor !== avatarFor) setAvatarFor(avatarShownFor);
+  const entryAvatarBack = backFrom('avatar');
+  const customization = avatarFor === 'entry' ? (
+    <CharacterCustomization
+      key="entry"
+      vrm={import.meta.env.DEV && getDevRoute()?.avatars === 'lockedMissing' ? DEV_MISSING_PICK : selectedVrm}
+      lock={avatarLock}
+      onCharacterCustomized={(customizedData) => {
+        if (entryStarted.current) return;
+        entryStarted.current = true;
+        setShowCharacterCustomization(false);
+        onStartGame(
+          selectedTraits, customizedData, true, selectedLocationId, selectedDictionaries, selectedCharacters, selectedPersona,
+          selectedCastPicks, entryDraft.optionValues,
+        );
+      }}
+      onBack={entryAvatarBack}
+      onAbort={abortAvatarStep}
+    />
+  ) : (
+    <CharacterCustomization
+      key="request"
+      onCharacterCustomized={({ chosenVrm }) => {
+        if (chosenVrm?.pick.kind === 'library') setUserDefaultAvatar(chosenVrm.pick.id);
+        endAvatarRequest();
+      }}
+      onBack={endAvatarRequest}
+    />
+  );
 
   return (
     <OpenWorldIdProvider value={selectedWorld?.id}>
+      <AvatarFrame
+        showing={avatarShownFor !== null}
+        onBack={avatarFor === 'entry' ? entryAvatarBack ?? abortAvatarStep : endAvatarRequest}
+        onLeave={avatarFor === 'entry' ? abortAvatarStep : endAvatarRequest}
+      >
+        {customization}
+      </AvatarFrame>
       {/* The world's Introduction, over whichever setup screen is behind it. Placeholders resolve because
           `beginSession` rolls them on the Enter World click, before this opens. */}
       {selectedWorld && (
         <ReadmeModal
-          title="Introduction"
+          title={t(($) => $.game.enterWorld.introduction)}
           readme={resolvePH(selectedWorld.data.worldOverview?.introReadme ?? '')}
           open={showIntroReadme}
           onOpenChange={(open) => { if (!open) closeIntroReadme(); }}
@@ -727,7 +786,7 @@ const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(fun
               saveWorldAdditionDefaults(selectedWorld.id, entryDraft);
               return true;
             } catch (error) {
-              toastError(error, { headline: "Couldn't save these additions. Try again." });
+              toastError(error, { headline: t(($) => $.game.enterWorld.saveAdditionsFailed) });
               return false;
             }
           }}
@@ -736,7 +795,7 @@ const EnterWorldFlow = forwardRef<EnterWorldFlowHandle, EnterWorldFlowProps>(fun
             : undefined}
           onCancel={abandonEnterFlow}
           onContinue={() => advanceEntry('workspace')}
-          continueLabel={showsDraftVrm ? 'Continue to Avatar' : 'Start Game'}
+          continueLabel={showsDraftVrm ? t(($) => $.game.enterWorld.continueToAvatar) : t(($) => $.game.enterWorld.startGame)}
           resolving={resolvingEntry}
         />
       )}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Label } from "@/components/ui/label";
-import { Hint } from "@/components/ui/typography";
 import { HelpButton } from "@/components/HelpButton";
 import { LabelRow } from "@/components/editor/BlueprintReset";
 import { registerScriptInsert, reportScriptInsert } from "@/lib/formaquestion/scriptInsert";
@@ -31,6 +31,7 @@ export function TraitScripts({ trait, home, offWorld, ownerName, onChange, reset
   /** A Find All Uses row bound for one of these scripts. */
   reveal?: CodeUseReveal | null;
 }) {
+  const { t } = useTranslation("editor");
   const context = useScriptBoxContext(home, offWorld);
 
   // The help window's Insert adds a script of its timing to this trait and scrolls to it. This tab mounts only while shown.
@@ -52,15 +53,12 @@ export function TraitScripts({ trait, home, offWorld, ownerName, onChange, reset
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
-        <LabelRow reset={reset}>
-          <div className="flex items-center gap-2">
-            <Label>Scripts</Label>
-            <HelpButton topicId="worldEditor.scriptBox" className="h-6 w-6" />
-          </div>
-        </LabelRow>
-        <Hint>Runs code at the timing you select, while this trait is on. Code can set a stat, pin a placeholder, or switch a trait.</Hint>
-      </div>
+      <LabelRow reset={reset}>
+        <div className="flex items-center gap-2">
+          <Label>{t(($) => $.editor.traitScripts.scripts)}</Label>
+          <HelpButton topicId="worldEditor.scriptBox" className="h-6 w-6" />
+        </div>
+      </LabelRow>
       <ScriptsSection
         scripts={trait.scripts ?? []}
         onChange={onChange}

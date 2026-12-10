@@ -1,16 +1,20 @@
-// The stat rows of one Option value as the player reads them, in the trait-list form ("Gold: +100").
+// The stat rows of one Option value as the player reads them.
 
 import { placementRecipient } from './inventory';
 import { faceName, itemHasUnidentifiedFace } from './items';
+import { readoutUnit } from './regenUnits';
 import { resolvedEntityStatTree, type StatLinkWorld } from './statLinks';
-import type { Entity, GameLocation, Item, OptionStatChange, PersonaRef, Placement, Stat } from '@/types';
+import type { Entity, GameLocation, Item, ItemStatFacet, OptionModifierRow, PersonaRef, Placement, RegenUnit, Stat } from '@/types';
 
-/** One listed row: the stat's name (with the owner, "Wolf: Health"), the change and the facet. */
+/** One listed row: the stat's name, its owner's for an entity stat, the change and the facet. */
 export interface OptionRowLine {
   label: string;
-  value: number;
-  /** Absent for a starting row, which the list shows bare. */
-  type?: 'min' | 'max' | 'regen';
+  owner?: string;
+  amount: number;
+  /** A `value` row is a Starting Value, which the list shows bare. */
+  facet: ItemStatFacet;
+  /** The stat's unit a Regen amount reads in. Absent = hours. */
+  per?: RegenUnit;
 }
 
 export interface OptionRowLinesWorld extends StatLinkWorld {
@@ -23,7 +27,7 @@ export interface OptionRowLinesWorld extends StatLinkWorld {
 /** The rows a player may read, in row order. A row on a hidden stat, or whose stat or entity is gone, is left out
  *  as a trait row's is. With `play`, starting rows are left out too, since a mid-game switch never applies them. */
 export function optionRowLines(
-  rows: readonly OptionStatChange[] | undefined, world: OptionRowLinesWorld,
+  rows: readonly OptionModifierRow[] | undefined, world: OptionRowLinesWorld,
   { play = false, resolveText = (text: string) => text }: { play?: boolean; resolveText?: (text: string) => string } = {},
 ): OptionRowLine[] {
   const globals = new Map(world.stats.map((stat) => [stat.id, stat]));
@@ -40,20 +44,13 @@ export function optionRowLines(
   };
   const out: OptionRowLine[] = [];
   for (const row of rows ?? []) {
-    const starting = !row.type || row.type === 'starting';
-    if (play && starting) continue;
-    let label: string;
-    let stat: Stat | undefined;
-    if (row.ownerId) {
-      const owner = ownerOf(row.ownerId);
-      stat = owner?.stats.get(row.statId);
-      label = `${resolveText(owner?.name ?? '')}: ${resolveText(stat?.name ?? '')}`;
-    } else {
-      stat = globals.get(row.statId);
-      label = resolveText(stat?.name ?? '');
-    }
+    if (play && row.facet === 'value') continue;
+    const owner = row.ownerId ? ownerOf(row.ownerId) : undefined;
+    const stat = row.ownerId ? owner?.stats.get(row.statId) : globals.get(row.statId);
     if (!stat || stat.hidden === true) continue;
-    out.push({ label, value: row.value, ...(row.type === 'min' || row.type === 'max' || row.type === 'regen' ? { type: row.type } : {}) });
+    out.push({
+      label: resolveText(stat.name), ...(owner && { owner: resolveText(owner.name) }), facet: row.facet, amount: row.amount, ...readoutUnit(row.facet, stat),
+    });
   }
   return out;
 }

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, type ChangeEvent, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { AvatarEmptyState } from '@/components/AvatarEmptyState';
 import { Loader2 } from "lucide-react";
 import { Label } from "@/components/ui/label"
@@ -24,7 +25,6 @@ import { namedVrmSource } from '@/lib/vrmResolver';
 import { useGameData } from '@/contexts/GameDataContext';
 import { useMountedRef } from '@/lib/useMountedRef';
 import { toastError } from '@/lib/linkToast';
-import { SurfaceLayer } from '@/components/ui/surface';
 import { targetAttribute } from '@/lib/surface/surfaceTargets';
 
 export interface AvatarCustomizerInput {
@@ -41,6 +41,7 @@ export interface AvatarCustomizerInput {
  * The host adds its own buttons and decides what Finalize or Save writes.
  */
 export function useAvatarCustomizer({ vrm, lock, initial }: AvatarCustomizerInput) {
+  const { t } = useTranslation('game');
   const { setCaps, vrmViewerRef, viewerProps, controls, characterData, changed: lookChanged } = useVrmCustomization({ lock, initial });
 
   const { worldOverview } = useGameData();
@@ -94,7 +95,7 @@ export function useAvatarCustomizer({ vrm, lock, initial }: AvatarCustomizerInpu
       setSelectedModelId(model.id);
     } catch (err) {
       console.error('Failed to add model', err);
-      toastError(err, { headline: "Couldn't save that Avatar. Storage may be full." });
+      toastError(err, { headline: t(($) => $.game.avatarCustomization.saveFailed) });
     }
   };
 
@@ -110,7 +111,7 @@ export function useAvatarCustomizer({ vrm, lock, initial }: AvatarCustomizerInpu
   const viewer = (
     <Card className={cn('m-4 bg-secondary overflow-hidden', isMobile ? 'flex-1 min-h-0' : 'w-2/3')}>
       <CardHeader>
-        <CardTitle>Avatar Preview</CardTitle>
+        <CardTitle>{t(($) => $.game.avatarCustomization.preview)}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col items-center justify-center h-full">
         <div className="w-full h-full flex items-center justify-center" style={{ aspectRatio: '3/4' }}>
@@ -119,7 +120,7 @@ export function useAvatarCustomizer({ vrm, lock, initial }: AvatarCustomizerInpu
           ) : noAvatars ? (
             <AvatarEmptyState onAdd={() => uploadRef.current?.click()} />
           ) : locked && !lockedSource ? (
-            <Hint className="text-center">This world&apos;s Avatar isn&apos;t available.</Hint>
+            <Hint className="text-center">{t(($) => $.game.avatarCustomization.worldAvatarMissing)}</Hint>
           ) : (
             <VRMViewer
               key={resolvedModelUrl ?? 'none'}
@@ -138,10 +139,10 @@ export function useAvatarCustomizer({ vrm, lock, initial }: AvatarCustomizerInpu
     <>
       {!locked && (
         <div className="space-y-2">
-          <h3 className="text-title font-semibold">Player Avatar</h3>
+          <h3 className="text-title font-semibold">{t(($) => $.game.avatarCustomization.playerAvatar)}</h3>
           <Select value={noAvatars ? '' : selectedModelId} onValueChange={setSelectedModelId} disabled={listing || noAvatars}>
             <SelectTrigger>
-              <SelectValue placeholder="Select a Player Avatar" />
+              <SelectValue placeholder={t(($) => $.game.avatarCustomization.selectPlayerAvatar)} />
             </SelectTrigger>
             <SelectContent>
               {/* No hardcoded "Default" entry: the bundled model is seeded into the library, so it lists
@@ -153,7 +154,7 @@ export function useAvatarCustomizer({ vrm, lock, initial }: AvatarCustomizerInpu
           </Select>
           <div className="flex items-center gap-3">
             <Label htmlFor="model-upload" className="cursor-pointer text-label text-primary underline">
-              Add .vrm
+              {t(($) => $.game.avatarCustomization.addVrm)}
             </Label>
           </div>
         </div>
@@ -173,14 +174,14 @@ export function useAvatarCustomizer({ vrm, lock, initial }: AvatarCustomizerInpu
 }
 
 /** The shared screen layout: preview beside the panel on desktop, the panel in a drawer on mobile. */
-export function AvatarCustomizerLayout({ customizer: { viewer, body, uploadInput, isMobile }, actions, desktopRoot, surface }: {
+export function AvatarCustomizerLayout({ customizer: { viewer, body, uploadInput, isMobile }, actions, desktopRoot }: {
   customizer: ReturnType<typeof useAvatarCustomizer>;
   /** The host's button row, above the picker and controls. */
   actions: ReactNode;
   /** The desktop root's sizing, which the host owns. */
   desktopRoot: string;
-  surface?: ReactNode;
 }) {
+  const { t } = useTranslation('game');
   const panel = (
     <>
       <div className="flex gap-2 mt-4">{actions}</div>
@@ -190,23 +191,21 @@ export function AvatarCustomizerLayout({ customizer: { viewer, body, uploadInput
   if (isMobile) {
     return (
       <div className="relative flex app-viewport flex-col pt-[env(safe-area-inset-top)]">
-        {surface}
         {uploadInput}
         {viewer}
-        <MobileControlsDrawer title="Avatar Customization">{panel}</MobileControlsDrawer>
+        <MobileControlsDrawer title={t(($) => $.game.avatarCustomization.title)}>{panel}</MobileControlsDrawer>
       </div>
     );
   }
   return (
     <div className={cn('flex', desktopRoot)}>
-      {surface}
       {uploadInput}
       {viewer}
       {/* Its scrolling controls start below the header line, clear of the window buttons. */}
       <Card className="w-1/3 m-4 flex flex-col overflow-hidden [[data-window-overlay]_&]:mt-[var(--header-line)]">
         <ScrollArea className="flex-1 min-h-0">
           <CardHeader>
-            <CardTitle>Avatar Customization</CardTitle>
+            <CardTitle>{t(($) => $.game.avatarCustomization.title)}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">{panel}</CardContent>
         </ScrollArea>
@@ -215,38 +214,37 @@ export function AvatarCustomizerLayout({ customizer: { viewer, body, uploadInput
   );
 }
 
-/** The enter-world flow's Avatar step. */
+/** Character Customization: the enter-world flow's Avatar step, or the default avatar's picker. */
 const CharacterCustomization = ({ vrm, lock, onCharacterCustomized, onBack, onAbort }: {
   vrm?: VrmPick;
   lock?: AvatarLock;
   onCharacterCustomized: (data: CharacterData) => void;
-  /** Step back in the enter-world flow. Undefined on the flow's first step, where the button becomes Abort. */
+  /** Step back. Undefined on the flow's first step, where the button becomes Abort. */
   onBack?: () => void;
   /** Cancel the whole enter-world flow (shown as Abort when there's no previous step to go back to). */
   onAbort?: () => void;
 }) => {
-  // This screen replaces the menu rather than layering over it, so the Android back button cannot see it
-  // and would offer to close the app instead. Whichever way out the flow gave us is the back step.
+  const { t } = useTranslation(['game', 'shared']);
+  // The Android back button sees no layer here, so the way out it was given is the back step.
   useBackStop(onBack ?? onAbort);
   const customizer = useAvatarCustomizer({ vrm, lock });
   const { characterData, chosenVrm, listing } = customizer;
   return (
     <AvatarCustomizerLayout
       customizer={customizer}
-      desktopRoot="app-viewport pt-[env(safe-area-inset-top)]"
-      surface={<SurfaceLayer id="avatar" />}
+      desktopRoot="min-h-0 flex-1"
       actions={(
         <>
           {onBack
-            ? <Button onClick={onBack} variant="outline" className="flex-1">Back</Button>
-            : <Button onClick={onAbort} variant="destructive" className="flex-1">Abort</Button>}
+            ? <Button onClick={onBack} variant="outline" className="flex-1">{t(($) => $.shared.buttons.back)}</Button>
+            : <Button onClick={onAbort} variant="destructive" className="flex-1">{t(($) => $.game.avatarCustomization.abort)}</Button>}
           <Button
             onClick={() => onCharacterCustomized({ ...characterData, chosenVrm })}
             disabled={listing}
             className="flex-1"
             {...targetAttribute('avatar', 'finalize-character')}
           >
-            Finalize Avatar
+            {t(($) => $.game.avatarCustomization.finalize)}
           </Button>
         </>
       )}

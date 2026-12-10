@@ -5,10 +5,13 @@
  */
 
 import type {
-  Connection, Dictionary, Entity, EntityGroup, GameLocation, Placeholder, ScriptTiming, Stat, StatGroup, Trait, TraitGroup,
+  Connection, Dictionary, Entity, EntityGroup, GameLocation, ItemStatFacet, Placeholder, Script, ScriptTiming, Stat, StatGroup, Trait, TraitGroup,
 } from '@/types';
 import { idsAt, samplePlacement, type PlacesOf } from './entityPlaces';
 import { startRoutinePick } from './inPlayWorld';
+import { facetLabel } from './inventory/effects';
+import { i18n } from '@/i18n/instance';
+import { rowAmountShown, rowPerLabel } from './regenUnits';
 import { positionedCast } from './entityPresence';
 import { sampleStart } from './startingLocation';
 import { effectiveCopy } from './blueprints';
@@ -23,11 +26,15 @@ import { blueprintGroupStats } from './statLinks';
 import { placeholderPathMap } from './statCodePaths';
 import { codeDictionaries } from './statCodePlaceholders';
 import type { StatOwner, TraitOwner } from './statCodeResolver';
-import { blueprintTraitRunners, overridesScripts, statCodeOwners, type CodeOwner, type CodeOwners, type WorldScriptsSource, type WorldToolsSource } from './statCodeTargets';
+import {
+  blueprintTraitRunners, overridesScripts, statCodeOwners, type CodeOwner, type CodeOwners, type EffectScriptsSource, type WorldScriptsSource,
+  type WorldToolsSource,
+} from './statCodeTargets';
 import { entityTraitNames, worldTraitPlaces } from './statCodeTraits';
 import { clauseText, conditionClauses, gateTrees } from './traitGates';
 import { openingPickGroups } from './testBench/openingPick';
 import type { LensWorld } from './testBench/lens';
+import { traitStatRows } from '@/lib/traitRows';
 
 /** Where an item no single entity owns lives: global scope, the world's placeholder tree, or under Blueprints. */
 export type CodeItemScope = 'global' | 'world' | 'blueprint';
@@ -166,8 +173,11 @@ export interface CodeCardWorld extends PinEditorWorld, WorldScriptsSource, World
   locations?: readonly GameLocation[];
   /** Absent ⇒ none. */
   connections?: readonly Connection[];
-  /** The authored items a Requires line can name. Absent ⇒ none. */
-  items?: OwnerWorld['items'];
+  /** The authored items a Requires line can name, with the scripts Find All Uses reads. Absent ⇒ none. */
+  items?: readonly (NonNullable<OwnerWorld['items']>[number] & { scripts?: Script[] })[];
+  /** The Effects whose scripts Find All Uses reads. Absent ⇒ none. */
+  effects?: EffectScriptsSource['effects'];
+  effectGroups?: EffectScriptsSource['effectGroups'];
   /** The World Options a Requires line can name. Absent ⇒ none. */
   options?: OwnerWorld['options'];
   /** The world's own Openings, which an Opening Condition's line names. Absent ⇒ none. */
@@ -181,7 +191,7 @@ export function statBoxLookups(world: CodeCardWorld): (box: CodeBox) => CodeWorl
   return (box) => lazyLookup(() => statBoxLookup(ownersOf(), box, world));
 }
 
-const UNNAMED = 'Unnamed entity';
+const unnamedEntity = (): string => i18n.t(($) => $.game.codeWorldLookup.unnamedEntity);
 
 /** A lookup that builds on its first question, so a box no card opens on never resolves the world. */
 export function lazyLookup(make: () => CodeWorldLookup): CodeWorldLookup {
@@ -202,6 +212,16 @@ export function lazyLookup(make: () => CodeWorldLookup): CodeWorldLookup {
     persona: () => at().persona(),
     uses: (item) => at().uses(item),
   };
+}
+
+/** A trait's change line on a stat the world no longer holds. */
+function missingStatChange(facet: ItemStatFacet, amount: string, per: string): string {
+  switch (facet) {
+    case 'value': return i18n.t(($) => $.game.codeWorldLookup.missingStatChange.value, { amount, per });
+    case 'min': return i18n.t(($) => $.game.codeWorldLookup.missingStatChange.min, { amount, per });
+    case 'max': return i18n.t(($) => $.game.codeWorldLookup.missingStatChange.max, { amount, per });
+    case 'regen': return i18n.t(($) => $.game.codeWorldLookup.missingStatChange.regen, { amount, per });
+  }
 }
 
 const signedAmount = (n: number, unit: string) => (n < 0 ? `−${-n}${unit}` : `+${n}${unit}`);
@@ -239,22 +259,26 @@ function cardIndex(owners: CodeOwners, world: CodeCardWorld) {
   const books = codeDictionaries(world.dictionaries, placeholders);
   const stats = new Map([...owners.statWorld.stats, ...world.entities.flatMap((entity) => entity.stats ?? [])].map((stat) => [stat.id, stat]));
 
-  const statName = (id: string) => {
+  const statName = (id: string): string | undefined => {
     const stat = stats.get(id);
-    return stat ? owners.codeName(stat.name) : 'a missing stat';
+    return stat ? owners.codeName(stat.name) : undefined;
   };
   const changesOf = (trait: Trait): string[] => [
-    ...trait.statChanges.map((change) => {
-      const unit = stats.get(change.statId)?.type === 'percentage' ? '%' : '';
-      return `${statName(change.statId)}${change.type ? ` ${change.type}` : ''} ${signedAmount(change.value, unit)}`;
+    ...traitStatRows(trait).map((row) => {
+      const unit = stats.get(row.statId)?.type === 'percentage' ? '%' : '';
+      const name = statName(row.statId);
+      const amount = signedAmount(rowAmountShown(row), unit);
+      const per = rowPerLabel(row);
+      return name === undefined ? missingStatChange(row.facet, amount, per)
+        : i18n.t(($) => $.game.codeWorldLookup.change, { stat: facetLabel(row.facet, name), amount, per });
     }),
-    ...(trait.statToggles ?? []).map((toggle) => `${statName(toggle.statId)} ${toggle.enabled ? 'on' : 'off'}`),
   ];
-  const nameOf = (entityId: string) => named.get(entityId)?.name || UNNAMED;
+  const nameOf = (entityId: string) => named.get(entityId)?.name || unnamedEntity();
+  // The help AI reads fixed-mode clauses (Q7), so an unnamed host reads as the English “this entity”.
   const traitRecord = (trait: Trait, entityId?: string): CodeTraitRecord => ({
     trait,
     ...(entityId ? { entityId } : {}),
-    requires: (trait.requires ?? []).map((row) => row.all.map((req) => clauseText(clausesOf(req, { host: entityId ? { kind: 'entity', id: entityId, name: nameOf(entityId) } : { kind: 'world' } })))),
+    requires: (trait.requires ?? []).map((row) => row.all.map((req) => clauseText(clausesOf(req, { host: entityId ? { kind: 'entity', id: entityId, name: named.get(entityId)?.name ?? '' } : { kind: 'world' } })))),
     changes: changesOf(trait),
     // Entity owners only: global scope holds a Blueprint trait too, and is never an owner (Q8).
     owners: gateTrees(gate).flatMap((owner) => (owner.id !== null && owner.traits.some((held) => held.id === trait.id) ? [nameOf(owner.id)] : [])),
@@ -337,7 +361,7 @@ function sharedCardIndex(owners: CodeOwners, world: CodeCardWorld): CardIndex {
 /** A lookup over `owners`, bound to `box`. Without `world`, cards on traits, placeholders and dictionaries
  *  get no World Details, and an entity's lists hold its stats only. */
 export function statBoxLookup(owners: CodeOwners, box: CodeBox, world?: CodeCardWorld): CodeWorldLookup {
-  const entityName = (owner: CodeOwner | null) => (owner?.entity && owners.codeName(owner.entity.name)) || UNNAMED;
+  const entityName = (owner: CodeOwner | null) => (owner?.entity && owners.codeName(owner.entity.name)) || unnamedEntity();
   const boxEntityId = box.owner?.kind === 'entity' ? box.owner.entityId : null;
   const entityOwner = boxEntityId === null ? null : owners.all.find((owner) => owner.entity?.id === boxEntityId) ?? null;
   const boxOwnerName = entityName(entityOwner);

@@ -34,7 +34,7 @@ const LOCATION_BODY: Record<string, string> = {
 const TRAIT_BODY: Record<string, string> = {
   details: 'Name and both descriptions.',
   availability: 'The trait\'s two switches and its requirements.',
-  stats: 'Stat Changes and Stat Availability, with their conflict notes.',
+  stats: 'Changes: the stat, trait, Effect and Body rows.',
   appearance: 'Body, Sliders and Colors.',
   pins: 'Placeholder pin rows.',
   scripts: 'Script rows, each with its name, timing and code, and Add Script.',
@@ -94,8 +94,8 @@ export function PanelTabStripReference() {
 
         <section aria-labelledby="panel-tab-strip-trait" className="grid content-start gap-3 rounded-md border border-border p-4">
           <div className="space-y-1">
-            <h3 id="panel-tab-strip-trait" className="text-label font-semibold">A Tab Name the Editor Also Uses</h3>
-            <Meta>The trait panel, whose Stats tab has the same name as the editor&apos;s Stats tab</Meta>
+            <h3 id="panel-tab-strip-trait" className="text-label font-semibold">The Trait Panel</h3>
+            <Meta>Six tabs, two of them in Advanced mode only</Meta>
           </div>
           <Strip tabs={TRAIT_PANEL_TABS} stripLabel="Sample Trait Fields" body={TRAIT_BODY} />
         </section>

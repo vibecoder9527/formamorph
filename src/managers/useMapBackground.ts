@@ -1,8 +1,9 @@
 import { useCallback } from 'react';
+import { i18n } from '@/i18n/instance';
 import { readImageAspect } from '@/lib/imageAspect';
 import { galleryLinks } from '@/lib/entityImages';
 import { editGallery } from '@/lib/mediaGallery';
-import { MAP_SUBJECT } from '@/lib/mediaImages';
+import { mapSubject } from '@/lib/mediaImages';
 import { firstMapFrame, mapGalleryStepLabel, mapImages, withMapImages } from '@/lib/mapBackground';
 import { useMountedRef } from '@/lib/useMountedRef';
 import type { GalleryImage, GameLocation, MapBackground, MapFrame, MediaList, WorldOverview } from '@/types';
@@ -29,7 +30,7 @@ export function useMapBackground({ worldOverview, updateWorldOverview, addMedia,
 
   /** The background holding `images`, relinked into the list, with a first frame read from the first image when there is none yet. */
   const resolve = useCallback(async (images: GalleryImage[], visible?: MapFrame | null) => {
-    const edited = editGallery(galleryLinks({ images: background?.images }), worldOverview.mediaList, images, MAP_SUBJECT);
+    const edited = editGallery(galleryLinks({ images: background?.images }), worldOverview.mediaList, images, mapSubject());
     const first = images.find((img) => img.data);
     const next = background || !first
       ? withMapImages(background, edited.links)
@@ -58,7 +59,7 @@ export function useMapBackground({ worldOverview, updateWorldOverview, addMedia,
 
   /** Remove Image: slot 0 leaves, and the frame and opacity go with the last image (Q77). */
   const removePrimary = useCallback(() =>
-    step('Remove Image 1: Map Background', () => write(withMapImages(background, galleryLinks({ images: background?.images }).slice(1)))),
+    step(i18n.t(($) => $.editor.useMapBackground.removeFirstImageStep), () => write(withMapImages(background, galleryLinks({ images: background?.images }).slice(1)))),
   [background, step, write]);
 
   const setFrame = useCallback((frame: MapFrame, label: string) =>

@@ -1,8 +1,9 @@
+import { fixedEnglish } from '@/lib/fixedEnglish';
 import { useCallback, useMemo } from 'react';
 import { useGameDataOptional } from '@/contexts/GameDataContext';
 import { useGameplay } from '@/contexts/GameplayContext';
-import { bodyInForce, bodyPickEntities, bodySlots, type TraitBodyPicks } from '@/lib/bodies';
-import { applyInventoryOps, instancesAt, type ItemUse, type InventoryOp, type ItemScriptEvent, type TimedEffectView } from '@/lib/inventory';
+import { bodyInForce, bodyPickEntities, bodySlots, type BodyPicks } from '@/lib/bodies';
+import { applyInventoryOps, instancesAt, type ItemUse, type InventoryOp, type ItemScriptEvent } from '@/lib/inventory';
 import { usePresence } from '@/lib/usePresence';
 import { useResolvedWorld } from '@/lib/useResolvedWorld';
 import { usePlaceholderResolver } from '@/lib/usePlaceholderResolver';
@@ -16,18 +17,16 @@ const YOU = { kind: 'you' } as const;
 const NONE: never[] = [];
 
 /** The live game's half of the panel: the equip check (Q49), the inventory settle that commits the new Item
- *  Instances with their effects, grants, requirements and uses (Q48) and runs their item scripts, and the timed
- *  effects running. */
+ *  Instances with their effects, grants, requirements and uses (Q48) and runs their item scripts. */
 export interface InventoryPanelSettle {
   requirement: (instance: ItemInstance, instances: readonly ItemInstance[]) => string | null;
   commit: (
     instances: readonly ItemInstance[], previous: readonly ItemInstance[], lines: readonly string[], itemUses: readonly ItemUse[], events: readonly ItemScriptEvent[],
   ) => void;
-  timed?: readonly TimedEffectView[];
-  /** Each owner's winning trait Body pick. Absent = none. */
-  traitPicks?: TraitBodyPicks;
-  /** Each owner's base Body a script wrote. Absent = none. */
-  basePicks?: TraitBodyPicks;
+  /** Each owner's winning Body Modifier pick. Absent = none. */
+  modifierPicks?: BodyPicks;
+  /** Each owner's base Body a script or an Instant row wrote. Absent = none. */
+  basePicks?: BodyPicks;
   /** The Action List the panel's actions go to. Absent = not listed. */
   actions?: PanelActionList;
   /** Item scripts of an earlier action still run, so a new action would snapshot a state they have yet to write. */
@@ -92,10 +91,10 @@ export function useInventoryPanel(settle?: InventoryPanelSettle, imageOf?: Inven
   } = useGameplay();
   const { currentLocation, persona, entities: cast, worldPersonas, customPersona } = useResolvedWorld();
   const entities = useMemo(() => bodyPickEntities(cast, worldPersonas, customPersona), [cast, worldPersonas, customPersona]);
-  const traitPicks = settle?.traitPicks;
+  const modifierPicks = settle?.modifierPicks;
   const basePicks = settle?.basePicks;
   const bodyOfYou = useMemo(
-    () => bodyInForce({ bodies, entities, traitPicks, basePicks }, YOU, personaRef), [bodies, entities, personaRef, traitPicks, basePicks],
+    () => bodyInForce({ bodies, entities, modifierPicks, basePicks }, YOU, personaRef), [bodies, entities, personaRef, modifierPicks, basePicks],
   );
   const bodySlotsOfYou = useMemo(() => bodySlots(bodyOfYou, slots), [bodyOfYou, slots]);
   const resolveText = usePlaceholderResolver();
@@ -110,12 +109,13 @@ export function useInventoryPanel(settle?: InventoryPanelSettle, imageOf?: Inven
     const list = settle?.actions;
     const planned = list && ops.length === 1 ? plannedFacts(
       ops[0], itemInstances, (instance) => instanceName(instance, items, runtimeItemList, resolveText),
-      (id) => present.find((e) => e.id === id)?.name ?? 'an entity',
+      // The Since Last Turn line goes to the AI, so its fallback name stays English.
+      (id) => present.find((e) => e.id === id)?.name ?? fixedEnglish('an entity'),
     ) : null;
     if (list && planned && list.reverse(planned)) return;
     const before = list && planned ? list.snapshot() : null;
     const result = applyInventoryOps(itemInstances, ops, {
-      world: { items, slots, bodies, entities, traitPicks, basePicks }, source: 'panel', newId: randomUUID, persona: personaRef,
+      world: { items, slots, bodies, entities, modifierPicks, basePicks }, source: 'panel', newId: randomUUID, persona: personaRef,
       presence: { locationId, entityIds: new Set(present.map((e) => e.id)) },
       ...(settle && { requirement: settle.requirement }),
     });
@@ -126,13 +126,13 @@ export function useInventoryPanel(settle?: InventoryPanelSettle, imageOf?: Inven
     }
     setItemInstances(result.instances);
     for (const line of result.diagnostics) addLogEntry(line);
-  }, [itemInstances, items, runtimeItemList, resolveText, slots, bodies, entities, traitPicks, basePicks, personaRef, locationId, present, settle, setItemInstances, addLogEntry]);
+  }, [itemInstances, items, runtimeItemList, resolveText, slots, bodies, entities, modifierPicks, basePicks, personaRef, locationId, present, settle, setItemInstances, addLogEntry]);
 
   return {
     ownerName: persona?.entity.name ?? null,
     instances: useMemo(() => instancesAt(itemInstances, YOU), [itemInstances]),
     lying: useMemo(() => (locationId ? instancesAt(itemInstances, { kind: 'location', id: locationId }) : NONE), [itemInstances, locationId]),
     items, ...(data?.currencies?.length && { currencies: data.currencies }), ...(runtimeItems?.length && { runtimeItems }), body: bodyOfYou, slots: bodySlotsOfYou, worldSlots: slots, present, locationId,
-    locationName: currentLocation ? resolveText(currentLocation.name) : null, disabled, resolveText, ...(imageOf && { imageOf }), ...(settle?.timed && { timed: settle.timed }), onOps,
+    locationName: currentLocation ? resolveText(currentLocation.name) : null, disabled, resolveText, ...(imageOf && { imageOf }), onOps,
   };
 }

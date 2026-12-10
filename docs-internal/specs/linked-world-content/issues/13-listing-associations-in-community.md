@@ -1,6 +1,6 @@
 # 13: Listing associations in Community
 
-Status: ready-for-human
+Status: done
 Base: 4ca9e7ce
 Status note: Built in `3ae06641`. Every acceptance criterion passes. One product call is open for the
 author, in the comments below.
@@ -80,4 +80,4 @@ server over-sends. Say if you would rather the author saw nothing either.
   cleared in lockstep (`changelog`, `modelLicense`, `associations`, `listingVisibility`). One `details`
   object would keep them from drifting. Out of this unit's scope, and the file is busy.
 - **Glossary.** Association, Compatible Worlds, and Unlisted are new player-facing vocabulary with no
-  `CONTEXT.md` entry yet.
+  `GLOSSARY.md` entry yet.

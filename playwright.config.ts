@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { loadEnv } from 'vite';
 
 /**
  * Browser-level tests. These exist for the failures jsdom structurally cannot see: real layout
@@ -14,8 +15,9 @@ const PORT = Number(process.env.E2E_PORT ?? 5183);
 const BASE_URL = `http://localhost:${PORT}`;
 
 /**
- * The formamorph.ai landing page is static files under `hosting/`, not part of the app bundle, so it
- * gets a server of its own. `landing.spec.ts` navigates to this absolute URL rather than the baseURL.
+ * The formamorph.ai landing page is not part of the app bundle, so it gets a server of its own: the
+ * generated page over the static files in `hosting/`. `landing.spec.ts` navigates to this absolute
+ * URL rather than the baseURL.
  */
 const SITE_PORT = Number(process.env.E2E_SITE_PORT ?? 5185);
 export const SITE_URL = `http://localhost:${SITE_PORT}`;
@@ -46,8 +48,12 @@ const API_URL = process.env.E2E_API_URL;
  * whichever spec happened to be running. A server a developer already has up (`reuseExistingServer`) is
  * theirs and keeps watching.
  */
+/** Every `VITE_DEFAULT_*` an env file sets, blanked: a developer's `.env.local` must not change what the specs see. */
+const BLANK_DEFAULTS = Object.fromEntries(Object.keys(loadEnv('development', process.cwd(), 'VITE_DEFAULT_')).map((key) => [key, '']));
+
 const VITE_ENV: Record<string, string> = {
   ...(process.env as Record<string, string>),
+  ...BLANK_DEFAULTS,
   BASELINE_NO_WATCH: '1',
   // Specs assert the English source copy. The shipped UI is Traditional Chinese (Taiwan).
   VITE_UI_LANG: process.env.VITE_UI_LANG ?? 'en',
@@ -94,7 +100,7 @@ export default defineConfig({
       stderr: 'pipe',
     },
     {
-      command: `npm run build:site && node scripts/serveSite.mjs --root hosting --port ${SITE_PORT}`,
+      command: `npm run build:site && npm run build:landing && node scripts/serveSite.mjs --root hosting --landing landing-dist --port ${SITE_PORT}`,
       url: SITE_URL,
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,

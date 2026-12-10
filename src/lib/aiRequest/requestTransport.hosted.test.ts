@@ -5,7 +5,10 @@ import { HostedSession } from '@/lib/hostedAi/hostedSession';
 import { HostedTurn } from '@/lib/hostedAi/hostedTurn';
 import { HOSTED_CHAT_URL, HOSTED_STATE_URL, PROMPT_TYPE_HEADER, TURN_HEADER } from '@/lib/hostedAi/hostedUrls';
 import { HOSTED_REFUSALS } from '@/lib/hostedAi/refusals';
-import { AiStreamError } from './aiStream';
+import type { Tool } from '@/types';
+import { TOOL_CATALOG } from '@/lib/tools/toolCatalog';
+import { AiStreamError, isCantFit } from './aiStream';
+import type { ResponseSchema } from './responseSchema';
 import {
   transportRequest, type TransportContext, type TransportEvent, type TransportRequest, type TransportTarget,
 } from './requestTransport';
@@ -36,14 +39,14 @@ const proxyReply = (content: string, turnId: string, usage = { percentUsed: 12, 
     },
   }), { headers: { 'Content-Type': 'text/event-stream', [TURN_HEADER]: turnId } });
 
-interface Sent { url: string; headers: Record<string, string> }
+interface Sent { url: string; headers: Record<string, string>; body: string }
 
 /** A proxy whose chat route answers each call with the next script entry, recording what each call sent. */
 function fakeProxy(chat: Array<() => Response | Promise<Response>>, state: () => Response | Promise<Response> = () => json(200, { success: true, data: READY_STATE })) {
   const sent: Sent[] = [];
   let next = 0;
   const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
-    sent.push({ url, headers: { ...(init?.headers as Record<string, string>) } });
+    sent.push({ url, headers: { ...(init?.headers as Record<string, string>) }, body: String(init?.body ?? '') });
     if (url === HOSTED_STATE_URL) return state();
     const entry = chat[next++];
     if (!entry) throw new Error(`Unscripted chat call #${next}`);
@@ -683,5 +686,256 @@ describe('Formamorph AI turn expiry', () => {
     await send(request({ type: 'choices' }), ctx);
 
     expect(turnIds(proxy)).toEqual([undefined, 'turn-1', undefined]);
+  });
+});
+
+describe('a request over the Formamorph AI window', () => {
+  /** A proxy whose window no request fits; any chat call fails the test. */
+  const overWindow = () => fakeProxy([], () => json(200, { success: true, data: { ...READY_STATE, window: 1, tokenRatio: 4, largerTier: true } }));
+
+  it('reaches the player from a foreground pass every time, sending nothing', async () => {
+    quietErrors();
+    const proxy = overWindow();
+    const { session } = await signedIn(proxy.fetchImpl);
+    const ctx = context(proxy.fetchImpl, session);
+
+    const first = await send(request(), ctx);
+    const second = await send(request(), ctx);
+
+    expect(proxy.chatCalls()).toEqual([]);
+    expect([first, second].map((r) => r.failures.length)).toEqual([1, 1]);
+    expect(isCantFit(first.error)).toBe(true);
+  });
+
+  it('reaches the player once per request type from a background pass, then fails quietly', async () => {
+    quietErrors();
+    const proxy = overWindow();
+    const { session } = await signedIn(proxy.fetchImpl);
+    const ctx = context(proxy.fetchImpl, session);
+
+    const shown: number[] = [];
+    for (const type of ['statUpdates', 'statUpdates', 'locationChange', 'statUpdates'] as const) {
+      shown.push((await send(request({ type, silent: true }), ctx)).failures.length);
+    }
+
+    expect(shown).toEqual([1, 0, 1, 0]);
+    expect(proxy.chatCalls()).toEqual([]);
+  });
+
+  it('keeps the rounds of Tools that ran before a round over the window in the AI context', async () => {
+    quietErrors();
+    const lookup: Tool = { ...TOOL_CATALOG.find((t) => t.id === 'get_entity')!, offeredTo: ['narration'] };
+    const call = `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', type: 'function', function: { name: lookup.name, arguments: '{"name":"Maela"}' } }] }, finish_reason: null }] })}\n\n`;
+    const proxy = fakeProxy([() => sseResponse([call, sseFrame({}, 'tool_calls'), 'data: [DONE]\n\n'])]);
+    const { session } = await signedIn(proxy.fetchImpl);
+    const toolTarget: TransportTarget = { ...hostedTarget(), reasoning: { ...UNKNOWN_REASONING_CAPABILITY, tools: true, sources: { tools: 'native' } } };
+    const ctx = context(proxy.fetchImpl, session, {
+      settings: textSnapshot(toolTarget), resolveEndpoint: () => toolTarget,
+      tools: [lookup], enabledTools: { [lookup.id]: true }, toolsEnabled: true, showSilentRequests: true,
+    });
+    // A record far past the 20000-token window: the round that would read it back never sends.
+    const executeTool = vi.fn(async () => ({ text: 'Maela keeps the ledger. '.repeat(4000) }));
+
+    const { error, events } = await send(request({ executeTool }), ctx);
+
+    expect(isCantFit(error)).toBe(true);
+    expect(executeTool).toHaveBeenCalledTimes(1);
+    expect(proxy.chatCalls()).toHaveLength(1);
+    const captured = events.find((e) => e.type === 'responseCaptured');
+    expect(captured?.type === 'responseCaptured' && captured.response.toolRounds).toHaveLength(1);
+  });
+});
+
+describe('a prompt the built-in engine refuses for its context', () => {
+  const ENGINE_URL = 'http://127.0.0.1:1234/v1/chat/completions';
+  const engineTarget = (): TransportTarget => ({
+    ...textTarget({ endpointId: 'engine', url: ENGINE_URL, apiToken: '', model: 'default', localEngine: true }),
+    presetId: null,
+    presetName: 'Built-In Engine',
+  });
+  const contextRefusal = () => json(400, { error: {
+    code: 400, message: 'the request exceeds the available context size', type: 'exceed_context_size_error',
+    n_prompt_tokens: 9400, n_ctx: 8192, n_prompt_room: 5632, n_kept_tokens: 6787,
+  } });
+
+  it('reaches the player once per request type from a background pass, though every send is refused', async () => {
+    quietErrors();
+    const proxy = fakeProxy(Array.from({ length: 4 }, () => contextRefusal));
+    const session = new HostedSession({ credential: () => null, fetchImpl: proxy.fetchImpl });
+    const ctx = context(proxy.fetchImpl, session, { settings: textSnapshot(engineTarget()), resolveEndpoint: () => engineTarget() });
+
+    const shown: number[] = [];
+    let last: unknown = null;
+    for (const type of ['statUpdates', 'statUpdates', 'locationChange', 'statUpdates'] as const) {
+      const result = await send(request({ type, silent: true }), ctx);
+      shown.push(result.failures.length);
+      last = result.error;
+    }
+
+    expect(shown).toEqual([1, 0, 1, 0]);
+    expect(proxy.sent.filter((s) => s.url === ENGINE_URL)).toHaveLength(4);
+    expect(isCantFit(last) && last.cantFit).toMatchObject({ source: 'engine', estimate: 6787, window: 5632 });
+  });
+
+  it('shows the resent request in the AI context after a trim', async () => {
+    const story = 'The tide climbs the old pier while the gulls argue over the nets. '.repeat(40);
+    const half = story.slice(0, Math.floor(story.length / 2));
+    // The whole prompt is the one user turn, so the engine keeps all of it.
+    const refusal = () => json(400, { error: {
+      code: 400, message: 'the request exceeds the available context size', type: 'exceed_context_size_error',
+      n_prompt_tokens: 900, n_ctx: 8192, n_prompt_room: 600, n_kept_tokens: 900, overflow_policy: 'truncateMiddle',
+    } });
+    const proxy = fakeProxy([refusal, () => sseResponse([sseFrame({ content: 'The pier holds.' }), sseFrame({}, 'stop'), 'data: [DONE]\n\n'])]);
+    const session = new HostedSession({ credential: () => null, fetchImpl: proxy.fetchImpl });
+    const ctx = context(proxy.fetchImpl, session, { settings: textSnapshot(engineTarget()), resolveEndpoint: () => engineTarget() });
+    const fit = vi.fn(() => ({ systemPrompt: 'You narrate.', messages: [{ role: 'user' as const, content: half }] }));
+
+    const { text, events } = await send(request({ messages: [{ role: 'user', content: story }], fit }), ctx);
+
+    expect(text).toBe('The pier holds.');
+    expect(proxy.sent.filter((s) => s.url === ENGINE_URL)).toHaveLength(2);
+    const captured = events.find((e) => e.type === 'responseCaptured');
+    expect(captured?.type === 'responseCaptured' && captured.response.messages?.at(-1)).toEqual({ role: 'user', content: half });
+  });
+
+  it('keeps the sent request in the AI context when a trim of the history never resends', async () => {
+    quietErrors();
+    const history = 'The tide climbs the old pier while the gulls argue over the nets. '.repeat(40);
+    // The engine already dropped the middle and still refuses, so a history trim can't help.
+    const proxy = fakeProxy([() => json(400, { error: {
+      code: 400, message: 'the request exceeds the available context size', type: 'exceed_context_size_error',
+      n_prompt_tokens: 1400, n_ctx: 8192, n_prompt_room: 600, n_kept_tokens: 900, overflow_policy: 'truncateMiddle',
+    } })]);
+    const session = new HostedSession({ credential: () => null, fetchImpl: proxy.fetchImpl });
+    const ctx = context(proxy.fetchImpl, session, { settings: textSnapshot(engineTarget()), resolveEndpoint: () => engineTarget() });
+    const fit = vi.fn(() => ({ systemPrompt: 'You narrate.', messages: [{ role: 'user' as const, content: 'Recap.' }, { role: 'user' as const, content: 'I wait.' }] }));
+    const messages = [{ role: 'user' as const, content: 'Recap.' }, { role: 'assistant' as const, content: history }, { role: 'user' as const, content: 'I wait.' }];
+
+    const { error, events } = await send(request({ messages, fit }), ctx);
+
+    expect(isCantFit(error)).toBe(true);
+    expect(fit).toHaveBeenCalled();
+    expect(proxy.sent.filter((s) => s.url === ENGINE_URL)).toHaveLength(1);
+    const fitted = events.filter((e) => e.type === 'responseCaptured' && e.response.messages !== undefined);
+    expect(fitted).toEqual([]);
+  });
+});
+
+describe('a window refusal from Formamorph AI', () => {
+  const story = 'The tide climbs the old pier while the gulls argue over the nets. '.repeat(40);
+  const half = story.slice(0, Math.floor(story.length / 2));
+  const windowRefusal = (extra: Record<string, unknown> = {}) => () =>
+    refusal('window_exceeded', { window: 100, estimatedPromptTokens: 140, tokenRatio: 4, ...extra });
+
+  /** A request whose fit halves its story on every call, as a budget fit shrinks its trimmable part. */
+  const trimming = (over: Partial<TransportRequest> = {}) => {
+    let size = story.length;
+    const fit = vi.fn(() => {
+      size = Math.floor(size / 2);
+      return { systemPrompt: 'You narrate.', messages: [{ role: 'user' as const, content: story.slice(0, size) }] };
+    });
+    return { fit, req: request({ messages: [{ role: 'user', content: story }], fit, ...over }) };
+  };
+  const sentStory = (s: Sent) => (JSON.parse(s.body) as { messages: Array<{ content: string }> }).messages.at(-1)?.content;
+
+  it('trims to the server\'s estimate and retries once, and the retry answers', async () => {
+    const proxy = fakeProxy([windowRefusal(), () => proxyReply('The pier holds.', 'turn-1')]);
+    const { session } = await signedIn(proxy.fetchImpl);
+    const { fit, req } = trimming();
+
+    const { text, failures, events } = await send(req, context(proxy.fetchImpl, session));
+
+    expect(text).toBe('The pier holds.');
+    expect(failures).toEqual([]);
+    expect(fit).toHaveBeenCalledExactlyOnceWith({ estimate: 140, window: 100, ratio: 4, largerTier: false });
+    expect(proxy.chatCalls().map(sentStory)).toEqual([story, half]);
+    // The AI context shows what the retry sent.
+    const captured = events.find((e) => e.type === 'responseCaptured');
+    expect(captured?.type === 'responseCaptured' && captured.response.messages?.at(-1)).toEqual({ role: 'user', content: half });
+  });
+
+  it('surfaces the refusal and sends nothing more when the trim is no smaller', async () => {
+    quietErrors();
+    const proxy = fakeProxy([windowRefusal()]);
+    const { session } = await signedIn(proxy.fetchImpl);
+    // A rebuild of the same length counts the same.
+    const fit = vi.fn(() => ({ systemPrompt: 'You narrate.', messages: [{ role: 'user' as const, content: story.toUpperCase() }] }));
+
+    const { error, failures, events } = await send(request({ messages: [{ role: 'user', content: story }], fit }), context(proxy.fetchImpl, session));
+
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect(proxy.chatCalls()).toHaveLength(1);
+    expect((error as AiStreamError).hosted).toMatchObject({ code: 'window_exceeded' });
+    expect(failures).toHaveLength(1);
+    // The AI context never shows the rebuild that was not sent.
+    expect(JSON.stringify(events)).not.toContain(story.toUpperCase().slice(0, 40));
+  });
+
+  it('shows the pre-send fit in the AI context when the server still refuses it', async () => {
+    quietErrors();
+    const proxy = fakeProxy([() => refusal('window_exceeded', { window: 500 })], () => json(200, { success: true, data: { ...READY_STATE, window: 500, tokenRatio: 4 } }));
+    const { session } = await signedIn(proxy.fetchImpl);
+    const { req } = trimming();
+
+    const { events } = await send(req, context(proxy.fetchImpl, session));
+
+    expect(proxy.chatCalls().map(sentStory)).toEqual([half]);
+    const captured = events.find((e) => e.type === 'responseCaptured');
+    expect(captured?.type === 'responseCaptured' && captured.response.messages?.at(-1)).toEqual({ role: 'user', content: half });
+  });
+
+  it('surfaces a second window refusal', async () => {
+    quietErrors();
+    const proxy = fakeProxy([windowRefusal(), windowRefusal({ estimatedPromptTokens: 110 })]);
+    const { session } = await signedIn(proxy.fetchImpl);
+    const { fit, req } = trimming();
+
+    const { error, failures } = await send(req, context(proxy.fetchImpl, session));
+
+    expect(proxy.chatCalls()).toHaveLength(2);
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect((error as AiStreamError).hosted).toMatchObject({ code: 'window_exceeded', estimatedPromptTokens: 110 });
+    expect(failures).toHaveLength(1);
+  });
+
+  it('surfaces a rate limit on the retry', async () => {
+    quietErrors();
+    const proxy = fakeProxy([windowRefusal(), () => refusal('rate_limited')]);
+    const { session } = await signedIn(proxy.fetchImpl);
+
+    const { error, failures } = await send(trimming().req, context(proxy.fetchImpl, session));
+
+    expect(proxy.chatCalls()).toHaveLength(2);
+    expect((error as AiStreamError).hosted).toMatchObject({ code: 'rate_limited' });
+    expect(failures).toHaveLength(1);
+  });
+
+  it('does not retry a refusal that carries no estimate', async () => {
+    quietErrors();
+    const proxy = fakeProxy([() => refusal('window_exceeded', { window: 100 })]);
+    const { session } = await signedIn(proxy.fetchImpl);
+    const { fit, req } = trimming();
+
+    const { error } = await send(req, context(proxy.fetchImpl, session));
+
+    expect(fit).not.toHaveBeenCalled();
+    expect(proxy.chatCalls()).toHaveLength(1);
+    expect((error as AiStreamError).hosted).toMatchObject({ code: 'window_exceeded' });
+  });
+
+  it('sends at most two requests for the window when the request carries a schema fallback', async () => {
+    quietErrors();
+    const schemaRefused = () => json(400, { error: { message: 'response_format is not supported' } });
+    const proxy = fakeProxy([schemaRefused, windowRefusal(), windowRefusal(), () => proxyReply('Health: -2', 'turn-1')]);
+    const { session } = await signedIn(proxy.fetchImpl);
+    const schema: ResponseSchema = { name: 'stats', schema: { type: 'object', properties: {}, required: [], additionalProperties: false } };
+    const { req } = trimming({ type: 'statUpdates', responseSchema: schema, textFallback: { systemPrompt: 'Answer in lines.' } });
+
+    const { error } = await send(req, context(proxy.fetchImpl, session));
+
+    // The schema pass, then the text pass and its one window retry.
+    const sentBodies = proxy.chatCalls().map((s) => JSON.parse(s.body) as { response_format?: unknown });
+    expect(sentBodies.map((b) => b.response_format !== undefined)).toEqual([true, false, false]);
+    expect((error as AiStreamError).hosted).toMatchObject({ code: 'window_exceeded' });
   });
 });

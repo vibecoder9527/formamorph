@@ -11,13 +11,13 @@ import type { TraitPanelTab } from '@/views/traitPanelTabs';
 import { phValueId, phValues } from '@/test/placeholderValues';
 // A trait pinning a hair color — the row the pin editor exists for.
 const sedgeBorn = {
-  id: 't1', name: 'Sedge-Born', statChanges: [],
+  id: 't1', name: 'Sedge-Born', modifiers: [],
   placeholderPins: [{ placeholderId: 'p1', value: 'copper' }],
 } as unknown as Trait;
 
 // A lower-listed rival pinning the same placeholder, so the conflict note has something to say.
 const marshWed = {
-  id: 't2', name: 'Marsh-Wed', statChanges: [],
+  id: 't2', name: 'Marsh-Wed', modifiers: [],
   placeholderPins: [{ placeholderId: 'p1', value: 'sable' }],
 } as unknown as Trait;
 
@@ -46,6 +46,7 @@ vi.mock('@/contexts/GameDataContext', () => {
     entities: [],
     locations: store.locations,
     placeholders: WORLD,
+    effects: [], effectGroups: [],
     bodies: [{ id: 'humanoid', name: 'Humanoid', entries: [] }, { id: 'wolf', name: 'Wolf', entries: [] }],
     updateTrait: (next: Trait) => {
       store.writes.push(next);
@@ -96,22 +97,30 @@ beforeEach(() => {
 });
 
 describe('the Body row', () => {
-  it('adds a blank row, picks a Body from None and the world Bodies, and removes the row', async () => {
+  const bodyRows = () => store.trait.modifiers.filter((row) => row.kind === 'body');
+  it('adds one blank row to the rows list, picks a Body from None and the world Bodies, and removes the row', async () => {
     const user = userEvent.setup();
-    renderManager('appearance');
-    expect(screen.getByRole('button', { name: 'About Body' })).toBeInTheDocument();
+    renderManager('stats');
+    await user.click(screen.getByRole('button', { name: 'Add a modifier…' }));
     await user.click(screen.getByRole('button', { name: 'Add Body' }));
-    expect(store.trait.body).toEqual({});
+    expect(bodyRows()).toEqual([{ id: expect.any(String), kind: 'body' }]);
+    // One Body row per trait: the menu refuses a second.
+    await user.click(screen.getByRole('button', { name: 'Add a modifier…' }));
+    expect(screen.getByRole('button', { name: /^Add Body/ })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: /^Body:/ }));
     await user.click(screen.getByRole('combobox', { name: 'Body' }));
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['None', 'Humanoid', 'Wolf']);
     await user.click(screen.getByRole('option', { name: 'Wolf' }));
-    expect(store.trait.body).toEqual({ pick: { kind: 'body', id: 'wolf' } });
+    expect(bodyRows()).toMatchObject([{ kind: 'body', pick: { kind: 'body', id: 'wolf' } }]);
     await user.click(screen.getByRole('combobox', { name: 'Body' }));
     await user.click(screen.getByRole('option', { name: 'None' }));
-    expect(store.trait.body).toEqual({ pick: { kind: 'none' } });
+    expect(bodyRows()).toMatchObject([{ kind: 'body', pick: { kind: 'none' } }]);
+    await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Remove Body' }));
-    expect(store.trait.body).toBeUndefined();
-    expect(screen.getByRole('button', { name: 'Add Body' })).toBeInTheDocument();
+    expect(bodyRows()).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Add a modifier…' }));
+    expect(screen.getByRole('button', { name: 'Add Body' })).toBeEnabled();
   });
 });
 
@@ -187,21 +196,26 @@ describe('the availability rule', () => {
     }
   });
 
-  it('states the rule the rows make under each Mode', async () => {
+  it('states what each Mode means, and Starts and In Game leave the line', async () => {
     const user = userEvent.setup();
     renderManager('availability');
-    const optional = (start: string, switching: string) =>
-      `Lets the player pick it at game start. Starts ${start}. The player ${switching} switch it during the game.`;
-    expect(screen.getByText(optional('off', "can't"))).toBeInTheDocument();
+    // The three lines stack in one cell; all but the chosen Mode's are invisible.
+    const lines = [
+      'The player chooses this trait',
+      "On while it meets its requirements. The player can't switch it.",
+      'On while it meets its requirements. Only the AI sees it.',
+    ];
+    const shown = () => lines.filter((line) => !screen.getByText(line).classList.contains('invisible'));
+    expect(shown()).toEqual([lines[0]]);
     await user.click(choice('Starts', 'On'));
-    expect(screen.getByText(optional('on', "can't"))).toBeInTheDocument();
+    expect(shown()).toEqual([lines[0]]);
     await user.click(choice('In Game', 'Toggleable'));
-    expect(screen.getByText(optional('on', 'can'))).toBeInTheDocument();
+    expect(shown()).toEqual([lines[0]]);
 
     await user.click(choice('Mode', 'Automatic'));
-    expect(screen.getByText("On while it meets its requirements. The player can't switch it.")).toBeInTheDocument();
+    expect(shown()).toEqual([lines[1]]);
     await user.click(choice('Mode', 'Hidden'));
-    expect(screen.getByText('On while it meets its requirements. Only the AI sees it.')).toBeInTheDocument();
+    expect(shown()).toEqual([lines[2]]);
   });
 });
 

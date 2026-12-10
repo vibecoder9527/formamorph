@@ -1,9 +1,9 @@
 import { randomUUID } from "@/lib/uuid";
 import type {
-  World, SaveObject, Stat, StatGroup, GameState, Trait, TraitGroup, Entity, PlayerStat, Connection, ConnectionLeg, GameLocation, Placeholder, PlaceholderValue,
-  Opening, TraitRequirement, EntityStart, ScheduleRow, Traversable,
+  BodyRuntime, BodySourceOn, BodyTraitOn, World, SaveObject, Stat, StatGroup, GameState, Trait, TraitGroup, Entity, PlayerStat, Connection, ConnectionLeg, GameLocation, Placeholder, PlaceholderValue,
+  Opening, TraitRequirement, EntityStart, ScheduleRow, Traversable, SavedAppliedValues,
 } from '@/types';
-import { PLAYER_START } from '@/types';
+import { PLAYER_START } from '@/lib/playerStart';
 import { holdsStartList } from './customPersona';
 import { namedPlacesOf, withoutMembership } from './entityPlaces';
 import { isImplicitPair, parentIndex } from './locationGraph';
@@ -17,7 +17,7 @@ import { migrateLocationImages } from './locationImages';
 import { normalizeLinkedItem } from './contentLink';
 import { migrateStatLookups } from './statLookupMigration';
 import { migrateStatCodeRoutes } from './statCodeRoutes';
-import { migrateWorldScriptText } from './scriptTextMigration';
+import { migrateEntityScriptText, migrateWorldScriptText } from './scriptTextMigration';
 import { migrateActionListKeys, migrateItemInstanceKeys, migrateMessageInstanceKeys, migrateSentActionKeys } from './itemInstanceKeys';
 import { migrateStatBoxes, migrateStatLinkBoxes, type OriginalOf } from './scripts';
 import { allPlaceholders, placeholderOwners, type PlaceholderHomesWorld } from './placeholderHomes';
@@ -27,10 +27,17 @@ import { firstRoutine } from './entityKind';
 import { migrateGalleriesToMediaList } from './mediaGallery';
 import { migrateOtherImagesToMediaList } from './mediaImages';
 import { migrateSoundsToMediaList } from './mediaSounds';
+import { withoutStamp } from './contentStamp';
 import { foldMemoryChanges, type TextRewrite } from './turnTextEdits';
+import { migrateTimedRows } from './timedRowMigration';
+import { migrateItemRows } from './itemRowMigration';
+import { migrateOptionRows } from './optionRowMigration';
+import { migrateTraitListRows, migrateTraitRows, migrateEntityTraitRows } from './traitRowMigration';
+import { migrateEntityStatToggles, migrateStatToggles } from './statToggleMigration';
+import { savedRecordCopies } from './traitCopies';
+import { APP_VERSION } from './appVersion';
 
-/** Current app version, derived from package.json (see vite.config.js `define`). User-managed. */
-export const APP_VERSION = __APP_VERSION__;
+export { APP_VERSION };
 
 /** The era of pre-2.0 files: worlds had no `version`; saves used the numeric `version: 2`. */
 export const LEGACY_VERSION = '1.2';
@@ -38,7 +45,9 @@ export const LEGACY_VERSION = '1.2';
 /** Optional self-identifying tag stamped on exported files. `dictionary` (see `dictionaryFile.ts`) is
  *  load-bearing; `world`/`save` are additive labels — import still works without them (structural
  *  detection stays authoritative), they just enable friendlier "wrong file" messages. */
+// eslint-disable-next-line no-restricted-syntax -- file kind id
 export const WORLD_FILE_KIND = 'world';
+// eslint-disable-next-line no-restricted-syntax -- file kind id
 export const SAVE_FILE_KIND = 'save';
 
 /** Audience-based description rename: old key → new key (entities and locations). */
@@ -93,11 +102,13 @@ function foldDictionaryIntoBooks(world: Record<string, unknown>): void {
   if (Array.isArray(world.dictionaries)) {
     delete world.dictionary; // drop a stray legacy key if both somehow present
     if ((world.dictionaries as unknown[]).length === 0) {
+      // eslint-disable-next-line i18next/no-literal-string -- a migration gives the same result on every thread and in every UI Language
       world.dictionaries = [{ id: randomUUID(), name: 'Default', enabled: true, entries: [] }];
     }
     return;
   }
   const entries = Array.isArray(world.dictionary) ? world.dictionary : [];
+  // eslint-disable-next-line i18next/no-literal-string -- a migration gives the same result on every thread and in every UI Language
   world.dictionaries = [{ id: randomUUID(), name: 'Default', enabled: true, entries }];
   delete world.dictionary;
 }
@@ -364,6 +375,7 @@ function migratePlaceholderValues(ph: Record<string, unknown>): Record<string, u
  * version-gated, for the same reason as `foldDictionaryIntoBooks`.
  */
 function normalizeContentLinks(world: Record<string, unknown>): void {
+  // eslint-disable-next-line i18next/no-literal-string -- field names
   for (const key of ['entities', 'dictionaries'] as const) {
     const items = world[key];
     if (!Array.isArray(items)) continue;
@@ -406,7 +418,9 @@ function migratePlayerSetting(world: Record<string, unknown>): void {
   if (!ov || typeof ov !== 'object' || !('playerSetting' in ov)) return;
   const { playerSetting, ...next } = ov;
   const playable = Array.isArray(world.entities) && world.entities.some((e) => (e as Record<string, unknown>)?.persona === true);
+  // eslint-disable-next-line i18next/no-literal-string -- persona setting ids
   if (playerSetting === 'cast') next.allowedPersonas = 'world';
+  // eslint-disable-next-line i18next/no-literal-string -- persona setting ids
   if (playerSetting === 'fixed' || (playerSetting === 'cast' && !playable)) next.startPersona = { source: 'none' };
   world.worldOverview = next;
 }
@@ -424,88 +438,50 @@ function migrateAllowedPersonas(world: Record<string, unknown>): void {
   const hasCustom = entities.some((e) => !!e?.customPersona);
   const start = next.startPersona as { source?: unknown; entityId?: unknown } | undefined;
   const offered = start?.source === 'none' ? hasCustom : start?.source === 'world' && personas.includes(start.entityId);
+  // eslint-disable-next-line i18next/no-literal-string -- persona setting ids
   if (allowedPersonas === 'world' && !offered && personas.length) next.startPersona = { source: 'world', entityId: personas[0] };
   world.worldOverview = next;
 }
 
 /**
- * Turn the shipped `exclusive: true` into `maxPicks: 1` on world and entity-owned trait groups, and drop the
- * old key. Not version-gated: 3.x worlds carry `version === APP_VERSION`. Idempotent.
+ * Turn the shipped `exclusive: true` into `maxPicks: 1` on world trait groups, and drop the old key. Not
+ * version-gated: 3.x worlds carry `version === APP_VERSION`. Idempotent.
  */
 function migrateExclusiveGroups(world: Record<string, unknown>): void {
-  const groups = (list: unknown[]) => list.map((raw) => {
+  if (!Array.isArray(world.traitGroups)) return;
+  world.traitGroups = world.traitGroups.map((raw) => {
     if (!raw || typeof raw !== 'object' || !('exclusive' in raw)) return raw;
     const { exclusive, ...group } = raw as Record<string, unknown>;
     return exclusive === true ? { ...group, maxPicks: 1 } : group;
   });
-  if (Array.isArray(world.traitGroups)) world.traitGroups = groups(world.traitGroups);
-  if (Array.isArray(world.entities)) {
-    world.entities = world.entities.map((raw) => {
-      const owned = raw && typeof raw === 'object' ? (raw as Record<string, unknown>).traitGroups : undefined;
-      return Array.isArray(owned) ? { ...(raw as object), traitGroups: groups(owned) } : raw;
-    });
-  }
 }
 
 /** One Condition with its legacy `bearer` key stored as `owner`. An `owner` already there wins. Idempotent. */
-export function conditionWithOwnerKey(raw: unknown): unknown {
+function conditionWithOwnerKey(raw: unknown): unknown {
   if (!raw || typeof raw !== 'object' || !('bearer' in raw)) return raw;
   const { bearer, ...rest } = raw as Record<string, unknown>;
   return 'owner' in rest || bearer === undefined ? rest : { ...rest, owner: bearer };
 }
 
-/** Each flat requirement wrapped in its own Requirement Row, with every Condition's owner under `owner`. A row
+/** One flat requirement wrapped in its own Requirement Row, with every Condition's owner under `owner`. A row
  *  passes through, and an empty row is dropped, since a row with no Condition cannot exist (Q6). */
-const wrapFlatRequirements = (list: unknown[]): unknown[] => list.flatMap((entry) => {
+const wrapFlatRequirement = (entry: unknown): unknown[] => {
   if (entry && typeof entry === 'object' && 'kind' in entry) return [{ all: [conditionWithOwnerKey(entry)] }];
   const all = entry && typeof entry === 'object' ? (entry as Record<string, unknown>).all : undefined;
   if (!Array.isArray(all)) return [entry];
-  return all.length === 0 ? [] : [{ ...(entry as object), all: all.map(conditionWithOwnerKey) }];
-});
-
-const traitWithRows = (raw: unknown) => {
-  const requires = raw && typeof raw === 'object' ? (raw as Record<string, unknown>).requires : undefined;
-  return Array.isArray(requires) ? { ...(raw as object), requires: wrapFlatRequirements(requires) } : raw;
+  if (all.length === 0) return [];
+  const owned = all.map(conditionWithOwnerKey);
+  return owned.every((condition, i) => condition === all[i]) ? [entry] : [{ ...(entry as object), all: owned }];
 };
 
-const linkWithRows = (raw: unknown) => {
-  const overrides = raw && typeof raw === 'object' ? (raw as Record<string, unknown>).overrides : undefined;
-  if (!overrides || typeof overrides !== 'object') return raw;
-  const side = (value: unknown) => (Array.isArray(value) ? wrapFlatRequirements(value) : value);
-  return {
-    ...(raw as object),
-    overrides: Object.fromEntries(Object.entries(overrides).map(([id, fields]) => {
-      const requires = fields && typeof fields === 'object' ? (fields as Record<string, unknown>).requires : undefined;
-      if (!requires || typeof requires !== 'object') return [id, fields];
-      const { value, blueprint } = requires as Record<string, unknown>;
-      return [id, { ...(fields as object), requires: { ...requires, value: side(value), blueprint: side(blueprint) } }];
-    })),
-  };
+/** A `requires` list in Requirement Rows; the same list when it already is. */
+const requirementsAsRows = (value: unknown): unknown => {
+  if (!Array.isArray(value)) return value;
+  const rows = value.flatMap(wrapFlatRequirement);
+  return rows.length === value.length && rows.every((row, i) => row === value[i]) ? value : rows;
 };
 
-/** One entity with its owned traits and both sides of each link's `requires` override in Requirement Rows.
- *  A library entity never passes through `migrateWorld`, so its read boundary calls this too. Idempotent. */
-export function migrateEntityRequirementRows<T>(entity: T): T {
-  if (!entity || typeof entity !== 'object') return entity;
-  const { traits, traitLinks } = entity as Record<string, unknown>;
-  return {
-    ...entity,
-    ...(Array.isArray(traits) ? { traits: traits.map(traitWithRows) } : {}),
-    ...(Array.isArray(traitLinks) ? { traitLinks: traitLinks.map(linkWithRows) } : {}),
-  };
-}
-
-/**
- * Turn the shipped flat `requires` list into Requirement Rows, one row per entry, on world traits and every
- * entity, and store each Condition's `bearer` as `owner`. Not version-gated: 3.2.x worlds carry both under the
- * current version. Idempotent.
- */
-function migrateRequirementRows(world: Record<string, unknown>): void {
-  if (Array.isArray(world.traits)) world.traits = world.traits.map(traitWithRows);
-  if (Array.isArray(world.entities)) world.entities = world.entities.map(migrateEntityRequirementRows);
-}
-
-// ---- Global scope: stat row targets and requirement owners ----
+// ---- Global scope: requirement owners ----
 
 const isRecordLike = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -523,26 +499,14 @@ const mapList = (fn: (item: unknown) => unknown) => (value: unknown): unknown =>
   return out.every((item, i) => item === value[i]) ? value : out;
 };
 
-/** A stat row's target as stored: the legacy `player` reads as `global`. */
-export const globalRowTarget = (target: unknown): 'global' | undefined =>
-  (target === 'global' || target === 'player' ? 'global' : undefined);
-
-/** One stat change or toggle with a legacy `player` target stored as `global`. */
-const rowWithGlobalTarget = (row: unknown): unknown =>
-  (isRecordLike(row) && row.target === 'player' ? { ...row, target: 'global' } : row);
-
-const rowsWithGlobalTarget = mapList(rowWithGlobalTarget);
-
-/** One trait with its stat rows' legacy `player` target stored as `global`. */
-const traitWithGlobalTargets = (raw: unknown): unknown =>
-  withField(withField(raw, 'statChanges', rowsWithGlobalTarget), 'statToggles', rowsWithGlobalTarget);
-
 /** One link with `fn` over both sides of `field` on each of its overrides. */
 const linkWithOverrideSides = (field: string, fn: (side: unknown) => unknown) => (raw: unknown): unknown =>
+  // eslint-disable-next-line i18next/no-literal-string -- field name
   withField(raw, 'overrides', (overrides) => {
     if (!isRecordLike(overrides)) return overrides;
     let changed = false;
     const out = Object.fromEntries(Object.entries(overrides).map(([id, fields]) => {
+      // eslint-disable-next-line i18next/no-literal-string -- field names
       const next = withField(fields, field, (override) => withField(withField(override, 'value', fn), 'blueprint', fn));
       if (next !== fields) changed = true;
       return [id, next];
@@ -550,13 +514,35 @@ const linkWithOverrideSides = (field: string, fn: (side: unknown) => unknown) =>
     return changed ? out : overrides;
   });
 
-const linkWithGlobalTargets = linkWithOverrideSides('statChanges', rowsWithGlobalTarget);
-
 const linkWithMorphBindings = linkWithOverrideSides('morphBindings', migrateMorphBindingList);
 
-/** One entity with its own stats' and its stat links' `morphBindings` as objects. A library entity never passes
- *  through `migrateWorld`, so its read boundary and a card's import call this too. Idempotent. */
+// eslint-disable-next-line i18next/no-literal-string -- field name
+const traitWithRows = (raw: unknown): unknown => withField(raw, 'requires', requirementsAsRows);
+
+// eslint-disable-next-line i18next/no-literal-string -- field name
+const linkWithRows = linkWithOverrideSides('requires', requirementsAsRows);
+
+/** One entity with its owned traits and both sides of each link's `requires` override in Requirement Rows.
+ *  Idempotent; the same entity when nothing changes. */
+export function migrateEntityRequirementRows<T>(entity: T): T {
+  // eslint-disable-next-line i18next/no-literal-string -- field names
+  return withField(withField(entity, 'traits', mapList(traitWithRows)), 'traitLinks', mapList(linkWithRows)) as T;
+}
+
+/**
+ * Turn the shipped flat `requires` list into Requirement Rows, one row per entry, on world traits and every
+ * entity, and store each Condition's `bearer` as `owner`. Not version-gated: 3.2.x worlds carry both under the
+ * current version. Idempotent.
+ */
+function migrateRequirementRows(world: Record<string, unknown>): void {
+  if (Array.isArray(world.traits)) world.traits = world.traits.map(traitWithRows);
+  if (Array.isArray(world.entities)) world.entities = world.entities.map(migrateEntityRequirementRows);
+}
+
+/** One entity with its own stats' and its stat links' `morphBindings` as objects. The Library entity entry
+ *  calls this too. Idempotent. */
 export function migrateEntityMorphBindings<T>(entity: T): T {
+  // eslint-disable-next-line i18next/no-literal-string -- field names
   return withField(withField(entity, 'stats', migrateStatListMorphBindings), 'statLinks', mapList(linkWithMorphBindings)) as T;
 }
 
@@ -565,11 +551,6 @@ export function migrateEntityMorphBindings<T>(entity: T): T {
 function migrateWorldMorphBindings(world: Record<string, unknown>): void {
   if (Array.isArray(world.stats)) world.stats = migrateStatListMorphBindings(world.stats);
   if (Array.isArray(world.entities)) world.entities = mapList(migrateEntityMorphBindings)(world.entities);
-}
-
-/** One entity with its owned traits' and its links' legacy `player` row targets stored as `global`. Idempotent. */
-export function migrateEntityGlobalTargets<T>(entity: T): T {
-  return withField(withField(entity, 'traits', mapList(traitWithGlobalTargets)), 'traitLinks', mapList(linkWithGlobalTargets)) as T;
 }
 
 /** The ids a requirement can name that no one owns (Q10). */
@@ -633,31 +614,33 @@ export function withoutGlobalOwner<R extends TraitRequirement>(world: GlobalScop
 
 /** One Requirement Row with each of its Conditions read through {@link conditionWithoutGlobalOwner}. */
 const rowWithoutGlobalOwners = (global: GlobalItems) => (raw: unknown): unknown =>
+  // eslint-disable-next-line i18next/no-literal-string -- field name
   withField(raw, 'all', mapList(conditionWithoutGlobalOwner(global)));
 
 /** One trait or image with the owner stripped from its `requires` rows. */
 const ruledItemWithoutGlobalOwners = (global: GlobalItems) => (raw: unknown): unknown =>
+  // eslint-disable-next-line i18next/no-literal-string -- field name
   withField(raw, 'requires', mapList(rowWithoutGlobalOwners(global)));
 
 /** One link with the owner stripped from both sides of each override's `requires`. */
 const linkWithoutGlobalOwners = (global: GlobalItems) =>
+  // eslint-disable-next-line i18next/no-literal-string -- field name
   linkWithOverrideSides('requires', mapList(rowWithoutGlobalOwners(global)));
 
 /**
- * Store a trait stat row's legacy `player` target as `global` (Q5) on world traits, entity traits and links.
  * Remove the stored owner from every requirement Condition that names a global item (Q19), on traits, links and
- * entity gallery rules. Not version-gated: 3.2.x worlds carry both under the current version. Idempotent.
+ * entity gallery rules. Not version-gated: 3.2.x worlds carry owners under the current version. Idempotent.
  */
 function migrateGlobalScope(world: Record<string, unknown>): void {
-  if (Array.isArray(world.traits)) world.traits = world.traits.map(traitWithGlobalTargets);
-  if (Array.isArray(world.entities)) world.entities = world.entities.map(migrateEntityGlobalTargets);
   const global = globalItemsOf(world);
   const strip = ruledItemWithoutGlobalOwners(global);
   if (Array.isArray(world.traits)) world.traits = world.traits.map(strip);
   if (!Array.isArray(world.entities)) return;
   world.entities = world.entities.map((raw) => {
+    // eslint-disable-next-line i18next/no-literal-string -- field name
     const traits = withField(raw, 'traits', mapList(strip));
     const links = withField(traits, 'traitLinks', mapList(linkWithoutGlobalOwners(global)));
+    // eslint-disable-next-line i18next/no-literal-string -- field name
     return withField(links, 'images', mapList(strip));
   });
 }
@@ -680,15 +663,18 @@ function dropRootTraitLinks(world: Record<string, unknown>): void {
   });
 }
 
-/** Drop the retired `startingLocationId` from every entity: a persona's `locations` are its starts (Persona
- *  Q28). Not version-gated, since 3.3.3 worlds carry the key under the current version. */
+/** One entity without the retired `startingLocationId`: a persona's `locations` are its starts (Persona Q28).
+ *  The same entity when it has none. */
+export function dropEntityStartLocation<T>(raw: T): T {
+  if (!raw || typeof raw !== 'object' || !('startingLocationId' in raw)) return raw;
+  const { startingLocationId: _s, ...rest } = raw as Record<string, unknown>;
+  return rest as T;
+}
+
+/** {@link dropEntityStartLocation} on every entity. Not version-gated, since 3.3.3 worlds carry the key under the
+ *  current version. */
 function dropEntityStartLocations(world: Record<string, unknown>): void {
-  if (!Array.isArray(world.entities)) return;
-  world.entities = world.entities.map((raw) => {
-    if (!raw || typeof raw !== 'object' || !('startingLocationId' in raw)) return raw;
-    const { startingLocationId: _s, ...rest } = raw as Record<string, unknown>;
-    return rest;
-  });
+  if (Array.isArray(world.entities)) world.entities = world.entities.map(dropEntityStartLocation);
 }
 
 /** A daypart's length for a migrated Wander's idle: the day split six ways. */
@@ -796,8 +782,8 @@ const ENTITY_STAT_LISTS: Record<'stats' | 'statGroups' | 'statLinks', (item: unk
 };
 
 /** One entity with its owned stats, stat groups and stat links kept to the records each list can hold. Any other
- *  shape, and an empty list, is stored as absent; an entity with no such list passes through. A library entity
- *  never passes through `migrateWorld`, so its read boundary and a card's import call this too. Idempotent. */
+ *  shape, and an empty list, is stored as absent; an entity with no such list passes through. The Library entity
+ *  entry calls this too. Idempotent. */
 export function migrateEntityStatFields<T>(entity: T): T {
   if (!entity || typeof entity !== 'object') return entity;
   let out: Record<string, unknown> = entity as Record<string, unknown>;
@@ -844,13 +830,17 @@ function migrateWorldPlaceholders(world: Record<string, unknown>): void {
     (ph && typeof ph === 'object' ? migratePlaceholderValues(ph as Record<string, unknown>) : ph));
 }
 
-/** {@link migratePlaceholderValues} over a carried def list — what an entity card or a dictionary file
- *  brings with it, which never passes through `migrateWorld`. */
+/** {@link migratePlaceholderValues} over a carried def list: the defs a Library entity or dictionary holds. */
 export function migrateCarriedPlaceholders(raw: unknown): Placeholder[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.map((ph) =>
-    (ph && typeof ph === 'object' ? migratePlaceholderValues(ph as Record<string, unknown>) : ph)) as Placeholder[];
+  return (Array.isArray(raw) ? carriedValueRecords(raw) : []) as Placeholder[];
 }
+
+/** Each carried def with its values as records; the same list when every def already has them. */
+const carriedValueRecords = mapList((ph) => (ph && typeof ph === 'object' ? migratePlaceholderValues(ph as Record<string, unknown>) : ph));
+
+/** A Library entity's carried or shared def list as its read stores it: a list converts, any other set value
+ *  reads as no defs. */
+const defListWithValueRecords = (value: unknown): unknown => (value ? migrateCarriedPlaceholders(value) : value);
 
 /**
  * Retype a stat carrying the removed `list` type as a plain number. Upstream v1.1 defined the type but no
@@ -887,8 +877,8 @@ function migrateStatCode(world: Record<string, unknown>): void {
 }
 
 /** One entity with its own stats' two code boxes rewritten as scripts, and its stat links' box overrides folded
- *  into one `scripts` override where `originalOf` reaches the original. An entity card and a library entity never
- *  pass through `migrateWorld`, so their boundaries call this too, with no original in reach. */
+ *  into one `scripts` override where `originalOf` reaches the original. The Library entity entry
+ *  calls this too, with no original in reach. */
 export function migrateEntityStatScripts<T>(entity: T, originalOf: OriginalOf = () => undefined): T {
   if (!entity || typeof entity !== 'object') return entity;
   const raw = entity as Record<string, unknown>;
@@ -912,46 +902,130 @@ function migrateStatScripts(world: Record<string, unknown>): void {
   world.entities = world.entities.map((entity) => migrateEntityStatScripts(entity, (id) => originals.get(id)));
 }
 
+/** What a world step does to entity or dictionary data, and how a lone Library record gets the same change. */
+export type WorldStepEntityClass =
+  | {
+    kind: 'lone';
+    /** The record the counterpart takes. */
+    record: 'entity' | 'dictionaryEntry';
+    /** Does this step's change to one entity or dictionary entry, with no world. */
+    counterpart: WorldStepCounterpart;
+    /** The part of the step that needs the world, which a lone record goes without. */
+    worldPart?: string;
+  }
+  | { kind: 'worldOnly'; reason: string }
+  | { kind: 'none' };
+
+/** A lone step's change to one entity or dictionary entry. */
+type WorldStepCounterpart = (record: Record<string, unknown>) => unknown;
+
+/** One step of {@link migrateWorld}: it reshapes the raw world in place. */
+export interface WorldStep {
+  run: (world: Record<string, unknown>) => void;
+  entity: WorldStepEntityClass;
+}
+
+const NOT_ENTITY: WorldStepEntityClass = { kind: 'none' };
+
+/** The steps every world takes, in order. None is version-gated: shipped worlds carry old shapes under the current version. */
+/* eslint-disable no-restricted-syntax -- developer notes on why a step reads the whole world, never shown */
+export const WORLD_STEPS: readonly WorldStep[] = [
+  { run: foldDictionaryIntoBooks, entity: NOT_ENTITY },
+  { run: migrateDictionaryKeys, entity: { kind: 'lone', record: 'dictionaryEntry', counterpart: migrateEntryKeys } },
+  { run: migrateEntityGalleries, entity: { kind: 'lone', record: 'entity', counterpart: migrateEntityImages } },
+  { run: migrateLocationGalleries, entity: NOT_ENTITY },
+  { run: flipEntityLocationMembership, entity: { kind: 'worldOnly', reason: 'reads the location rosters' } },
+  { run: migrateLocationConnections, entity: NOT_ENTITY },
+  { run: migrateConnectionLegs, entity: NOT_ENTITY },
+  { run: dropNearbyUsesConnections, entity: NOT_ENTITY },
+  { run: migrateStartLocationFlag, entity: NOT_ENTITY },
+  { run: migrateWorldPlaceholders, entity: NOT_ENTITY },
+  { run: migrateOpeningCue, entity: NOT_ENTITY },
+  { run: migratePlayerSetting, entity: NOT_ENTITY },
+  { run: migrateAllowedPersonas, entity: NOT_ENTITY },
+  { run: migrateExclusiveGroups, entity: NOT_ENTITY },
+  { run: migrateRequirementRows, entity: { kind: 'lone', record: 'entity', counterpart: migrateEntityRequirementRows } },
+  { run: dropRootTraitLinks, entity: { kind: 'worldOnly', reason: 'reads the world Blueprints' } },
+  { run: dropEntityStartLocations, entity: { kind: 'lone', record: 'entity', counterpart: dropEntityStartLocation } },
+  { run: migrateEntityRoutines, entity: { kind: 'lone', record: 'entity', counterpart: migrateEntityRoutine, worldPart: 'reads the world locations and people fields' } },
+  { run: migrateStatLists, entity: { kind: 'lone', record: 'entity', counterpart: migrateEntityStatFields, worldPart: 'merges duplicate stat links against world stats' } },
+  { run: migrateGlobalScope, entity: { kind: 'worldOnly', reason: 'reads the world global items' } },
+  { run: normalizeContentLinks, entity: { kind: 'worldOnly', reason: 'a Library item has no link field' } },
+  { run: migrateStatScripts, entity: { kind: 'lone', record: 'entity', counterpart: migrateEntityStatScripts, worldPart: 'folds link overrides with the original' } },
+  { run: migrateWorldScriptText, entity: { kind: 'lone', record: 'entity', counterpart: migrateEntityScriptText, worldPart: 'names other entities by id' } },
+  { run: migrateLegacyPlayerAvatar, entity: NOT_ENTITY },
+  { run: migrateWorldMorphBindings, entity: { kind: 'lone', record: 'entity', counterpart: migrateEntityMorphBindings } },
+  { run: migrateGalleriesToMediaList, entity: { kind: 'worldOnly', reason: 'moves images into the world Media List' } },
+  { run: migrateOtherImagesToMediaList, entity: NOT_ENTITY },
+  { run: migrateSoundsToMediaList, entity: { kind: 'worldOnly', reason: 'moves sounds into the world Media List' } },
+  { run: migrateTimedRows, entity: NOT_ENTITY },
+  { run: migrateItemRows, entity: NOT_ENTITY },
+  { run: migrateTraitRows, entity: { kind: 'lone', record: 'entity', counterpart: migrateEntityTraitRows, worldPart: 'reads Body rows from world traits' } },
+  { run: migrateOptionRows, entity: NOT_ENTITY },
+  { run: migrateStatToggles, entity: { kind: 'lone', record: 'entity', counterpart: migrateEntityStatToggles, worldPart: 'pulls world trait and Option toggles' } },
+];
+/* eslint-enable no-restricted-syntax */
+
+/** The counterparts of {@link WORLD_STEPS} that take `record`, in the world's order, as one function. `skip` leaves
+ *  those counterparts out. */
+function loneSteps(record: 'entity' | 'dictionaryEntry', skip: readonly WorldStepCounterpart[] = []): (raw: unknown) => unknown {
+  const steps = WORLD_STEPS.flatMap((step) =>
+    (step.entity.kind === 'lone' && step.entity.record === record && !skip.includes(step.entity.counterpart) ? [step.entity.counterpart] : []));
+  return (raw) => steps.reduce((out, step) => step(out as Record<string, unknown>), raw);
+}
+
+/** A Library record with its carried and shared defs' values as records. */
+const withDefValueRecords = (raw: unknown): unknown =>
+  // eslint-disable-next-line i18next/no-literal-string -- field names
+  withField(withField(raw, 'placeholders', defListWithValueRecords), 'sharedPlaceholders', defListWithValueRecords);
+
+/** An entity entry: `steps`, then the carried and shared defs' values as records; anything not a record as it is. */
+const entityEntry = (steps: (raw: unknown) => unknown) => <T>(record: T): T =>
+  (isRecordLike(record) ? withDefValueRecords(steps(record)) as T : record);
+
+const libraryEntityEntry = entityEntry(loneSteps('entity'));
+
 /**
- * Bring an imported world up to the current format and stamp it with `APP_VERSION`. The dictionary→books
- * fold, the keyword-array migration, the entity- and location-gallery folds, the entity-location flip, the
- * connection-record pair-merge, the Connection-leg conversion, the start-flag rename, the placeholder value-record conversion, the
- * opening-cue move, the player-setting split, the requirement-row wrap, the global-scope rewrite, the entity-stat shape guard, the stat-group shape guard, the content-link guard, the code-box-to-scripts rewrite, the stat-code route rewrite, the persona start-location drop, the legacy player-Avatar move, the stat-binding object form and the gallery move into the Media List run unconditionally (they aren't version-gated — see `foldDictionaryIntoBooks`); the
- * rest is skipped for a world already at `APP_VERSION`. Auto-binds legacy body stats to morphs,
- * and renames v1.2 description keys on entities/locations/traits to the audience-based keys. Remaining field defaults are left to `loadWorldData`. Add further 2.0 → 2.x steps here when the shape changes — a version
- * bump is the user's call (see the export-shape-versioning note); shipped worlds are only reshaped through
- * this load-time path, never autonomously re-persisted.
+ * One Library entity in its current shape: the entity counterpart of each {@link WORLD_STEPS} step, in the
+ * world's order, then its carried and shared defs' values as records. Blueprints pass through. These run
+ * without the world: the routine (several locations always give the Wander), stat lists (no merge of duplicate
+ * links), stat scripts (no link override folded with its original), script
+ * text (no other entity named by id), trait rows (no Body rows from world traits) and stat toggles (no world
+ * toggles pulled). Idempotent, and the same record when nothing changes. It never writes, so a def's values
+ * converted on read get new ids on every read until something stores the result.
+ */
+export function migrateLibraryEntity<T>(record: T): T {
+  return libraryEntityEntry(record);
+}
+
+/** A save's entity copy in its current shape: the Library entry without the routine, which would invent a kind for a
+ *  copy bound to its world. */
+const migrateSaveEntity = entityEntry(loneSteps('entity', [migrateEntityRoutine]));
+
+/** Each entry of a book through the dictionary-entry steps; the same list when no entry changes. */
+const entriesInCurrentShape = mapList(loneSteps('dictionaryEntry'));
+
+/**
+ * One Library dictionary in its current shape: the dictionary-entry counterpart of each {@link WORLD_STEPS}
+ * step on every entry, in the world's order, then its carried and shared defs' values as records. Idempotent,
+ * and the same book when nothing changes. It never writes, so a def's values converted on read get new ids on
+ * every read until something stores the result.
+ */
+export function migrateLibraryDictionary<T>(book: T): T {
+  if (!isRecordLike(book)) return book;
+  // eslint-disable-next-line i18next/no-literal-string -- field name
+  return withDefValueRecords(withField(book, 'entries', entriesInCurrentShape)) as T;
+}
+
+/**
+ * Bring an imported world up to the current format and stamp it with `APP_VERSION`. Every world runs
+ * {@link WORLD_STEPS}, where a new shape change adds its step. A world below `APP_VERSION` then auto-binds legacy
+ * body stats to morphs and takes the audience-based description keys. Remaining field defaults are left to
+ * `loadWorldData`. Shipped worlds are only reshaped through this load-time path, never autonomously re-persisted.
  */
 export function migrateWorld(raw: unknown): World {
-  const world = { ...(raw as Record<string, unknown>) };
-  foldDictionaryIntoBooks(world);
-  migrateDictionaryKeys(world);
-  migrateEntityGalleries(world);
-  migrateLocationGalleries(world);
-  flipEntityLocationMembership(world);
-  migrateLocationConnections(world);
-  migrateConnectionLegs(world);
-  dropNearbyUsesConnections(world);
-  migrateStartLocationFlag(world);
-  migrateWorldPlaceholders(world);
-  migrateOpeningCue(world);
-  migratePlayerSetting(world);
-  migrateAllowedPersonas(world);
-  migrateExclusiveGroups(world);
-  migrateRequirementRows(world);
-  dropRootTraitLinks(world);
-  dropEntityStartLocations(world);
-  migrateEntityRoutines(world);
-  migrateStatLists(world);
-  migrateGlobalScope(world);
-  normalizeContentLinks(world);
-  migrateStatScripts(world);
-  migrateWorldScriptText(world);
-  migrateLegacyPlayerAvatar(world);
-  migrateWorldMorphBindings(world);
-  migrateGalleriesToMediaList(world);
-  migrateOtherImagesToMediaList(world);
-  migrateSoundsToMediaList(world);
+  const world = withoutStamp(raw);
+  for (const step of WORLD_STEPS) step.run(world);
   if (world.version === APP_VERSION) return world as unknown as World;
 
   if (Array.isArray(world.stats)) {
@@ -1002,7 +1076,20 @@ export function migrateLegacySaveState(state: GameState): GameState {
     next.globalStats = autoBindLegacyBodyStats(next.globalStats) as unknown as PlayerStat[];
   }
   if (!Array.isArray(next.discoveredEntities)) next.discoveredEntities = [];
-  return migrateSnapshotScripts(next);
+  return migrateSnapshotAiMax(migrateSnapshotTraitRows(migrateSnapshotScripts(next)));
+}
+
+/** A snapshot's Body state as a save before Body Modifiers stores it. */
+type PreModifierBodies = Omit<BodyRuntime, 'sourcesOn'> & { traitsOn?: BodyTraitOn[]; sourcesOn?: BodySourceOn[] };
+
+/** A snapshot's `bodies.traitsOn` as trait entries of `bodies.sourcesOn`, in the same order. Idempotent. */
+function migrateSnapshotBodySources(state: GameState): GameState {
+  const bodies = state.bodies as PreModifierBodies | undefined;
+  if (!bodies || !('traitsOn' in bodies)) return state;
+  const { traitsOn, ...rest } = bodies;
+  const traits = (traitsOn ?? []).map((on): BodySourceOn => ({ kind: 'trait', ownerId: on.ownerId, traitId: on.traitId }));
+  const sourcesOn = [...traits, ...(rest.sourcesOn ?? [])];
+  return { ...state, bodies: { ...rest, ...(sourcesOn.length && { sourcesOn }) } };
 }
 
 /** Drop a snapshot's own `fullMessageHistory` copy — the canonical history lives once at
@@ -1033,6 +1120,7 @@ type LegacyCharacterBody = {
 
 /** Legacy fixed body field → the morph name it drove. */
 const LEGACY_BODY_MORPHS: Array<[keyof Omit<LegacyCharacterBody, 'bodyShape'>, string]> = [
+  /* eslint-disable no-restricted-syntax -- legacy field and model morph names */
   ['bellySize', 'Belly'],
   ['bodyWeight', 'Fat'],
   ['breastsSize', 'Breasts'],
@@ -1042,6 +1130,7 @@ const LEGACY_SHAPE_MORPHS: Array<[keyof NonNullable<LegacyCharacterBody['bodySha
   ['hourglass', 'B_HourGlass'],
   ['apple', 'B_Apple'],
 ];
+/* eslint-enable no-restricted-syntax */
 
 /**
  * Fold a legacy character's fixed body fields (`bellySize`/`bodyWeight`/`breastsSize` and the `bodyShape`
@@ -1115,6 +1204,55 @@ function migrateSnapshotMorphBindings(state: GameState): GameState {
   return { ...state, globalStats, ...(entityStats ? { entityStats } : {}) };
 }
 
+/** A saved stat with the AI's cap moves kept apart from its base. */
+type PreInstantAiStat = PlayerStat & { aiMaxDelta?: number };
+
+/** `stats` with each AI cap move folded into the max's base, where an Instant write keeps it; the same array when
+ *  none carries one. */
+function foldAiMaxDelta(stats: PreInstantAiStat[]): PlayerStat[] {
+  if (!stats.some((stat) => 'aiMaxDelta' in stat)) return stats;
+  return stats.map((stat) => {
+    if (!('aiMaxDelta' in stat)) return stat;
+    const { aiMaxDelta = 0, ...rest } = stat;
+    return rest.baseMax === undefined ? rest : { ...rest, baseMax: rest.baseMax + aiMaxDelta };
+  });
+}
+
+/** A snapshot whose global and entity stats keep no AI cap move apart from the base. The same snapshot when none
+ *  does. Idempotent. */
+export function migrateSnapshotAiMax(state: GameState): GameState {
+  const globalStats = Array.isArray(state.globalStats) ? foldAiMaxDelta(state.globalStats) : state.globalStats;
+  let entityStats = state.entityStats;
+  for (const [id, stats] of Object.entries(state.entityStats ?? {})) {
+    const folded = foldAiMaxDelta(stats);
+    if (folded !== stats) entityStats = { ...entityStats, [id]: folded };
+  }
+  if (globalStats === state.globalStats && entityStats === state.entityStats) return state;
+  return { ...state, globalStats, ...(entityStats && { entityStats }) };
+}
+
+/** A snapshot that keeps its trait records in `appliedTraitValues`. */
+type PreModifierTraitSnapshot = GameState & { appliedTraitValues?: SavedAppliedValues };
+
+/** A snapshot with its saved traits' Stat Changes as Modifier rows, its discovered entities in the save form, and its
+ *  trait records as trait copies in the Modifier ledger, and its Body trait order as Body sources. The same snapshot when
+ *  none needs it. Idempotent. */
+export const migrateSnapshotTraitRows = (state: GameState): GameState => migrateSnapshotBodySources(migrateSnapshotModifierRows(state));
+
+function migrateSnapshotModifierRows(state: GameState): GameState {
+  const { appliedTraitValues: saved, ...rest }: PreModifierTraitSnapshot = state;
+  const globalTraits = migrateTraitListRows(state.globalTraits);
+  // eslint-disable-next-line i18next/no-literal-string -- field name
+  const discoveredEntities = state.discoveredEntities && mapList((d) => withField(d, 'entity', migrateSaveEntity))(state.discoveredEntities) as GameState['discoveredEntities'];
+  if (saved === undefined && globalTraits === state.globalTraits && discoveredEntities === state.discoveredEntities) return state;
+  const copies = savedRecordCopies(saved);
+  const modifiers = { ...rest.modifiers };
+  for (const [holderId, held] of Object.entries(copies)) modifiers[holderId] = [...(modifiers[holderId] ?? []), ...held];
+  return {
+    ...rest, globalTraits, ...(discoveredEntities && { discoveredEntities }), ...(Object.keys(modifiers).length && { modifiers }),
+  };
+}
+
 /** The memory-editing fields saves wrote before the shared text edit layer. */
 interface ReleasedMemoryFields {
   memoryEdits?: Record<string, TextRewrite>;
@@ -1130,6 +1268,10 @@ function migrateMemoryChanges(save: SaveObject): SaveObject {
   return Object.keys(turnTextEdits).length ? { ...others, turnTextEdits } : others;
 }
 
+/** A save's copy of one book through the Library dictionary entry, with a missing entry list read as empty. */
+const bookInSaveShape = (book: unknown): unknown =>
+  migrateLibraryDictionary(isRecordLike(book) && book.entries == null ? { ...book, entries: [] } : book);
+
 export function migrateSave(input: SaveObject): SaveObject {
   const save = migrateMemoryChanges(input);
   const isLegacy = typeof save.version === 'number';
@@ -1138,18 +1280,14 @@ export function migrateSave(input: SaveObject): SaveObject {
   // Canonical flat history: an already-hoisted top-level copy, else the current snapshot's own copy.
   const messageHistory = (save.messageHistory ?? migratedCurrent.fullMessageHistory ?? []).map(migrateMessageInstanceKeys);
   const normalizeSnapshot = (s: GameState) =>
-    migrateItemInstanceKeys(migrateSnapshotMorphBindings(migrateSnapshotScripts(migrateBodyMorphs(migrateDefaultAvatarId(migrateGlobalFields(s))))));
+    migrateSnapshotAiMax(migrateSnapshotTraitRows(migrateItemInstanceKeys(migrateSnapshotMorphBindings(migrateSnapshotScripts(migrateBodyMorphs(migrateDefaultAvatarId(migrateGlobalFields(s))))))));
   const currentState = normalizeSnapshot(stripSnapshotHistory(migratedCurrent));
   const history = isLegacy
     ? appendCurrentToHistory(migratedHistory.map(stripSnapshotHistory), currentState)
     : migratedHistory.map(stripSnapshotHistory);
   const stateHistory = history.map(normalizeSnapshot);
-  // The save carries its own copy of the playthrough's books, so it needs the keyword-array migration too —
-  // ungated for the same reason as the world's (a save stamped APP_VERSION can still predate the change).
-  const dictionaries = save.dictionaries?.map((book) => ({
-    ...book,
-    entries: (book.entries ?? []).map(migrateEntryKeys),
-  }));
+  // The save's own copies of the playthrough's books take the Library dictionary entry, ungated like the world's.
+  const dictionaries = mapList(bookInSaveShape)(save.dictionaries) as SaveObject['dictionaries'];
   const actionList = migrateActionListKeys(save.actionList);
   const sentActions = migrateSentActionKeys(save.sentActions);
   return {

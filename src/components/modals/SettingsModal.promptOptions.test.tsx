@@ -11,7 +11,7 @@ import { DEFAULT_ENDPOINT, DEFAULT_MODEL_NAME } from '@/contexts/settingsDefault
 import type { ReasoningCapability } from '@/lib/reasoningEffort';
 import { DEFAULT_TEXT_ENDPOINT_VALUES, textEndpointPresetCodec } from '@/lib/textEndpointPresets';
 import { presetStoreCodec } from '@/lib/promptPresets';
-import { SETTINGS_COPY } from './settingsCopy';
+import { settingsCopy } from './settingsCopy';
 
 /**
  * A prompt's Options panel tunes that prompt and no other. These cases open the Scene Tags tab, whose
@@ -59,7 +59,7 @@ const makeEditable = () => fireEvent.click(screen.getByRole('button', { name: /D
 
 /** The Custom Temperature row: its checkbox, and the readout beside its slider. */
 const temperatureRow = () => {
-  const box = screen.getByRole('checkbox', { name: SETTINGS_COPY.customTemperature.label });
+  const box = screen.getByRole('checkbox', { name: settingsCopy().customTemperature.label });
   const row = box.closest('.space-y-2') as HTMLElement;
   return { box, row, slider: within(row).getByRole('slider') };
 };
@@ -120,11 +120,11 @@ describe('the Scene Tags Options panel tunes Scene Tags', () => {
 
 /** The Max Output row: its checkbox, slider, and the readout beside the slider. */
 const maxOutputRow = () => {
-  const box = screen.getByRole('checkbox', { name: SETTINGS_COPY.promptMaxOutput.label });
+  const box = screen.getByRole('checkbox', { name: settingsCopy().promptMaxOutput.label });
   const row = box.closest('.space-y-2') as HTMLElement;
-  return { box, row, slider: within(row).getByRole('slider', { name: SETTINGS_COPY.promptMaxOutput.label }) };
+  return { box, row, slider: within(row).getByRole('slider', { name: settingsCopy().promptMaxOutput.label }) };
 };
-const hasMaxOutputRow = () => screen.queryByRole('checkbox', { name: SETTINGS_COPY.promptMaxOutput.label }) !== null;
+const hasMaxOutputRow = () => screen.queryByRole('checkbox', { name: settingsCopy().promptMaxOutput.label }) !== null;
 
 describe('the Max Output row', () => {
   beforeEach(() => {
@@ -200,6 +200,8 @@ describe('the Max Output row', () => {
     openOptions('summary');
     expect(maxOutputRow().box.hasAttribute('disabled')).toBe(true);
     expect(screen.getByText(/is read-only/)).toBeTruthy();
+    // The bar shows the short label; the sentence with the preset's name goes to the tip and screen readers.
+    expect(screen.getByText('Read-Only')).toBeTruthy();
   });
 
 });
@@ -211,7 +213,7 @@ const seedEndpointMaxOutput = (maxOutputOverride: { enabled: boolean; value: num
     presets: [{ id: 'mine', name: 'Mine', values: { ...DEFAULT_TEXT_ENDPOINT_VALUES, maxOutputOverride } }],
   }));
 
-const budgetSlider = () => screen.getByRole('slider', { name: SETTINGS_COPY.reasoningBudget.label });
+const budgetSlider = () => screen.getByRole('slider', { name: settingsCopy().reasoningBudget.label });
 
 describe('the Reasoning Budget readout', () => {
   beforeEach(() => {
@@ -260,7 +262,7 @@ describe('the Reasoning Budget readout', () => {
   it('shows a fresh narration prompt at 150% with its tokens', () => {
     seedEndpointMaxOutput({ enabled: true, value: 800 });
     openOptions('narration');
-    expect(screen.getByText('150% · 1200 tok')).toBeTruthy();
+    expect(screen.getByText('150% · 1,200 tok')).toBeTruthy();
   });
 
   it('reads a stored 25% as 50%', () => {
@@ -282,9 +284,9 @@ describe('the Reasoning Budget readout', () => {
     expect(slider.getAttribute('aria-valuemin')).toBe('50');
     expect(slider.getAttribute('aria-valuemax')).toBe('200');
     fireEvent.keyDown(slider, { key: 'End' });
-    expect(screen.getByText('200% · 1600 tok')).toBeTruthy();
+    expect(screen.getByText('200% · 1,600 tok')).toBeTruthy();
     fireEvent.keyDown(slider, { key: 'ArrowLeft' });
-    expect(screen.getByText('195% · 1560 tok')).toBeTruthy();
+    expect(screen.getByText('195% · 1,560 tok')).toBeTruthy();
     fireEvent.keyDown(slider, { key: 'Home' });
     expect(screen.getByText('50% · 400 tok')).toBeTruthy();
   });
@@ -296,7 +298,7 @@ describe('the Reasoning Budget readout', () => {
     // Narration ships on at Global, which follows Model Default, so the room is Medium's.
     expect(reasoningSwitch().getAttribute('data-state')).toBe('checked');
     expect(reasoningSwitch().hasAttribute('disabled')).toBe(false);
-    expect(screen.queryByRole('slider', { name: SETTINGS_COPY.reasoningBudget.label })).toBeNull();
+    expect(screen.queryByRole('slider', { name: settingsCopy().reasoningBudget.label })).toBeNull();
     expect(screen.queryByText('150%')).toBeNull();
     expect(screen.getByText('Model Default · 2,048 tok')).toBeTruthy();
   });
@@ -310,7 +312,7 @@ describe('the Reasoning Budget readout', () => {
     openOptions('narration');
     makeEditable();
     expect(reasoningSwitch().hasAttribute('disabled')).toBe(false);
-    expect(screen.queryByRole('slider', { name: SETTINGS_COPY.reasoningBudget.label })).toBeNull();
+    expect(screen.queryByRole('slider', { name: settingsCopy().reasoningBudget.label })).toBeNull();
     expect(screen.getByText('Model Default · 2,048 tok')).toBeTruthy();
   });
 
@@ -322,7 +324,7 @@ describe('the Reasoning Budget readout', () => {
     seedEndpointMaxOutput({ enabled: false, value: 800 });
     openOptions('narration');
     expect(screen.getByText('Model Default · 2,048 tok')).toBeTruthy();
-    expect(screen.queryByRole('slider', { name: SETTINGS_COPY.reasoningBudget.label })).toBeNull();
+    expect(screen.queryByRole('slider', { name: settingsCopy().reasoningBudget.label })).toBeNull();
   });
 });
 

@@ -1,4 +1,5 @@
 import { rowClauses } from '@/test/ruleClauses';
+import { FIXED_FORMAT_LOCALE, setDeviceRegionForTests } from '@/i18n/formatLocale';
 import { describe, it, expect } from 'vitest';
 import type { Daypart, Entity, GalleryImage, TimeRequirement, Trait } from '@/types';
 import {
@@ -13,7 +14,7 @@ import { conditionsOf } from './requirementRows';
 import { scoped } from './scope';
 
 const time = (...dayparts: Daypart[]): TimeRequirement => ({ kind: 'time', dayparts });
-const T = (id: string, extra: Partial<Trait> = {}): Trait => ({ id, name: id, statChanges: [], ...extra });
+const T = (id: string, extra: Partial<Trait> = {}): Trait => ({ id, name: id, modifiers: [], ...extra });
 
 const input = (traits: Trait[], at?: Daypart): GateInput => ({
   global: { traits, groups: [] },
@@ -52,6 +53,13 @@ describe('a time Condition', () => {
     expect(line('evening', 'dawn')).toBe('Shown while it is dawn or evening.');
     const gate = gateStates(input([T('a', { requires: [{ all: [time('midday')] }] })], 'night'));
     expect(gateLine(gateOf(gate, null, 'a'))).toBe('Requires: it is midday.');
+  });
+
+  it('joins its dayparts in the region of the device, or in a locale the caller fixes', () => {
+    setDeviceRegionForTests('en-GB');
+    const clause = (locale?: string) => rowClauses(ruleStates(input([]), null, [{ all: [time('dawn', 'morning', 'midday')] }], locale))[0][0];
+    expect(clause()).toBe('it is dawn, morning or midday');
+    expect(clause(FIXED_FORMAT_LOCALE)).toBe('it is dawn, morning, or midday');
   });
 
   it('compares by its set, whatever the stored order', () => {

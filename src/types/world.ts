@@ -34,8 +34,12 @@ export type ThresholdUnit = 'raw' | 'percent';
 export type RegenUnit = 'minutes' | 'hours' | 'days' | 'weeks';
 
 /** When a script runs: before the turn's AI calls, after the AI's asks and regen land, on each completed
- *  narration sentence, once at a new playthrough's start, when a trait switches in play, or on an item's events. */
-export type ScriptTiming = 'before' | 'after' | 'output' | 'start' | 'switch' | ItemScriptTiming;
+ *  narration sentence, once at a new playthrough's start, when a trait switches in play, on an item's events, or
+ *  once per turn while an Effect holds. */
+export type ScriptTiming = 'before' | 'after' | 'output' | 'start' | 'switch' | ItemScriptTiming | EffectScriptTiming;
+
+/** When an Effect's script runs: once per turn per Effect Copy, after expiry (R28). */
+export type EffectScriptTiming = 'eachTurn';
 
 /** When an item's script runs: its Item Instance is gained, lost, equipped, unequipped or used (Q33). */
 export type ItemScriptTiming = 'gained' | 'lost' | 'equipped' | 'unequipped' | 'used';
@@ -106,9 +110,10 @@ export interface Stat {
   /** Avatar colors this stat blends toward a target, by its value's share of [min, authored max], capped at 1.
    *  One per channel. */
   colorBindings?: ColorBinding[];
-  /** `false` starts the stat inert — hidden from the player and the AI, regen and code paused — until a
-   *  trait switches it on. Absent = enabled. */
-  enabled?: boolean;
+  /** The Enabled gate: on while any row holds; absent or empty = always on. Off, the stat is hidden from the player
+   *  and the AI, and its regen and code pause. A Condition with no owner reads the stat's holder: the player for a
+   *  world stat, else the entity that holds it. */
+  enabledWhen?: TraitRequirementRow[];
   /** `true` hides the stat from the player (panel, deltas, trait cards) while the AI still reads it and
    *  regen and code keep running. Absent = visible. */
   hidden?: boolean;
@@ -178,7 +183,7 @@ export interface StatLinkFields {
   scripts: Script[];
   morphBindings: MorphBinding[];
   colorBindings: ColorBinding[];
-  enabled: boolean;
+  enabledWhen: TraitRequirementRow[];
   hidden: boolean;
   noIncrease: boolean;
   noIncreaseMax: boolean;
@@ -188,7 +193,7 @@ export interface StatLinkFields {
 
 export type StatLinkOverrides = BlueprintOverrides<StatLinkFields>;
 
-/** How a trait or stat-update modifies a stat. */
+/** A trait's or Option's stat row as 3.9.0 and earlier store it. The migrations read it, and a trait row keeps its `target`. */
 export interface StatChange {
   statId: string;
   value: number;
@@ -202,14 +207,6 @@ export interface StatChange {
 
 /** Whose stat an owner's trait row names when the id alone could mean two. */
 export type StatRowTarget = 'global';
-
-/** A stat this trait switches on or off while active; overrides the stat's own `enabled` default. */
-export interface TraitStatToggle {
-  statId: string;
-  enabled: boolean;
-  /** As on {@link StatChange}. */
-  target?: StatRowTarget;
-}
 
 /** A placeholder its source forces to a fixed value while the source is active, masking that playthrough's
  *  roll. The one shape every source carries: a trait, a location, a stat descriptor, a placeholder value. */
@@ -404,7 +401,7 @@ export interface TraitLinkFields {
   requires: TraitRequirementRow[];
   placeholderPins: PlaceholderPin[];
   playerToggle: boolean;
-  statChanges: StatChange[];
+  modifiers: TraitRow[];
   /** 'optional' stands for an absent `Trait.mode`, so an override to Optional survives the JSON export. */
   mode: 'optional' | TraitMode;
   /** One override for the whole list, as a stat link's. */
@@ -413,7 +410,7 @@ export interface TraitLinkFields {
 
 export type TraitLinkOverrides = BlueprintOverrides<TraitLinkFields>;
 
-/** A selectable character trait that applies `statChanges` and adds AI context when chosen at game start. */
+/** A selectable character trait whose rows hold while it does, and which adds AI context when chosen. */
 export interface Trait {
   id: string;
   name: string;
@@ -421,7 +418,7 @@ export interface Trait {
   playerDescription?: string;
   /** Sent to the AI when this trait is selected. */
   aiDescription?: string;
-  statChanges: StatChange[];
+  modifiers: TraitRow[];
   /** Group this trait belongs to; null/absent = ungrouped. */
   groupId?: string | null;
   /** Pre-checked in the selection screen. */
@@ -430,8 +427,6 @@ export interface Trait {
   order?: number;
   /** The player may switch this trait on and off during the game, not only at game start. */
   playerToggle?: boolean;
-  /** Stats forced on or off while this trait is active. */
-  statToggles?: TraitStatToggle[];
   /** Placeholders held at a fixed value while this trait is active. */
   placeholderPins?: PlaceholderPin[];
   /** Any one row that holds unlocks the trait. Absent or empty = always available. */
@@ -441,17 +436,10 @@ export interface Trait {
   mode?: TraitMode;
   /** Scripts with this trait as `self`. Absent = none. */
   scripts?: Script[];
-  /** The Body its owner takes while it is active. Absent = no Body row. */
-  body?: TraitBodyRow;
   /** Avatar sliders held while it is active. Absent = none. */
   morphPins?: MorphPin[];
   /** Avatar colors set while it is active, one per channel. Absent = none. */
   colorPins?: ColorPin[];
-}
-
-/** A trait's Body row. Absent `pick` = blank: the row sets no Body. */
-export interface TraitBodyRow {
-  pick?: BodyPick;
 }
 
 /** A trait's non-Optional mode. */
@@ -601,12 +589,6 @@ export interface ScheduleRow {
   strict?: boolean;
   action: ScheduleAction;
 }
-
-/** The Start place that resolves at New Game to where the player begins. Never a location id. */
-export const PLAYER_START = '@playerStart';
-
-/** What the editor calls `PLAYER_START`. */
-export const PLAYER_START_LABEL = "Player's Starting Location";
 
 /** One beginning: a place and the daily schedule kept from there. A Unique entity rolls one by weight; a Generic entity runs them all. */
 export interface EntityStart {
@@ -789,31 +771,119 @@ export interface EntityGroup {
  *  once on the owner's first obtain. */
 export type ItemTiming = 'equipped' | 'owned' | 'used' | 'firstObtain';
 
-/** How long an After Use effect runs: for good, or a span of story-clock hours. */
-export type ItemEffectDuration = { kind: 'permanent' } | { kind: 'time'; hours: number };
+/** How long an Effect Copy lasts: no copy at all (its rows act once), for good, or a span of story-clock hours. */
+export type ItemEffectDuration = { kind: 'instant' } | { kind: 'permanent' } | { kind: 'time'; hours: number };
 
 /** The part of a stat an item effect row moves. */
 export type ItemStatFacet = 'value' | 'min' | 'max' | 'regen';
 
-/** One stat effect row of an item. It acts on the owner's own stat of `statId`. */
-export interface ItemStatEffect {
+/** How long a plain row's change lasts: a span of story-clock hours. Absent = Instant. */
+export type PlainRowDuration = { kind: 'time'; hours: number };
+
+/** A row that moves a facet of the holder's own stat of `statId`. */
+export interface StatModifierRow {
   id: string;
+  kind: 'stat';
   statId: string;
   facet: ItemStatFacet;
-  timing: ItemTiming;
-  /** Read only under the `used` timing. */
-  duration?: ItemEffectDuration;
+  /** A Regen row's amount is per story hour. */
   amount: number;
-  op: 'add';
+  /** The span the editor shows a Regen row's `amount` per. Absent = hours. */
+  regenUnit?: RegenUnit;
+  /** Read only where a row acts once. Absent = Instant. */
+  duration?: PlainRowDuration;
 }
 
-/** One trait effect row of an item: the owner holds the trait while the timing holds. */
-export interface ItemTraitEffect {
+/** A row that gives the holder a trait from its own list. */
+export interface TraitModifierRow {
   id: string;
+  kind: 'trait';
   traitId: string;
-  timing: ItemTiming;
-  /** Read only under the `used` timing. */
+  /** Read only where a row acts once. Absent = Instant. */
+  duration?: PlainRowDuration;
+}
+
+/** A row that applies a named Effect to the holder. */
+export interface EffectModifierRow {
+  id: string;
+  kind: 'effect';
+  effectId: string;
+  /** Read only where a row acts once. Absent = the Effect's own duration. */
   duration?: ItemEffectDuration;
+  /** Multiplies the Effect's stat amounts. Absent = 1. */
+  power?: number;
+}
+
+/** A row that sets the holder's Body. The most recent Body row in force wins. Absent `pick` = blank: the row sets
+ *  no Body. */
+export interface BodyModifierRow {
+  id: string;
+  kind: 'body';
+  pick?: BodyPick;
+  /** Read only where a row acts once. Absent = Instant, which writes the holder's base Body for good. */
+  duration?: PlainRowDuration;
+}
+
+/** One change a source makes: a stat change, a trait, an applied Effect or a Body. */
+export type ModifierRow = StatModifierRow | TraitModifierRow | EffectModifierRow | BodyModifierRow;
+
+/** One row of a trait, held while the trait holds. A value row moves the stat's value and reverses when the trait
+ *  goes off. `target` as on {@link StatChange}. A trait or Apply Effect row ignores its duration. */
+export type TraitRow = TraitStatRow | TraitModifierRow | EffectModifierRow | BodyModifierRow;
+
+/** A trait's stat row. `target` as on {@link StatChange}. */
+export type TraitStatRow = StatModifierRow & { target?: StatRowTarget };
+
+/** One row of an item, under the When it acts at. */
+export type ItemModifierRow = ModifierRow & { when: ItemTiming };
+
+/** A row with no duration of its own: it lasts as long as its source. */
+export type UntimedRow<R extends ModifierRow> = Omit<R, 'duration'>;
+
+/** One row of an Effect, in force while a copy holds. */
+export type EffectRow = UntimedRow<StatModifierRow> | UntimedRow<TraitModifierRow> | UntimedRow<BodyModifierRow>;
+
+/** What a second application of a held Effect does: restart its time, add to its time, or start another copy. */
+export type EffectStackMode = 'refresh' | 'extend' | 'stack';
+
+/** A named, timed condition an entity can hold. Items apply it; its rows act on the holder. */
+export interface Effect {
+  id: string;
+  name: string;
+  description: string;
+  /** How long a copy lasts when its applier sets no duration. */
+  duration: ItemEffectDuration;
+  /** Absent = Refresh. */
+  stackMode?: Exclude<EffectStackMode, 'refresh'>;
+  /** The most copies one holder keeps, read only under Stack. Absent = no cap. */
+  maxCopies?: number;
+  /** Keeps one copy chain per source, each under the stack mode and the power rule. Absent = one chain. */
+  perSource?: true;
+  /** In the author's order. At most one is a Body row. */
+  modifiers: EffectRow[];
+  /** No panel, log line or tooltip names it; its rows still act. Absent = visible. */
+  hidden?: boolean;
+  /** The author's group names, which a script removes by. Absent = none. */
+  tags?: string[];
+  /** False keeps it out of the narrator's prompt. Absent = told. */
+  tellNarrator?: false;
+  /** Each Turn scripts. Absent = none. */
+  scripts?: Script[];
+  /** The Effects tab folder it sits in; null or absent = top level. */
+  groupId?: string | null;
+  /** Sibling order among the Effects and groups sharing the same parent. */
+  order?: number;
+}
+
+/** An editor-only folder for organizing Effects, nestable via `parentId`. Never sent to the AI or shown to the
+ *  player. Mirrors `ItemGroup`. */
+export interface EffectGroup {
+  id: string;
+  name: string;
+  /** null = top-level; otherwise the parent group's id. */
+  parentId: string | null;
+  /** Sibling order among the Effects and groups sharing the same parent. */
+  order?: number;
 }
 
 /** One Item of an Items-backed Currency: an item and its worth in the base unit. The smallest Item is worth 1. */
@@ -875,8 +945,8 @@ export interface Item {
   bound?: boolean;
   /** The slots it equips into. Absent = not equippable. */
   slotRule?: SlotRule;
-  statEffects: ItemStatEffect[];
-  traitEffects: ItemTraitEffect[];
+  /** What it changes on its owner, each row under its When. */
+  modifiers: ItemModifierRow[];
   /** Any one row that holds lets an owner equip it. Empty = always. */
   equipRequires: TraitRequirementRow[];
   /** Runs on its Item Instances' events, only at the item timings. */
@@ -1306,8 +1376,12 @@ export interface World {
   items?: Item[];
   /** Editor-only folders organizing items. Absent = none. */
   itemGroups?: ItemGroup[];
+  /** The Effects tab's folders. Absent = none. */
+  effectGroups?: EffectGroup[];
   /** The world's money, in order. The first is the Default. Absent = none. */
   currencies?: Currency[];
+  /** Authored Effects, in play order; the editor lists them in tree order. Absent = none. */
+  effects?: Effect[];
   /** Equipment slots. Absent = none. */
   slots?: Slot[];
   /** Bodies, in order. The first is the Default. Absent = none, so no owner has a slot. */
@@ -1334,16 +1408,13 @@ interface WorldOptionBase extends WorldOptionCore {
   midGame: boolean;
 }
 
-/** An Option value's stat change. No `ownerId` = the global stat; else that entity's own stat. */
-export type OptionStatChange = StatChange & { ownerId?: string };
-
-/** An Option value's stat toggle, owned as {@link OptionStatChange}. */
-export type OptionStatToggle = TraitStatToggle & { ownerId?: string };
+/** An Option value's stat row. No `ownerId` = the global stat; else that entity's own stat. Its `value` facet is
+ *  the Starting Value, which acts at new game only. */
+export type OptionModifierRow = UntimedRow<StatModifierRow> & { ownerId?: string };
 
 /** The stat rows one Option value carries. They act on stats like a trait's and never reach the prompt. */
 export interface OptionStatRows {
-  statChanges?: OptionStatChange[];
-  statToggles?: OptionStatToggle[];
+  modifiers?: OptionModifierRow[];
 }
 
 /** One named value of a choice Option. */
@@ -1368,10 +1439,8 @@ export interface BooleanWorldOption extends WorldOptionBase {
   default: boolean;
   onPins?: PlaceholderPin[];
   offPins?: PlaceholderPin[];
-  onStatChanges?: OptionStatChange[];
-  onStatToggles?: OptionStatToggle[];
-  offStatChanges?: OptionStatChange[];
-  offStatToggles?: OptionStatToggle[];
+  onModifiers?: OptionModifierRow[];
+  offModifiers?: OptionModifierRow[];
   /** Starting Item Instances each state adds at new game. */
   onPlacements?: Placement[];
   offPlacements?: Placement[];
@@ -1576,12 +1645,16 @@ export interface WorldMetadata extends CommunityLink {
   lastAccessed?: string;
   tags?: string[];
   supporterCopy?: SupporterCopyMarker;
+  /** The world format the stored content needs, set only while this app cannot read it. */
+  lockedFormat?: number;
 }
 
 /** Lightweight preview record used by the main-menu dictionary-library grid (no entries). */
 export interface DictionaryMetadata extends CommunityLink {
   id: string;
   name: string;
+  /** Set when this app cannot read the book: the format its content needs. Derived on every list, never stored. */
+  lockedFormat?: number;
   author?: string;
   libraryDetails?: LibraryDetails;
   /** The book's note, shown on the detailed library card. */
@@ -1607,6 +1680,8 @@ export interface LibraryDetails {
 export interface EntityMetadata extends CommunityLink {
   id: string;
   name: string;
+  /** Set when this app cannot read the entity: the format its content needs. Derived on every list, never stored. */
+  lockedFormat?: number;
   author?: string;
   /** The player-facing blurb, shown on the detailed library card — the same one a listing publishes. */
   description?: string;

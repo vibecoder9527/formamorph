@@ -18,7 +18,7 @@ const stat = (id: string, extra: Partial<PlayerStat> = {}): PlayerStat => ({
 });
 
 const trait = (id: string, extra: Partial<Trait> = {}): Trait => ({
-  id, name: id, playerDescription: `${id} player text.`, aiDescription: `${id} AI secret.`, statChanges: [], ...extra,
+  id, name: id, playerDescription: `${id} player text.`, aiDescription: `${id} AI secret.`, modifiers: [], ...extra,
 });
 
 const WORLD: PlayerViewInput['world'] = {
@@ -31,7 +31,7 @@ const WORLD: PlayerViewInput['world'] = {
   traits: [trait('linked')],
   items: (['key', 'coin', 'gem', 'map'] as const).map((id) => ({
     id, name: id, playerDescription: `${id} player text.`, aiDescription: `${id} AI secret.`,
-    statEffects: [], traitEffects: [], equipRequires: [],
+    modifiers: [], equipRequires: [],
   })),
 } satisfies Pick<World, 'entities' | 'locations' | 'traits' | 'items'>;
 
@@ -241,7 +241,10 @@ describe('buildPlayerView items', () => {
 
 describe('buildPlayerView stats and traits', () => {
   it('holds visible stats with their band and leaves hidden and disabled stats out', () => {
-    const v = view({ chain: [state({ globalStats: [stat('health'), stat('secret', { hidden: true }), stat('dormant', { enabled: false })] })] });
+    const v = view({
+      chain: [state({ globalStats: [stat('health'), stat('secret', { hidden: true }), stat('dormant')] })],
+      statsOff: { global: new Set(['dormant']), owners: {} },
+    });
     expect(v.stats).toEqual([{ kind: 'stat', id: 'health', name: 'health', type: 'number', value: 3, min: 0, max: 10, band: 'health low' }]);
   });
 

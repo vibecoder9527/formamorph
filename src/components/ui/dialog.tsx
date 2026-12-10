@@ -1,12 +1,20 @@
 import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
+import { useTranslation } from "react-i18next"
 
 import { cn } from "@/lib/utils"
 import { ignoreLayerDismiss, keepLayerFocus } from "@/components/ui/shielded-layer"
+import { DialogOpenerMark, returnToOpener, type DialogOpener } from "@/components/ui/dialog-focus"
 import { SurfaceLayer, type SurfaceIdName } from "@/components/ui/surface"
 
 const Dialog = DialogPrimitive.Root
+
+/** The close button's name for screen readers. */
+function CloseText() {
+  const { t } = useTranslation("shared")
+  return <span className="sr-only">{t(($) => $.shared.buttons.close)}</span>
+}
 
 const DialogTrigger = DialogPrimitive.Trigger
 
@@ -98,7 +106,9 @@ const DialogContent = React.forwardRef<
     /** `own` keeps a box the caller places itself, such as a full-height shell, off the header-line room. */
     placement?: 'centered' | 'own';
   }
->(({ className, children, hideClose = false, unanimated = false, overlayClassName, surface, placement = 'centered', ...props }, ref) => (
+>(({ className, children, hideClose = false, unanimated = false, overlayClassName, surface, placement = 'centered', ...props }, ref) => {
+  const opener = React.useRef<DialogOpener>({ element: null, covered: false })
+  return (
   <DialogPortal>
     <DialogOverlay className={overlayClassName} />
     <DialogPrimitive.Content
@@ -116,17 +126,19 @@ const DialogContent = React.forwardRef<
       onPointerDownOutside={ignoreLayerDismiss(props.onPointerDownOutside)}
       onInteractOutside={ignoreLayerDismiss(props.onInteractOutside)}
       onEscapeKeyDown={ignoreLayerDismiss(props.onEscapeKeyDown)}
-      onCloseAutoFocus={keepLayerFocus(props.onCloseAutoFocus)}>
+      onCloseAutoFocus={keepLayerFocus(returnToOpener(opener, props.onCloseAutoFocus))}>
+      <DialogOpenerMark opener={opener} />
       <SurfaceLayer id={surface}>{children}</SurfaceLayer>
       {!hideClose && (
         <DialogPrimitive.Close className={dialogCloseButton}>
           <X className="h-5 w-5" />
-          <span className="sr-only">Close</span>
+          <CloseText />
         </DialogPrimitive.Close>
       )}
     </DialogPrimitive.Content>
   </DialogPortal>
-))
+  )
+})
 DialogContent.displayName = DialogPrimitive.Content.displayName
 
 const DialogHeader = ({

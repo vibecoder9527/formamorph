@@ -1,12 +1,11 @@
 import { randomUUID } from "@/lib/uuid";
 import { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { hostedSession, type HostedSnapshot } from '@/lib/hostedAi/hostedSession';
-import { hostedPromptWindow } from '@/lib/hostedAi/hostedState';
 import { readHostedDevice, writeHostedDevice } from '@/lib/hostedAi/hostedAllowance';
 import { isHostedChatUrl } from '@/lib/hostedAi/hostedUrls';
 import { PROMPT_TEXT_DEFAULTS } from '../components/game/GamePrompts';
 import { EXPERIMENTAL_PROMPT_VALUES } from '../components/game/ExperimentalPrompts';
-import { DEFAULT_EDITOR_AUTO_SAVE_IDLE_S, clampEditorAutoSaveIdle, DEFAULT_ENDPOINT, DEFAULT_API_TOKEN, DEFAULT_MODEL_NAME, DEFAULT_MAX_TOKENS, DEFAULT_CONTEXT_WINDOW, DEFAULT_LOCAL_CONTEXT_SIZE, DEFAULT_LOCAL_GPU_LAYERS, DEFAULT_LOCAL_FLASH_ATTENTION, DEFAULT_LOCAL_UNIFIED_KV_CACHE, DEFAULT_LOCAL_K_CACHE_TYPE, DEFAULT_LOCAL_V_CACHE_TYPE, DEFAULT_LOCAL_KV_CACHE_IN_RAM, LOCAL_CACHE_TYPES, DEFAULT_LOCAL_CONTEXT_OVERFLOW, LOCAL_CONTEXT_OVERFLOW_POLICIES, DEFAULT_LOCAL_PARALLEL_REQUESTS, DEFAULT_LOCAL_GPU_DEVICE, DEFAULT_LOCAL_ENGINE_BACKEND, LOCAL_ENGINE_BACKENDS, DEFAULT_LOCAL_AUTO_LOAD, DEFAULT_GEN_TEMPERATURE, DEFAULT_GEN_TOP_P, DEFAULT_GEN_REPETITION_PENALTY, DEFAULT_GEN_TOP_K, DEFAULT_GEN_MIN_P, DEFAULT_THEME_COLOR, BASE_THEME_COLOR, THEME_COLORS, DEFAULT_FONT, DEFAULT_FONT_TUNINGS, FONT_OPTIONS, SYSTEM_FONT_STACK, DEFAULT_NARRATION_FONT, DEFAULT_NARRATION_SCALE, DEFAULT_NARRATION_LINE_HEIGHT, DEFAULT_QUOTE_COLOR, DEFAULT_QUOTE_ITALIC, DEFAULT_QUOTE_COLOR_LIGHT, DEFAULT_QUOTE_COLOR_DARK, DEFAULT_CHARACTER_MENTIONS, DEFAULT_CHARACTER_MENTIONS_MODEL, DEFAULT_CONTRIBUTE_CORRECTIONS, CHARACTER_MENTIONS_MODELS, type CharacterMentionsModel, NARRATION_FONT_OPTIONS, fontStack, fontSizeAdjust, DEFAULT_UPDATE_CHANNEL, DEFAULT_SCENE_IMAGE_AUTO, DEFAULT_WEATHER_BACKGROUND, DEFAULT_WEATHER_FOREGROUND, DEFAULT_CONTINUE_CHOICE, DEFAULT_IMAGE_ATTACHMENTS, CONTINUE_CHOICE_MODES, DEFAULT_NARRATION_LAYOUT, NARRATION_LAYOUTS, DEFAULT_TOOLS_ENABLED, DEFAULT_EDITOR_AUTO_SAVE, DEFAULT_DAILY_SEND_ENABLED, type LocalCacheType, type LocalContextOverflow, type LocalEngineBackend, type ContinueChoiceMode, type NarrationLayout, type ThemeColor, type FontChoice, type NarrationFont, type UpdateChannel } from './settingsDefaults';
+import { DEFAULT_EDITOR_AUTO_SAVE_IDLE_S, clampEditorAutoSaveIdle, DEFAULT_ENDPOINT, DEFAULT_API_TOKEN, DEFAULT_MODEL_NAME, DEFAULT_MAX_TOKENS, DEFAULT_CONTEXT_WINDOW, DEFAULT_LOCAL_CONTEXT_SIZE, DEFAULT_LOCAL_GPU_LAYERS, DEFAULT_LOCAL_FLASH_ATTENTION, DEFAULT_LOCAL_UNIFIED_KV_CACHE, DEFAULT_LOCAL_K_CACHE_TYPE, DEFAULT_LOCAL_V_CACHE_TYPE, DEFAULT_LOCAL_KV_CACHE_IN_RAM, LOCAL_CACHE_TYPES, DEFAULT_LOCAL_CONTEXT_OVERFLOW, LOCAL_CONTEXT_OVERFLOW_POLICIES, DEFAULT_LOCAL_PARALLEL_REQUESTS, DEFAULT_LOCAL_GPU_DEVICE, DEFAULT_LOCAL_ENGINE_BACKEND, LOCAL_ENGINE_BACKENDS, DEFAULT_LOCAL_AUTO_LOAD, DEFAULT_GEN_TEMPERATURE, DEFAULT_GEN_TOP_P, DEFAULT_GEN_REPETITION_PENALTY, DEFAULT_GEN_TOP_K, DEFAULT_GEN_MIN_P, DEFAULT_THEME_COLOR, BASE_THEME_COLOR, THEME_COLORS, DEFAULT_FONT, DEFAULT_FONT_TUNINGS, FONT_OPTIONS, SYSTEM_FONT_STACK, DEFAULT_NARRATION_FONT, DEFAULT_NARRATION_SCALE, DEFAULT_NARRATION_LINE_HEIGHT, DEFAULT_QUOTE_COLOR, DEFAULT_QUOTE_ITALIC, DEFAULT_QUOTE_COLOR_LIGHT, DEFAULT_QUOTE_COLOR_DARK, DEFAULT_CHARACTER_MENTIONS, DEFAULT_CHARACTER_MENTIONS_MODEL, DEFAULT_CONTRIBUTE_CORRECTIONS, CHARACTER_MENTIONS_MODELS, type CharacterMentionsModel, NARRATION_FONT_OPTIONS, fontStack, fontSizeAdjust, DEFAULT_UPDATE_CHANNEL, DEFAULT_SCENE_IMAGE_AUTO, DEFAULT_WEATHER_BACKGROUND, DEFAULT_WEATHER_FOREGROUND, DEFAULT_SEASONAL_SCENES, DEFAULT_CONTINUE_CHOICE, DEFAULT_IMAGE_ATTACHMENTS, CONTINUE_CHOICE_MODES, DEFAULT_NARRATION_LAYOUT, NARRATION_LAYOUTS, DEFAULT_TOOLS_ENABLED, DEFAULT_EDITOR_AUTO_SAVE, DEFAULT_DAILY_SEND_ENABLED, type LocalCacheType, type LocalContextOverflow, type LocalEngineBackend, type ContinueChoiceMode, type NarrationLayout, type ThemeColor, type FontChoice, type NarrationFont, type UpdateChannel } from './settingsDefaults';
 import { isDesktop, setDesktopComfyEndpoint } from '../lib/imageGen/desktop';
 import { resolveImageEndpoint, type ImageProviderId } from '../lib/imageGen';
 import { useLocalLlmStatus } from '../lib/useLocalLlmStatus';
@@ -89,6 +88,7 @@ import {
 } from '../lib/reasoningObservation';
 import type { SettingsTabId } from '@/components/modals/settingsTabs';
 import type { SurfaceRoute } from '@/lib/surface/surfaceRoute';
+import { onOutsideSurfaceRequest } from '@/lib/surface/outsideSurfaceRequest';
 import { useMountedRef } from '@/lib/useMountedRef';
 import { servedModel, servedModelKnown, useServedModelVersion } from '@/lib/servedModel';
 import { probeTextEndpoint } from '@/lib/textEndpointProbe';
@@ -98,6 +98,7 @@ import type { AiEndpointTarget } from '@/lib/aiRequest/aiRequestSpec';
 /** The endpoint one capability resolve or Recheck runs against. */
 type CapabilityTarget = Pick<AiEndpointTarget, 'url' | 'apiToken' | 'model' | 'localEngine'>;
 import { FLAT_HOURS_PER_TURN } from '@/lib/gameClock';
+import { i18n } from '@/i18n/instance';
 
 /** A request to open the Settings modal at a given tab (and, for `endpoints`, a given sub-tab). The nonce
  *  distinguishes two identical requests so the second one still re-opens the modal. */
@@ -125,7 +126,10 @@ export type ThinkingMode = 'off' | 'precall' | 'inline' | 'staged';
 export type ReasoningEffort = 'auto' | 'unlimited' | 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export type { ParagraphLimit };
 
+// eslint-disable-next-line no-restricted-syntax -- the storage key prefix
 const APP_ID = 'FORMAMORPH';
+// eslint-disable-next-line no-restricted-syntax -- the AI Language's storage key, older than the prefix
+const LANGUAGE_KEY = 'language';
 
 /** Build the initial image-endpoint preset store, migrating a pre-preset config from the legacy
  *  individual `FORMAMORPH_image*` keys into the seeded Default preset when present. With no legacy
@@ -196,7 +200,7 @@ function seedTextPresetStore(): TextEndpointPresetStore {
     try { toggleOn = JSON.parse(savedToggle) === true; } catch { toggleOn = true; }
   }
   const id = randomUUID();
-  return { activeId: toggleOn ? id : DEFAULT_TEXT_PRESET_ID, presets: [{ id, name: 'Custom', values: stashed }] };
+  return { activeId: toggleOn ? id : DEFAULT_TEXT_PRESET_ID, presets: [{ id, name: i18n.t(($) => $.shared.settingsStore.customPresetName), values: stashed }] };
 }
 
 /** A stored account id, or empty for none. */
@@ -344,7 +348,8 @@ function useProvideSettings() {
   }
 
   const [bgmEnabled, setBgmEnabled] = usePersistentState<boolean>('bgmEnabled', true, boolCodec);
-  const [language, setLanguage] = usePersistentState<string>('language', 'English', stringCodec);
+  // eslint-disable-next-line i18next/no-literal-string -- the AI Language default, a value the prompts read
+  const [language, setLanguage] = usePersistentState<string>(LANGUAGE_KEY, 'English', stringCodec);
 
   // Custom: validates the stored value and migrates the legacy shortform boolean (true→single,
   // false→none); new users default to auto. The two-key migration doesn't fit usePersistentState.
@@ -407,6 +412,8 @@ function useProvideSettings() {
   // Draw the current World Weather over the location art and under the panels.
   const [weatherBackground, setWeatherBackground] = usePersistentState<boolean>(`${APP_ID}_weatherBackground`, DEFAULT_WEATHER_BACKGROUND, boolCodec);
   const [weatherForeground, setWeatherForeground] = usePersistentState<boolean>(`${APP_ID}_weatherForeground`, DEFAULT_WEATHER_FOREGROUND, boolCodec);
+  // Dress the main menu for the season.
+  const [seasonalScenes, setSeasonalScenes] = usePersistentState<boolean>(`${APP_ID}_seasonalScenes`, DEFAULT_SEASONAL_SCENES, boolCodec);
   // Opacity (0–1) of a background-colored overlay drawn over the location image to fade it toward the
   // theme background color. 0 = full image (no overlay). Only applies while locationBackground is on.
   const [backgroundOverlay, setBackgroundOverlay] = usePersistentState<number>(`${APP_ID}_backgroundOverlay`, 0, floatCodec);
@@ -576,7 +583,8 @@ function useProvideSettings() {
   const hostedSnapshot: HostedSnapshot = useSyncExternalStore(hostedSession.subscribe, hostedSession.getSnapshot);
   const hostedActive = isFormamorphAiId(textPresetStore.activeId);
   const hostedState = hostedSnapshot.hosted;
-  const hostedWindow = hostedPromptWindow(hostedState) ?? DEFAULT_CONTEXT_WINDOW;
+  // The window is prompt-only, and the server's margin is drift tolerance, not budget.
+  const hostedWindow = hostedState?.window ?? DEFAULT_CONTEXT_WINDOW;
   const hostedModelId = hostedState?.model?.id ?? '';
   const hostedCapability = hostedSnapshot.capability;
   const hostedTarget = useMemo(() => ({
@@ -736,7 +744,7 @@ function useProvideSettings() {
   const activeServed = useMemo(
     () => servedModel(activeEndpointUrl, activeModelName, localModelActive),
     // servedVersion re-reads the store after a probe names another model.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- servedVersion re-reads the store after a probe names another model
     [activeEndpointUrl, activeModelName, localModelActive, servedVersion],
   );
   const reasoningCapabilitySig = endpointSignature(activeEndpointUrl, activeServed.id);
@@ -956,7 +964,7 @@ function useProvideSettings() {
 
   const promptValues = useMemo(() => activeValues(effectiveStore, BUILTIN_VALUES), [effectiveStore]);
   const {
-    systemPrompt, narrationUserPrompt, recapUserPrompt, rehydrateUserPrompt, oocDirectivePrompt, actionListPrompt, choicesPrompt, statUpdatesPrompt, locationChangePromptText, thinkingPrompt, summaryPrompt,
+    systemPrompt, narrationUserPrompt, recapUserPrompt, rehydrateUserPrompt, oocDirectivePrompt, actionListPrompt, effectsPrompt, choicesPrompt, statUpdatesPrompt, locationChangePromptText, thinkingPrompt, summaryPrompt,
     diaryPrompt, directorPrompt, directorUserPrompt, characterPrompt, storyboardPrompt,
     choicesUserPrompt, statUpdatesUserPrompt, locationChangeUserPrompt, narratedMovePrompt, narratedMoveUserPrompt, entityLocationPrompt, entityLocationUserPrompt, summaryUserPrompt, nowLinePrompt, timePassedPrompt, timePassedUserPrompt,
     openingTimePrompt, openingTimeUserPrompt, weatherPrompt, weatherUserPrompt, sceneTagsPrompt, sceneTagsUserPrompt, discoverEntityPrompt, discoverEntityUserPrompt,
@@ -968,6 +976,7 @@ function useProvideSettings() {
   const setRehydrateUserPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'rehydrateUserPrompt', v));
   const setOocDirectivePrompt = (v: string) => editPresetStore((s) => updateValue(s, 'oocDirectivePrompt', v));
   const setActionListPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'actionListPrompt', v));
+  const setEffectsPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'effectsPrompt', v));
   const setChoicesPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'choicesPrompt', v));
   const setStatUpdatesPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'statUpdatesPrompt', v));
   const setLocationChangePromptText = (v: string) => editPresetStore((s) => updateValue(s, 'locationChangePromptText', v));
@@ -1208,7 +1217,7 @@ function useProvideSettings() {
   // Share (export/import). Export materializes the selected preset (built-ins → concrete text, empty tuning);
   // import adds a new preset or overwrites one by id, optionally including the shared tuning.
   const activePresetName = BUILTIN_PRESETS.find((b) => b.id === effectiveStore.activeId)?.name
-    ?? effectiveStore.presets.find((p) => p.id === effectiveStore.activeId)?.name ?? 'Preset';
+    ?? effectiveStore.presets.find((p) => p.id === effectiveStore.activeId)?.name ?? i18n.t(($) => $.shared.settingsStore.unnamedPreset);
   const exportActivePreset = (appVersion: string): SharedPreset =>
     buildSharedPreset({ name: activePresetName, style: activeSectionStyle, values: promptValues, samplers: promptSamplers, reasoning: promptReasoningSettings, reasoningBudget: promptReasoningBudget, maxOutput: promptMaxOutput, attachments: promptAttachments, verbatim: verbatimMap, overview: storedOverview(effectiveStore), enabledTools, tools: userTools }, appVersion);
   // Plans against a ref so two imports before a re-render see each other's additions.
@@ -1366,7 +1375,7 @@ function useProvideSettings() {
   const imageEndpointPresets = imagePresetStore.presets.map((p) => ({ id: p.id, name: p.name }));
   const activeImageEndpointPresetId = imagePresetStore.activeId;
   const activeImageEndpointPresetName =
-    imagePresetStore.presets.find((p) => p.id === imagePresetStore.activeId)?.name ?? 'Default';
+    imagePresetStore.presets.find((p) => p.id === imagePresetStore.activeId)?.name ?? i18n.t(($) => $.shared.settingsStore.defaultImagePreset);
   const selectImageEndpointPreset = (id: string) => setImagePresetStore((s) => imageSetActive(s, id));
   const addImageEndpointPreset = (name: string) => {
     const id = randomUUID();
@@ -1532,7 +1541,7 @@ function useProvideSettings() {
       reasoning: withEngineBudget(reasoningCapabilityCache[capabilitySig] ?? null),
     };
     // servedVersion re-reads the store after a probe names another model.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- servedVersion re-reads the store after a probe names another model
   }, [
     routeForKind, activeContextSig,
     contextWindow, reasoningCapability, contextCache, reasoningCapabilityCache, localContextSize,
@@ -1743,6 +1752,7 @@ function useProvideSettings() {
   // A pending "open this surface" request. The view that can host it acts on it and clears it.
   const [surfaceRequest, setSurfaceRequest] = useState<SurfaceOpenRequest | null>(null);
   const requestSurface = useCallback((route: SurfaceRoute) => setSurfaceRequest({ ...route, nonce: randomUUID() }), []);
+  useEffect(() => onOutsideSurfaceRequest(requestSurface), [requestSurface]);
   // DEV-only: send a Take Me There request without an answer (`window.__fmDev.requestSurface({ id, target })`).
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -1829,6 +1839,8 @@ function useProvideSettings() {
     setWeatherBackground,
     weatherForeground,
     setWeatherForeground,
+    seasonalScenes,
+    setSeasonalScenes,
     backgroundOverlay,
     setBackgroundOverlay,
     markdownOutput,
@@ -1992,6 +2004,8 @@ function useProvideSettings() {
     setOocDirectivePrompt,
     actionListPrompt,
     setActionListPrompt,
+    effectsPrompt,
+    setEffectsPrompt,
     choicesPrompt,
     setChoicesPrompt,
     statUpdatesPrompt,
@@ -2214,7 +2228,7 @@ const SettingsContext = createContext<SettingsContextValue | null>(null);
 /** Access all user settings (persisted to localStorage) — endpoint/model/token config, prompt presets,
  *  image-gen presets, TTS, memory/diary toggles, thinking mode — plus their setters and derived active
  *  values. Throws if called outside a `SettingsProvider`. */
-// eslint-disable-next-line react-refresh/only-export-components
+// eslint-disable-next-line react-refresh/only-export-components -- the hook ships beside its provider
 export const useSettings = () => {
   const context = useContext(SettingsContext);
   if (!context) {
@@ -2224,11 +2238,11 @@ export const useSettings = () => {
 };
 
 /** The settings, or null outside a `SettingsProvider`. */
-// eslint-disable-next-line react-refresh/only-export-components
+// eslint-disable-next-line react-refresh/only-export-components -- the hook ships beside its provider
 export const useSettingsOptional = (): SettingsContextValue | null => useContext(SettingsContext);
 
 /** The passed source, else the live settings. A source lets a component run outside a `SettingsProvider`. */
-// eslint-disable-next-line react-refresh/only-export-components
+// eslint-disable-next-line react-refresh/only-export-components -- the hook ships beside its provider
 export function useSettingsSource<T>(source: T | undefined): T | SettingsContextValue {
   const context = useContext(SettingsContext);
   if (source) return source;

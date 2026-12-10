@@ -18,14 +18,15 @@ npm run test:e2e:install
 | `npm run test:e2e` | Both viewports, headless |
 | `npm run test:e2e -- --project=desktop` | One viewport |
 | `npm run test:e2e -- --headed` | Watch it drive |
+| `npm run test:e2e:smoke` | 🚦 The release smoke tier: core player flows, desktop only. A red run holds a release |
 | `npm run test:e2e:ui` | Playwright's time-travel UI — the fastest way to debug a failure |
 
 The runner starts its own dev server on **5183** (`--strictPort`), so it never fights the servers on
 5180–5182. An already-running one on 5183 is reused; set `E2E_PORT` to move it.
 
 Two more servers come up beside it, because the site is not the app: **5185** serves `hosting/`
-statically for the landing page (`E2E_SITE_PORT`), and **5186** runs the account pages' own Vite entry
-(`E2E_PAGES_PORT`). Specs against either navigate to an absolute URL rather than the baseURL.
+statically, with the generated landing page from `landing-dist/` over it (`E2E_SITE_PORT`), and
+**5186** runs the account pages' own Vite entry (`E2E_PAGES_PORT`). Specs against either navigate to an absolute URL rather than the baseURL.
 
 ## What belongs here
 
@@ -76,6 +77,37 @@ $env:E2E_PERF = '1'; npx playwright test e2e/perf --project=desktop
 ```
 
 Headless software compositing is a proxy, not a phone GPU. `E2E_PERF_THROTTLE` and `E2E_PERF_RUNS` change the throttle and the run count.
+
+## Overflow check
+
+`e2e/overflow/` checks one UI Language for text that does not fit its box. It opens every player-facing screen, dialog and tab, on both viewports, and fails on each element whose text:
+
+- runs past its box sideways,
+- ends in an ellipsis, or
+- is cut off by a fixed height.
+
+Scroll areas are not reported. The screen list comes from the app's own surface list, so a new screen is checked with no edit here.
+
+```powershell
+$env:OVERFLOW_LANG = 'qps'; npm run test:e2e:overflow
+```
+
+| Part | What it holds |
+| --- | --- |
+| [overflow.spec.ts](e2e/overflow/overflow.spec.ts) | The run. Skips unless `OVERFLOW_LANG` is set. Stops when the app does not show that language. |
+| [allowList.ts](e2e/overflow/allowList.ts) | Accepted overflows, such as an ellipsis that is the design: a screen (or `any`), a CSS selector and a reason. Also the screens the check cannot open, each with a reason, to check by hand. |
+| [routes.ts](e2e/overflow/routes.ts) | How each screen opens, and the settings a hidden screen needs turned on first. |
+| [overflow-scan.spec.ts](e2e/overflow/overflow-scan.spec.ts) | Proves the scanner on probe elements. It runs with the normal suite. |
+
+The report lists the screen, a selector, the kind of overflow and its size in pixels. A screen that does not open fails the run too, unless it is on the unreachable list. Read the report in the test output, or in the `overflow-report` attachment.
+
+🔁 After a fix, check just the screens you touched, named as the report names them:
+
+```powershell
+$env:OVERFLOW_LANG = 'ru'; $env:OVERFLOW_ONLY = 'settings.display,credits.licenses'; npm run test:e2e:overflow
+```
+
+⏱️ A full run opens each screen on a fresh page, so it takes about 15 minutes per viewport.
 
 ## Coverage today
 
@@ -158,7 +190,7 @@ phone's width with no horizontal overflow, the register page and the not-found f
 the shared Profile / Account Settings / Sign Out header at desktop and phone sizes, the one-time canceled
 deletion notice, session/avatar sync, and site sign-out reaching open app and landing pages without reloads.
 
-> **The palette guard reads the landing page, not a copy.** It opens `hosting/index.html` on 5185, reads
+> **The palette guard reads the landing page, not a copy.** It opens the generated landing page on 5185, reads
 > `--bg` and the solid violet `--accent` off it, and compares those to the computed ground and button fill
 > on 5186. A second check pins the gradient stops on the landing page, the privacy page and the header. The
 > tolerance is three channels, because the tokens the shadcn primitives read are whole-number HSL and

@@ -3,7 +3,8 @@ import { OPENING_SCENE_CUE } from '@/components/game/GamePrompts';
 import { estimateTokens } from '@/lib/memoryUtils';
 import { drawNewGameOpening } from '@/lib/newGameOpening';
 import { activeDescriptor } from '@/lib/statContext';
-import { PLAYER_START, type Entity, type EntityStart, type GameLocation, type Stat, type Trait, type TraitGroup, type WorldOption, type WorldOptionValues, type WorldOverview } from '@/types';
+import type { Entity, EntityStart, GameLocation, Stat, Trait, TraitGroup, WorldOption, WorldOptionValues, WorldOverview } from '@/types';
+import { PLAYER_START } from '@/lib/playerStart';
 import type { PlaceholderPick } from '@/lib/placeholders';
 import { buildLens, type LensState } from './lens';
 import { phValueId, phValues } from '@/test/placeholderValues';
@@ -20,19 +21,15 @@ const groups: TraitGroup[] = [{ id: 'g-origin', name: 'Origin', parentId: null, 
 
 const traits: Trait[] = [
   // The default PC of the exclusive group — replaced when the lens picks a sibling.
-  { id: 't-sedge', name: 'Sedge-Born', groupId: 'g-origin', isDefault: true, order: 0, statChanges: [] },
+  { id: 't-sedge', name: 'Sedge-Born', groupId: 'g-origin', isDefault: true, order: 0, modifiers: [] },
   {
     id: 't-reach', name: 'Reach-Born', groupId: 'g-origin', order: 1,
-    statChanges: [
-      { statId: 's-luck', value: -10, type: 'starting' },
-      { statId: 's-nerve', value: 60, type: 'max' },
-    ],
-    statToggles: [{ statId: 's-tide', enabled: true }],
+    modifiers: [{ id: 'r0', kind: 'stat', statId: 's-luck', facet: 'value', amount: -10 }, { id: 'r1', kind: 'stat', statId: 's-nerve', facet: 'max', amount: 60 }],
     placeholderPins: [{ placeholderId: 'ph-hair', value: 'copper' }],
   },
   // An ungrouped default: its pin applies to every fresh game, PC or no PC.
   {
-    id: 't-base', name: 'Fen Blood', isDefault: true, statChanges: [],
+    id: 't-base', name: 'Fen Blood', isDefault: true, modifiers: [],
     placeholderPins: [{ placeholderId: 'ph-coin', value: 'wren' }],
   },
 ];
@@ -46,7 +43,8 @@ const stats: Stat[] = [
       { id: 'd3', threshold: 100, description: 'Iron' },
     ],
   },
-  { id: 's-tide', name: 'Tide Sense', type: 'number', description: '', min: 0, max: 10, regen: 0, descriptors: [], enabled: false },
+  { id: 's-tide', name: 'Tide Sense', type: 'number', description: '', min: 0, max: 10, regen: 0, descriptors: [],
+    enabledWhen: [{ all: [{ kind: 'trait', id: 't-reach' }] }] },
   {
     id: 's-doom', name: 'Doom', type: 'number', description: '', min: 0, max: 100, value: 80, regen: 0,
     descriptors: [{ id: 'd4', threshold: 20, description: 'Faint' }],
@@ -138,7 +136,7 @@ describe('buildOpening stats', () => {
     expect(openingFor(world()).stats.find((s) => s.id === 's-luck')?.uncovered).toBe(false);
   });
 
-  it('leaves out a disabled stat and names it, until the PC toggles it on', () => {
+  it('leaves out a stat whose gate fails and names it, until the PC it is gated on is picked', () => {
     const without = openingFor(world());
     expect(without.stats.map((s) => s.id)).not.toContain('s-tide');
     expect(without.disabledStats).toEqual(['Tide Sense']);
@@ -183,10 +181,9 @@ describe('buildOpening traits', () => {
     expect(opening.traits.map((t) => t.id)).toEqual(['t-reach', 't-base']);
   });
 
-  it('names each trait’s pins and stat toggles', () => {
+  it('names each trait’s pins', () => {
     const reach = openingFor(world(), 't-reach').traits.find((t) => t.id === 't-reach');
     expect(reach?.pins).toEqual([{ placeholder: 'Hair Color', value: 'copper' }]);
-    expect(reach?.toggles).toEqual([{ stat: 'Tide Sense', enabled: true }]);
   });
 });
 
@@ -548,7 +545,7 @@ describe('opening display of nested chips', () => {
   it('resolves a pinned value and a trait’s pin line through the same rolls', () => {
     const w = nested();
     w.traits = [{
-      id: 't-look', name: 'Looker', isDefault: true, statChanges: [],
+      id: 't-look', name: 'Looker', isDefault: true, modifiers: [],
       placeholderPins: [{ placeholderId: 'ph-look', value: `${chip('ph-hair', 'world', 'v-3')} tresses` }],
     }];
     const opening = openingFor(w);
@@ -563,7 +560,7 @@ describe('a pin carrying a Unique chip', () => {
   const pinned = (): OpeningWorld => world({
     entities: [entities[0]],
     traits: [{
-      id: 't-charm', name: 'Charmed', isDefault: true, statChanges: [],
+      id: 't-charm', name: 'Charmed', isDefault: true, modifiers: [],
       placeholderPins: [{ placeholderId: 'ph-coin', value: `${chip('ph-gift', 'unique', 'pin-u1')} charm` }],
     }],
   });
@@ -588,7 +585,7 @@ describe('a pin carrying a Unique chip', () => {
   it('keeps the chip’s frozen roll across a reroll while a second trait pins its placeholder', () => {
     const w = pinned();
     w.traits = [...w.traits!, {
-      id: 't-gift', name: 'Gifted', isDefault: true, statChanges: [],
+      id: 't-gift', name: 'Gifted', isDefault: true, modifiers: [],
       placeholderPins: [{ placeholderId: 'ph-gift', value: 'coin' }],
     }];
     const before = primeOpeningRolls(w, {}, pickFirst);
@@ -624,7 +621,7 @@ describe('a blueprint chip in the PC’s trait text', () => {
   });
 
   it('reads a cast entity’s linked trait through that entity’s own copy', () => {
-    const vow: Trait = { id: 't-vow', name: 'Vow', groupId: 'g-bp', isDefault: true, statChanges: [], aiDescription: `Wears ${chip('garb', 'world', 'pl-vow')}.` };
+    const vow: Trait = { id: 't-vow', name: 'Vow', groupId: 'g-bp', isDefault: true, modifiers: [], aiDescription: `Wears ${chip('garb', 'world', 'pl-vow')}.` };
     const maren: Entity = {
       ...entities[0],
       placeholders: [{
@@ -801,14 +798,11 @@ describe('entity stats at game start', () => {
   // Hardy is a default owned trait: it raises Trust's max, start and regen. Stoic is optional, so a fresh game skips it.
   const hardy: Trait = {
     id: 't-hardy', name: 'Hardy', isDefault: true,
-    statChanges: [
-      { statId: 's-trust', value: 50, type: 'max' }, { statId: 's-trust', value: 15, type: 'starting' },
-      { statId: 's-trust', value: 2, type: 'regen' },
-    ],
+    modifiers: [{ id: 'r0', kind: 'stat', statId: 's-trust', facet: 'max', amount: 50 }, { id: 'r1', kind: 'stat', statId: 's-trust', facet: 'value', amount: 15 }, { id: 'r2', kind: 'stat', statId: 's-trust', facet: 'regen', amount: 2 }],
   };
-  const stoic: Trait = { id: 't-stoic', name: 'Stoic', statChanges: [{ statId: 's-trust', value: 40, type: 'starting' }] };
-  // Calm is a default owned trait that switches Nerve on, as a trait does for the player.
-  const calm: Trait = { id: 't-calm', name: 'Calm', isDefault: true, statChanges: [], statToggles: [{ statId: 's-own-nerve', enabled: true }] };
+  const stoic: Trait = { id: 't-stoic', name: 'Stoic', modifiers: [{ id: 'r0', kind: 'stat', statId: 's-trust', facet: 'value', amount: 40 }] };
+  // Calm is a default owned trait that Nerve's Enabled gate reads on its holder.
+  const calm: Trait = { id: 't-calm', name: 'Calm', isDefault: true, modifiers: [] };
 
   const maren = (over: Partial<Entity> = {}): Entity => ({
     id: 'e1', name: 'Maren', locations: ['harbor'],
@@ -853,7 +847,7 @@ describe('entity stats at game start', () => {
   });
 
   it('moves a global stat through an entity’s default global row, as play opens it (ticket 02 persona ruling)', () => {
-    const lucky: Trait = { id: 't-lucky', name: 'Lucky', isDefault: true, statChanges: [{ statId: 's-luck', value: 3, type: 'starting' }] };
+    const lucky: Trait = { id: 't-lucky', name: 'Lucky', isDefault: true, modifiers: [{ id: 'r0', kind: 'stat', statId: 's-luck', facet: 'value', amount: 3 }] };
     const luckOf = (opening: ReturnType<typeof openingFor>) => opening.stats.find((s) => s.id === 's-luck')!.value;
     const base = luckOf(openingFor(staged([maren({ traits: [] })])));
     expect(luckOf(openingFor(staged([maren({ traits: [lucky] })])))).toBe(base + 3);
@@ -875,7 +869,7 @@ describe('entity stats at game start', () => {
   });
 
   it('switches an entity stat on through its own trait, and names a stat that stays off', () => {
-    const nerve = stat('s-own-nerve', { name: 'Nerve', enabled: false });
+    const nerve = stat('s-own-nerve', { name: 'Nerve', enabledWhen: [{ all: [{ kind: 'trait', id: 't-calm' }] }] });
     const on = marenOf(staged([maren({ stats: [trust, nerve], traits: [calm] })]))!;
     expect(on.stats.map((s) => s.name)).toEqual(['Trust', 'Nerve']);
     expect(on.disabledStats).toEqual([]);
@@ -900,7 +894,7 @@ describe('entity stats at game start', () => {
   });
 
   it('moves a linked stat with a trait change that names its Blueprint', () => {
-    const boost: Trait = { id: 't-boost', name: 'Boost', isDefault: true, statChanges: [{ statId: 's-resolve', value: 20, type: 'max' }] };
+    const boost: Trait = { id: 't-boost', name: 'Boost', isDefault: true, modifiers: [{ id: 'r0', kind: 'stat', statId: 's-resolve', facet: 'max', amount: 20 }] };
     expect(openingFor(linking([boost])).entityStats[0].stats[0]).toMatchObject({ id: 's-resolve', max: 100 });
   });
 
@@ -934,8 +928,8 @@ describe('entity stats at game start', () => {
   });
 
   it('applies a persona trait picked as the lens PC to the persona’s own stats (Q33)', () => {
-    const knight: Trait = { id: 't-knight', name: 'Knight', groupId: 'cg', statChanges: [{ statId: 's-trust', value: 5, type: 'starting' }] };
-    const scout: Trait = { id: 't-scout', name: 'Scout', groupId: 'cg', statChanges: [] };
+    const knight: Trait = { id: 't-knight', name: 'Knight', groupId: 'cg', modifiers: [{ id: 'r0', kind: 'stat', statId: 's-trust', facet: 'value', amount: 5 }] };
+    const scout: Trait = { id: 't-scout', name: 'Scout', groupId: 'cg', modifiers: [] };
     const w = staged([maren({
       id: 'e-custom', name: 'Newcomer', customPersona: true, stats: [trust], traits: [knight, scout],
       traitGroups: [{ id: 'cg', name: 'Class', parentId: null, maxPicks: 1 }],

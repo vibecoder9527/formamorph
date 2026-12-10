@@ -1,6 +1,9 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { i18n } from '@/i18n/instance';
 import { useEditingDraft } from '@/lib/useEditingDraft';
 import { useTraitStore } from '@/contexts/TraitStoreContext';
+import { InfoLabel } from '@/components/editor/InfoLabel';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import PlaceholderField, { PlaceholderNameField } from '@/components/prompt/PlaceholderField';
@@ -11,6 +14,10 @@ import { Hint } from '@/components/ui/typography';
 import { WorldInput } from '@/components/editor/WorldField';
 import { fieldFrame } from '@/lib/historyField';
 import { GroupAiHeadingField } from '@/components/editor/GroupAiHeadingField';
+
+/** The ⓘ body beside Pick Count. */
+// eslint-disable-next-line react-refresh/only-export-components -- the ⓘ copy stays beside its field; a reload costs nothing here
+export const pickCountInfo = (): string => i18n.t(($) => $.editor.groupManager.pickCountInfo);
 
 type PickPreset = 'any' | 'exactlyOne' | 'upToOne' | 'custom';
 
@@ -33,7 +40,8 @@ const countOf = (text: string): number | undefined =>
   (text.trim() === '' ? undefined : Math.max(0, Math.round(Number(text) || 0)));
 
 /** Right-panel editor for a trait group: name + audience-split descriptions (blank-friendly). An `ownerId`
- *  makes it that entity's group, and edits write to the entity. A link shows its original here `readOnly`,
+ *  makes it that entity's group, and edits write to the entity. The Blueprints group keeps its name and shows
+ *  nothing else. A link shows its original here `readOnly`,
  *  with its own lines in `detailsHeader` and `detailsFooter`. */
 const GroupManager = ({ group, ownerId, readOnly = false, detailsHeader, detailsFooter }: {
   group: TraitGroup;
@@ -42,6 +50,7 @@ const GroupManager = ({ group, ownerId, readOnly = false, detailsHeader, details
   detailsHeader?: ReactNode;
   detailsFooter?: ReactNode;
 }) => {
+  const { t } = useTranslation('editor');
   const { updateTraitGroup, editEntity, placeholders } = useTraitStore();
   const write = useCallback(
     (next: TraitGroup) => (ownerId ? editEntity(ownerId, (e) => updateOwnedGroup(e, next)) : updateTraitGroup(next)),
@@ -53,21 +62,34 @@ const GroupManager = ({ group, ownerId, readOnly = false, detailsHeader, details
   const [customFor, setCustomFor] = useState<string | null>(null);
 
   if (!editingGroup) return null;
-  const preset = customFor === editingGroup.id ? 'custom' : presetOf(editingGroup);
+  const preset: PickPreset = customFor === editingGroup.id ? 'custom' : presetOf(editingGroup);
+  const blueprints = editingGroup.system === 'blueprints';
 
   const nameField = (
+    // eslint-disable-next-line i18next/no-literal-string -- history field path, not text
     <div className="space-y-2" {...fieldFrame('name')}>
-      <Label>Group Name</Label>
+      <Label>{t(($) => $.editor.groupManager.groupName)}</Label>
       <PlaceholderNameField
         trait={traitField}
         value={editingGroup.name || ''}
+        // eslint-disable-next-line i18next/no-literal-string -- group field key, not text
         onChange={(v) => handleChange('name', v)}
         placeholders={placeholders}
-        ariaLabel="Group Name"
-        readOnly={readOnly}
+        ariaLabel={t(($) => $.editor.groupManager.groupName)}
+        readOnly={readOnly || blueprints}
       />
     </div>
   );
+
+  // Blueprints is never picked or sent to the AI, so only its name shows.
+  if (blueprints) {
+    return (
+      <div className="space-y-4">
+        <ListDetailFirstRow>{nameField}</ListDetailFirstRow>
+        <Hint>{t(($) => $.editor.groupManager.blueprintsHint)}</Hint>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -79,19 +101,18 @@ const GroupManager = ({ group, ownerId, readOnly = false, detailsHeader, details
       ) : <ListDetailFirstRow>{nameField}</ListDetailFirstRow>}
       <PlaceholderField
         trait={traitField}
-        label="Player-Facing Description"
+        label={t(($) => $.editor.groupManager.playerDescription)}
         historyField="playerDescription"
         value={editingGroup.playerDescription || ''}
         onChange={(v) => handleChange('playerDescription', v)}
         placeholders={placeholders}
         markdown
-        hint="Shows the player this text above the group's choices in World Setup"
         readOnly={readOnly}
         resizable
       />
       <PlaceholderField
         trait={traitField}
-        label="AI-Facing Description"
+        label={t(($) => $.editor.groupManager.aiDescription)}
         historyField="aiDescription"
         value={editingGroup.aiDescription || ''}
         onChange={(v) => handleChange('aiDescription', v)}
@@ -106,7 +127,7 @@ const GroupManager = ({ group, ownerId, readOnly = false, detailsHeader, details
         disabled={readOnly}
       />
       <div className="space-y-2">
-        <Label htmlFor={`pick-count-${editingGroup.id}`}>Pick Count</Label>
+        <InfoLabel htmlFor={`pick-count-${editingGroup.id}`} field={t(($) => $.editor.groupManager.pickCount)} info={pickCountInfo()} />
         <Select
           disabled={readOnly}
           value={preset}
@@ -120,16 +141,16 @@ const GroupManager = ({ group, ownerId, readOnly = false, detailsHeader, details
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="any">Any</SelectItem>
-            <SelectItem value="exactlyOne">Exactly One</SelectItem>
-            <SelectItem value="upToOne">Up to One</SelectItem>
-            <SelectItem value="custom">Custom</SelectItem>
+            <SelectItem value="any">{t(($) => $.editor.groupManager.any)}</SelectItem>
+            <SelectItem value="exactlyOne">{t(($) => $.editor.groupManager.exactlyOne)}</SelectItem>
+            <SelectItem value="upToOne">{t(($) => $.editor.groupManager.upToOne)}</SelectItem>
+            <SelectItem value="custom">{t(($) => $.editor.groupManager.custom)}</SelectItem>
           </SelectContent>
         </Select>
         {preset === 'custom' && (
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1" {...fieldFrame('minPicks')}>
-              <Label htmlFor={`pick-min-${editingGroup.id}`} className="text-meta text-muted-foreground">At Least</Label>
+              <Label htmlFor={`pick-min-${editingGroup.id}`} className="text-meta text-muted-foreground">{t(($) => $.editor.groupManager.atLeast)}</Label>
               <WorldInput
                 id={`pick-min-${editingGroup.id}`}
                 type="number"
@@ -142,13 +163,13 @@ const GroupManager = ({ group, ownerId, readOnly = false, detailsHeader, details
               />
             </div>
             <div className="space-y-1" {...fieldFrame('maxPicks')}>
-              <Label htmlFor={`pick-max-${editingGroup.id}`} className="text-meta text-muted-foreground">At Most</Label>
+              <Label htmlFor={`pick-max-${editingGroup.id}`} className="text-meta text-muted-foreground">{t(($) => $.editor.groupManager.atMost)}</Label>
               <WorldInput
                 id={`pick-max-${editingGroup.id}`}
                 type="number"
                 min={0}
                 step={1}
-                placeholder="No limit"
+                placeholder={t(($) => $.editor.groupManager.noLimit)}
                 disabled={readOnly}
                 value={editingGroup.maxPicks ?? ''}
                 onChange={(e) => handleChange('maxPicks', countOf(e.target.value))}
@@ -156,7 +177,6 @@ const GroupManager = ({ group, ownerId, readOnly = false, detailsHeader, details
             </div>
           </div>
         )}
-        <Hint>Counts only the traits placed directly in this group</Hint>
       </div>
       {detailsFooter}
     </div>

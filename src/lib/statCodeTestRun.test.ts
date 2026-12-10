@@ -46,8 +46,9 @@ describe('runTestCode writes to other stats', () => {
     const report = await runTestCode(code, 'after', HEALTH, hubWorld);
     expect(report.error).toBeNull();
     expect(report.value).toBe(40);
+    // Luck starts at 3, and its regen of 1 an hour applies before an After run's code (Script Landing Q24).
     expect(report.writes).toEqual([
-      'Max: 60', 'stats.Luck.value = 5', 'stats.Luck.max = 12', 'stats.Luck.regen = 0.5',
+      'Max: 60', 'stats.Luck.value = 6', 'stats.Luck.max = 12', 'stats.Luck.regen = 0.5',
     ]);
     expect(report.dropped).toEqual([]);
   });
@@ -70,13 +71,13 @@ describe('runTestCode writes to other stats', () => {
     expect(luck).toMatchObject({ value: 3, max: 10, regen: 1 });
   });
 
-  it('drops and names a write to a stat that does not exist, and to one a trait switched off', async () => {
-    const off: Stat = { ...luck, id: 'o', name: 'Dusk', enabled: false };
+  it('drops and names a write to a stat that does not exist, and to one whose gate fails', async () => {
+    const off: Stat = { ...luck, id: 'o', name: 'Dusk', enabledWhen: [{ all: [{ kind: 'opening', openings: [] }] }] };
     const report = await runTestCode(
-      'stats.Helth.value = 1; stats.Dusk.value = 2; stats.Luck.value = 4;', 'after', HEALTH,
+      'stats.Helth.value = 1; stats.Dusk.value = 2; stats.Luck.value = 7;', 'after', HEALTH,
       { ...world, stats: [health, luck, off] },
     );
-    expect(report.writes).toEqual(['stats.Luck.value = 4']);
+    expect(report.writes).toEqual(['stats.Luck.value = 7']);
     expect(report.dropped).toEqual([
       'Unknown stat names. Writes ignored: stats.Helth.value.',
       'Switched-off stats. Writes ignored: stats.Dusk.value.',
@@ -86,14 +87,15 @@ describe('runTestCode writes to other stats', () => {
 
 describe('runTestCode at turn one (Q3)', () => {
   // Bram's Boast raises the global Luck once picked; Albus can only be played, so turn one casts only Bram.
-  const boast = { id: 'boast', name: 'Boast', statChanges: [{ statId: 'l', value: 2, type: 'starting' as const }] };
+  const boast = { id: 'boast', name: 'Boast', modifiers: [{ id: 'r0', kind: 'stat' as const, statId: 'l', facet: 'value' as const, amount: 2 }] };
   const turnOne: StatCodeWorld = {
     ...hubWorld,
     entities: [{ id: 'bram', name: 'Bram', traits: [boast] }, { id: 'albus', name: 'Albus', persona: true, personaOnly: true }],
   };
 
   it('applies no entity trait, since nothing is picked', async () => {
-    expect((await runTestCode('return stats.Luck.value;', 'after', HEALTH, turnOne)).value).toBe(3);
+    // 3, and the hour's regen of 1 (Script Landing Q24); Boast would add 2 more.
+    expect((await runTestCode('return stats.Luck.value;', 'after', HEALTH, turnOne)).value).toBe(4);
   });
 
   it('casts only the entities a new game with no persona casts', async () => {
@@ -105,7 +107,7 @@ describe('runTestCode at turn one (Q3)', () => {
 describe('runTestCode trait gates', () => {
   it("reads a stat gate against each stat's authored start", async () => {
     const berserk = {
-      id: 'berserk', name: 'Berserk', statChanges: [],
+      id: 'berserk', name: 'Berserk', modifiers: [],
       requires: [{ all: [{ kind: 'stat' as const, id: 'h', operator: '>=' as const, value: 80, unit: 'raw' as const }] }],
     };
     const at = (value: number): StatCodeWorld => ({ ...world, stats: [{ ...health, value }], traits: [berserk] });
@@ -135,10 +137,10 @@ const stat = (id: string, name: string, value: number, max = 100, extra: Partial
   ({ id, name, type: 'number', description: '', min: 0, max, value, regen: 0, descriptors: [], ...extra });
 const destruction = stat('destruction', 'Destruction', 10);
 const alert = stat('alert', 'Alert', 20, 50);
-const dusk = stat('dusk', 'Dusk', 1, 10, { enabled: false });
+const dusk = stat('dusk', 'Dusk', 1, 10, { enabledWhen: [{ all: [{ kind: 'opening', openings: [] }] }] });
 const fury = stat('fury', 'Fury', 2, 10);
 const stamina = stat('stamina', 'Stamina', 8, 20);
-const idle = stat('idle', 'Idle', 1, 10, { enabled: false });
+const idle = stat('idle', 'Idle', 1, 10, { enabledWhen: [{ all: [{ kind: 'opening', openings: [] }] }] });
 const nerve = stat('nerve', 'Nerve', 3, 10);
 const fear = stat('fear', 'Fear', 4, 10, { groupId: 'bp-fear' });
 const calm = stat('calm', 'Calm', 6, 10, { groupId: 'bp-fear' });

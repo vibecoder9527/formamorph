@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { phValues } from '@/test/placeholderValues';
+import { optionRows } from '@/test/traitRows';
 import type { ChoiceWorldOption, Entity, Placeholder, Stat, Trait } from '@/types';
 import { buildLens, lensStartingStats, type LensWorld } from './lens';
 
@@ -14,9 +15,9 @@ const health: Stat = {
   descriptors: [{ id: 'd-low', threshold: 30, description: 'Hurt', placeholderPins: [{ placeholderId: 'ph-hair', value: 'ash' }] }],
 };
 
-const easy = (statChanges: ChoiceWorldOption['values'][number]['statChanges']): ChoiceWorldOption => ({
+const easy = (modifiers: ChoiceWorldOption['values'][number]['modifiers']): ChoiceWorldOption => ({
   id: 'diff', name: 'Difficulty', type: 'choice', shownToPlayer: true, midGame: true, default: 'easy',
-  values: [{ id: 'easy', name: 'Easy', statChanges }],
+  values: [{ id: 'easy', name: 'Easy', modifiers }],
 });
 
 const dragon = (over: Partial<Entity> = {}): Entity => ({ id: 'dragon', name: 'Dragon', stats: [health], ...over } as Entity);
@@ -30,7 +31,7 @@ const lensOf = (w: LensWorld) => buildLens(w, { personaId: null, pickedTraitId: 
 describe('the lens opening starts', () => {
   it('pins a stat band from the value the picked Option row raises (Q29)', () => {
     // 15 is in the ≤ 30 band; Easy's "Health starting +20" lifts it to 35, out of the band.
-    const options = [easy([{ statId: 'health', ownerId: 'dragon', type: 'starting', value: 20 }])];
+    const options = [easy(optionRows([{ statId: 'health', ownerId: 'dragon', type: 'starting', value: 20 }]))];
     expect(lensOf(worldOf({ entities: [dragon()], options: [easy([])] })).pins).toEqual({ 'ph-hair': 'ash' });
     expect(lensOf(worldOf({ entities: [dragon()], options })).pins).toEqual({});
   });
@@ -39,8 +40,8 @@ describe('the lens opening starts', () => {
     const options: ChoiceWorldOption[] = [{
       ...easy([]), default: 'easy',
       values: [
-        { id: 'easy', name: 'Easy', statChanges: [] },
-        { id: 'boost', name: 'Boost', statChanges: [{ statId: 'health', ownerId: 'dragon', type: 'starting', value: 20 }] },
+        { id: 'easy', name: 'Easy', modifiers: [] },
+        { id: 'boost', name: 'Boost', modifiers: optionRows([{ statId: 'health', ownerId: 'dragon', type: 'starting', value: 20 }]) },
       ],
     }];
     const w = worldOf({ entities: [dragon()], options });
@@ -49,21 +50,21 @@ describe('the lens opening starts', () => {
   });
 
   it('applies an entity’s default trait start to its stats', () => {
-    const vigor: Trait = { id: 't-vigor', name: 'Vigor', isDefault: true, statChanges: [{ statId: 'health', type: 'starting', value: 20 }] };
+    const vigor: Trait = { id: 't-vigor', name: 'Vigor', isDefault: true, modifiers: [{ id: 'r0', kind: 'stat', statId: 'health', facet: 'value', amount: 20 }] };
     expect(lensOf(worldOf({ entities: [dragon({ traits: [vigor] })] })).pins).toEqual({});
     expect(lensOf(worldOf({ entities: [dragon({ traits: [{ ...vigor, isDefault: false }] })] })).pins).toEqual({ 'ph-hair': 'ash' });
   });
 
   it('applies a cast entity’s default global row to the global stats', () => {
-    const boast: Trait = { id: 't-boast', name: 'Boast', isDefault: true, playerToggle: true, statChanges: [{ statId: 'gold', type: 'starting', value: 7 }] };
+    const boast: Trait = { id: 't-boast', name: 'Boast', isDefault: true, playerToggle: true, modifiers: [{ id: 'r0', kind: 'stat', statId: 'gold', facet: 'value', amount: 7 }] };
     const w = (traits: Trait[]) => worldOf({ entities: [dragon({ stats: [], traits })] });
     expect(lensStartingStats(w([boast]), [gold], []).find((s) => s.id === 'gold')?.value).toBe(17);
     expect(lensStartingStats(w([{ ...boast, isDefault: false }]), [gold], []).find((s) => s.id === 'gold')?.value).toBe(10);
   });
 
-  it('switches a global stat with a cast entity’s default toggle row', () => {
-    const hunger: Stat = { ...gold, id: 'hunger', name: 'Hunger', enabled: false };
-    const famine: Trait = { id: 't-famine', name: 'Famine', isDefault: true, statChanges: [], statToggles: [{ statId: 'hunger', enabled: true }] };
+  it('switches a global stat gated on a cast entity’s default trait', () => {
+    const hunger: Stat = { ...gold, id: 'hunger', name: 'Hunger', enabledWhen: [{ all: [{ kind: 'trait', id: 't-famine', owner: { kind: 'entity', id: 'dragon' } }] }] };
+    const famine: Trait = { id: 't-famine', name: 'Famine', isDefault: true, modifiers: [] };
     const w = (traits: Trait[]) => worldOf({ stats: [gold, hunger], entities: [dragon({ stats: [], traits })] });
     expect(lensOf(w([famine])).statEnabled.hunger).toBe(true);
     expect(lensOf(w([{ ...famine, isDefault: false }])).statEnabled.hunger).toBe(false);

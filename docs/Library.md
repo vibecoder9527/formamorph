@@ -40,13 +40,46 @@ You get a `.json` file with the world's name.
 A lorebook inside a SillyTavern card also comes in, as a dictionary. If you import one file that names worlds, a review opens. See [Importing an Entity or Dictionary File](LinkedContent#importing-an-entity-or-dictionary-file).
 
 ## How to Import a Dictionary
-<!-- keywords: lorebook, sillytavern, load, add, upload, json, world info, worldbook, lore file, codex, knowledge base, encyclopedia -->
+<!-- keywords: lorebook, sillytavern, load, add, upload, json, png, agnai, memory book, novelai, risuai, world info, worldbook, lore file, codex, knowledge base, encyclopedia -->
 <!-- route: mainMenu.dictionaries#import-dictionary -->
 
 1. On the **Dictionaries** tab, select **Import Dictionary**.
-2. Select one or more `.json` files. A Formamorph dictionary and a SillyTavern World Info lorebook both work.
+2. Select one or more files. These work:
+   - A Formamorph dictionary (`.json`)
+   - A SillyTavern World Info lorebook (`.json`)
+   - An Agnai memory book (`.json`)
+   - A NovelAI lorebook (`.json` or `.png`)
+   - A RisuAI lorebook (`.json`)
 
 If you import one file that names worlds, a review opens. See [Importing an Entity or Dictionary File](LinkedContent#importing-an-entity-or-dictionary-file).
+
+## What a SillyTavern Lorebook Keeps
+<!-- keywords: lorebook settings, world info, missing settings, warning, probability, group, sticky, cooldown, outlet, depth, regex, secondary keys -->
+
+A lorebook from a SillyTavern card or a World Info file keeps:
+
+- Trigger Keywords, Secondary Keywords and their logic
+- Whole-word matching, case sensitivity and scan depth
+- Whether other entries can trigger an entry
+- Patterns, when every Trigger Keyword of an entry is written as `/pattern/`
+
+Entries placed before the character or in the example messages go to **Background Lore**. Every other placement goes to **Foreground Lore**.
+
+Some SillyTavern settings don't apply in Formamorph:
+
+| Setting | What happens |
+|---|---|
+| Probability, groups, sticky, cooldown and delay | The entry imports without them. |
+| Recursion delays and the setting that stops an entry from triggering others | The entry imports without them. |
+| Budget, vector, automation and trigger settings | The entry imports without them. |
+| Pattern flags other than ignore-case | The pattern imports without them. |
+| Insert at a depth, and its role | The entry goes to **Foreground Lore**. |
+| Matching against descriptions, personas or notes | The entry matches against the story only. |
+| Outlet entries | The entry imports turned off, with its text. |
+
+A RisuAI activation chance below 100% counts as probability.
+
+When a file uses one of these, the import shows a warning that names the file and its settings. Select **View Details** to see each outlet entry.
 
 ## How to Export an Entity or a Dictionary
 <!-- keywords: character card, lorebook, save to file, download, share, webp, json, send to friend, extract, bot, portrait image, single item backup, lore pack -->

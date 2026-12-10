@@ -17,12 +17,15 @@ import { surfaceRegistry } from './lib/surface/surfaceRegistry';
 import { SurfaceLayer, SurfaceReporterContext } from './components/ui/surface';
 import { DevFixtureLoader } from './components/DevFixtureLoader';
 import { ViewportReadout } from './components/ViewportReadout';
+import { UiLanguageDevRoute } from './components/UiLanguageDevRoute';
 import { RootErrorBoundary } from './components/RootErrorBoundary';
 import { GameDataProvider } from './contexts/GameDataContext';
 import { UserProfileProvider } from './contexts/UserProfileContext';
 import { SettingsProvider } from './contexts/SettingsContext';
 import { useCharacterMentionsSync } from './lib/coref/characterMentionsApp';
 import { GameplayProvider } from './contexts/GameplayContext';
+import { LibraryStoreProvider, useLibraryStore } from './contexts/LibraryStoreContext';
+import { AppOwners } from './contexts/AppOwners';
 import { PlaceholderSessionProvider, usePlaceholderSession } from './contexts/PlaceholderSessionContext';
 import { AgeGateProvider } from './contexts/AgeGateContext';
 import { PrivacyPolicyProvider } from './contexts/PrivacyPolicyContext';
@@ -32,18 +35,33 @@ import { HostedAiStateSync } from './components/HostedAiStateSync';
 import { DailyInstallSender } from './components/DailyInstallSender';
 import { UsernameRenameGate } from './components/modals/UsernameRenameDialog';
 import { SignInHost } from './components/SignInHost';
+import { ThemedToastContainer } from './components/ThemedToastContainer';
 import { EXIT_TO_MENU_PROMPT } from './lib/leavePrompts';
 import { LocalEngineManager } from './components/LocalEngineManager';
 import { IntroSequence } from './components/IntroSequence';
+import { DialogHost } from './contexts/DialogHostContext';
+import { CorrectionPickHost } from './components/menu/CorrectionPickHost';
 import { Formaquestion } from './components/formaquestion/Formaquestion';
 import { TooltipProvider } from './components/ui/tooltip';
+import { LazyNamespaceGate, preloadLazyNamespaces } from './i18n/LazyNamespaces';
+import type { LazyNamespace } from './i18n/instance';
 import GameViewer from './views/GameViewer';
 import MainMenu from './views/MainMenu';
+import { WorldEntryFlow, WorldEntryProvider } from './contexts/WorldEntryContext';
+import { CommunityEntryProvider } from './contexts/CommunityEntryContext';
+import { ScreensProvider } from './contexts/ScreensContext';
+import { MenuScreens } from './views/MenuScreens';
 import type { CharacterData, Dictionary, Entity, OwnedTraitPicks, WorldOptionValues } from '@/types';
 import type { PersonaPick } from '@/lib/persona';
 
+// eslint-disable-next-line no-restricted-syntax -- namespace ids
+const HELP_NAMESPACES: readonly LazyNamespace[] = ['help', 'settings'];
+
 const DesignSystemShowcase = import.meta.env.DEV
   ? lazy(() => import('./views/DesignSystemShowcase'))
+  : null;
+const ModifierDisplayPrototype = import.meta.env.DEV
+  ? lazy(() => import('./views/ModifierDisplayPrototype'))
   : null;
 const DevPaneRoutes = import.meta.env.DEV
   ? lazy(() => import('./components/dev/DevPaneRoutes'))
@@ -79,8 +97,8 @@ function AppViews() {
     if (typeof window === 'undefined' || window.location.hash.includes('dev')) return true;
     try { return localStorage.getItem(INTRO_SEEN_KEY) !== null; } catch { return true; }
   });
-  // The intro waits for the menu's world library, so first-run seeding stays out of the animation.
-  const [libraryReady, setLibraryReady] = useState(false);
+  // The intro waits for the world library, so first-run seeding stays out of the animation.
+  const { libraryReady, refreshWorlds } = useLibraryStore();
   const handleIntroDone = () => {
     setIntroPace(null);
     try { localStorage.setItem(INTRO_SEEN_KEY, '1'); } catch { /* private mode — just don't persist */ }
@@ -122,8 +140,11 @@ function AppViews() {
   // (see `viewportHeight.ts`). The DEV hook fakes the iOS case — a keyboard the layout viewport doesn't
   // know about — so the layout side is verifiable without a device; clearing it is what Chrome looks like.
   useEffect(() => installViewportHeightVar(), []);
+  // The screen groups' text loads once the first screen is up; each group's gate waits for its own.
+  useEffect(() => { void preloadLazyNamespaces(); }, []);
   useEffect(() => registerDevHook('simulateKeyboard', ((px: number) => {
     const style = document.documentElement.style;
+    // eslint-disable-next-line i18next/no-literal-string -- a CSS length
     if (px > 0) style.setProperty(APP_HEIGHT_VAR, `${document.documentElement.clientHeight - px}px`);
     else installViewportHeightVar();
   }) as (...args: never[]) => unknown), []);
@@ -131,6 +152,7 @@ function AppViews() {
     if (import.meta.env.DEV && devRoute?.view) setCurrentView(devRoute.view as DevView);
   }, [devRoute?.view]);
   // DEV: `window.__fmDev.surface()` reads what the surface registry holds.
+  // eslint-disable-next-line i18next/no-literal-string -- a dev hook name
   useEffect(() => registerDevHook('surface', surfaceRegistry.get), []);
   const [selectedTraits, setSelectedTraits] = useState<string[]>([]);
   const [initialOwnedTraits, setInitialOwnedTraits] = useState<OwnedTraitPicks>({});
@@ -195,9 +217,22 @@ function AppViews() {
   };
 
   return (
-    <>
+    // The one-time unread toast waits out a game and shows when the menu returns.
+    <AppOwners announcementHeld={currentView === 'gameViewer'}>
+      <WorldEntryProvider onStartGame={handleStartGame} gameShowing={currentView === 'gameViewer'}>
+      <ScreensProvider gameShowing={currentView === 'gameViewer'}>
+      <CommunityEntryProvider held={currentView === 'gameViewer'}>
+      {/* The shared dialogs and the request router, above every view. */}
+      <DialogHost
+        view={currentView}
+        onWorldsRestored={() => { void refreshWorlds(); }}
+        introActive={introPace !== null}
+        introSeenAtLaunch={introSeenAtLaunch}
+      >
       <DevFixtureLoader onPicked={setInitialCharacters} />
       <LocalEngineManager bootHeld={introPace !== null} />
+      {/* Correct Text on a right-clicked or held catalog text, on every view. */}
+      <CorrectionPickHost />
       {/* Android only: elsewhere there is no hardware back button and the plugin has nothing to send.
           The DEV route mounts it anyway, so the exit prompt's copy is reachable without a phone. */}
       {(Capacitor.isNativePlatform() || (import.meta.env.DEV && devRoute?.modal === 'exitApp')) && (
@@ -209,22 +244,28 @@ function AppViews() {
         />
       )}
       {import.meta.env.DEV && devRoute?.probe === 'viewport' && <ViewportReadout />}
+      {import.meta.env.DEV && <UiLanguageDevRoute route={devRoute} />}
       {DevPaneRoutes && devRoute?.modal && <Suspense fallback={null}><DevPaneRoutes /></Suspense>}
       {/* One help window for every view, so it stays open with its state across a view swap. The welcome
           animation covers the screen and takes no input, so help stands down while it plays. */}
-      <Formaquestion suspended={currentView === 'mainMenu' && introPace !== null} />
+      {/* The help window also shows endpoint and prompt fields from Settings. It sits beside every screen, so a failed load hides it. */}
+      <LazyNamespaceGate namespaces={HELP_NAMESPACES} hideOnFailure>
+        <Formaquestion suspended={currentView === 'mainMenu' && introPace !== null} />
+      </LazyNamespaceGate>
       {/* Each view reports itself as the open screen. Its tabs and dialogs report from inside it. */}
+      {/* Outside the menu's Activity, so entry runs while its Character Customization screen hides the menu. */}
+      {currentView === 'mainMenu' && <WorldEntryFlow />}
       {currentView === 'mainMenu' && (
-        <SurfaceLayer id="mainMenu">
-          <MainMenu
-            onStartGame={handleStartGame}
-            onLoadSaveGame={handleLoadSaveGame}
-            onReplayIntro={() => setIntroPace('snap')}
-            introActive={introPace !== null}
-            introSeenAtLaunch={introSeenAtLaunch}
-            onLibraryReady={() => setLibraryReady(true)}
-          />
-        </SurfaceLayer>
+        <MenuScreens
+          menu={(
+            <SurfaceLayer id="mainMenu" screen>
+              <MainMenu
+                onLoadSaveGame={handleLoadSaveGame}
+                onReplayIntro={() => setIntroPace('snap')}
+              />
+            </SurfaceLayer>
+          )}
+        />
       )}
       {currentView === 'mainMenu' && introPace && (
         <SurfaceLayer id="intro">
@@ -232,38 +273,47 @@ function AppViews() {
         </SurfaceLayer>
       )}
       {currentView === 'gameViewer' && (
-        <SurfaceLayer id="gameViewer">
+        <SurfaceLayer id="gameViewer" screen>
           <GameplayProvider>
-            <GameViewer
-              initialTraits={selectedTraits}
-              initialOwnedTraits={initialOwnedTraits}
-              initialOptionValues={initialOptionValues}
-              initialCharacterData={initialCharacterData}
-              initialLocationId={initialLocationId}
-              initialDictionaries={initialDictionaries}
-              initialCharacters={initialCharacters}
-              initialPersona={initialPersona}
-              initialSaveId={initialSaveId}
-              onExitToMenu={handleExitToMenu}
-            />
+            <LazyNamespaceGate namespaces={['play']}>
+              <GameViewer
+                initialTraits={selectedTraits}
+                initialOwnedTraits={initialOwnedTraits}
+                initialOptionValues={initialOptionValues}
+                initialCharacterData={initialCharacterData}
+                initialLocationId={initialLocationId}
+                initialDictionaries={initialDictionaries}
+                initialCharacters={initialCharacters}
+                initialPersona={initialPersona}
+                initialSaveId={initialSaveId}
+                onExitToMenu={handleExitToMenu}
+              />
+            </LazyNamespaceGate>
           </GameplayProvider>
         </SurfaceLayer>
       )}
-    </>
+      </DialogHost>
+      </CommunityEntryProvider>
+      </ScreensProvider>
+      </WorldEntryProvider>
+    </AppOwners>
   );
 }
 
 function App() {
   const devRoute = useDevRoute();
   const showDesignSystem = import.meta.env.DEV && devRoute?.modal === 'designSystem';
+  const showModifierDisplay = import.meta.env.DEV && devRoute?.modal === 'modifierDisplay';
 
   // The reference stays outside app providers so it cannot start storage, account, or endpoint work.
-  if (showDesignSystem && DesignSystemShowcase) {
+  const DevPage = showModifierDisplay ? ModifierDisplayPrototype : showDesignSystem ? DesignSystemShowcase : null;
+  if (DevPage) {
     return (
       <ThemeProvider defaultTheme="system" storageKey="vite-ui-theme">
         <TooltipProvider>
-          <Suspense fallback={<main className="min-h-screen bg-background p-8 text-foreground">Loading design system…</main>}>
-            <DesignSystemShowcase />
+          {/* eslint-disable-next-line i18next/no-literal-string -- the fallback of a dev-only page */}
+          <Suspense fallback={<main className="min-h-screen bg-background p-8 text-foreground">Loading…</main>}>
+            <DevPage />
           </Suspense>
         </TooltipProvider>
       </ThemeProvider>
@@ -282,8 +332,8 @@ function App() {
       <TooltipProvider>
         <SettingsProvider>
           <GameDataProvider>
-            {/* Above the view switch: a playthrough's placeholder rolls are drawn in the enter-world flow,
-                which the main menu owns, and read again by the game view. */}
+            {/* Above the view switch: a playthrough's placeholder rolls are drawn in the enter-world flow
+                and read again by the game view. */}
             <PlaceholderSessionProvider>
               {/* One profile dialog for the whole app: names are clicked from inside other dialogs, and a
                   nested one would inherit their scroll lock and their width. */}
@@ -309,7 +359,13 @@ function App() {
                           answers to. A view swap never remounts it. */}
                       {COMMUNITY_ENABLED && <SignInHost />}
                       {HOSTED_AI_AVAILABLE && <RoadSceneHost />}
-                      <AppViews />
+                      {/* The one toast container and its dialog hosts, for every view. Before the views, so it
+                          is listening when their mount effects toast. */}
+                      <ThemedToastContainer />
+                      {/* Above the view switch: the libraries load and seed once per launch, whatever view shows. */}
+                      <LibraryStoreProvider>
+                        <AppViews />
+                      </LibraryStoreProvider>
                     </PrivacyPolicyProvider>
                   </AccountDeletionProvider>
                 </AgeGateProvider>

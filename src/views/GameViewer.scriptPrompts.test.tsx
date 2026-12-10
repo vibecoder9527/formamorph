@@ -159,6 +159,22 @@ describe('script prompts in play', () => {
     unmountView();
     expect(scriptPrompts.pending()).toEqual([]);
   });
+
+  it('stores nothing more when the game unmounts during the landing', async () => {
+    const failure = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const ask: Script = { id: 'ask', timing: 'after', code: 'player.confirm("Ring it?");' };
+    const { unmountView } = renderGameViewer({ ...world(), scripts: [ask] }, { inGameplay: <Probe /> });
+    stubEndpoint();
+
+    await send('I wait.');
+    await screen.findByRole('group', { name: 'Ring it?' });
+    const history = live().fullMessageHistory;
+    unmountView();
+    // The canceled run reports its failure, and the landing goes on from there.
+    await waitFor(() => expect(failure).toHaveBeenCalled());
+    await act(async () => { await new Promise((done) => setTimeout(done, 100)); });
+    expect(live().fullMessageHistory).toBe(history);
+  });
 });
 
 describe('script images in play', () => {
@@ -227,7 +243,8 @@ describe('script images in play', () => {
 
     it('keeps none of a stopped reply’s images (Q4)', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
-      renderGameViewer(outputWorld(), { inGameplay: <Probe /> });
+      // The image shows once the reveal has released its sentence; the crawl waits for the next one.
+      renderGameViewer(outputWorld(), { inGameplay: <Probe />, realRevealTiming: true });
       const reply = openSseReply([sseFrame({ content: 'The harbor is quiet. A gull lands. Rain' })]);
       stubNarration(reply.respond);
 

@@ -37,16 +37,16 @@ describe('the Traits tab and the editor selections', () => {
       { id: 'g-classes', name: 'Classes', parentId: 'g-blueprints', order: 0 },
     ],
     traits: [
-      { id: 't-paladin', name: 'Paladin', statChanges: [], groupId: 'g-classes' },
-      { id: 't-tamer', name: 'Beast Tamer', statChanges: [], groupId: 'g-blueprints', order: 1 },
+      { id: 't-paladin', name: 'Paladin', modifiers: [], groupId: 'g-classes' },
+      { id: 't-tamer', name: 'Beast Tamer', modifiers: [], groupId: 'g-blueprints', order: 1 },
       // One Bench finding: a pin naming a placeholder that doesn't exist.
-      { id: 't-oath', name: 'Hollow Oath', statChanges: [], order: 2, placeholderPins: [{ placeholderId: 'gone', value: 'ash' }] },
+      { id: 't-oath', name: 'Hollow Oath', modifiers: [], order: 2, placeholderPins: [{ placeholderId: 'gone', value: 'ash' }] },
     ],
     entities: [
       {
         id: 'ash', name: 'Ash', persona: true, playerDescription: 'A wolf.', aiDescription: 'A wolf.', locations: ['harbor'],
         traitGroups: [{ id: 'g-bond', name: 'Bond', parentId: null }],
-        traits: [{ id: 't-tamed', name: 'Tamed', groupId: 'g-bond', statChanges: [] }],
+        traits: [{ id: 't-tamed', name: 'Tamed', groupId: 'g-bond', modifiers: [] }],
       },
       {
         id: 'rook', name: 'Rook', playerDescription: 'A ranger.', aiDescription: 'A ranger.', locations: ['harbor'],
@@ -162,12 +162,11 @@ describe('the trait panel and the editor mode', () => {
     traits: [
       {
         id: 't1', name: 'Sedge-Born', playerDescription: 'Fen-raised.', aiDescription: 'Grew up in the fen.',
-        statChanges: [{ statId: 's1', value: 2, type: 'min' }],
-        statToggles: [{ statId: 's2', enabled: true }],
+        modifiers: [{ id: 'r0', kind: 'stat', statId: 's1', facet: 'min', amount: 2 }],
         placeholderPins: [{ placeholderId: 'p1', value: 'copper' }],
       },
       // A second trait in a group of its own, so the persistence case crosses a group boundary.
-      { id: 't2', name: 'Marsh-Wed', groupId: 'g1', statChanges: [] },
+      { id: 't2', name: 'Marsh-Wed', groupId: 'g1', modifiers: [] },
     ],
   } as Partial<World>);
 
@@ -175,13 +174,13 @@ describe('the trait panel and the editor mode', () => {
   const openTab = (name: RegExp) => fireEvent.mouseDown(screen.getByRole('tab', { name }));
 
   const FIELD_LABELS =
-    /^(Name|Player-Facing Description|AI-Facing Description|Requires|Stat Changes|Stat Availability|Placeholder Pins)$/;
+    /^(Name|Player-Facing Description|AI-Facing Description|Requires|Modifiers|Stat Availability|Placeholder Pins)$/;
 
-  /** Every field label the panel shows, in document order. The panel's own strip carries a Stats tab and a
+  /** Every field label the panel shows, in document order. The panel's own strip carries a Modifiers tab and a
    *  Details tab, so the match is taken from the panel body rather than the whole editor. */
   const panelLabels = () =>
     screen.getAllByText(FIELD_LABELS)
-      .filter((el) => !el.closest('[role="tablist"]'))
+      .filter((el) => !el.closest('[role="tablist"], [data-collapsing-measure]'))
       .map((el) => el.textContent);
 
   /** The trait panel's own strip. The editor's top-level strip carries a Stats tab of its own, so every read
@@ -210,13 +209,13 @@ describe('the trait panel and the editor mode', () => {
       openPanelTab('Pins');
 
       pickEditorMode('Simple');
-      expect(panelTabNames()).toEqual(['Details', 'Availability', 'Stats', 'Appearance']);
+      expect(panelTabNames()).toEqual(['Details', 'Availability', 'Modifiers', 'Appearance']);
       expect(panelTab('Details')).toHaveAttribute('aria-selected', 'true');
       expect(panelLabels()).toEqual(['Name', 'Player-Facing Description', 'AI-Facing Description']);
 
       // The switch wears the hidden-data marker, whose own label joins its accessible name.
       pickEditorMode('Advanced');
-      expect(panelTabNames()).toEqual(['Details', 'Availability', 'Stats', 'Appearance', 'Pins', 'Scripts']);
+      expect(panelTabNames()).toEqual(['Details', 'Availability', 'Modifiers', 'Appearance', 'Pins', 'Scripts']);
     });
   });
 });
@@ -229,11 +228,11 @@ describe('a requirement that opens an entity', () => {
     ],
     traitGroups: [{ id: 'g-class', name: 'Class', parentId: null, maxPicks: 1 }],
     traits: [
-      { id: 't-paladin', name: 'Paladin', groupId: 'g-class', statChanges: [] },
-      { id: 't-rogue', name: 'Rogue', groupId: 'g-class', statChanges: [] },
-      { id: 't-plate', name: 'Plate Armor', statChanges: [], requires: [{ all: [{ kind: 'trait', id: 't-paladin' }] }] },
-      { id: 't-loose', name: 'Lamp-Lit', statChanges: [] },
-      { id: 't-mark', name: 'Guild Mark', statChanges: [], requires: [{ all: [{ kind: 'trait', id: 'gone', name: 'Thief' }] }] },
+      { id: 't-paladin', name: 'Paladin', groupId: 'g-class', modifiers: [] },
+      { id: 't-rogue', name: 'Rogue', groupId: 'g-class', modifiers: [] },
+      { id: 't-plate', name: 'Plate Armor', modifiers: [], requires: [{ all: [{ kind: 'trait', id: 't-paladin' }] }] },
+      { id: 't-loose', name: 'Lamp-Lit', modifiers: [] },
+      { id: 't-mark', name: 'Guild Mark', modifiers: [], requires: [{ all: [{ kind: 'trait', id: 'gone', name: 'Thief' }] }] },
     ],
   } as Partial<World>);
 
@@ -294,14 +293,14 @@ describe('owned traits and the Entities tab', () => {
         id: 'ash', name: 'Ash', persona: true, playerDescription: 'A wolf.', aiDescription: 'A wolf.', locations: ['harbor'],
         traitGroups: [{ id: 'g-bond', name: 'Bond', parentId: null, maxPicks: 2 }],
         traits: [
-          { id: 't-tamed', name: 'Tamed', groupId: 'g-bond', statChanges: [] },
-          { id: 't-wild', name: 'Wild', groupId: 'g-bond', statChanges: [], requires: [{ all: [{ kind: 'trait', id: 't-paladin' }] }] },
+          { id: 't-tamed', name: 'Tamed', groupId: 'g-bond', modifiers: [] },
+          { id: 't-wild', name: 'Wild', groupId: 'g-bond', modifiers: [], requires: [{ all: [{ kind: 'trait', id: 't-paladin' }] }] },
         ],
       },
     ],
     traits: [
-      { id: 't-paladin', name: 'Paladin', statChanges: [] },
-      { id: 't-tamer', name: 'Beast Tamer', statChanges: [] },
+      { id: 't-paladin', name: 'Paladin', modifiers: [] },
+      { id: 't-tamer', name: 'Beast Tamer', modifiers: [] },
     ],
   } as Partial<World>);
 
@@ -331,12 +330,12 @@ describe('owned traits and the Entities tab', () => {
       openTab(/Entities/);
       fireEvent.click(screen.getAllByText('Odd Wick')[0]);
       fireEvent.mouseDown(entityFieldsTab('Traits'));
-      expect(screen.getByText(/Add a trait to give this entity a node on the/)).toBeInTheDocument();
+      expect(screen.getByText('Add a trait to describe this entity to the AI')).toBeInTheDocument();
 
       openEntityAddMenu('Odd Wick');
       fireEvent.click(screen.getByRole('button', { name: 'Add Trait to Odd Wick' }));
       const [added] = entity(ctx, 'wick').traits!;
-      expect(added).toMatchObject({ name: 'New Trait', statChanges: [], groupId: null });
+      expect(added).toMatchObject({ name: 'New Trait', modifiers: [], groupId: null });
 
       // The author stays in the entity: its panel is still up, with the new trait's details open.
       expect(screen.getByRole('tab', { name: /Entities/, selected: true })).toBeInTheDocument();
@@ -398,16 +397,19 @@ describe('owned traits and the Entities tab', () => {
   });
 
   describe('an owned trait\'s panel', () => {
-    it('names its owner at the top of Details, and has a Stats tab on a persona (Q10)', () => {
+    it('names its owner at the top of Details, and has a Modifiers tab on a persona (Q10)', () => {
       renderWorldEditorBench(WORLD, 'advanced');
       openTab(/Traits/);
       fireEvent.click(treeRow('Tamed')!);
       expect(screen.getByText(/^Owned by/)).toHaveTextContent('Owned by Ash');
+      const info = screen.getByRole('button', { name: 'More about Owned By' });
+      fireEvent.click(info);
       expect(screen.getByText("Describes this entity to the AI, and joins the player's traits when they play as it")).toBeInTheDocument();
+      fireEvent.click(info);
       const strip = screen.getByRole('tablist', { name: 'Trait Fields' });
-      expect(within(strip).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Details', 'Availability', 'Stats', 'Appearance', 'Pins', 'Scripts']);
+      expect(within(strip).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Details', 'Availability', 'Modifiers', 'Appearance', 'Pins', 'Scripts']);
       // Tamed names no player stat, so the persona note stays away.
-      fireEvent.mouseDown(within(strip).getByRole('tab', { name: 'Stats' }));
+      fireEvent.mouseDown(within(strip).getByRole('tab', { name: 'Modifiers' }));
       expect(screen.queryByText(/stat changes apply/i)).toBeNull();
 
       fireEvent.mouseDown(within(strip).getByRole('tab', { name: 'Details' }));

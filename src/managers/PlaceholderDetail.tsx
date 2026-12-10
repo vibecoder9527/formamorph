@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { usePlaceholderStore } from '@/contexts/PlaceholderStoreContext';
 import { useDevRoute } from '@/lib/devRouter';
 import { placeholderOwnerRef, type PlaceholderOwnerRef } from '@/lib/placeholderHomes';
 import { ownerIdOfNode } from '@/lib/placeholderScopes';
 import { placeholderSelection } from '@/lib/placeholderTree';
+import { removePlaceholderGroup } from '@/lib/placeholderGroups';
 import type { Placeholder } from '@/types';
 import { PLACEHOLDER_PANEL_TABS, type PlaceholderPanelTab } from '@/views/placeholderPanelTabs';
 import PlaceholderManager from './PlaceholderManager';
@@ -29,12 +31,14 @@ export interface PlaceholderDetailProps {
 }
 
 /** A copy whose blueprint the card doesn't carry: its values live in the blueprint, so there is nothing to edit. */
-const MissingBlueprintNotice = () => (
-  <Hint className="rounded-md border border-dashed px-2 py-1.5">
-    This copy&apos;s blueprint isn&apos;t in this card, so its values can&apos;t be shown. Add the entity to a world
-    that has the blueprint to edit the copy.
-  </Hint>
-);
+const MissingBlueprintNotice = () => {
+  const { t } = useTranslation('editor');
+  return (
+    <Hint className="rounded-md border border-dashed px-2 py-1.5">
+      {t(($) => $.editor.placeholderDetail.missingBlueprint)}
+    </Hint>
+  );
+};
 
 export interface PlaceholderDetailParts {
   /** The pane for the selection, or null when it resolves to nothing. */
@@ -55,7 +59,7 @@ export interface PlaceholderDetailParts {
 export function usePlaceholderDetail({
   selectedId, onSelect, onOpenOwner, ownerName, carriedBlueprints, tab: hostTab, onTabChange: onHostTabChange,
 }: PlaceholderDetailProps): PlaceholderDetailParts {
-  const { placeholders, lists, owners } = usePlaceholderStore();
+  const { placeholders, lists, setLists, owners } = usePlaceholderStore();
   const owner = useMemo(() => {
     const ownerId = selectedId && lists ? ownerIdOfNode(selectedId) : null;
     return ownerId && lists ? placeholderOwnerRef(lists, ownerId) ?? null : null;
@@ -75,7 +79,19 @@ export function usePlaceholderDetail({
     }
   }, [devSubtab]);
 
-  if (group) return { detail: <PlaceholderGroupManager key={group.id} group={group} />, footer: null, fills: false };
+  // A folder over shared rows: deleting it lifts what it holds to its parent.
+  const removeFolder = (id: string) => {
+    if (!lists || !setLists) return;
+    const next = removePlaceholderGroup(lists.placeholderGroups ?? [], lists.placeholders ?? [], id);
+    setLists({ placeholders: next.placeholders, entities: lists.entities ?? [], items: lists.items ?? [], dictionaries: lists.dictionaries ?? [], placeholderGroups: next.groups });
+  };
+  if (group) {
+    return {
+      detail: <PlaceholderGroupManager key={group.id} group={group} onDelete={() => removeFolder(group.id)} />,
+      footer: null,
+      fills: false,
+    };
+  }
   if (owner) {
     return {
       detail: <PlaceholderOwnerPanel owner={owner} placeholders={placeholders} onOpen={() => onOpenOwner?.(owner)} />,

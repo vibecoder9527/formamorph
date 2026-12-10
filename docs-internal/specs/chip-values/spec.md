@@ -1,6 +1,7 @@
 # Spec: Chip Values
 
-Status: ready-for-agent
+Status: done
+Status note: 2026-12-01, tickets 01–04, last change 9f3fae306. Closed without review or gates (user ruling 2026-12-01: close specs idle over a week).
 Spec session: Spec: Chip Values
 Workspace: `main`, no branch. Tickets run one at a time; each claims its files in its `Status:` line.
 
@@ -80,7 +81,7 @@ The live scene carries no lore. Lore activation is per turn inside the narration
 
 **What stays outside.** Per-turn tokens stay with the pass records in play and with the sample turn in preview. Settings-derived guidance chips stay in the narration prompt builder and the preview pool's derived layer. The world's own placeholder-chip values keep their merge in the caller. Request Anatomy is unchanged: it labels runs, it does not build values.
 
-**Naming.** The glossary terms are Chip Scene and Chip Values, added to CONTEXT.md on 2026-09-23. Code names follow them.
+**Naming.** The glossary terms are Chip Scene and Chip Values, added to GLOSSARY.md on 2026-09-23. Code names follow them.
 
 **Export shape.** None. No world, save, or settings field changes.
 

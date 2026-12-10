@@ -3,6 +3,8 @@
 // and nothing was listening. Clipboard entries come along because the same gap left the app with no
 // cut/copy/paste affordance outside the keyboard.
 
+const { shellT } = require('./shellLanguage.cjs');
+
 const MAX_SUGGESTIONS = 5;
 
 /**
@@ -19,10 +21,10 @@ function contextMenuTemplate(params, actions) {
         items.push({ label: suggestion, click: () => actions.replaceMisspelling(suggestion) });
       }
     } else {
-      items.push({ label: '沒有拼字建議', enabled: false });
+      items.push({ label: shellT(($) => $.shell.contextMenu.noSpellingSuggestions), enabled: false });
     }
     items.push({ type: 'separator' });
-    items.push({ label: '加入字典', click: () => actions.addToDictionary(misspelledWord) });
+    items.push({ label: shellT(($) => $.shell.contextMenu.addToDictionary), click: () => actions.addToDictionary(misspelledWord) });
     items.push({ type: 'separator' });
   }
 

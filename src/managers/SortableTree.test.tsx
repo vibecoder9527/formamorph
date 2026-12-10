@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { encodePlaceholderToken } from '@/lib/placeholders';
 import { phValues } from '@/test/placeholderValues';
+import { letDropClickGuardEnd } from '@/test/dropClickGuard';
 import type { Entity, EntityGroup, GameLocation, Placeholder, Trait } from '@/types';
 import { NO_ACTIVE } from '@/lib/traitGates';
 import { TraitStoreContext, type TraitStore } from '@/contexts/TraitStoreContext';
@@ -59,7 +60,7 @@ function EntityTreeHost() {
   const [entities, setEntities] = useState(NAMES.map((n) => entity(n, n)));
   world.entities = entities;
   world.rename = (id, name) => setEntities((prev) => prev.map((e) => (e.id === id ? { ...e, name } : e)));
-  return <EntityTree selectedId={null} onSelect={() => {}} />;
+  return <EntityTree onDuplicate={() => {}} selectedId={null} onSelect={() => {}} />;
 }
 
 const HAIR: Placeholder = { id: 'hair', name: 'Hair', values: phValues(['red']) };
@@ -70,7 +71,7 @@ function ChipEntityTreeHost() {
   world.placeholders = placeholders;
   world.entities = [entity('chipped', `${CHIP} Ada`), entity('plain', 'Bram'), entity('other', 'Cyn')];
   world.rename = (id, name) => setPlaceholders((prev) => prev.map((p) => (p.id === id ? { ...p, name } : p)));
-  return <EntityTree selectedId={null} onSelect={() => {}} />;
+  return <EntityTree onDuplicate={() => {}} selectedId={null} onSelect={() => {}} />;
 }
 
 function LocationTreeHost() {
@@ -85,7 +86,7 @@ const NO_GATES = { global: { traits: [], groups: [] }, owners: [], active: NO_AC
 const NO_TRAIT_GROUPS: never[] = [];
 
 function TraitTreeHost() {
-  const [traits, setTraits] = useState(NAMES.map((n) => ({ id: n, name: n, statChanges: [], groupId: null }) as unknown as Trait));
+  const [traits, setTraits] = useState(NAMES.map((n) => ({ id: n, name: n, modifiers: [], groupId: null }) as unknown as Trait));
   world.rename = (id, name) => setTraits((prev) => prev.map((t) => (t.id === id ? { ...t, name } : t)));
   const store = {
     traits, traitGroups: NO_TRAIT_GROUPS, entities: [], placeholders: NO_PLACEHOLDERS, stats: NO_STATS, gateInput: NO_GATES,
@@ -99,6 +100,8 @@ beforeEach(() => {
   world.groups = [];
   world.placeholders = NO_PLACEHOLDERS;
 });
+// File-wide, so no drag test can forget it.
+afterEach(letDropClickGuardEnd);
 
 describe('editing one entity in the entity tree', () => {
   it('redraws that row only', () => {
@@ -149,6 +152,110 @@ describe('editing one trait in the trait tree', () => {
   });
 });
 
+describe('an organizing group row', () => {
+  const GROUPS: EntityGroup[] = [
+    { id: 'town', name: 'Townsfolk', parentId: null, order: 0 },
+    { id: 'guard', name: 'Guards', parentId: 'town', order: 0 },
+    { id: 'empty', name: 'Strays', parentId: null, order: 1 },
+  ];
+  // Townsfolk holds Guards and Ada directly; Bram sits one level further down.
+  const MEMBERS = [
+    { ...entity('ada', 'Ada'), groupId: 'town' }, { ...entity('bram', 'Bram'), groupId: 'guard' }, entity('cyn', 'Cyn'),
+  ] as Entity[];
+
+  const onSelect = vi.fn();
+  function Host({ initial = MEMBERS }: { initial?: Entity[] }) {
+    const [entities, setEntities] = useState(initial);
+    const [selectedId, setSelectedId] = useState<string | null>(null);
+    world.entities = entities;
+    world.groups = GROUPS;
+    world.rename = (id, groupId) => setEntities((prev) => prev.map((e) => (e.id === id ? { ...e, groupId } : e)));
+    return <EntityTree onDuplicate={() => {}} selectedId={selectedId} onSelect={(id) => { onSelect(id); setSelectedId(id); }} />;
+  }
+  const row = (name: string) => screen.getByText(name).closest<HTMLElement>('div.cursor-pointer')!;
+
+  beforeEach(() => onSelect.mockClear());
+
+  it('reads muted at full opacity, beside a leaf row that does not', () => {
+    render(<Host />);
+    expect(row('Townsfolk')).toHaveClass('text-muted-foreground');
+    expect(row('Townsfolk').style.opacity).toBe('1');
+    expect(row('Ada')).not.toHaveClass('text-muted-foreground');
+  });
+
+  it('stands short, selected or not, while a leaf keeps the full row', async () => {
+    const user = userEvent.setup();
+    render(<Host />);
+    expect(row('Townsfolk')).not.toHaveClass('min-h-14');
+    expect(row('Ada')).toHaveClass('min-h-14');
+    await user.click(screen.getByText('Townsfolk'));
+    expect(row('Townsfolk')).not.toHaveClass('min-h-14');
+  });
+
+  it('draws a rule between the label and the count, which follows the selected foreground', async () => {
+    const user = userEvent.setup();
+    render(<Host />);
+    const rule = () => row('Townsfolk').querySelector('[data-row-rule]')!;
+    expect(rule().previousElementSibling).toHaveTextContent('Townsfolk');
+    expect(rule().nextElementSibling).toHaveTextContent('2');
+    expect(rule()).toHaveClass('bg-border');
+    expect(screen.getByText('Townsfolk')).not.toHaveClass('flex-grow');
+    expect(row('Ada').querySelector('[data-row-rule]')).toBeNull();
+    await user.click(screen.getByText('Townsfolk'));
+    expect(rule()).toHaveClass('bg-primary-foreground/50');
+  });
+
+  it('shows an open folder while unfolded and a closed one while folded', async () => {
+    const user = userEvent.setup();
+    render(<Host />);
+    const folder = () => row('Townsfolk').querySelector('svg.lucide-folder, svg.lucide-folder-open')!;
+    expect(folder()).toHaveClass('lucide-folder-open');
+    await user.click(within(row('Townsfolk')).getByRole('button', { name: 'Collapse group' }));
+    expect(folder()).toHaveClass('lucide-folder');
+    await user.click(within(row('Townsfolk')).getByRole('button', { name: 'Expand group' }));
+    expect(folder()).toHaveClass('lucide-folder-open');
+  });
+
+  it('offers no Duplicate or Delete, which a leaf row keeps', () => {
+    render(<Host />);
+    expect(within(row('Townsfolk')).queryByRole('button', { name: /Duplicate|Delete/ })).toBeNull();
+    expect(within(row('Ada')).getByRole('button', { name: 'Duplicate' })).toBeInTheDocument();
+    expect(within(row('Ada')).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+  });
+
+  it('counts its direct children, groups and records together, and shows nothing at zero', () => {
+    render(<Host />);
+    expect(row('Townsfolk').textContent).toBe('Townsfolk2');
+    expect(row('Guards').textContent).toBe('Guards1');
+    expect(row('Strays').textContent).toBe('Strays');
+  });
+
+  it('recounts when a record moves into the group', () => {
+    render(<Host />);
+    act(() => world.rename?.('cyn', 'town'));
+    expect(row('Townsfolk').textContent).toBe('Townsfolk3');
+  });
+
+  it('keeps its count while folded, and folds without selecting', async () => {
+    const user = userEvent.setup();
+    render(<Host />);
+    await user.click(within(row('Townsfolk')).getByRole('button', { name: 'Collapse group' }));
+    expect(screen.queryByText('Ada')).toBeNull();
+    expect(row('Townsfolk').textContent).toBe('Townsfolk2');
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('selects on click and takes the normal selected style', async () => {
+    const user = userEvent.setup();
+    render(<Host />);
+    await user.click(screen.getByText('Townsfolk'));
+    expect(onSelect).toHaveBeenCalledWith('town');
+    expect(row('Townsfolk')).toHaveAttribute('data-editor-row-selected');
+    expect(row('Townsfolk')).toHaveClass('bg-primary', 'text-primary-foreground');
+    expect(row('Townsfolk')).not.toHaveClass('text-muted-foreground');
+  });
+});
+
 describe('a drag move in the tree', () => {
   type Node = { id: string; depth: number };
   const nodes: Node[] = NAMES.map((id) => ({ id, depth: 0 }));
@@ -187,6 +294,7 @@ describe('a drag move in the tree', () => {
     expect(calls.project).toBeGreaterThan(afterStart.project);
     expect(calls.visible).toBe(afterStart.visible);
     expect(calls.rowSpec).toBe(afterStart.rowSpec);
+    await user.pointer({ keys: '[/MouseLeft]' });
   });
 
   it('indents the dragged row when the pointer moves a full step', async () => {
@@ -201,6 +309,155 @@ describe('a drag move in the tree', () => {
     ]);
 
     expect(row?.style.paddingLeft).toBe(`${8 + 2 * 24}px`);
+    await user.pointer({ keys: '[/MouseLeft]' });
+  });
+});
+
+describe('group guides', () => {
+  type Node = { id: string; depth: number };
+  const nodes: Node[] = [
+    { id: 'Arms', depth: 0 }, { id: 'Sword', depth: 1 }, { id: 'Bows', depth: 1 }, { id: 'Longbow', depth: 2 }, { id: 'Lantern', depth: 0 },
+  ];
+
+  function Host() {
+    const [selected, setSelected] = useState<string | null>(null);
+    const adapter: SortableTreeAdapter<Node> = {
+      visibleDeps: [],
+      rowDeps: [],
+      placeholders: [],
+      getVisible: () => nodes.map((n) => ({ ...n })),
+      projectDepth: () => null,
+      onDrop: () => {},
+      rowSpec: (node) => ({ lead: 'none', label: node.id }),
+    };
+    return <SortableTree adapter={adapter} selectedId={selected} onSelect={setSelected} />;
+  }
+
+  const rowOf = (name: string) => screen.getByText(name).closest<HTMLElement>('div.cursor-pointer')!;
+  const guidesOf = (name: string) => [...rowOf(name).querySelectorAll('[data-tree-guide]')].map((g) => g.getAttribute('data-tree-guide'));
+
+  it('runs a guide beside every row of a group and ends it on the group’s last row', () => {
+    render(<Host />);
+    expect(guidesOf('Arms')).toEqual([]);
+    expect(guidesOf('Sword')).toEqual(['line']);
+    // Bows still has Longbow below it inside Arms.
+    expect(guidesOf('Bows')).toEqual(['line']);
+    // Longbow closes both Bows and Arms.
+    expect(guidesOf('Longbow')).toEqual(['end', 'end']);
+    expect(guidesOf('Lantern')).toEqual([]);
+  });
+
+  it('fills a selected nested row from its own indent, clear of the guides', async () => {
+    const user = userEvent.setup();
+    render(<Host />);
+    await user.click(screen.getByText('Longbow'));
+    const row = rowOf('Longbow');
+    expect(row).toHaveAttribute('data-editor-row-selected');
+    expect(row.className).not.toContain('bg-primary');
+    const fill = row.querySelector<HTMLElement>('[data-row-fill]');
+    expect(fill?.className).toContain('bg-primary');
+    expect(fill?.style.left).toBe(`${2 * 24}px`);
+  });
+
+  it('fills a selected top-level row across its full width', async () => {
+    const user = userEvent.setup();
+    render(<Host />);
+    await user.click(screen.getByText('Lantern'));
+    const row = rowOf('Lantern');
+    expect(row.className).toContain('bg-primary');
+    expect(row.querySelector('[data-row-fill]')).toBeNull();
+  });
+});
+
+describe('a click in the test after a drop', () => {
+  // Runs in order: the second test's click meets the first test's stopper unless the file-wide guard waits it out.
+  type Node = { id: string; depth: number };
+  const nodes: Node[] = NAMES.map((id) => ({ id, depth: 0 }));
+
+  function Host() {
+    const [selected, setSelected] = useState<string | null>(null);
+    const adapter: SortableTreeAdapter<Node> = {
+      visibleDeps: [],
+      rowDeps: [],
+      placeholders: [],
+      getVisible: () => nodes.map((n) => ({ ...n })),
+      projectDepth: () => null,
+      onDrop: () => {},
+      rowSpec: (node) => ({ lead: 'none', label: node.id }),
+    };
+    return <SortableTree adapter={adapter} selectedId={selected} onSelect={setSelected} />;
+  }
+
+  it('ends a drag on a row', async () => {
+    const user = userEvent.setup();
+    render(<Host />);
+    const grip = screen.getAllByRole('button', { name: 'Drag to reorder or nest' })[1];
+    const row = grip.closest<HTMLElement>('div.cursor-pointer');
+    await user.pointer([
+      { keys: '[MouseLeft>]', target: grip, coords: { clientX: 0, clientY: 0 } },
+      { coords: { clientX: 0, clientY: 20 } },
+    ]);
+    expect(row?.style.opacity).toBe('0.5');
+    await user.pointer({ keys: '[/MouseLeft]' });
+    expect(row?.style.opacity).toBe('1');
+  });
+
+  it('selects the clicked row', async () => {
+    const user = userEvent.setup();
+    render(<Host />);
+    await user.click(screen.getByText(NAMES[0]));
+    expect(screen.getByText(NAMES[0]).closest('div.cursor-pointer')).toHaveAttribute('data-editor-row-selected');
+  });
+});
+
+describe('a gripless tree', () => {
+  type Node = { id: string; depth: number };
+  const GROUPS = new Set(['Arms', 'Bows']);
+  const nodes: Node[] = [
+    { id: 'Arms', depth: 0 }, { id: 'Sword', depth: 1 }, { id: 'Bows', depth: 1 }, { id: 'Longbow', depth: 2 }, { id: 'Lantern', depth: 0 },
+  ];
+
+  function Host({ gripless }: { gripless?: 'groups' | 'all' }) {
+    const adapter: SortableTreeAdapter<Node> = {
+      visibleDeps: [],
+      rowDeps: [],
+      placeholders: [],
+      getVisible: () => nodes.map((n) => ({ ...n })),
+      projectDepth: () => null,
+      onDrop: () => {},
+      gripless,
+      rowSpec: (node) => (GROUPS.has(node.id)
+        ? { lead: 'chevron', collapseLabels: [`Expand ${node.id}`, `Collapse ${node.id}`], label: node.id }
+        : { lead: 'none', label: node.id }),
+    };
+    return <SortableTree adapter={adapter} selectedId={null} onSelect={() => {}} />;
+  }
+
+  const rowOf = (name: string) => screen.getByText(name).closest<HTMLElement>('div.cursor-pointer')!;
+  /** 'grip', 'slot' (reserved, empty) or 'none'. */
+  const gripOf = (name: string) => {
+    const row = rowOf(name);
+    if (row.querySelector('svg.lucide-grip-vertical')) return 'grip';
+    return row.querySelector(':scope > span.w-6') ? 'slot' : 'none';
+  };
+  const guideLefts = (name: string) => [...rowOf(name).querySelectorAll<HTMLElement>('[data-tree-guide]')].map((g) => g.style.left);
+
+  it('gives every row a grip by default, its guides under the parent grips', () => {
+    render(<Host />);
+    expect(['Arms', 'Sword', 'Bows', 'Longbow', 'Lantern'].map(gripOf)).toEqual(['grip', 'grip', 'grip', 'grip', 'grip']);
+    expect(guideLefts('Longbow')).toEqual(['20px', '44px']);
+  });
+
+  it("with 'groups', leaves group rows no grip slot and puts the guides under their chevrons", () => {
+    render(<Host gripless="groups" />);
+    expect(['Arms', 'Sword', 'Bows', 'Longbow', 'Lantern'].map(gripOf)).toEqual(['none', 'grip', 'none', 'grip', 'grip']);
+    expect(guideLefts('Longbow')).toEqual(['16px', '40px']);
+  });
+
+  it("with 'all', leaves no row a grip or a grip slot", () => {
+    render(<Host gripless="all" />);
+    expect(['Arms', 'Sword', 'Bows', 'Longbow', 'Lantern'].map(gripOf)).toEqual(['none', 'none', 'none', 'none', 'none']);
+    expect(guideLefts('Sword')).toEqual(['16px']);
   });
 });
 
@@ -230,7 +487,7 @@ describe('a long tree', () => {
 
   function LongTree({ scrolls = true, selectedId = null }: { scrolls?: boolean; selectedId?: string | null }) {
     world.entities = names.map((n) => entity(n, n));
-    const tree = <EntityTree selectedId={selectedId} onSelect={() => {}} />;
+    const tree = <EntityTree onDuplicate={() => {}} selectedId={selectedId} onSelect={() => {}} />;
     return scrolls ? <ScrollArea style={{ height: 600 }}>{tree}</ScrollArea> : tree;
   }
 
@@ -288,7 +545,7 @@ describe('a long tree', () => {
       ...Array.from({ length: 195 }, (_, i) => entity(`top-${i}`, `Top ${i}`)),
     ];
     world.groups = [{ id: 'g', name: 'Group', parentId: null, order: -1 }];
-    render(<ScrollArea style={{ height: 600 }}><EntityTree selectedId={null} onSelect={() => {}} /></ScrollArea>);
+    render(<ScrollArea style={{ height: 600 }}><EntityTree onDuplicate={() => {}} selectedId={null} onSelect={() => {}} /></ScrollArea>);
     const chevron = screen.getByRole('button', { name: 'Collapse group' });
     chevron.focus();
 

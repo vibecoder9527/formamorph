@@ -3,6 +3,10 @@ import { vrmDisplayName } from './worldVrmStore';
 import { customPersonaEntity } from './blueprints';
 import { DEFAULT_AVATAR_ID, LEGACY_DEFAULT_AVATAR_ID, LEGACY_DEFAULT_AVATAR_SENTINEL } from './defaultAvatar';
 import type { CharacterData, ChosenVrm, Entity, VrmPick, WorldOverview, WorldVrmStore } from '@/types';
+import { fixedEnglish } from '@/lib/fixedEnglish';
+
+/** A migration writes the same name in every UI Language, on the page and in the JSON file worker. */
+const LEGACY_VRM_NAME = fixedEnglish('Avatar');
 
 // Worlds and saves from before per-entity Avatars: the old 3D Player Avatar flag and world Avatar become a
 // store entry and a hidden fallback, and a save's old player model becomes its chosen Avatar.
@@ -28,7 +32,7 @@ export function migrateLegacyPlayerAvatar(world: Record<string, unknown>): void 
     const name = (oldVrm as { name?: unknown }).name;
     if (typeof name === 'string' && name) file.name = name;
     const store = (overview.vrmStore && typeof overview.vrmStore === 'object' ? overview.vrmStore : {}) as WorldVrmStore;
-    overview.vrmStore = { ...store, [LEGACY_VRM_ID]: { name: vrmDisplayName(file.name), file } };
+    overview.vrmStore = { ...store, [LEGACY_VRM_ID]: { name: vrmDisplayName(file.name, LEGACY_VRM_NAME), file } };
   }
   if (overview.use3DModel === true) {
     const fallback: VrmPick = file ? { kind: 'world', id: LEGACY_VRM_ID } : { kind: 'default' };
@@ -78,7 +82,9 @@ export const defaultCharacterData: CharacterData = {
   currentHairStyle: '',
   hairLength: 0,
   hairTypes: {
+    // eslint-disable-next-line i18next/no-literal-string -- VRM shape key name, not text
     ponytail: { shapekey: 'Hair', canChangeLength: true },
+    // eslint-disable-next-line i18next/no-literal-string -- VRM shape key name, not text
     bobcut: { shapekey: 'Hair001', canChangeLength: false },
   },
   chosenVrm: null,

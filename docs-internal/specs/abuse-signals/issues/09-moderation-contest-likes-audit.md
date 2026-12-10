@@ -1,6 +1,6 @@
 # 09 — Moderation: the contest likes audit
 
-Status: ready-for-human
+Status: done
 Type: task
 Blocked by: 08
 Spec: ../spec.md (Implementation Decisions › Moderation surfaces › Likes audit; User Stories 27–29, 31)
@@ -74,5 +74,5 @@ Two notes for review:
   new color entered the component.
 
 Named, not fixed: the parent spec's Further Notes asks for **Signal**, **Browser Family**, **Linked
-Accounts**, **Privacy Policy**, **Grace Period** and **Erasure** in the domain doc. `CONTEXT.md` defines
+Accounts**, **Privacy Policy**, **Grace Period** and **Erasure** in the domain doc. `GLOSSARY.md` defines
 none of the six, and tickets 02–08 did not add them either. That is spec-level work, not this ticket's.

@@ -5,12 +5,14 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { UnsavedChangesDialog } from '@/components/UnsavedChangesDialog';
-import { DEFAULT_MASCOT_RIG, type MascotImageRef } from '@/lib/formaquestion/mascot';
+import { defaultMascotRig, type MascotImageRef } from '@/lib/formaquestion/mascot';
 import { buildMascotCardData } from '@/lib/formaquestion/mascotCard';
 import { DEFAULT_MASCOT_ID, supporterMascotId, type MascotPresetStore } from '@/lib/formaquestion/mascotPresets';
 import { previewMascot } from '@/lib/formaquestion/mascotSelection';
 import { supporterMascotFromContent } from '@/lib/formaquestion/supporterMascot';
 import { toastError } from '@/lib/linkToast';
+import { requestClientUpdate } from '@/components/modals/UpdateRequiredDialog';
+import { NewerContentError, READABLE_FORMATS } from '@/lib/contentFormat';
 import type { ScrambledLayer, SupporterContentSnapshot } from '@/lib/supporterContent';
 import { recordLayerCopies } from '@/test/supporterLayers';
 import { MascotTab } from './FormaquestionMascotTab';
@@ -60,9 +62,10 @@ vi.mock('./supporterMascots', async () => {
   };
 });
 vi.mock('./useSupporterMascotListings', () => ({ useSupporterMascotListings: () => fake.listings }));
+vi.mock('@/components/modals/UpdateRequiredDialog', () => ({ requestClientUpdate: vi.fn() }));
 vi.mock('@/lib/linkToast', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/linkToast')>()), toastError: vi.fn() }));
 
-const card = buildMascotCardData('Nova', DEFAULT_MASCOT_RIG, (ref) => `data:image/png;base64,${btoa(ref.kind === 'bundled' ? `nova-${ref.name}` : 'x')}`, '3.0.1');
+const card = buildMascotCardData('Nova', defaultMascotRig(), (ref) => `data:image/png;base64,${btoa(ref.kind === 'bundled' ? `nova-${ref.name}` : 'x')}`, '3.0.1');
 const content = { ...card, images: card.images.map((dataUrl, seed): ScrambledLayer => ({ dataUrl, seed, version: 1, sourceWidth: 888, sourceHeight: 1184 })) };
 const nova = supporterMascotFromContent({ listingId: 'nova', revision: 1, accountId: 'account-1' }, content);
 const LISTING: SupporterMascotListing = { id: 'nova', name: 'Nova', thumbnailUrl: 'https://api.example/thumbnails/nova.webp' };
@@ -117,6 +120,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.mocked(toastError).mockClear();
+  vi.mocked(requestClientUpdate).mockClear();
   openListing.mockClear();
 });
 
@@ -247,6 +251,58 @@ describe('a locked Supporter Mascot in the Mascot tab', () => {
     await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.any(Error), "Couldn't install this Supporter Mascot."));
     expect(presetSelect()).toHaveTextContent('Morphie');
     expect(presetSelect()).toBeEnabled();
+    expect(currentHelpSettings().mascotPresets.mascots).toEqual([]);
+  });
+});
+
+describe('a Supporter Mascot in a newer format in the Mascot tab', () => {
+  const NEWER = READABLE_FORMATS.mascot + 1;
+  const newerMascots = [{ id: 'nova', format: NEWER }];
+  const dialog = { feature: 'This mascot card', minVersion: '' };
+
+  it('shows the held mascot as needing an update, keeps it selected, and raises no dialog until Update', async () => {
+    fake.served.set('nova', content);
+    fake.snapshot = { status: 'ready', qualifies: true, entitled: [{ id: 'nova', kind: 'mascot', revision: 2 }], installed: [{ id: 'nova', kind: 'mascot', revision: 1 }] };
+    mountWith({ activeId: nova.id, mascots: [nova] });
+    expect(screen.queryByRole('button', { name: 'Update' })).toBeNull();
+
+    act(() => publish({ newerMascots }));
+
+    expect(screen.getByText('Nova: Update Required')).toBeInTheDocument();
+    expect(presetSelect()).toHaveTextContent('Nova');
+    expect(requestClientUpdate).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Update' }));
+    expect(requestClientUpdate).toHaveBeenCalledWith(dialog);
+  });
+
+  it('names a mascot it never installed by its listing', () => {
+    fake.listings = [LISTING];
+    fake.snapshot = { ...fake.snapshot, newerMascots };
+    mountWith();
+
+    expect(screen.getByText('Nova: Update Required')).toBeInTheDocument();
+  });
+
+  it('names the listing release in the line and the dialog when the refusal names none', async () => {
+    fake.listings = [{ ...LISTING, minVersion: '3.12.0' }];
+    fake.snapshot = { ...fake.snapshot, newerMascots };
+    mountWith();
+
+    expect(screen.getByText('Nova: Requires 3.12.0')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Update' }));
+    expect(requestClientUpdate).toHaveBeenCalledWith({ ...dialog, minVersion: '3.12.0' });
+  });
+
+  it('raises the Update Required dialog, not a failure toast, when a picked install is refused', async () => {
+    fake.listings = [LISTING];
+    fake.snapshot = { status: 'ready', qualifies: true, entitled: [{ id: 'nova', kind: 'mascot', revision: 1 }], installed: [] };
+    fake.install.mockRejectedValue(new NewerContentError('mascot', NEWER));
+    mountWith();
+
+    await pick('Nova Supporter Mascot (Locked)');
+
+    await waitFor(() => expect(requestClientUpdate).toHaveBeenCalledWith(dialog));
+    expect(toastError).not.toHaveBeenCalled();
     expect(currentHelpSettings().mascotPresets.mascots).toEqual([]);
   });
 });

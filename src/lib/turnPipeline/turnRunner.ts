@@ -8,6 +8,7 @@ import type {
 } from './turnPlan';
 import { classifyTurnError, type TurnErrorKind } from './turnErrors';
 import { withImageParts } from '@/lib/aiRequest/imageParts';
+import type { OverWindow } from '@/lib/hostedAi/hostedPromptCount';
 
 /**
  * The Turn Pipeline's runner: it executes one {@link TurnPlan} — the up-front router, the planning stages,
@@ -95,7 +96,7 @@ export interface TurnRunnerInput {
 }
 
 /** Stage order. Every turn walks all five; a stage with no due passes simply dispatches nothing. */
-const STAGES: TurnStage[] = ['preNarration', 'planning', 'narration', 'narratedMove', 'postNarration'];
+const stages: TurnStage[] = ['preNarration', 'planning', 'narration', 'narratedMove', 'postNarration'];
 
 /** One request to send: the pass that owns it, the subject it is about, and the built payload. */
 interface PlannedRequest {
@@ -147,10 +148,16 @@ export async function runTurn(input: TurnRunnerInput): Promise<TurnResult> {
   };
 
   /** A built request with the turn's images on its last user message, for a pass the plan gives them to. */
-  const withAttachments = (pass: TurnPassRecord, request: TurnPassRequest): TurnPassRequest =>
-    plan.attachmentPasses.includes(pass.id)
-      ? { ...request, messages: withImageParts(request.messages, plan.attachments) }
-      : request;
+  const withAttachments = (pass: TurnPassRecord, request: TurnPassRequest): TurnPassRequest => {
+    if (!plan.attachmentPasses.includes(pass.id)) return request;
+    const { fit } = request;
+    return {
+      ...request,
+      messages: withImageParts(request.messages, plan.attachments),
+      // A rebuilt request carries the images too.
+      ...(fit && { fit: (over: OverWindow) => { const next = fit(over); return next && { ...next, messages: withImageParts(next.messages, plan.attachments) }; } }),
+    };
+  };
 
   const send = (planned: PlannedRequest): Promise<string> => {
     const answer = request(planned.request, { signal });
@@ -198,7 +205,7 @@ export async function runTurn(input: TurnRunnerInput): Promise<TurnResult> {
   });
 
   try {
-    for (const stage of STAGES) {
+    for (const stage of stages) {
       if (signal.aborted) return { status: 'aborted', run: run() };
       await applyAdvance({ at: 'stage', stage });
       if (stage === 'narration' && plan.writtenNarration !== null) {

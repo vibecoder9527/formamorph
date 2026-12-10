@@ -14,16 +14,16 @@ vi.mock('../services/WorldStorageService', () => ({
 const newcomer: Entity = {
   id: 'cp', name: 'Newcomer', customPersona: true,
   traitLinks: [{ id: 'l1', originalId: 'paladin', kind: 'trait', originalName: 'Paladin', groupId: null }],
-  traits: [{ id: 'scar', name: 'Scar', statChanges: [] }],
+  traits: [{ id: 'scar', name: 'Scar', modifiers: [] }],
   placeholders: [{ id: 'home', name: 'Home', values: [] }],
 };
-const ash: Entity = { id: 'ash', name: 'Ash', traits: [{ id: 'pack', name: 'Pack', statChanges: [] }] };
+const ash: Entity = { id: 'ash', name: 'Ash', traits: [{ id: 'pack', name: 'Pack', modifiers: [] }] };
 
 const world = (entities: Entity[]) => ({
   id: 'w',
   worldOverview: { name: 'w', description: '', author: '', thumbnail: null, bgm: null, systemPrompt: '', tags: [] },
   stats: [], locations: [], entities, statUpdates: [],
-  traits: [{ id: 'paladin', name: 'Paladin', statChanges: [], groupId: 'blueprints' }],
+  traits: [{ id: 'paladin', name: 'Paladin', modifiers: [], groupId: 'blueprints' }],
   traitGroups: [{ id: 'blueprints', name: 'Blueprints', parentId: null, system: 'blueprints' }],
 } as unknown as World);
 
@@ -51,7 +51,7 @@ describe('deleting an entity', () => {
     await user.click(screen.getByRole('button', { name: 'Delete Newcomer' }));
     const dialog = screen.getByRole('alertdialog');
     expect(dialog).toHaveTextContent('Delete Newcomer?');
-    expect(dialog).toHaveTextContent('This also deletes its 1 link, 1 trait and 1 placeholder.');
+    expect(dialog).toHaveTextContent('This also deletes its 1 link, 1 trait, and 1 placeholder.');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Delete Newcomer' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Delete Newcomer' }));

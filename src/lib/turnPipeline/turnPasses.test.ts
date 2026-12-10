@@ -449,6 +449,55 @@ describe('turn pass requests', () => {
       });
     });
 
+    describe("the player's Effects", () => {
+      const playerEffects = '- Fire Tonic (3 hours left): Warms the blood.\n- Poisoned: Venom works through the blood.';
+
+      it('ends the request with the Effects line and the player’s Effects, with thinking off', () => {
+        expect(lastMessage('narration', { playerEffects }, {}, { thinkingMode: 'off' })).toBe(`Player: I read the notices.\n\nEFFECTS\n${playerEffects}`);
+      });
+
+      it('follows the told panel actions', () => {
+        const told: TurnPlanInput['toldActions'] = [{ facts: { kind: 'use', item: { key: 'potion', name: 'Healing Potion' }, instanceId: 'c1' }, count: 1 }];
+        expect(lastMessage('narration', { playerEffects }, { toldActions: told }, { thinkingMode: 'off' }))
+          .toBe(`Player: I read the notices.\n\nACTION LIST\n- Used Healing Potion\n\nEFFECTS\n${playerEffects}`);
+      });
+
+      it('adds nothing when the player holds none, or with thinking on', () => {
+        expect(lastMessage('narration', { playerEffects: '' }, {}, { thinkingMode: 'off' })).toBe('Player: I read the notices.');
+        expect(lastMessage('narration', {}, {}, { thinkingMode: 'off' })).toBe('Player: I read the notices.');
+        for (const mode of ['precall', 'inline', 'staged'] as const) {
+          const message = lastMessage('narration', { playerEffects }, {}, { thinkingMode: mode });
+          expect([mode, message.includes('EFFECTS'), message.includes('Fire Tonic')]).toEqual([mode, false, false]);
+        }
+      });
+
+      it('sends the lines alone under a blank Effects line', () => {
+        expect(lastMessage('narration', { playerEffects }, { prompts: { ...TEST_PROMPTS, effects: ' ' } }, { thinkingMode: 'off' }))
+          .toBe(`Player: I read the notices.\n\n${playerEffects}`);
+      });
+
+      it('reaches no other pass', () => {
+        const subject = { name: 'Bram', entity: BRAM, moves: [], moveClock: 0 };
+        for (const record of TURN_PASSES) {
+          if (record.id === 'narration') continue;
+          const subjects = { entityLocationAuto: [subject], entityLocationSuggest: [subject] };
+          const request = record.buildRequest(input({ weather: RAIN_WEATHER }, { thinkingMode: 'off' }), material({ subject, subjects, playerEffects }));
+          const text = [request.systemPrompt, ...request.messages.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))].join('\n');
+          expect([record.id, text.includes('Fire Tonic')]).toEqual([record.id, false]);
+        }
+      });
+
+      it('marks the Effects line as its own editor and the lines as assembled context', () => {
+        const request = build('narration', { playerEffects }, {}, { thinkingMode: 'off' });
+        const content = request.messages[request.messages.length - 1].content as string;
+        const runs = request.anatomy!.messages[request.messages.length - 1];
+        expect(runsTile(content, runs)).toBe(true);
+        const textOf = (label: string) => runs.filter((r) => (r.source ?? r.contextLabel) === label).map((r) => content.slice(r.start, r.end));
+        expect(textOf('effects')).toEqual(['EFFECTS\n']);
+        expect(textOf('held-effects')).toEqual([playerEffects]);
+      });
+    });
+
     it('rides the inline think directive in inline mode only', () => {
       expect(lastMessage('narration', {}, {}, { thinkingMode: 'inline' })).toBe(
         `I read the notices.${INLINE_THINKING_DIRECTIVE}`,
@@ -535,6 +584,33 @@ describe('turn pass requests', () => {
       );
       expect(lastMessage('thinking')).toMatch(/^What just happened:/);
       expect(build('thinking').maxTokens).toBe(TURN_PASS_CAPS.thinking);
+    });
+
+    describe('on the opening turn', () => {
+      const opening = { isGameStarted: false };
+      const openingTurn = { action: 'Begin at the dock.', effectiveAction: 'START GAME', lastStory: '' };
+      const subject = { subject: { name: 'Bram', stance: 'at the stern', entity: BRAM } };
+
+      it('plans from the cue the story opens on, in every planning pass', () => {
+        expect(lastMessage('thinking', openingTurn, opening)).toContain("The player's next action: Begin at the dock.");
+        expect(lastMessage('director', openingTurn, opening)).toBe('Last: N/A | Now: Begin at the dock.');
+        expect(lastMessage('character', { ...openingTurn, ...subject }, opening)).toContain('Begin at the dock.');
+        expect(lastMessage('storyboard', openingTurn, opening)).toContain('Begin at the dock.');
+        for (const id of ['thinking', 'director', 'character', 'storyboard'] as const) {
+          expect(lastMessage(id, { ...openingTurn, ...subject }, opening)).not.toContain('START GAME');
+        }
+      });
+
+      it('maps the legacy sentinel to the world’s own cue for the planner', () => {
+        const worldCue = 'You wake in the reed-beds with the tide already climbing.';
+        const legacy = { ...openingTurn, action: 'START GAME' };
+        expect(lastMessage('thinking', legacy, { ...opening, prompts: { ...TEST_PROMPTS, openingCue: worldCue } }))
+          .toContain(`The player's next action: ${worldCue}`);
+      });
+
+      it('leaves the passes after the narration on the stand-in', () => {
+        expect(build('choices', openingTurn, opening).messages[0].content).toContain('Choices: START GAME |');
+      });
     });
 
   });
@@ -1113,7 +1189,7 @@ describe('Strip Links And Images at the request', () => {
   it('leaves the player action and the authored character text as written', () => {
     const action = 'I open [the book](https://a.test/book).';
     const entity = { ...BRAM, aiSummary: 'Sells [maps](https://a.test/maps).' } as Entity;
-    const content = build('character', { subject: { ...subject, entity }, effectiveAction: action }, {}, { stripLinksAndImages: true }).messages[0].content;
+    const content = build('character', { subject: { ...subject, entity }, action, effectiveAction: action }, {}, { stripLinksAndImages: true }).messages[0].content;
     expect(content).toContain(action);
     expect(content).toContain('Sells [maps](https://a.test/maps).');
   });

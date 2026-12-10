@@ -67,6 +67,14 @@ describe('the data context actions', () => {
     expect(renders.length).toBe(before);
   });
 
+  it('read the world as it stands without re-rendering their reader', async () => {
+    const { ctx, renders } = await open();
+    const before = renders.length;
+    rename(ctx(), 'e2', 'Moss the Elder');
+    expect(renders[0].readWorldData().entities.find((e) => e.id === 'e2')?.name).toBe('Moss the Elder');
+    expect(renders.length).toBe(before);
+  });
+
   it('remove a group by the groups as they stand, not as they stood at first render', async () => {
     const { ctx, renders } = await open();
     const actions = renders[0];
@@ -109,9 +117,9 @@ describe('the data context actions', () => {
     const actions = renders[0];
     act(() => actions.setTraitGroups([{ id: 'tg', name: 'Gifts', parentId: null, order: 1 }]));
     act(() => actions.setTraits([
-      { id: 'a', name: 'A', statChanges: [], groupId: null, order: 0 },
-      { id: 'x', name: 'X', statChanges: [], groupId: 'tg', order: 0 },
-      { id: 'b', name: 'B', statChanges: [], groupId: null, order: 2 },
+      { id: 'a', name: 'A', modifiers: [], groupId: null, order: 0 },
+      { id: 'x', name: 'X', modifiers: [], groupId: 'tg', order: 0 },
+      { id: 'b', name: 'B', modifiers: [], groupId: null, order: 2 },
     ]));
     act(() => actions.removeTraitGroup('tg'));
     const inOrder = [...ctx().traits].sort((p, q) => (p.order ?? 0) - (q.order ?? 0)).map((t) => [t.id, t.groupId, t.order]);

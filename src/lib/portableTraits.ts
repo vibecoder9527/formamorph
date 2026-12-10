@@ -23,7 +23,7 @@ import { withoutGlobalOwner } from './version';
 
 /** Off-world, a "playing as" or a named owner on the entity itself names it by this id, since each copy has
  *  its own id. */
-export const SELF_ENTITY = 'self';
+export const SELF_ENTITY = 'self'; // eslint-disable-line no-restricted-syntax -- an entity id, not text
 
 /** The traits, groups, and entities a requirement or a link can point at in one world, and its stats when a
  *  carried entity's stat Links bind to them. */
@@ -140,7 +140,24 @@ function traitLists(world: TraitWorld): LinkLists<TraitLink> {
     },
     leaves: world.traits,
     brought: (original, kind) => brought(world, original, kind),
+    finish: (link) => withOriginalBodyRows(link, world.traits),
   };
+}
+
+/** The link with each rows override that holds no Body row on either side given its original's Body row on both,
+ *  as an override from before Body rows never covered it. An override that drops the row keeps it on its
+ *  blueprint side, so it stays as it is. */
+function withOriginalBodyRows(link: TraitLink, traits: readonly Trait[]): TraitLink {
+  if (!link.overrides) return link;
+  let changed = false;
+  const overrides = Object.fromEntries(Object.entries(link.overrides).map(([id, fields]) => {
+    const rows = fields?.modifiers;
+    const body = traits.find((t) => t.id === id)?.modifiers.find((row) => row.kind === 'body');
+    if (!rows || !body || [...rows.value, ...rows.blueprint].some((row) => row.kind === 'body')) return [id, fields];
+    changed = true;
+    return [id, { ...fields, modifiers: { value: [...rows.value, body], blueprint: [...rows.blueprint, body] } }];
+  }));
+  return changed ? { ...link, overrides } : link;
 }
 
 /** A library entity's links as the world it is opened in reads them: each that binds takes the world's ids,
@@ -182,6 +199,14 @@ export const portableImages = (entity: Entity, world?: TraitWorld, media?: Media
 /** The entity's Enabled gate as it travels, named as its image rules are. Absent when it has none. */
 export const portableEnabledGate = (entity: Entity, world?: TraitWorld): TraitRequirementRow[] | undefined =>
   (entity.enabledWhen?.length ? mapConditions(entity.enabledWhen, portableRequirement(entity, world)) : undefined);
+
+/** The entity's own stats with each Enabled gate as it travels, as {@link portableEnabledGate} carries the entity's;
+ *  undefined when no own stat has a gate. */
+export function portableStatGates(entity: Entity, world?: TraitWorld): Stat[] | undefined {
+  if (!entity.stats?.some((s) => s.enabledWhen?.length)) return undefined;
+  const portable = portableRequirement(entity, world);
+  return entity.stats.map((s) => (s.enabledWhen?.length ? { ...s, enabledWhen: mapConditions(s.enabledWhen, portable) } : s));
+}
 
 /**
  * The entity's owned traits and links as they travel: a requirement into the entity keeps its id, one out of

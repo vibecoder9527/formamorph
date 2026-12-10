@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bodyFixture } from '@/test/bodyFixture';
 import { harborWorld, renderGameViewer } from '@/test/gameViewer';
@@ -21,9 +21,8 @@ const stat = (id: string, name: string, value: number): PlayerStat =>
   ({ id, name, type: 'number', description: '', min: 0, max: 100, value, regen: 0, descriptors: [] });
 const vigor = stat('vigor', 'Vigor', 50);
 const item = (id: string, name: string, over: Partial<Item> = {}): Item =>
-  ({ id, name, stackable: false, statEffects: [], traitEffects: [], equipRequires: [], scripts: [], ...over });
-const gem = item('gem', 'Gem');
-const sworn: Trait = { id: 'sworn', name: 'Sworn', statChanges: [], playerToggle: true };
+  ({ id, name, stackable: false, modifiers: [], equipRequires: [], scripts: [], ...over });
+const sworn: Trait = { id: 'sworn', name: 'Sworn', modifiers: [] };
 const ash: Entity = { id: 'ash', name: 'Ash', persona: true, personaOnly: true };
 const asAsh = { ref: { source: 'world' as const, entityId: 'ash' } };
 const script = (id: string, timing: Script['timing'], code: string): Script => ({ id, timing, code });
@@ -68,16 +67,6 @@ beforeEach(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-async function clickTrait(name: string) {
-  gameplay().setActiveTab('traits');
-  const global = await screen.findByRole('group', { name: 'Global' });
-  const header = within(global).getByRole('button', { name: /^Global,/ });
-  if (header.getAttribute('aria-expanded') !== 'true') fireEvent.click(header);
-  const disabled = within(global).queryByRole('button', { name: /^Disabled/ });
-  if (disabled?.getAttribute('aria-expanded') === 'false') fireEvent.click(disabled);
-  fireEvent.click(await within(global).findByRole('checkbox', { name: new RegExp(name) }));
-}
-
 const regenerateStats = () => screen.getByRole('button', { name: 'Regenerate Stats' });
 
 async function playOneTurn(world: World) {
@@ -97,18 +86,6 @@ async function rerollStats(calls: { stats: number }) {
   await waitFor(() => expect(calls.stats).toBe(before + 1));
   await waitFor(() => expect(regenerateStats()).toBeEnabled());
 }
-
-describe('a switch script a panel toggle fires', () => {
-  it('lands its give once', async () => {
-    renderGameViewer(WORLD_WITH({ items: [gem], traits: [sworn], scripts: [script('sw', 'switch', 'stats.Vigor.value = 7; items.Gem.give(persona);')] }), {
-      inGameplay: <Probe />, initialPersona: asAsh,
-    });
-    await screen.findByPlaceholderText(/Type your action/);
-    await clickTrait('Sworn');
-    await waitFor(() => expect(statNow('vigor')).toBe(7));
-    await waitFor(() => expect(instancesOf('gem')).toHaveLength(1));
-  });
-});
 
 describe('a turn’s script inventory writes', () => {
   const counted = item('gem', 'Gem', { scripts: [script('gem-gained', 'gained', 'stats.Vigor.value += 1;')] });
@@ -133,7 +110,7 @@ describe('a turn’s script inventory writes', () => {
 
   it('keep a later script’s write on an instance an earlier script made, in a switch run the commit fires', async () => {
     // The commit's settle grants the trait, and the run it fires starts before the commit renders.
-    const charm = item('charm', 'Charm', { traitEffects: [{ id: 'grant', traitId: 'sworn', timing: 'owned' }] });
+    const charm = item('charm', 'Charm', { modifiers: [{ id: 'grant', kind: 'trait', traitId: 'sworn', when: 'owned' }] });
     await playOneTurn(WORLD_WITH({
       items: [charm, item('box', 'Box')],
       scripts: [
@@ -177,28 +154,39 @@ describe('a stat re-roll', () => {
     ...WORLD_WITH({ scripts: [script('b', 'before', scene('before')), script('a', 'after', scene('after'))] }, [ash, guard]),
     locations: [{ id: 'harbor', name: 'Harbor', isStarting: true }, { id: 'dock', name: 'Dock' }, { id: 'far', name: 'Far' }],
   } as World;
-  /** What the latest turn holds, short of the stat fields a re-roll replaces. */
+  const latest = () => parseTurnContent(gameplay().fullMessageHistory.findLast((message) => message.role === 'assistant')?.content ?? '');
+  /** What the latest turn holds, short of the stat and script memory fields a re-roll replaces. */
   const scenery = () => {
-    const last = gameplay().fullMessageHistory.findLast((message) => message.role === 'assistant');
-    const { stat_changes: _changes, statAsks: _asks, ...kept } = parseTurnContent(last?.content ?? '') ?? {};
+    const { stat_changes: _changes, statAsks: _asks, codeMemory: _lines, codeDiaries: _diaries, scriptMemory: _record, ...kept } = latest() ?? {};
     return kept;
   };
+  /** Every text the turn's scripts wrote, by where it is kept. */
+  const scriptMemory = () => ({
+    notes: gameplay().memoryNotes.map((note) => note.text), lines: latest()?.codeMemory ?? [], diary: latest()?.codeDiaries?.Guard ?? [],
+  });
+  /** The script each text came from, without its random part. */
+  const writers = (texts: readonly string[]) => texts.map((text) => text.split(' ')[0]);
 
-  it('keeps the turn’s location, time, scene entities, memories and diary lines', async () => {
+  it('keeps the turn’s location, time and scene entities, and makes its memories and diary lines again', async () => {
     const calls = await playOneTurn(world);
     await waitFor(() => expect(gameplay().currentLocation?.name).toBe('Far'));
     const kept = {
-      location: gameplay().currentLocation?.id, time: gameplay().gameTime, turn: scenery(), notes: gameplay().memoryNotes,
+      location: gameplay().currentLocation?.id, time: gameplay().gameTime, turn: scenery(),
       discovered: gameplay().discoveredEntities.map((found) => found.entity.name),
     };
-    // The control: the turn really holds each kind of write the re-roll must keep.
-    expect(kept.notes.length).toBeGreaterThan(0);
+    const made = scriptMemory();
+    // The control: the turn really holds each kind of write.
+    for (const texts of Object.values(made)) expect(writers(texts)).toEqual(['before', 'after']);
     expect(kept.discovered.length).toBeGreaterThan(0);
-    expect(JSON.stringify(kept.turn)).toContain('before ');
     await rerollStats(calls);
     expect({
-      location: gameplay().currentLocation?.id, time: gameplay().gameTime, turn: scenery(), notes: gameplay().memoryNotes,
+      location: gameplay().currentLocation?.id, time: gameplay().gameTime, turn: scenery(),
       discovered: gameplay().discoveredEntities.map((found) => found.entity.name),
     }).toEqual(kept);
+    const again = scriptMemory();
+    for (const kind of ['notes', 'lines', 'diary'] as const) {
+      expect(writers(again[kind]), kind).toEqual(writers(made[kind]));
+      for (const text of made[kind]) expect(again[kind], kind).not.toContain(text);
+    }
   });
 });

@@ -1,15 +1,19 @@
+import { i18n } from '@/i18n/instance';
 import { randomUUID } from "@/lib/uuid";
 import type {
-  Base64Data, BlueprintOverride, VrmPick, WorldVrmStore, EmbeddedLayeredImage, Entity, GalleryImage, Opening, PortableLayered, Placeholder, PlaceholderPin, LibraryDetails, RequirementOwner, Stat, StatChange, StatComparison, StatGroup,
-  StatLink, Trait, TraitGroup,
-  TraitLink, TraitLinkOverrides, TraitRequirement, TraitRequirementRow, TraitStatToggle,
+  Base64Data, BlueprintOverride, VrmPick, WorldVrmStore, EmbeddedLayeredImage, Entity, GalleryImage, Opening, PortableLayered, Placeholder, PlaceholderPin, LibraryDetails, RequirementOwner, Stat, StatComparison, TraitRow, ItemStatFacet, StatGroup,
+  StatLink, Trait, TraitGroup, TraitMode, Script, MorphPin, ColorPin,
+  TraitLink, TraitLinkOverrides, TraitRequirement, TraitRequirementRow,
 } from '@/types';
+import { SCRIPT_TIMINGS } from './scripts';
+import { COLOR_CHANNELS } from './avatarLook';
 import { readLibraryDetails } from './contentAuthor';
+import { rowRegenUnit } from './regenUnits';
 import { remintOpeningIds } from './openings';
 import { readOpeningKey } from './drawnOpening';
-import { migrateEntityScriptText } from './scriptTextMigration';
 import { WrittenImportError } from './writtenImportError';
-import { APP_VERSION, WORLD_FILE_KIND, SAVE_FILE_KIND, conditionWithOwnerKey, globalRowTarget, migrateCarriedPlaceholders, migrateEntityMorphBindings, migrateEntityStatFields, migrateEntityStatScripts } from './version';
+import { assertReadable, stampFields } from './contentFormat';
+import { WORLD_FILE_KIND, SAVE_FILE_KIND, migrateLibraryEntity } from './version';
 import { DICTIONARY_FILE_KIND } from './dictionaryFile';
 import type { WorldAssociation } from './compatibleWorlds';
 import { readComponentFileLinks, type ComponentFileLinks, type ComponentFileSource } from './componentFileLinks';
@@ -20,6 +24,7 @@ import type { Dictionary, MediaList, OnMap } from '@/types';
 import { storedOnMap } from './onMap';
 import { embedEntityCard, readEntityCard } from './entityCard';
 import { readTavernCard, readTavernJson } from './tavernCard';
+import { emptyImportReport, type ImportReport } from './importReport';
 import { IMAGE_CAPS, bytesToDataUrl, dataUrlMime, measureDataUrl, optimizeImageDataUrl, optimizeToWebpDataUrl } from './imageOptim';
 import { entityPicture } from './entityLook';
 import { FLAT_LOSSLESS, pictureFile } from './layeredFlatten';
@@ -27,7 +32,7 @@ import { isEmbeddedLayered, mapVariants, readPortableLayered } from './portableL
 import { fetchAsDataUrl, isRemoteImage } from './imageSource';
 import { morphCardImage } from './morphArtCanvas';
 import { portableOwnedStats, type OwnedStatFields } from './portableStats';
-import { SELF_ENTITY, portableEnabledGate, portableImages, portableOwnedTraits, type TraitWorld } from './portableTraits';
+import { SELF_ENTITY, portableEnabledGate, portableImages, portableOwnedTraits, portableStatGates, type TraitWorld } from './portableTraits';
 import { carriedBlueprints } from './blueprintTravel';
 import { mapConditions, notFlag } from './requirementRows';
 import { withEntityRules } from './entityRules';
@@ -38,12 +43,14 @@ import { itemIdentity } from './items';
 import { adoptCarriedVrm, withCarriedVrm, type CarriedVrm, type PortableEntity } from './entityVrmCarry';
 
 /** Discriminator identifying a standalone character card (vs. a world, save, or dictionary file). */
+// eslint-disable-next-line no-restricted-syntax -- a file kind id
 export const ENTITY_FILE_KIND = 'entity' as const;
 
 /** The text payload embedded in a character-card image. The portrait is the image itself, so `image` is omitted. */
 export interface EntityCardData {
   formamorphKind: typeof ENTITY_FILE_KIND;
-  version: string;
+  format: number;
+  appVersion: string;
   name: string;
   author?: string;
   aliases?: string[];
@@ -104,7 +111,7 @@ export interface EntityCardData {
   vrm?: CarriedVrm;
 }
 
-/** The card's text fields, stamped with the current app version. `model`/`sound` are intentionally dropped;
+/** The card's text fields, stamped with the format their shape needs. `model`/`sound` are intentionally dropped;
  *  of the gallery only the slots past the primary are carried, the primary being the card's own pixels.
  *  `available` is the placeholder pool to resolve the entity's used chips from — the world's combined list
  *  for a world entity, or the entity's own carried pool for a library one. `links` is what the card says
@@ -127,9 +134,8 @@ export function buildEntityCardData(
   const shared = portablePlaceholders(sharedPlaceholdersUsed([...chipTexts(entity), ...reworded], [...owned, ...blueprints], available));
   const [primary, ...extras] = portableImages(entity, world, media);
   const enabledWhen = portableEnabledGate(entity, world);
-  return {
-    formamorphKind: ENTITY_FILE_KIND,
-    version: APP_VERSION,
+  const gatedStats = portableStatGates(entity, world);
+  const body = {
     name: entity.name,
     ...(libraryDetails?.author ? { author: libraryDetails.author } : {}),
     ...(entity.aliases?.length ? { aliases: entity.aliases } : {}),
@@ -155,11 +161,13 @@ export function buildEntityCardData(
       ? { openingWeights: entity.openingWeights } : {}),
     ...portableOwnedTraits(entity, world),
     ...portableOwnedStats(entity, world),
+    ...(gatedStats ? { stats: gatedStats } : {}),
     ...(links.source ? { source: links.source } : {}),
     ...(links.associations?.length ? { associations: links.associations } : {}),
     ...(entity.vrmPick ? { vrmPick: entity.vrmPick } : {}),
     ...(entity.vrm ? { vrm: entity.vrm } : {}),
   };
+  return { ...stampFields(ENTITY_FILE_KIND, body), ...body };
 }
 
 /** A card's Avatar pick and carried file as read, not yet adopted into the Avatar library. */
@@ -183,13 +191,15 @@ export const adoptCardVrm = (entity: Entity, fields: CardVrmFields): Promise<Ent
  * the gallery holds only the carried extras. Rejects world/save/dictionary payloads with a targeted message.
  */
 export function parseEntityCardData(raw: unknown, pixels?: Base64Data): Entity {
-  if (!raw || typeof raw !== 'object') throw new WrittenImportError('This file is not an entity card.');
-  const obj = raw as Record<string, unknown>;
-  const kind = obj.formamorphKind;
-  if (kind === WORLD_FILE_KIND) throw new WrittenImportError("That's a world file. Import it from the Worlds tab.");
-  if (kind === SAVE_FILE_KIND) throw new WrittenImportError("That's a save file, not an entity.");
-  if (kind === DICTIONARY_FILE_KIND) throw new WrittenImportError("That's a dictionary, not an entity.");
-  if (kind !== ENTITY_FILE_KIND) throw new WrittenImportError('This file is not an entity card.');
+  if (!raw || typeof raw !== 'object') throw new WrittenImportError(i18n.t(($) => $.game.entityFile.notEntityCard));
+  const kind = (raw as Record<string, unknown>).formamorphKind;
+  if (kind === WORLD_FILE_KIND) throw new WrittenImportError(i18n.t(($) => $.game.entityFile.worldFile));
+  if (kind === SAVE_FILE_KIND) throw new WrittenImportError(i18n.t(($) => $.game.entityFile.saveFile));
+  if (kind === DICTIONARY_FILE_KIND) throw new WrittenImportError(i18n.t(($) => $.game.entityFile.dictionaryFile));
+  if (kind !== ENTITY_FILE_KIND) throw new WrittenImportError(i18n.t(($) => $.game.entityFile.notEntityCard));
+  assertReadable('entity', raw);
+  // The fields below read the file in its current shape, as a Library read does.
+  const obj = migrateLibraryEntity(raw as Record<string, unknown>);
   const aliases = Array.isArray(obj.aliases)
     ? (obj.aliases as unknown[]).filter((a): a is string => typeof a === 'string' && !!a.trim())
     : [];
@@ -214,7 +224,7 @@ export function parseEntityCardData(raw: unknown, pixels?: Base64Data): Entity {
   const { carried, ids: openingIds } = remintOpeningIds({ openings, openingWeights: weights });
   return withSelfOpeningIds({
     id: randomUUID(),
-    name: typeof obj.name === 'string' && obj.name ? obj.name : 'Imported Character',
+    name: typeof obj.name === 'string' && obj.name ? obj.name : i18n.t(($) => $.game.entityFile.importedCharacter),
     ...(aliases.length ? { aliases } : {}),
     ...(typeof obj.pronouns === 'string' && obj.pronouns ? { pronouns: obj.pronouns } : {}),
     ...(isQuoteSwatch(obj.quoteColor) ? { quoteColor: obj.quoteColor } : {}),
@@ -230,9 +240,9 @@ export function parseEntityCardData(raw: unknown, pixels?: Base64Data): Entity {
     ...(enabledWhen.length ? { enabledWhen } : {}),
     // Carried placeholders ride along: the owned ones stay the entity's when it is added to a world, the shared
     // ones merge into the world's list (see `adoptEntityPlaceholders`).
-    ...(Array.isArray(obj.placeholders) ? { placeholders: migrateCarriedPlaceholders(obj.placeholders) } : {}),
-    ...(Array.isArray(obj.sharedPlaceholders) ? { sharedPlaceholders: migrateCarriedPlaceholders(obj.sharedPlaceholders) } : {}),
-    ...(Array.isArray(obj.blueprints) ? { blueprints: migrateCarriedPlaceholders(obj.blueprints) } : {}),
+    ...(Array.isArray(obj.placeholders) ? { placeholders: obj.placeholders as Placeholder[] } : {}),
+    ...(Array.isArray(obj.sharedPlaceholders) ? { sharedPlaceholders: obj.sharedPlaceholders as Placeholder[] } : {}),
+    ...(Array.isArray(obj.blueprints) ? { blueprints: obj.blueprints as Placeholder[] } : {}),
     ...(carried.openings ? { openings: carried.openings } : {}),
     ...(carried.openingWeights ? { openingWeights: carried.openingWeights } : {}),
     ...cardOwnedTraits(obj),
@@ -266,8 +276,7 @@ function cardOwner(raw: unknown): { owner?: RequirementOwner } {
 const STAT_COMPARISONS: Record<StatComparison, true> = { '>': true, '<': true, '>=': true, '<=': true, '=': true, '≠': true };
 const isStatComparison = (v: unknown): v is StatComparison => typeof v === 'string' && Object.hasOwn(STAT_COMPARISONS, v);
 
-function cardRequirement(condition: unknown): TraitRequirement[] {
-  const raw = conditionWithOwnerKey(condition);
+function cardRequirement(raw: unknown): TraitRequirement[] {
   if (isRecord(raw) && raw.kind === 'time') {
     const dayparts = Array.isArray(raw.dayparts) ? daypartSet(raw.dayparts.filter(isDaypart)) : [];
     return dayparts.length ? [{ kind: 'time', dayparts, ...notFlag(raw.not) }] : [];
@@ -332,11 +341,10 @@ function cardImage(raw: unknown): (GalleryImage | EmbeddedLayeredImage)[] {
   return [{ data: raw.data, ...name, ...(requires.length ? { requires } : {}) }];
 }
 
-/** The card's Requirement Rows. A bare Condition reads as a row of its own; a row left with no Condition is
- *  dropped. */
+/** The card's Requirement Rows; a row left with no Condition is dropped. */
 function cardRows(raw: unknown[]): TraitRequirementRow[] {
   return raw.flatMap((entry) => {
-    const all = isRecord(entry) && Array.isArray(entry.all) ? entry.all.flatMap(cardRequirement) : cardRequirement(entry);
+    const all = isRecord(entry) && Array.isArray(entry.all) ? entry.all.flatMap(cardRequirement) : [];
     return all.length ? [{ all }] : [];
   });
 }
@@ -356,24 +364,23 @@ const cardPins = (raw: unknown): PlaceholderPin[] => (Array.isArray(raw) ? raw :
     ? [{ placeholderId: p.placeholderId, value: p.value, ...(typeof p.valueId === 'string' ? { valueId: p.valueId } : {}) }]
     : []));
 
-/** A row's target as the card stores it; a legacy `player` reads as `global`. */
-const rowTarget = (row: Record<string, unknown>): { target?: 'global' } => {
-  const target = globalRowTarget(row.target);
-  return target ? { target } : {};
-};
+/** A row's target as the card stores it. */
+const rowTarget = (row: Record<string, unknown>): { target?: 'global' } => (row.target === 'global' ? { target: 'global' } : {});
 
-const cardStatChanges = (raw: unknown): StatChange[] => (Array.isArray(raw) ? raw : []).flatMap((c): StatChange[] =>
-  (isRecord(c) && typeof c.statId === 'string' && typeof c.value === 'number'
-    ? [{
-      statId: c.statId, value: c.value,
-      ...(c.type === 'min' || c.type === 'max' || c.type === 'starting' || c.type === 'regen' ? { type: c.type } : {}),
-      ...(typeof c.interval === 'string' ? { interval: c.interval } : {}),
-      ...rowTarget(c),
-    }]
-    : []));
+const rowFacets: readonly unknown[] = ['value', 'min', 'max', 'regen'] satisfies ItemStatFacet[];
 
-const cardStatToggles = (raw: unknown): TraitStatToggle[] => (Array.isArray(raw) ? raw : []).flatMap((t): TraitStatToggle[] =>
-  (isRecord(t) && typeof t.statId === 'string' && typeof t.enabled === 'boolean' ? [{ statId: t.statId, enabled: t.enabled, ...rowTarget(t) }] : []));
+/** A card's trait rows, Stat Changes already moved into them. */
+const cardTraitRows = (raw: unknown): TraitRow[] => (Array.isArray(raw) ? raw : []).flatMap((c): TraitRow[] => {
+  if (!isRecord(c) || typeof c.id !== 'string') return [];
+  if (c.kind === 'trait') return typeof c.traitId === 'string' ? [{ id: c.id, kind: 'trait', traitId: c.traitId }] : [];
+  if (c.kind === 'effect') {
+    if (typeof c.effectId !== 'string') return [];
+    return [{ id: c.id, kind: 'effect', effectId: c.effectId, ...(typeof c.power === 'number' && c.power > 0 && { power: c.power }) }];
+  }
+  return c.kind === 'stat' && typeof c.statId === 'string' && typeof c.amount === 'number' && rowFacets.includes(c.facet)
+    ? [{ id: c.id, kind: 'stat', statId: c.statId, facet: c.facet as ItemStatFacet, amount: c.amount, ...rowRegenUnit(c), ...rowTarget(c) }]
+    : [];
+});
 
 /** One override as the card stores it, both sides read through `read`; undefined when either side is not one. */
 function cardOverride<V>(raw: unknown, read: (v: unknown) => V | undefined): BlueprintOverride<V> | undefined {
@@ -384,9 +391,41 @@ function cardOverride<V>(raw: unknown, read: (v: unknown) => V | undefined): Blu
 }
 
 const cardBoolean = (v: unknown) => (typeof v === 'boolean' ? v : undefined);
-const cardMode = (v: unknown) => (v === 'optional' || v === 'alwaysOn' || v === 'hidden' ? v : undefined);
+// A record, so a new mode fails the compile here until the card reads it.
+const TRAIT_MODES: Record<TraitMode, true> = { alwaysOn: true, hidden: true };
+const isTraitMode = (v: unknown): v is TraitMode => typeof v === 'string' && Object.hasOwn(TRAIT_MODES, v);
+const cardMode = (v: unknown) => (v === 'optional' || isTraitMode(v) ? v : undefined);
 const cardList = <T>(read: (raw: unknown[]) => T[]) => (v: unknown) => (Array.isArray(v) ? read(v) : undefined);
 const cardRequirements = cardList(cardRows);
+
+const isScriptTiming = (v: unknown): v is (typeof SCRIPT_TIMINGS)[number] => (SCRIPT_TIMINGS as readonly unknown[]).includes(v);
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+const cardScripts = (raw: unknown[]): Script[] => raw.flatMap((s): Script[] =>
+  (isRecord(s) && typeof s.id === 'string' && s.id && typeof s.code === 'string' && isScriptTiming(s.timing)
+    ? [{
+      id: s.id, timing: s.timing, code: s.code,
+      ...(typeof s.name === 'string' ? { name: s.name } : {}),
+      ...(typeof s.order === 'number' && Number.isFinite(s.order) ? { order: s.order } : {}),
+    }]
+    : []));
+
+const cardMorphPins = (raw: unknown[]): MorphPin[] => raw.flatMap((p): MorphPin[] =>
+  (isRecord(p) && typeof p.name === 'string' && p.name && typeof p.value === 'number' && Number.isFinite(p.value)
+    ? [{ name: p.name, value: p.value }] : []));
+
+/** The card's color pins; the first for each channel wins. */
+const cardColorPins = (raw: unknown[]): ColorPin[] => raw.reduce<ColorPin[]>((out, p) => {
+  if (!isRecord(p) || typeof p.color !== 'string' || !HEX_COLOR.test(p.color)) return out;
+  const channel = COLOR_CHANNELS.find((c) => c === p.channel);
+  return channel && !out.some((q) => q.channel === channel) ? [...out, { channel, color: p.color }] : out;
+}, []);
+
+/** A list field read by `read`; absent when it is not a list or nothing in it reads. */
+const listField = <K extends string, T>(key: K, raw: unknown, read: (raw: unknown[]) => T[]): Partial<Record<K, T[]>> => {
+  const list = Array.isArray(raw) ? read(raw) : [];
+  return list.length ? { [key]: list } as Partial<Record<K, T[]>> : {};
+};
 
 /** A link's overrides on one trait, each field read in its own shape; undefined when none reads. */
 function cardLinkOverrides(raw: unknown): TraitLinkOverrides | undefined {
@@ -395,15 +434,17 @@ function cardLinkOverrides(raw: unknown): TraitLinkOverrides | undefined {
   const playerToggle = cardOverride(raw.playerToggle, cardBoolean);
   const requires = cardOverride(raw.requires, cardRequirements);
   const placeholderPins = cardOverride(raw.placeholderPins, cardList(cardPins));
-  const statChanges = cardOverride(raw.statChanges, cardList(cardStatChanges));
+  const modifiers = cardOverride(raw.modifiers, cardList(cardTraitRows));
   const mode = cardOverride(raw.mode, cardMode);
+  const scripts = cardOverride(raw.scripts, cardList(cardScripts));
   const out: TraitLinkOverrides = {
     ...(isDefault ? { isDefault } : {}),
     ...(mode ? { mode } : {}),
     ...(requires ? { requires } : {}),
     ...(placeholderPins ? { placeholderPins } : {}),
     ...(playerToggle ? { playerToggle } : {}),
-    ...(statChanges ? { statChanges } : {}),
+    ...(modifiers ? { modifiers } : {}),
+    ...(scripts ? { scripts } : {}),
   };
   return Object.keys(out).length ? out : undefined;
 }
@@ -426,22 +467,23 @@ function cardLink(raw: unknown): TraitLink[] {
 /** The card's owned traits, groups and links. Stat effects are read as stored; a stat id the world lacks does nothing. */
 function cardOwnedTraits(obj: Record<string, unknown>): Pick<Entity, 'traits' | 'traitGroups' | 'traitLinks'> {
   const traits: Trait[] = (Array.isArray(obj.traits) ? obj.traits : []).filter(hasIdAndName).map((t) => {
-    const requires = Array.isArray(t.requires) ? cardRows(t.requires) : [];
-    const pins = cardPins(t.placeholderPins);
-    const statToggles = cardStatToggles(t.statToggles);
+    const mode = isTraitMode(t.mode) ? t.mode : undefined;
     return {
       id: t.id,
       name: t.name,
-      statChanges: cardStatChanges(t.statChanges),
-      ...(statToggles.length ? { statToggles } : {}),
+      modifiers: cardTraitRows(t.modifiers),
       ...(typeof t.playerDescription === 'string' ? { playerDescription: t.playerDescription } : {}),
       ...(typeof t.aiDescription === 'string' ? { aiDescription: t.aiDescription } : {}),
       ...(typeof t.groupId === 'string' ? { groupId: t.groupId } : {}),
       ...(typeof t.order === 'number' ? { order: t.order } : {}),
       ...(t.isDefault === true ? { isDefault: true } : {}),
       ...(t.playerToggle === true ? { playerToggle: true } : {}),
-      ...(pins.length ? { placeholderPins: pins } : {}),
-      ...(requires.length ? { requires } : {}),
+      ...listField('placeholderPins', t.placeholderPins, cardPins),
+      ...listField('requires', t.requires, cardRows),
+      ...(mode ? { mode } : {}),
+      ...listField('scripts', t.scripts, cardScripts),
+      ...listField('morphPins', t.morphPins, cardMorphPins),
+      ...listField('colorPins', t.colorPins, cardColorPins),
     };
   });
   const traitGroups: TraitGroup[] = (Array.isArray(obj.traitGroups) ? obj.traitGroups : []).filter(hasIdAndName).map((g) => ({
@@ -466,9 +508,16 @@ function cardOwnedTraits(obj: Record<string, unknown>): Pick<Entity, 'traits' | 
 /** The card's owned stats, groups and links, each list kept to the records it can hold. A card with none reads
  *  as an entity with none. */
 function cardOwnedStats(obj: Record<string, unknown>): OwnedStatFields {
-  const { stats, statGroups, statLinks } = obj;
-  const { stats: s, statGroups: g, statLinks: l } = migrateEntityScriptText(migrateEntityMorphBindings(migrateEntityStatScripts(migrateEntityStatFields({ stats, statGroups, statLinks })))) as OwnedStatFields;
-  return { ...(s ? { stats: s } : {}), ...(g ? { statGroups: g } : {}), ...(l ? { statLinks: l } : {}) };
+  const { stats: s, statGroups: g, statLinks: l } = obj as OwnedStatFields;
+  // Each stat's Enabled rows are kept to the Conditions a card can hold, as the entity's own are.
+  const gated = s?.map((stat) => {
+    const raw: unknown = stat.enabledWhen;
+    if (raw === undefined) return stat;
+    const { enabledWhen: _raw, ...rest } = stat;
+    const rows = Array.isArray(raw) ? cardRows(raw) : [];
+    return rows.length ? { ...rest, enabledWhen: rows } : rest;
+  });
+  return { ...(gated ? { stats: gated } : {}), ...(g ? { statGroups: g } : {}), ...(l ? { statLinks: l } : {}) };
 }
 
 /** One card row as an opening, or nothing when it is not one. An unknown kind reads as a Player Action. The
@@ -508,7 +557,7 @@ export async function exportEntityCard(
   // Force WebP even if it comes out larger than the source: the card embeds its metadata in a WebP chunk, so
   // a PNG/JPEG portrait (which the size-optimizing path would keep for an already-small image) is unusable.
   if (dataUrlMime(imageUrl) !== 'image/webp') imageUrl = await optimizeToWebpDataUrl(imageUrl, IMAGE_CAPS.entity);
-  if (dataUrlMime(imageUrl) !== 'image/webp') throw new Error('Could not encode the portrait as WebP.');
+  if (dataUrlMime(imageUrl) !== 'image/webp') throw new Error(i18n.t(($) => $.shared.entityFile.portraitNotWebp));
   const { w, h } = await measureDataUrl(imageUrl);
   const bytes = new Uint8Array(await (await fetch(imageUrl)).arrayBuffer());
   const card = embedEntityCard(bytes, JSON.stringify(buildEntityCardData(await withCarriedVrm(entity, vrmStore), available, links, libraryDetails, world, media)), { w, h });
@@ -519,12 +568,12 @@ export async function exportEntityCard(
 export async function importEntityCard(file: File): Promise<Entity> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const json = readEntityCard(bytes);
-  if (!json) throw new WrittenImportError("This image isn't a Formamorph entity card.");
+  if (!json) throw new WrittenImportError(i18n.t(($) => $.game.entityFile.notFormamorphCard));
   let raw: unknown;
   try {
     raw = JSON.parse(json);
   } catch {
-    throw new WrittenImportError('This entity card is corrupted.');
+    throw new WrittenImportError(i18n.t(($) => $.game.entityFile.cardCorrupted));
   }
   return adoptCardVrm(parseEntityCardData(raw, bytesToDataUrl(bytes, 'image/webp')), cardVrmFields(raw));
 }
@@ -537,10 +586,14 @@ export async function importEntityCard(file: File): Promise<Entity> {
 export async function importCharacterFile(
   file: File,
   { deferVrm = false }: { deferVrm?: boolean } = {},
-): Promise<{ entity: Entity; book: Dictionary | null; links: ComponentFileLinks; libraryDetails?: LibraryDetails; vrm?: CardVrmFields }> {
+): Promise<{
+  entity: Entity; book: Dictionary | null; links: ComponentFileLinks; libraryDetails?: LibraryDetails; vrm?: CardVrmFields;
+  /** What the card lost; `bookReport` is what its book lost. */
+  report: ImportReport; bookReport: ImportReport;
+}> {
   if (file.type === 'application/json' || /\.json$/i.test(file.name)) {
     const tavern = readTavernJson(await file.text());
-    if (!tavern) throw new WrittenImportError("This JSON isn't a SillyTavern character card.");
+    if (!tavern) throw new WrittenImportError(i18n.t(($) => $.game.entityFile.notTavernJson));
     return { ...tavern, links: {} };
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -551,10 +604,13 @@ export async function importCharacterFile(
     try {
       raw = JSON.parse(cardJson);
     } catch {
-      throw new WrittenImportError('This entity card is corrupted.');
+      throw new WrittenImportError(i18n.t(($) => $.game.entityFile.cardCorrupted));
     }
     const parsed = parseEntityCardData(raw, bytesToDataUrl(bytes, 'image/webp'));
-    const read = { book: null, links: readComponentFileLinks(raw), libraryDetails: readLibraryDetails(raw) };
+    const read = {
+      book: null, links: readComponentFileLinks(raw), libraryDetails: readLibraryDetails(raw),
+      report: emptyImportReport(), bookReport: emptyImportReport(),
+    };
     return deferVrm
       ? { entity: parsed, vrm: cardVrmFields(raw), ...read }
       : { entity: await adoptCardVrm(parsed, cardVrmFields(raw)), ...read };
@@ -568,5 +624,5 @@ export async function importCharacterFile(
     return { ...tavern, links: {} };
   }
 
-  throw new WrittenImportError("This image isn't a Formamorph entity card or a SillyTavern character card.");
+  throw new WrittenImportError(i18n.t(($) => $.game.entityFile.notAnyCard));
 }

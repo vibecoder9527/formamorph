@@ -1,4 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { i18n } from '@/i18n/instance';
 import { FilePlus, FolderPlus } from 'lucide-react';
 import type { ListEditorAdapter } from '@/components/listEditorHooks';
 import { ListMenuRow } from '@/components/ListToolbar';
@@ -6,7 +8,7 @@ import type { ListSearch } from '@/components/listToolbarHooks';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useGameData } from '@/contexts/GameDataContext';
 import { newStat } from '@/lib/blankWorld';
-import { backingStatKind, lostStatIds } from '@/lib/currencyDeletes';
+import { backingStatNames, lostStatIds } from '@/lib/currencyDeletes';
 import { BlueprintIcon } from '@/lib/elementIcons';
 import { useEditorMode } from '@/lib/editorMode';
 import { updateOwnedStatGroup } from '@/lib/ownedStats';
@@ -20,7 +22,7 @@ import {
 } from '@/lib/statLinks';
 import { blueprintsGroup } from '@/lib/blueprintGroups';
 import type { FindingSection } from '@/lib/testBench/rules';
-import { linksKind, usedByText } from '@/lib/usedByText';
+import { usedByText } from '@/lib/usedByText';
 import { StatLinkToButton } from './OwnerPicker';
 import { randomUUID } from '@/lib/uuid';
 import type { FocusFieldHint, Stat } from '@/types';
@@ -38,8 +40,10 @@ import WorldStatTree from './WorldStatTree';
 /** What removing the Blueprints stat group does to the links and the stats it holds. */
 function blueprintsLine({ detached, movedUp }: StatBlueprintsRemoval): string {
   return [
-    detached ? `${detached === 1 ? "Its link becomes that entity's own stat" : `Its ${detached} links become each entity's own stat`}, and this deletes the linked originals.` : '',
-    movedUp ? `${detached ? 'The other stats move' : 'Its stats move'} to the top level, where they become global stats.` : '',
+    detached === 1 ? i18n.t(($) => $.editor.useWorldStatsAdapter.detachedOne)
+      : detached ? i18n.t(($) => $.editor.useWorldStatsAdapter.detachedMany, { count: detached }) : '',
+    !movedUp ? '' : detached ? i18n.t(($) => $.editor.useWorldStatsAdapter.otherStatsMoveUp)
+      : i18n.t(($) => $.editor.useWorldStatsAdapter.statsMoveUp),
   ].filter(Boolean).join(' ');
 }
 
@@ -65,6 +69,7 @@ export function useWorldStatsAdapter({ selectedId, onSelect, collapse, navigate,
     stats, statGroups, entities, currencies, placeholders, placementLetters, placeholderOwners, addStat, addStatGroup, updateStatGroup, removeStat,
     removeStatGroup, setStats, setStatGroups, editEntity,
   } = useGameData();
+  const { t } = useTranslation('editor');
   const { advanced } = useEditorMode();
   const [pending, setPending] = useState<Pending | null>(null);
   const world = useMemo(() => ({ stats, statGroups }), [stats, statGroups]);
@@ -85,7 +90,7 @@ export function useWorldStatsAdapter({ selectedId, onSelect, collapse, navigate,
   // The world holds at most one Blueprints group, so its add hides once it exists.
   const handleAddBlueprints = () => {
     const id = randomUUID();
-    addStatGroup({ ...newStatGroup(id, statRootCount(statGroups, stats), 'Blueprints'), system: 'blueprints' });
+    addStatGroup({ ...newStatGroup(id, statRootCount(statGroups, stats), i18n.t(($) => $.editor.useWorldStatsAdapter.blueprintsName)), system: 'blueprints' });
     onSelect(id);
   };
   // The copy lands right after its original; a group brings its stats and subgroups.
@@ -98,14 +103,13 @@ export function useWorldStatsAdapter({ selectedId, onSelect, collapse, navigate,
   };
   // A linked Blueprint stat or group takes its links with it, and Blueprints itself detaches them, so each asks first.
   // A Currency the delete leaves without its stat becomes name only, so the confirm names it.
-  const backingKind = (nextStats: Stat[], nextEntities: typeof entities) => backingStatKind(
+  const backingNames = (nextStats: Stat[], nextEntities: typeof entities) => backingStatNames(
     currencies, lostStatIds({ stats, entities }, { stats: nextStats, entities: nextEntities }), (text) => labelPlaceholders(text, placeholders),
   );
   const askRemoveStat = (id: string) => {
-    const description = usedByText([
-      linksKind(statLinksTo(entities, new Set([id]))),
-      backingKind(stats.filter((s: Stat) => s.id !== id), entities),
-    ]);
+    const description = usedByText({
+      kind: 'links', links: statLinksTo(entities, new Set([id])), nameOnly: backingNames(stats.filter((s: Stat) => s.id !== id), entities),
+    });
     if (!description) { removeStat(id); return; }
     const name = stats.find((s: Stat) => s.id === id)?.name ?? '';
     setPending({ id, name, isGroup: false, description });
@@ -114,13 +118,13 @@ export function useWorldStatsAdapter({ selectedId, onSelect, collapse, navigate,
     const group = statGroups.find((g) => g.id === id);
     const removal = group?.system === 'blueprints' ? removeStatBlueprints({ stats, statGroups }, entities) : null;
     const description = removal
-      ? [blueprintsLine(removal), usedByText([backingKind(removal.stats, removal.entities)])].filter(Boolean).join(' ')
-      : usedByText([linksKind(statLinksTo(entities, new Set([id])))]);
+      ? [blueprintsLine(removal), usedByText({ kind: 'nameOnly', names: backingNames(removal.stats, removal.entities) })].filter(Boolean).join(' ')
+      : usedByText({ kind: 'links', links: statLinksTo(entities, new Set([id])) });
     if (!description) { removeStatGroup(id); return; }
     setPending({ id, name: group?.name ?? '', isGroup: true, description });
   };
 
-  const emptyHint = <EmptyListHint noun="stats" action={advanced ? 'add a group or stat' : 'add one'} />;
+  const emptyHint = <EmptyListHint noun="stats" grouped={advanced} />;
   const base = statListAdapter({
     stats,
     groups: statGroups,
@@ -144,17 +148,17 @@ export function useWorldStatsAdapter({ selectedId, onSelect, collapse, navigate,
     },
     onWriteGroup: updateStatGroup,
     add: advanced ? {
-      label: 'Add to Stats',
+      label: t(($) => $.editor.useWorldStatsAdapter.addToStats),
       menu: (
         <>
-          <ListMenuRow icon={<FolderPlus className="h-4 w-4" />} label="Add Group" onAdd={handleAddGroup} />
-          <ListMenuRow icon={<FilePlus className="h-4 w-4" />} label="Add Stat" onAdd={handleAdd} />
+          <ListMenuRow icon={<FolderPlus className="h-4 w-4" />} label={t(($) => $.editor.useWorldStatsAdapter.addGroup)} onAdd={handleAddGroup} />
+          <ListMenuRow icon={<FilePlus className="h-4 w-4" />} label={t(($) => $.editor.useWorldStatsAdapter.addStat)} onAdd={handleAdd} />
           {!blueprintsGroup(statGroups)
-            && <ListMenuRow icon={<BlueprintIcon className="h-4 w-4" />} label="Add Blueprints Group" onAdd={handleAddBlueprints} />}
+            && <ListMenuRow icon={<BlueprintIcon className="h-4 w-4" />} label={t(($) => $.editor.useWorldStatsAdapter.addBlueprintsGroup)} onAdd={handleAddBlueprints} />}
         </>
       ),
-    } : { label: 'Add to Stats', onAdd: handleAdd },
-    placeholder: 'Filter Stats',
+    } : { label: t(($) => $.editor.useWorldStatsAdapter.addToStats), onAdd: handleAdd },
+    placeholder: t(($) => $.editor.useWorldStatsAdapter.filterStats),
     emptyHint,
     search,
     tab,
@@ -230,7 +234,9 @@ export function useWorldStatsAdapter({ selectedId, onSelect, collapse, navigate,
     <ConfirmDialog
       open={!!pending}
       onOpenChange={(open) => { if (!open) setPending(null); }}
-      title={pending?.isGroup ? `Remove ${name}?` : `Delete ${name}?`}
+      title={pending?.isGroup
+        ? t(($) => $.editor.useWorldStatsAdapter.removeNamed, { name })
+        : t(($) => $.editor.useWorldStatsAdapter.deleteNamed, { name })}
       description={pending?.description ?? ''}
       onConfirm={() => {
         if (pending) {

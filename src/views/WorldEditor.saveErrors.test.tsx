@@ -3,11 +3,13 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { ReactNode } from 'react';
 import { benchEditorWorld, renderWorldEditorBench, saveAnnouncement } from '@/test/worldEditorBench';
 import { openLatestDetails, toastTexts } from '@/test/toastText';
-import { EXPORT_TO_KEEP, SAVE_FAILED, STORAGE_FULL } from '@/lib/saveFailureToast';
 import { downloadBlob } from '@/lib/downloadBlob';
 import { serializeJsonBlob } from '@/lib/jsonFileWorkerUtils';
-import { SAVE_FAILED_TIP } from '@/components/editor/SaveSplitButton';
 import WorldStorageService from '../services/WorldStorageService';
+
+const SAVE_FAILED = 'Formamorph cannot save the world.';
+const STORAGE_FULL = 'Formamorph cannot save the world. The storage is full.';
+const EXPORT_TO_KEEP = 'Select “Export World” to keep your changes.';
 
 /**
  * A World Editor save that fails: a full disk names the space and offers Export World for the unsaved world;
@@ -84,7 +86,7 @@ describe('a save on a full disk', () => {
     fireEvent.pointerEnter(failed);
     fireEvent.focus(failed);
     // The tip, not the face's hidden description, which holds the same words.
-    expect(await screen.findByText(SAVE_FAILED_TIP, { ignore: '.sr-only, script, style' })).toBeInTheDocument();
+    expect(await screen.findByText('Save failed. Select to try again.', { ignore: '.sr-only, script, style' })).toBeInTheDocument();
 
     fireEvent.change(screen.getByDisplayValue('Brinewell'), { target: { value: 'Saltmarsh' } });
     expect(screen.getByRole('button', { name: 'Failed' })).toBe(failed);

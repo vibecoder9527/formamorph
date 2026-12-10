@@ -18,7 +18,8 @@ export const serializeJsonBlob = (
   value: unknown,
   space?: number,
   mime = 'application/json',
-): Promise<Blob> => client.run({ op: 'serialize', value, space, mime }) as Promise<Blob>;
+): Promise<Blob> =>
+  client.run({ op: 'serialize', value, space, mime }) as Promise<Blob>;
 
 /** Serialize `value` to a compact Blob in parts, opening containers down to `splitDepth`. */
 export const serializeJsonBlobSplit = (value: unknown, splitDepth: number): Promise<Blob> =>
@@ -33,7 +34,8 @@ export const restoreBackupInWorker = (request: RestoreRequest, onProgress?: (don
   client.run({ op: 'restoreBackup', request }, (done) => typeof done === 'number' && onProgress?.(done)) as Promise<RestoreCounts>;
 
 /** Parse an imported file's text off the main thread. Rejects on malformed JSON. */
-export const parseJsonText = (text: string): Promise<unknown> => client.run({ op: 'parse', text });
+export const parseJsonText = (text: string): Promise<unknown> =>
+  client.run({ op: 'parse', text });
 
 /** Read, parse and migrate an imported world file off the main thread. Rejects on a file that is not JSON. */
 export const parseWorldFile = (file: Blob): Promise<World> => client.run({ op: 'parseWorld', file }) as Promise<World>;

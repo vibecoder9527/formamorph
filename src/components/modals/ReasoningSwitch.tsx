@@ -1,7 +1,7 @@
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
-import { SETTINGS_COPY } from '@/components/modals/settingsCopy';
+import { settingsCopy } from '@/components/modals/settingsCopy';
 import { MIN_REASONING_BUDGET_PCT, MAX_REASONING_BUDGET_PCT, budgetReadout } from '@/lib/reasoningEffort';
 
 /**
@@ -18,7 +18,7 @@ export type ReasoningStrength<L extends string> =
  * A Native Reasoning control: the on/off switch, then the strength. The switch is the one lever every prompt
  * and engine share; what sits beside it depends on the engine. `id` labels the switch for assistive tech.
  */
-export function ReasoningSwitch<L extends string>({ id, label = SETTINGS_COPY.nativeReasoning.label, enabled, onEnabledChange, strength, room, disabled, lockedOn }: {
+export function ReasoningSwitch<L extends string>({ id, label = settingsCopy().nativeReasoning.label, enabled, onEnabledChange, strength, room, disabled, lockedOn }: {
   id: string;
   /** The switch's accessible name, matching the visible label of its row. */
   label?: string;
@@ -36,7 +36,8 @@ export function ReasoningSwitch<L extends string>({ id, label = SETTINGS_COPY.na
 }) {
   const inert = disabled || !(enabled || lockedOn);
   return (
-    <div className="flex items-center gap-3">
+    // The readout wraps below the level when the row cannot fit both.
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <span className="flex h-9 shrink-0 items-center">
         <Checkbox
           id={id}
@@ -48,7 +49,7 @@ export function ReasoningSwitch<L extends string>({ id, label = SETTINGS_COPY.na
       </span>
       {strength?.kind === 'level' && (
         <Select value={strength.value} onValueChange={(v) => strength.onChange(v as L)} disabled={inert}>
-          <SelectTrigger className="flex-1"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-auto min-w-0 grow basis-40"><SelectValue /></SelectTrigger>
           <SelectContent>
             {strength.options.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
           </SelectContent>
@@ -68,7 +69,7 @@ export function ReasoningSwitch<L extends string>({ id, label = SETTINGS_COPY.na
             step={5}
             disabled={inert}
             onValueChange={(v) => strength.onChange(v[0])}
-            aria-label={SETTINGS_COPY.reasoningBudget.label}
+            aria-label={settingsCopy().reasoningBudget.label}
           />
           <span className="w-[17ch] shrink-0 whitespace-nowrap text-right text-label tabular-nums">{budgetReadout(strength.value, strength.tokens)}</span>
         </>

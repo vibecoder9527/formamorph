@@ -179,7 +179,7 @@ Simple mode also hides **AI-Facing Summary**.
 ### Enabled
 <!-- keywords: enabled, turn a location off, hide a location, close a district, open later, gate, only exists when -->
 
-**Enabled** decides when the location is on. Add rows of conditions, the same kind a trait's **Requires** uses. The location is on while any row holds. With no rows, it's always on.
+**Enabled** decides when the location is on. Add requirements, the same kind a trait's **Requires** uses. The location is on while any requirement is met. With no requirements, it's always on.
 
 - 🙈 **While it's off,** the location and the locations inside it are gone. The player and the AI never see them: not in the list, on the map or in what the AI reads. Connections to them stop working.
 - 🧍 **The player stays put.** If the player is standing in it when it turns off, they keep that location and the locations inside it until they leave. Going deeper keeps only where they stand and what's inside it.
@@ -190,10 +190,10 @@ Simple mode also hides **AI-Facing Summary**.
 ### Unlocked
 <!-- keywords: locked, lock a location, barred door, key, gate, can't enter, keep the player out, open later, locked text -->
 
-**Unlocked** decides when the player may enter the location. Add rows of conditions, the same kind a trait's **Requires** uses. The player may enter while any row holds. With no rows, it's never locked.
+**Unlocked** decides when the player may enter the location. Add requirements, the same kind a trait's **Requires** uses. The player may enter while any requirement is met. With no requirements, it's never locked.
 
 - 🔒 **While it's locked,** the player still sees it on the list and the map, with a lock. Selecting it does nothing. The locations inside it are locked too.
-- 💬 **The line under it** is the **Locked Text** when you write one. Without it, the player reads what unlocks it, such as *Requires: Alcove Open is on.* A hidden World Option never shows there; with nothing else to show, it reads *Locked*. A location inside shows its own **Locked Text**, or else the line of the lock around it.
+- 💬 **The line under it** is the **Locked Text** when you write one. Without it, the player reads what unlocks it, such as *Requires: Alcove Open is on.* A hidden World Option never shows there; with nothing else to show, it reads *Locked*. You can write it once this location, or one above it, has a requirement. A location inside shows its own **Locked Text**, or else the line of the lock around it.
 - 🤖 **The AI never moves the player in,** and the *Move to …?* bar never offers it. The AI still reads the location and who is inside, so the story can describe the closed door.
 - 🧍 **A player already inside** moves freely within it and can leave.
 - 🗝️ **A script opens it** by setting the [World Option](World-Editor-Options) its rows read. A script's `location.move` moves the player in even while it's locked. See [Scripts](Scripts-Reference#location).
@@ -243,7 +243,7 @@ Each background image has a ◐ **Weather Mask** button at its bottom right. Sel
 | **Paint** opens the image to [paint a new mask](#paint-a-weather-mask) | **Edit** opens the image to [paint over this mask](#paint-a-weather-mask) |
 | **Upload** stores a file as a new mask for this image | **Replace** uploads a new file into this mask |
 | **Choose** links a mask the world already has | **Choose** links a different mask the world has |
-| | **Show Mask** tints the image blue where the weather shows, and **Hide Mask** takes the tint off |
+| | **Show Mask** tints the image magenta where the weather shows, and **Hide Mask** takes the tint off |
 | | **Remove** takes the mask off this image and keeps it in the world |
 
 - 👁️ **Show Mask** stays on as you select other images, so you can check each one's mask. It changes nothing in the world.
@@ -254,7 +254,7 @@ Each background image has a ◐ **Weather Mask** button at its bottom right. Sel
 #### Paint a Weather Mask
 <!-- keywords: paint mask, brush, eraser, draw where rain shows, mask editor, soft edge, invert mask -->
 
-**Paint** or **Edit** opens the background image full screen. What you paint shows as a blue tint: blue is where the weather shows. **Hide Mask** hides the tint so you can see the image.
+**Paint** or **Edit** opens the background image full screen. What you paint shows as a magenta tint: magenta is where the weather shows. The eye button in the top-left card hides the mask so you can see the image. The **Mask Color** list next to it shows the mask in **Magenta**, **Cyan**, or **Black and White**. Black and White shows the mask itself: white is where the weather shows, and the image is hidden.
 
 Weather plays over the image through the mask as you paint, so you can judge the result before you save. Pick any weather from the **Weather Preview** list in the top-left card to check each one against the same mask. With reduced motion on, the weather moves slowly.
 

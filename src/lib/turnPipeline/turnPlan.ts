@@ -8,6 +8,7 @@ import type { ResponseSchema } from '@/lib/aiRequest/responseSchema';
 import type { PromptAttachmentsMap } from '@/lib/promptAttachments';
 import type { EntityMoveReply } from '@/lib/entityFollowing';
 import type { ToldAction } from '@/lib/actionList';
+import type { FitCallback } from '@/lib/hostedAi/hostedFit';
 
 /**
  * The Turn Plan: what one turn will ask the model, decided before any request is sent.
@@ -105,6 +106,8 @@ export interface TurnPrompts {
   oocDirective: string;
   /** The line above the told panel actions in the narration request. */
   actionList: string;
+  /** The line above the player's own Effects in the narration request. */
+  effects: string;
   /** The text the opening turn's legacy "START GAME" sentinel resolves to: the session's drawn opening
    *  (see lib/openings). */
   openingCue: string;
@@ -231,16 +234,22 @@ export interface TurnMaterial {
   narrationSystemPrompt: string;
   /** Request Anatomy runs over `narrationSystemPrompt`. Empty leaves the system prompt unlabeled. */
   narrationSystemPromptRuns: AnatomyRun[];
+  /** The player's own Effects lines from the narration's scene. Absent or empty ⇒ none. */
+  playerEffects?: string;
   /** The trimmed history the narration rides on; this turn's user message is appended to it. */
   trimmedHistory: ChatMessage[];
   /** Request Anatomy runs, one list per entry of `trimmedHistory`. Empty leaves the history unlabeled. */
   historyRuns: AnatomyRun[][];
+  /** Rebuilds the history smaller when the narration is over the Formamorph AI window. */
+  refitHistory?: FitCallback<Pick<TurnMaterial, 'trimmedHistory' | 'historyRuns'>>;
   /** The narration text this turn produced; empty before the narration pass has answered. */
   narration: string;
   /** The last narration the planning stages recap from. */
   lastStory: string;
   /** Digested older turns riding ahead of the precall planner's recap. Empty when banding is off. */
   plannerRecap: string;
+  /** Rebuilds the planner band smaller when the planner is over the Formamorph AI window. */
+  refitPlanner?: FitCallback<Pick<TurnMaterial, 'plannerRecap' | 'lastStory'>>;
   /** The plan the thinking/staged stages produced, injected into the narration. Empty when none ran. */
   turnPlan: string;
   /** The `<ACTIVE CHARACTER GUIDANCE>` value the staged stages render with. */
@@ -314,6 +323,8 @@ export interface TurnPassRequest<TMessage extends RequestMessage = RequestMessag
   attachTurnId?: string;
   /** Suppress this request's own status label, so a batch can show one steady label instead of a race. */
   quiet: boolean;
+  /** Rebuilds the request with a smaller trimmable part when it is over the Formamorph AI window. */
+  fit?: FitCallback<Pick<TurnPassRequest<TMessage>, 'systemPrompt' | 'messages' | 'anatomy'>>;
 }
 
 /**

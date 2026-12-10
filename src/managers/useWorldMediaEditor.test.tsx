@@ -115,7 +115,7 @@ describe('Media tab panels', () => {
 
     expect(panel()).toHaveAttribute('data-media-panel', 'entity:wick:image:0');
     expect(within(panel()!).getByRole('heading')).toHaveTextContent('Odd Wick');
-    expect(panel()!.querySelector('[data-media-framed]')).toHaveTextContent(`Image 1·${size('Odd Wick', 'Image 1')}· Up to 1280 px on the long edge, 250 KB`);
+    expect(panel()!.querySelector('[data-media-framed]')).toHaveTextContent(`Image 1·${size('Odd Wick', 'Image 1')}· Up to 1,280 px on the long edge, 250 KB`);
   });
 
   it("titles an entity's sound with the entity, plays it, and downloads it under the entity and slot", async () => {
@@ -169,7 +169,7 @@ describe('Media tab header', () => {
   it('holds the meter and the icon controls in one row above the search, and the add actions in the footer', () => {
     openMedia('advanced');
 
-    expect(within(header()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['More info', 'Group by Type', 'Largest First', 'Filter', 'Optimize Images']);
+    expect(within(header()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['More about Publish Size', 'Group by Type', 'Largest First', 'Filter', 'Optimize Images']);
     const footer = document.querySelector<HTMLElement>('[data-list-actions]')!;
     expect(within(footer).getAllByRole('button').map((b) => b.textContent)).toEqual(['Import Media', 'New Layered Image']);
     expect(header().compareDocumentPosition(screen.getByPlaceholderText('Search media')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

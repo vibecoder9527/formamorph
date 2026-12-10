@@ -1,12 +1,14 @@
+import { fixedEnglish } from '@/lib/fixedEnglish';
 import type {
-  CascadeOffTraitIds, CodeBounds, CodePins, Connection, Currency, Dictionary, Entity, EntityPositions, EntityStatValues, GameLocation, Item, ItemInstance, LoreToggles,
+  CascadeOffTraitIds, CodeBounds, CodePins, Connection, Currency, Dictionary, Effect, ModifierLedger, Entity, EntityPositions, EntityStatValues, GameLocation, Item, ItemInstance, LoreToggles,
   OwnedTraitStates, Placeholder, Placement, PersonaRef, PlayerStat, Script, Slot, Trait,
 } from '@/types';
-import type { BodyWorld } from './bodies';
+import { i18n } from '@/i18n/instance';
+import type { BodyWorld, SlotOwner } from './bodies';
 import { bareLoreWrite, withLoreWrites, type LoreWrite } from './loreToggles';
 import { withMediaWrites, type MediaWrite } from './mediaOverrides';
 import {
-  CODE_BOUND_FIELDS, type EntityTraitWrites, type NarrationInput, type OptionWrite, type PlaceholderWrite, type StatClock, type StatCodeResult,
+  CODE_BOUND_FIELDS, type BodyWrite, type EntityTraitWrites, type NarrationInput, type OptionWrite, type PlaceholderWrite, type StatClock, type StatCodeResult,
   type StatTurnInputs, type StatWrite, type SandboxTurn, type SandboxOpening, type TraitWrite, type ValueAndMax, type SandboxMemory, type SandboxPlace, type WorldWrites,
   type SandboxMedia, type SandboxWeather,
 } from './statCodeExecutor';
@@ -29,10 +31,12 @@ import {
 import type { GateStats } from './traitGates';
 import type { RoutineReading } from './positionPlay';
 import { readsTurnStart, type RunTiming } from './statCodeTiming';
-import { filledScriptsAt, inRowOrder, inRunOrder, SCRIPT_TIMING_LABEL, scriptLabel } from './scripts';
+import { eachTurnScripts, filledScriptsAt, FIXED_SCRIPT_TIMING_NAMES, inRowOrder, inRunOrder, SCRIPT_TIMING_LABEL, scriptLabel } from './scripts';
 import { rowKeyOf } from './worldScripts';
-import { activeStatEnabled, inAuthoredOrder, traitOrderIndex } from './traitEffects';
+import { inAuthoredOrder, traitOrderIndex } from './traitEffects';
 import { clamp } from './utils';
+import { instantName, settleInstants, type EffectCodeWrite, type EffectEvent, type InstantSource } from './modifierSettle';
+import { GLOBAL_STATS_HOLDER } from './traitCopies';
 import type { OwnerId, Scoped } from './scope';
 import { silentPrompts, type ScriptPromptHost } from './scriptPrompts';
 import { sameChoices } from './scriptedChoices';
@@ -122,6 +126,9 @@ export interface SandboxState {
   /** The world's Currencies and the Placements that track a shopkeeper's Currency Items, which `currencies` reads and pays
    *  over. Absent ⇒ no Currency. */
   money?: { currencies: readonly Currency[]; placements: readonly Placement[] };
+  /** The world's Effects and the copies held, which `effects` and each holder's `effects` read; `now` is the story
+   *  clock's `gameTime`. Absent ⇒ no Effect. */
+  effects?: { authored: readonly Effect[]; ledger: ModifierLedger | undefined; now: number };
   /** The Bodies `body` reads, with the picks that decide which is in force. Absent ⇒ no Bodies. */
   bodies?: { world: BodyWorld & { slots?: readonly Slot[] }; persona: PersonaRef | undefined };
 }
@@ -213,6 +220,8 @@ export interface StatCodeTurn {
   replayed?: readonly ReplayedTrigger[];
   /** The Item Instance event an item run fires on: its item's scripts of the event's timing run alone. */
   itemEvent?: ItemEventRun;
+  /** The Effect Copy an Each Turn run ticks: its Effect's Each Turn scripts run alone. */
+  effectTick?: EffectTick;
   /** How a script's inventory writes apply, before the next script runs. */
   inventory: InventoryStep;
 }
@@ -222,6 +231,15 @@ export interface ItemEventRun {
   event: ItemScriptEvent;
   item: Pick<Item, 'id' | 'name' | 'scripts'>;
   itemName: string;
+}
+
+/** One Effect Copy's tick: `self` is its Effect, `owner` its holder, and `args.minutes` the story minutes the turn took (R28). */
+export interface EffectTick {
+  effect: Pick<Effect, 'id' | 'name' | 'scripts'>;
+  /** The Effect's name as the player reads it. */
+  effectName: string;
+  holder: SlotOwner;
+  minutes: number;
 }
 
 /** The `args` an item event passes its scripts. */
@@ -236,7 +254,7 @@ export interface ScriptTrigger {
   args: Readonly<Record<string, unknown>>;
 }
 
-/** What a World Tool call's script wrote to stats, pins, traits and items, in the shape a save keeps. Its scene
+/** What one script wrote to stats, pins, traits, items, Effects and Bodies, in the shape a save keeps. Its scene
  *  writes are left out: a stat re-roll keeps the turn's location, clock and cast. */
 export interface SavedScriptWrites {
   stats?: { owner: OwnerId; writes: TargetWrite[] }[];
@@ -250,11 +268,17 @@ export interface SavedScriptWrites {
   options?: OptionWrite[];
   /** Media member assignments, in write order. Absent ⇒ none. */
   media?: MediaWrite[];
+  /** Effect applies and removals, in write order. Absent ⇒ none; an older save's On Call writes lack it. */
+  effects?: EffectCodeWrite[];
+  /** Base Body assignments, in write order. Absent ⇒ none; an older save's runs lack it. */
+  bodies?: BodyWrite[];
 }
 
-/** A World Tool call replayed from its saved writes: the Tool's name, for the switch log, and the writes. */
+/** A run laid on again from its saved writes: its Tool, stat, trait or script name, for the log, and the writes. */
 export interface ReplayedTrigger {
   name: string;
+  /** The scope of the stat or trait whose script wrote, null for global. Absent on a Tool's call and a world script. */
+  owner?: OwnerId;
   writes: SavedScriptWrites;
 }
 
@@ -315,8 +339,12 @@ export interface StatCodeTurnResult {
   items?: ChainedItems;
   /** Present on a run with triggers. */
   reply?: TriggerReply;
+  /** The stat changes the run's scripts made, in run order, each from its script. Absent when none moved a stat. */
+  statEvents?: readonly EffectEvent[];
   /** What the run's first trigger wrote, when it ran clean. */
   triggerWrites?: SavedScriptWrites;
+  /** What each of an `output` run's own scripts and Tool calls wrote, in run order. Absent when none wrote. */
+  outputWrites?: readonly ReplayedTrigger[];
 }
 
 /** The Item Instances a run left. `worldWrites.inventory` holds the writes that made them, automatic unequips included. */
@@ -389,6 +417,7 @@ export function playthroughPlaceholderSet({ runtimeDictionaries, ...set }: Omit<
 }
 
 /** Each result field that lists dropped writes, and how the turn's warning describes it. */
+/* eslint-disable no-restricted-syntax -- console text */
 const RESULT_WARNINGS = {
   unknownPlaceholders: 'wrote placeholders the world does not have',
   unknownOwnerPlaceholders: 'wrote placeholders of owners not in the game',
@@ -408,6 +437,7 @@ const ENTITY_WARNINGS = {
   unknownTraits: (whose: string) => `switched traits ${whose} does not have`,
   acquiredWrites: (whose: string) => `wrote acquired on traits of ${whose}`,
 } as const satisfies Partial<Record<keyof EntityTraitWrites, (whose: string) => string>>;
+/* eslint-enable no-restricted-syntax */
 
 /** Warn of every write a run dropped, one line per result field that lists any. `who` names the script. */
 function warnDroppedWrites(who: string, result: StatCodeResult): void {
@@ -419,13 +449,14 @@ function warnDroppedWrites(who: string, result: StatCodeResult): void {
   }
   for (const row of result.entities ?? []) {
     for (const [field, message] of Object.entries(ENTITY_WARNINGS) as [keyof typeof ENTITY_WARNINGS, (whose: string) => string][]) {
+      // eslint-disable-next-line i18next/no-literal-string -- console text
       warn(message(row.owner ? 'the owner' : row.entity || 'the persona'), row[field]);
     }
   }
 }
 
 /** The owner name a world script's fallback label carries (Q6). */
-const WORLD_OWNER = 'World';
+const WORLD_OWNER = fixedEnglish('World');
 
 /** A run's scope: global scope, with a null id, or an entity owner. */
 type RunOwner = Omit<OwnerCodeTurn, 'id'> & { id: OwnerId };
@@ -447,6 +478,10 @@ interface ScriptUnit {
   trait?: Trait;
   /** An item script's item name, as the player reads it. */
   itemName?: string;
+  /** An Effect script's Effect name, as the player reads it. */
+  effectName?: string;
+  /** The stat's or trait's name that a replayed unit's script ran under. */
+  ownerName?: string;
   script: Script;
   /** A World Tool call's arguments; absent on a Script. */
   args?: ScriptTrigger['args'];
@@ -499,13 +534,23 @@ function savedWrites({ stats, placeholders, traits, lore, world, options, media 
     ...(world?.inventory?.length ? { inventory: [...world.inventory] } : {}),
     ...(options?.length ? { options: [...options] } : {}),
     ...(media?.length ? { media: [...media] } : {}),
+    ...(world?.effects?.length ? { effects: [...world.effects] } : {}),
+    ...(world?.bodies?.length ? { bodies: [...world.bodies] } : {}),
   };
 }
 
+/** What `unit` wrote, as a replay lays it on again; undefined when it wrote nothing a save keeps. */
+function replayedOf(turn: StatCodeTurn, unit: ScriptUnit, writes: ScriptWrites, owner: OwnerId): ReplayedTrigger | undefined {
+  const saved = savedWrites(writes);
+  if (!Object.keys(saved).length) return undefined;
+  return { name: switcherName(turn, unit), ...(unit.stat || unit.trait ? { owner } : {}), writes: saved };
+}
+
 /** Saved writes as a run lays them on. */
-const scriptWritesOf = ({ stats = [], placeholders = [], traits, lore, inventory, options, media }: SavedScriptWrites): ScriptWrites => ({
+const scriptWritesOf = ({ stats = [], placeholders = [], traits, lore, options, media, inventory, effects, bodies }: SavedScriptWrites): ScriptWrites => ({
   stats: new Map(stats.map(({ owner, writes }) => [owner, writes])), placeholders, ...(traits ? { traits } : {}), ...(lore ? { lore } : {}),
-  ...(inventory ? { world: { inventory } } : {}), ...(options ? { options } : {}), ...(media ? { media } : {}),
+  ...(inventory || effects || bodies ? { world: { ...(inventory ? { inventory } : {}), ...(effects ? { effects } : {}), ...(bodies ? { bodies } : {}) } } : {}),
+  ...(options ? { options } : {}), ...(media ? { media } : {}),
 });
 
 /** One script's writes by target scope, each target stat's merged field by field, its later write winning a field. */
@@ -627,8 +672,9 @@ export interface ActionTotals {
 
 /** Full totals for one action. `reportItems` takes the item total's one line. */
 export const actionTotals = (reportItems: (line: string) => void): ActionTotals => ({
+  // eslint-disable-next-line i18next/no-literal-string -- console text
   switches: runTotal(SWITCH_RUN_TOTAL, `Trait switches fired ${SWITCH_RUN_TOTAL} runs in one action; further switches skipped their scripts`),
-  itemRuns: runTotal(ITEM_RUN_TOTAL, `Item scripts fired ${ITEM_RUN_TOTAL} runs in one action; further events skipped their scripts`, reportItems),
+  itemRuns: runTotal(ITEM_RUN_TOTAL, i18n.t(($) => $.game.statCodeTurn.itemRunsCapped, { total: ITEM_RUN_TOTAL }), reportItems),
 });
 
 /** What every run nested inside one action shares. */
@@ -766,6 +812,25 @@ export async function runItemScripts(
   return { ...base, result: { ...chained, ...(rest ? { worldWrites: rest } : {}) }, ops: worldWrites?.inventory ?? [] };
 }
 
+/**
+ * One Effect Copy's Each Turn scripts over `turn`, as an item run: their inventory writes apply through `inventory`
+ * and fire item events, and their trait switches fire switch runs (R28).
+ */
+export async function runEffectTick(turn: StatCodeTurn, tick: EffectTick, inventory: InventoryStep, totals?: ActionTotals): Promise<ItemRunsResult> {
+  const start: StatCodeTurn = { ...turn, inventory };
+  const action = actionRunsOf(start, totals);
+  const steps: StatCodeTurnResult[] = [];
+  const base = () => ({ diagnostics: action.log, itemUses: action.itemUses, offByBody: action.offByBody });
+  if (!filledScriptsAt(tick.effect, 'eachTurn').length) return { ...base(), instances: start.state.itemInstances ?? [], result: null, ops: [] };
+  const { switched: _w, switchedFrom: _f, itemEvent: _i, ...rest } = nestedRunBase(start);
+  const step = await runScripts({ ...rest, timing: 'eachTurn', effectTick: tick }, ACTION_TOP, action);
+  steps.push(step);
+  const end = afterRun(start, step);
+  const { items: _landed, worldWrites, ...chained } = chainedResult(start, steps, end);
+  const left = withoutInventory(worldWrites);
+  return { ...base(), instances: end.state.itemInstances ?? [], result: { ...chained, ...(left ? { worldWrites: left } : {}) }, ops: worldWrites?.inventory ?? [] };
+}
+
 /** `events`' item scripts in order, at `itemLevel`, each over the state the run before left. Every run joins `steps`. */
 async function itemRuns(
   turn: StatCodeTurn, events: readonly ItemScriptEvent[], { switchDepth, itemLevel }: RunNesting, steps: StatCodeTurnResult[], action: ActionRuns,
@@ -779,7 +844,7 @@ async function itemRuns(
     const instance = now.state.itemInstances?.find((c) => c.id === event.instanceId) ?? event.was;
     const itemName = turn.inventory.itemNameOf({ name: faceName(item, !!instance && isUnidentified(instance)) });
     if (itemLevel > ITEM_EVENT_DEPTH) {
-      action.log.push(`Item scripts nested past ${ITEM_EVENT_DEPTH} levels; ${SCRIPT_TIMING_LABEL[event.timing]} of ${itemName} did not run`);
+      action.log.push(i18n.t(($) => $.game.statCodeTurn.itemsNestedTooDeep, { depth: ITEM_EVENT_DEPTH, timing: SCRIPT_TIMING_LABEL[event.timing], item: itemName }));
       continue;
     }
     if (!action.itemRuns.take()) continue;
@@ -873,7 +938,7 @@ function itemRunOf(turn: StatCodeTurn, itemEvent: ItemEventRun): StatCodeTurn {
 
 /** `turn` without what only the run that fired a nested run owns. */
 function nestedRunBase(turn: StatCodeTurn) {
-  const { triggers: _t, replayed: _r, triggersOnly: _o, narration: _n, timingStart: _s, ...rest } = turn;
+  const { triggers: _t, replayed: _r, triggersOnly: _o, narration: _n, timingStart: _s, effectTick: _e, ...rest } = turn;
   return rest;
 }
 
@@ -928,14 +993,12 @@ export function afterRun(turn: StatCodeTurn, result: StatCodeTurnResult): StatCo
     state: {
       ...state,
       stats: result.stats,
-      // A trait switch can turn a stat on or off, which the next script's turn reads.
-      enabled: traits ? activeStatEnabled(result.stats, traits.inForce) : state.enabled,
       gateStats: result.gateStats,
       ...(result.items ? { itemInstances: result.items.instances } : {}),
       owners: state.owners?.map((owner) => {
         const ran = result.owners?.[owner.id];
         if (!ran) return owner;
-        return { ...owner, stats: ran.stats, enabled: ran.inForce ? activeStatEnabled(ran.stats, ran.inForce) : owner.enabled };
+        return { ...owner, stats: ran.stats };
       }),
       ownerTraits: result.optionWrites?.length
         ? { ...ownerTraits, world: { ...ownerTraits.world, optionValues: withOptionWrites(ownerTraits.world.optionValues, result.optionWrites) } }
@@ -983,6 +1046,8 @@ export function chainedResult(start: StatCodeTurn, steps: readonly StatCodeTurnR
   const optionWrites = steps.flatMap((step) => step.optionWrites ?? []);
   const mediaWrites = steps.flatMap((step) => step.mediaWrites ?? []);
   const traitWrites = steps.flatMap((step) => step.traitWrites ?? []);
+  const statEvents = steps.flatMap((step) => step.statEvents ?? []);
+  const outputWrites = steps.flatMap((step) => step.outputWrites ?? []);
   const last = steps.findLast((step) => step.traits)?.traits;
   const logs = steps.map((step) => step.traits?.log ?? []);
   const traits: StatCodeTraitResult | undefined = last && {
@@ -1004,7 +1069,7 @@ export function chainedResult(start: StatCodeTurn, steps: readonly StatCodeTurnR
     stats: now.state.stats, ...changedStats(start.state.stats, now.state.stats), pinWrites, gateStats: finalStep.gateStats,
     ...(traits ? { traits } : {}), ...(traitWrites.length ? { traitWrites } : {}), ...(owners ? { owners } : {}), ...(worldWrites ? { worldWrites } : {}),
     ...(loreWrites.length ? { loreWrites } : {}), ...(optionWrites.length ? { optionWrites } : {}), ...(mediaWrites.length ? { mediaWrites } : {}),
-    ...(items ? { items } : {}),
+    ...(items ? { items } : {}), ...(statEvents.length ? { statEvents } : {}), ...(outputWrites.length ? { outputWrites } : {}),
   };
 }
 
@@ -1121,8 +1186,17 @@ function planOf(turn: StatCodeTurn, began: TimingStart, allScripts = false): Run
   const { itemEvent } = turn;
   if (itemEvent) {
     for (const run of runs) run.units = [];
-    globalRun.units = filledScriptsAt(itemEvent.item, itemEvent.event.timing).map((script): ScriptUnit => ({
+    // One item's scripts at one event run in `order`; the Turn view's row order never lists them.
+    globalRun.units = inRunOrder(filledScriptsAt(itemEvent.item, itemEvent.event.timing).map((script): ScriptUnit => ({
       home: { kind: 'item', item: itemEvent.item, where: itemEvent.event.where }, stat: null, itemName: itemEvent.itemName, script,
+    })));
+  }
+  const { effectTick } = turn;
+  if (effectTick) {
+    for (const run of runs) run.units = [];
+    const { effect, holder, effectName } = effectTick;
+    globalRun.units = eachTurnScripts(effect).map((script): ScriptUnit => ({
+      home: { kind: 'effect', effect: { id: effect.id, name: effect.name }, holder }, stat: null, effectName, script,
     }));
   }
   return {
@@ -1143,13 +1217,12 @@ const scriptWritesFrom = (stat: PlayerStat | null, result: StatCodeResult, owner
 });
 
 /** The name a trait switch's log line gives a script: its stat's or trait's as the player reads it, else its own. */
-const switcherName = (turn: StatCodeTurn, { stat, trait, itemName, script }: ScriptUnit) =>
-  (stat ? turn.statNameOf(stat) : trait ? turn.traitNameOf(trait) : itemName ?? scriptLabel(script, WORLD_OWNER));
+const switcherName = (turn: StatCodeTurn, unit: ScriptUnit) => ownerNameOf(turn, unit) ?? scriptLabel(unit.script, WORLD_OWNER);
 
 /** `turn` with `unit`'s writes applied, as the next script finds it. */
 function afterWrites(turn: StatCodeTurn, began: TimingStart, unit: ScriptUnit, writes: ScriptWrites, snapshot: SandboxSnapshot): { step: StatCodeTurnResult; next: StatCodeTurn } {
   const written = writes.traits ? snapshot.switchesOf(unit, { traits: writes.traits.world, entities: writes.traits.entities }) : [];
-  const settled = settledStep(turn, began, writes, traitSwitchesOf(switcherName(turn, unit), written));
+  const settled = settledStep(turn, began, writes, traitSwitchesOf(switcherName(turn, unit), written), { kind: 'script', name: ownerNameOf(turn, unit) });
   const step = written.length ? { ...settled, traitWrites: written } : settled;
   return { step, next: afterRun(turn, step) };
 }
@@ -1166,14 +1239,32 @@ export function playedScripts(turn: StatCodeTurn): ReadonlyMap<string, PlannedUn
   return played;
 }
 
-/** `turn` as the next script finds it after `played` ran clean with `result`. */
-export function afterScript(turn: StatCodeTurn, { unit, run }: PlannedUnit, result: StatCodeResult): StatCodeTurn {
+/** A check's walk of one timing, which a settle reads as the runs so far. */
+export interface CheckWalk {
+  root: StatCodeTurn;
+  turn: StatCodeTurn;
+  steps: readonly StatCodeTurnResult[];
+  itemUses: readonly ItemUse[];
+}
+
+/** A check's walk that starts at `turn`. */
+export const checkWalkOf = (turn: StatCodeTurn): CheckWalk => ({ root: turn, turn, steps: [], itemUses: [] });
+
+/** `walk` as the next script finds it after `played` ran clean with `result`. An inventory write's settle applies its
+ *  automatic unequips, and no item or switch run fires (Script Run Order Q38, Q47; Script Landing Q17). */
+export function afterScript(walk: CheckWalk, { unit, run }: PlannedUnit, result: StatCodeResult): CheckWalk {
+  const { root, turn } = walk;
   const writes = scriptWritesFrom(unit.stat, result, run.owner.id);
-  const { next } = afterWrites(turn, beganOf(turn), unit, writes, snapshotOf(turn.state));
+  const { step, next } = afterWrites(turn, beganOf(turn), unit, writes, snapshotOf(turn.state));
+  const steps = [...walk.steps, step];
   const ops = writes.world?.inventory;
-  if (!ops?.length) return next;
-  // A check fires no nested run (Q38).
-  return { ...next, state: { ...next.state, itemInstances: next.inventory.apply(next.state.itemInstances ?? [], ops).instances } };
+  if (!ops?.length) return { ...walk, turn: next, steps };
+  const applied = next.inventory.apply(next.state.itemInstances ?? [], ops, chainedResult(root, steps, next));
+  const itemUses = [...walk.itemUses, ...applied.itemUses];
+  const at: StatCodeTurn = { ...next, state: { ...next.state, itemInstances: applied.instances } };
+  // A During AI Output write settles with the After batch, as in play (Q36).
+  const settled = next.timing === 'output' ? undefined : next.inventory.settle?.(applied.instances, itemUses, chainedResult(root, steps, at));
+  return { root, steps, itemUses, turn: settled ? { ...at, state: { ...at.state, itemInstances: settled.instances } } : at };
 }
 
 /**
@@ -1189,20 +1280,26 @@ async function runScripts(turn: StatCodeTurn, nesting: RunNesting = ACTION_TOP, 
   const began = beganOf(turn);
   const { itemEvent } = turn;
   /** A World Tool call's unit. */
-  const toolUnit = (name: string, code: string, rest: Pick<ScriptUnit, 'args' | 'writes'>): ScriptUnit =>
-    ({ home: { kind: 'tool' }, stat: null, script: { id: `tool:${name}`, name, timing, code }, ...rest });
-  // A choices-only run runs no World Tool: its choice writes drop (Q21), and nothing else it writes is kept.
-  const triggers = (turn.choicesOnly ? [] : turn.triggers ?? []).map(({ name, code, args }) => toolUnit(name, code, { args }));
-  const replayed = (turn.choicesOnly ? [] : turn.replayed ?? []).map(({ name, writes }) => toolUnit(name, '', { writes: scriptWritesOf(writes) }));
+  const toolUnit = (name: string, code: string, rest: Pick<ScriptUnit, 'args' | 'writes' | 'ownerName'>, owner?: OwnerId): ScriptUnit =>
+    ({ home: { kind: 'tool', ...(owner != null && { entityId: owner }) }, stat: null, script: { id: `tool:${name}`, name, timing, code }, ...rest });
+  // A choices-only run fires the After Tool calls so later scripts read their writes. A Tool's own choices write drops
+  // (Turn Reply Q21), and nothing else it writes is kept. Saved writes are not replayed.
+  const triggers = (turn.triggers ?? []).map(({ name, code, args }) => toolUnit(name, code, { args }));
+  const replayed = (turn.choicesOnly ? [] : turn.replayed ?? []).map(({ name, owner, writes }) =>
+    toolUnit(name, '', { writes: scriptWritesOf(writes), ...(owner !== undefined && { ownerName: name }) }, owner));
   /** A script's name in the logs: its stat's or trait's, else its own name or the world-and-timing fallback. */
-  const whoRan = ({ stat, trait, itemName, script, args }: ScriptUnit) => (stat ? `Stat ${stat.name}`
-    : trait ? `Trait ${trait.name}` : itemName !== undefined ? `Item ${itemName}` : `${args ? 'Tool' : 'Script'} ${scriptLabel(script, WORLD_OWNER)}`);
+  /* eslint-disable i18next/no-literal-string -- console text */
+  const whoRan = ({ stat, trait, itemName, effectName, script, args }: ScriptUnit) => (stat ? `Stat ${stat.name}`
+    : trait ? `Trait ${trait.name}` : itemName !== undefined ? `Item ${itemName}` : effectName !== undefined ? `Effect ${effectName}`
+      : `${args ? 'Tool' : 'Script'} ${scriptLabel(script, WORLD_OWNER)}`);
+  /* eslint-enable i18next/no-literal-string */
   // The sentence a During AI Output run hands from one script to the next.
   let sentence = timing === 'output' ? turn.narration?.sentence : undefined;
   // The choices an After the AI script left, which the next one reads (Q14). Unset until a script changes them.
   let choices: readonly string[] | undefined;
   let reply: TriggerReply | undefined;
   let triggerWrites: SavedScriptWrites | undefined;
+  const outputWrites: ReplayedTrigger[] = [];
   const prompts = turn.choicesOnly ? silentPrompts : turn.prompts;
   const steps: StatCodeTurnResult[] = [];
   let now = turn;
@@ -1235,8 +1332,9 @@ async function runScripts(turn: StatCodeTurn, nesting: RunNesting = ACTION_TOP, 
       return;
     }
     const { stat, script, args } = unit;
+    const runArgs = args ?? (turn.effectTick && { minutes: turn.effectTick.minutes });
     const result = await snapshot.run({
-      home: unit.home, timing, code: script.code, ...(args && { args }), ...(prompts && { prompts }),
+      home: unit.home, timing, code: script.code, ...(runArgs && { args: runArgs }), ...(prompts && { prompts }),
       ...(timing === 'switch' && turn.switched && { switched: { event: turn.switched, world: switchedWorldOf(now, turn.switched) } }),
       ...(itemEvent && {
         itemEvent: {
@@ -1249,7 +1347,7 @@ async function runScripts(turn: StatCodeTurn, nesting: RunNesting = ACTION_TOP, 
     });
     const first = args && unit === triggers[0];
     if (result.error) {
-      console.error(`Error executing code for ${whoRan(unit)}${args ? '' : ` (${SCRIPT_TIMING_LABEL[script.timing]})`}:`, result.error);
+      console.error(`Error executing code for ${whoRan(unit)}${args ? '' : ` (${FIXED_SCRIPT_TIMING_NAMES[script.timing]})`}:`, result.error);
       if (first) reply = { error: result.error };
       return;
     }
@@ -1258,6 +1356,8 @@ async function runScripts(turn: StatCodeTurn, nesting: RunNesting = ACTION_TOP, 
     if (result.choices) choices = result.choices;
     const writes = scriptWritesFrom(stat, result, ownerId);
     if (first) triggerWrites = savedWrites(writes);
+    const kept = timing === 'output' ? replayedOf(now, unit, writes, ownerId) : undefined;
+    if (kept) outputWrites.push(kept);
     if (!turn.choicesOnly) warnDroppedWrites(whoRan(unit), result);
     if (landsAnything(writes)) await land(unit, writes, snapshot);
   };
@@ -1281,7 +1381,7 @@ async function runScripts(turn: StatCodeTurn, nesting: RunNesting = ACTION_TOP, 
   const changedChoices = choices && !sameChoices(choices, turn.state.turn?.choices ?? []) ? { choices } : {};
   return {
     ...chained, ...(sentence === undefined ? {} : { sentence }), ...changedChoices,
-    ...(reply ? { reply } : {}), ...(triggerWrites ? { triggerWrites } : {}),
+    ...(reply ? { reply } : {}), ...(triggerWrites ? { triggerWrites } : {}), ...(outputWrites.length ? { outputWrites } : {}),
   };
 }
 
@@ -1295,6 +1395,7 @@ const withSettleOf = (
 
 function settledStep(
   turn: StatCodeTurn, began: TimingStart, writes?: ScriptWrites, switches: readonly CodeTraitSwitch[] = [],
+  source: InstantSource = { kind: 'script' },
 ): StatCodeTurnResult {
   const { state } = turn;
   const optionWrites = writes?.options ?? [];
@@ -1318,10 +1419,10 @@ function settledStep(
   const ownerWrites = new Map(owned.map((owner) => [owner.id, byOwner.get(owner.id) ?? new Map<string, SettledWrite>()]));
   // The snapshot every settle below reads: the code writes applied with no switch yet, then the penalties.
   const landedMain = withPenalties(
-    settleWrites(state.stats, state.stats, mainWrites, ownerStatTraitsInForce(before, world, null)).stats, turn.penalties, turn.penaltyStart ?? began.stats,
+    settleWrites(state.stats, state.stats, mainWrites, ownerStatTraitsInForce(before, world, null), source, GLOBAL_STATS_HOLDER).stats, turn.penalties, turn.penaltyStart ?? began.stats,
   );
   const landedOwners: EntityStatValues = Object.fromEntries(owned.map((owner) => [owner.id, settleWrites(
-    owner.stats, owner.stats, ownerWrites.get(owner.id) ?? new Map(), ownerStatTraitsInForce(before, world, owner.id),
+    owner.stats, owner.stats, ownerWrites.get(owner.id) ?? new Map(), ownerStatTraitsInForce(before, world, owner.id), source, owner.id,
   ).stats]));
   const landed = { ...before, stats: landedMain, entityStats: landedOwners };
   const gateStats = gateSnapshot(withStateGateStats(state, gateStatsOf(landed, world)), landed, world);
@@ -1344,22 +1445,26 @@ function settledStep(
     logTraits: switched.logTraits,
   };
 
+  const settledMain = settleWrites(state.stats, switched.state.stats, mainWrites, active, source, GLOBAL_STATS_HOLDER);
+  const statEvents: EffectEvent[] = [...settledMain.events];
   const owners = state.owners && Object.fromEntries(owned.map((owner): [string, OwnerCodeResult] => {
     const inForce = ownerStatTraitsInForce(switched.state, world, owner.id);
-    const result = settleWrites(
-      owner.stats, switched.state.entityStats?.[owner.id] ?? owner.stats, ownerWrites.get(owner.id) ?? new Map(), inForce,
+    const { events, ...result } = settleWrites(
+      owner.stats, switched.state.entityStats?.[owner.id] ?? owner.stats, ownerWrites.get(owner.id) ?? new Map(), inForce, source, owner.id,
     );
+    statEvents.push(...events);
     const settled = changedAnyStat(result) ? result : { ...result, stats: owner.stats };
     return [owner.id, traitResult ? { ...settled, inForce } : settled];
   }));
   const withOwners = owners ? { owners } : {};
-  const settledMain = settleWrites(state.stats, switched.state.stats, mainWrites, active);
   const { stats, moved, boundsChanged, hiddenChanged } = settledMain;
+  const withEvents = statEvents.length ? { statEvents } : {};
   if (!traitResult && !changedAnyStat(settledMain)) {
-    return { stats: state.stats, moved, boundsChanged, hiddenChanged, pinWrites, gateStats, ...withOwners, ...withWorld };
+    return { stats: state.stats, moved, boundsChanged, hiddenChanged, pinWrites, gateStats, ...withOwners, ...withWorld, ...withEvents };
   }
   return {
     stats, moved, boundsChanged, hiddenChanged, pinWrites, gateStats, ...(traitResult ? { traits: traitResult } : {}), ...withOwners, ...withWorld,
+    ...withEvents,
   };
 }
 
@@ -1378,33 +1483,55 @@ function withPenalties(
   });
 }
 
+/** The name a script's stat changes go by: what owns it, as the player reads it. A world-level script or a World
+ *  Tool has none. */
+const ownerNameOf = (turn: StatCodeTurn, { stat, trait, itemName, effectName, ownerName }: ScriptUnit): string | undefined =>
+  (stat ? turn.statNameOf(stat) : trait ? turn.traitNameOf(trait) : itemName ?? effectName ?? ownerName);
+
+/** The moves a bound write made between two same-ordered stat arrays, the value its new range clamped included, as
+ *  change events from `source`. A hidden stat's go unlogged. */
+function boundEvents(before: readonly PlayerStat[], after: readonly PlayerStat[], source: InstantSource, holderId: string): EffectEvent[] {
+  const effectName = instantName(source);
+  // eslint-disable-next-line i18next/no-literal-string -- stat facet ids
+  return after.flatMap((stat, i) => (['min', 'max', 'regen', 'value'] as const).flatMap((facet): EffectEvent[] => {
+    const amount = (stat[facet] ?? 0) - (before[i][facet] ?? 0);
+    return amount ? [{
+      kind: 'change', effectName, source, holderId, statId: stat.id, statName: stat.name, facet, amount, ...(stat.hidden && { hidden: true as const }),
+    }] : [];
+  }));
+}
+
 /** `current` with an owner's code writes laid on, re-derived under `active`. A bound write books its
- *  difference from the bound `active` derives into the code delta. `start` is the stats the run read, in
- *  the same order, which `moved` compares against. */
+ *  difference from the bound `active` derives into the code delta; the values then land through the Modifier
+ *  settle as one Instant write from `source`. `start` is the stats the run read, in the same order, which `moved`
+ *  compares against. */
 function settleWrites(
   start: readonly PlayerStat[],
   current: readonly PlayerStat[],
   writes: ReadonlyMap<string, SettledWrite>,
   active: readonly Trait[],
-): ChangedStats & { stats: PlayerStat[] } {
-  const moved: string[] = [];
+  source: InstantSource,
+  /** The ledger key of the stats' holder, which the events name. */
+  holderId: string,
+): ChangedStats & { stats: PlayerStat[]; events: EffectEvent[] } {
   const boundsChanged: string[] = [];
-  const hiddenChanged: string[] = [];
-  const stats = current.map((stat, i) => {
+  const sets: Record<string, number> = {};
+  // A value-only write keeps the bounds as they stand, which a trait switch may have moved.
+  const bounded = current.map((stat) => {
     const write = writes.get(stat.id);
+    // Any write clamps the value into its range; a value write sets it.
+    if (write) sets[stat.id] = write.value ?? stat.value;
     const codeDelta = write?.bounds && codeDeltaFor(stat, write.bounds, active);
-    // A value-only write keeps the bounds as they stand, which a trait switch may have moved.
-    const landed = !write ? stat
-      : !codeDelta ? { ...stat, value: clamp(write.value ?? stat.value, stat.min, stat.max) }
-        : withCodeDelta(stat, codeDelta, write.value ?? stat.value, active);
+    const landed = codeDelta ? withCodeDelta(stat, codeDelta, stat.value, active) : stat;
     const hiddenWrite = write?.hidden ?? null;
     const next = hiddenWrite === null || sameHidden(stat, { hidden: hiddenWrite }) ? landed : { ...landed, hidden: hiddenWrite };
     if (codeDelta && !sameCodeDelta(codeDelta, stat.codeDelta)) boundsChanged.push(stat.id);
-    if (next.value !== start[i].value) moved.push(stat.id);
-    if (!sameHidden(next, start[i])) hiddenChanged.push(stat.id);
     return next.value === stat.value && !boundsChanged.includes(stat.id) && next.hidden === stat.hidden ? stat : next;
   });
-  return { stats, moved, boundsChanged, hiddenChanged };
+  const settled = settleInstants(bounded, [{ source, sets }], holderId);
+  const moved = settled.stats.flatMap((stat, i) => (stat.value !== start[i].value ? [stat.id] : []));
+  const hiddenChanged = settled.stats.flatMap((stat, i) => (sameHidden(stat, start[i]) ? [] : [stat.id]));
+  return { stats: settled.stats, moved, boundsChanged, hiddenChanged, events: [...boundEvents(current, bounded, source, holderId), ...settled.events] };
 }
 /** One stat's switches: through `traits`, then through each entity's `traits`. */
 interface StatTraitWrites {

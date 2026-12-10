@@ -14,7 +14,7 @@ import type { RuleWorld } from './rules';
 const stat = (over: Partial<Stat> & { id: string; name: string }): Stat => ({
   type: 'number', description: '', min: 0, max: 100, regen: 0, descriptors: [], ...over,
 });
-const trait = (over: Partial<Trait> & { id: string; name: string }): Trait => ({ statChanges: [], ...over });
+const trait = (over: Partial<Trait> & { id: string; name: string }): Trait => ({ modifiers: [], ...over });
 
 const mira: Entity = {
   id: 'mira', name: 'Mira', persona: true,
@@ -26,7 +26,7 @@ const world: RuleWorld = {
   worldOverview: { name: 'Sedge Landing', description: '', systemPrompt: '' } as World['worldOverview'],
   stats: [
     stat({ id: 'luck', name: 'Luck', value: 5, starting: 10 }),
-    stat({ id: 'ward', name: 'Ward', enabled: false }),
+    stat({ id: 'ward', name: 'Ward', enabledWhen: [{ all: [{ kind: 'opening', openings: [] }] }] }),
   ],
   traits: [trait({ id: 'brave', name: 'Brave' }), trait({ id: 'calm', name: 'Calm' })],
   entities: [mira, tor],

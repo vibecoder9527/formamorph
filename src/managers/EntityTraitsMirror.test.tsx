@@ -52,20 +52,20 @@ const WORLD: World = panelWorld({
       id: 'ash', name: 'Ash', persona: true, playerDescription: 'A wolf.', aiDescription: 'A wolf.', locations: ['harbor'],
       traitGroups: [{ id: 'g-bond', name: 'Bond', parentId: null, order: 0 }],
       traits: [
-        { id: 't-tamed', name: 'Tamed', groupId: 'g-bond', statChanges: [], order: 0 },
+        { id: 't-tamed', name: 'Tamed', groupId: 'g-bond', modifiers: [], order: 0 },
         {
-          id: 't-wild', name: 'Wild', groupId: 'g-bond', statChanges: [], order: 1,
+          id: 't-wild', name: 'Wild', groupId: 'g-bond', modifiers: [], order: 1,
           requires: [{ all: [{ kind: 'trait', id: 't-paladin' }] }, { all: [{ kind: 'trait', id: 't-tamed' }] }, { all: [{ kind: 'trait', id: 't-tamer' }] }],
         },
-        { id: 't-pack', name: 'Pack Sense', groupId: null, statChanges: [], order: 2 },
+        { id: 't-pack', name: 'Pack Sense', groupId: null, modifiers: [], order: 2 },
       ],
       traitLinks: [{ id: 'l-tamer', originalId: 't-tamer', kind: 'trait', originalName: 'Beast Tamer', groupId: null, order: 1 }],
     },
   ],
   traitGroups: [{ id: 'g-blueprints', name: 'Blueprints', parentId: null, system: 'blueprints' }],
   traits: [
-    { id: 't-paladin', name: 'Paladin', statChanges: [] },
-    { id: 't-tamer', name: 'Beast Tamer', groupId: 'g-blueprints', statChanges: [{ statId: 's1', value: 1 }] },
+    { id: 't-paladin', name: 'Paladin', modifiers: [] },
+    { id: 't-tamer', name: 'Beast Tamer', groupId: 'g-blueprints', modifiers: [{ id: 'r0', kind: 'stat' as const, statId: 's1', facet: 'value' as const, amount: 1 }] },
   ],
 } as Partial<World>);
 
@@ -137,7 +137,7 @@ describe('the entity Traits tab as a mirror', () => {
     selectEntity('Odd Wick');
     expect(entityFieldsTab('Traits')).toHaveAttribute('aria-selected', 'true');
     expect(detailsOpen()).toBe(false);
-    expect(screen.getByText(/Add a trait to give this entity a node on the/)).toBeInTheDocument();
+    expect(screen.getByText('Add a trait to describe this entity to the AI')).toBeInTheDocument();
     selectEntity('Ash');
     expect(detailsOpen()).toBe(false);
     expect(mirrorRows().map((r) => r.textContent)).toEqual(['Bond', 'Tamed', 'Wild3', 'Beast Tamer', 'Pack Sense']);
@@ -196,8 +196,8 @@ describe('the entity Traits tab as a mirror', () => {
     fireEvent.click(rowNamed('Tamed')!);
     expect(screen.getByLabelText('Name')).toHaveTextContent('Tamed');
     expect(screen.queryByText(/^Owned by/)).toBeNull();
-    // Ash is a persona, so the trait has a Stats tab (Q10).
-    expect(within(screen.getByRole('tablist', { name: 'Trait Fields' })).getByRole('tab', { name: 'Stats' })).toBeInTheDocument();
+    // Ash is a persona, so the trait has a Modifiers tab (Q10).
+    expect(within(screen.getByRole('tablist', { name: 'Trait Fields' })).getByRole('tab', { name: 'Modifiers' })).toBeInTheDocument();
   });
 
 });

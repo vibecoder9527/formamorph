@@ -8,32 +8,16 @@ import tsdoc from 'eslint-plugin-tsdoc'
 import { composedForwardRefRule } from './eslint.composed-forwardref.js'
 import { elementIconImportRule } from './eslint.element-icon-import.js'
 import { fieldCaptionPropRule } from './eslint.field-caption-prop.js'
+import { literalGuardConfig } from './eslint.literal-guard.js'
 import { moduleBoundaryRule } from './eslint.module-boundary.js'
 import { noNativeScrollerRule } from './eslint.no-native-scroller.js'
 import { noNativeTitleRule } from './eslint.no-native-title.js'
 import { noPinnedCommitRule } from './eslint.no-pinned-commit.js'
 import { noRawEntityListRule } from './eslint.no-raw-entity-list.js'
 import { noRawEntityPlacesRule } from './eslint.no-raw-entity-places.js'
+import { RAW_TEXT_SIZE_FILES, RAW_TEXT_SIZE_SELECTORS } from './eslint.raw-text-size.js'
 import { sourceContractRule } from './eslint.source-contract.js'
-
-// Raw Tailwind size utilities say how big text is, never what it is — so `text-xs` reads the same on a
-// hint and on a deliberately compact control, and the two can't be told apart or retuned separately.
-// The role-named scale in tailwind.config.js replaces them; density lives on a control's `size` variant.
-const RAW_TEXT_SIZE = String.raw`\btext-(xs|sm|base|lg|[2-9]?xl)\b`
-const RAW_TEXT_SIZE_MESSAGE =
-  'Raw Tailwind text sizes are not allowed here. Use a role token (text-body/label/helper/meta/title/heading/display), or a control size variant (e.g. <Input size="sm">) when the intent is density.'
-
-const noRawTextSize = [
-  'error',
-  {
-    selector: `JSXAttribute[name.name="className"] Literal[value=/${RAW_TEXT_SIZE}/]`,
-    message: RAW_TEXT_SIZE_MESSAGE,
-  },
-  {
-    selector: `JSXAttribute[name.name="className"] TemplateElement[value.raw=/${RAW_TEXT_SIZE}/]`,
-    message: RAW_TEXT_SIZE_MESSAGE,
-  },
-]
+import { typeOnlyModuleRule } from './eslint.type-only-module.js'
 
 const formamorph = {
   rules: {
@@ -47,10 +31,13 @@ const formamorph = {
     'no-raw-entity-list': noRawEntityListRule,
     'no-raw-entity-places': noRawEntityPlacesRule,
     'source-contract': sourceContractRule,
+    'type-only-module': typeOnlyModuleRule,
   },
 }
 
 const TESTS = ['**/*.test.{ts,tsx}']
+
+const STEP_REASON = 'a migration step is not a way in. Call migrateLibraryEntity or migrateLibraryDictionary, so no caller builds its own chain.'
 
 /** A file's contract with the full-screen window: every surface shares one header, close button and animation. */
 const fullScreenContract = (files, options) => ({
@@ -67,7 +54,7 @@ export default tseslint.config(
   // 'android' is the native project; `cap sync` copies the built bundle into it.
   // `.claude/worktrees` holds other sessions' checkouts; each lints itself.
   // 'marketing' holds standalone packages with their own dependencies and scripts.
-  { ignores: ['dist', 'site-dist', 'out', 'coverage', 'release', 'electron', 'docs-api', '.scratch', '.stryker-tmp', 'testing/open-speed/.build', 'testing/editor-speed/.build', 'android', '.claude/worktrees', 'marketing'] },
+  { ignores: ['dist', 'site-dist', 'out', 'coverage', 'release', 'docs-api', '.scratch', '.stryker-tmp', 'testing/open-speed/.build', 'testing/editor-speed/.build', 'android', '.claude/worktrees', 'marketing', 'worlds-wip'] },
   {
     files: ['*.config.js'],
     languageOptions: {
@@ -119,8 +106,15 @@ export default tseslint.config(
   },
   {
     // The primitives are tokenized too, so nothing is exempt: sizes live in tailwind.config.js alone.
-    files: ['src/**/*.tsx'],
-    rules: { 'no-restricted-syntax': noRawTextSize },
+    files: [RAW_TEXT_SIZE_FILES],
+    rules: { 'no-restricted-syntax': ['error', ...RAW_TEXT_SIZE_SELECTORS] },
+  },
+  {
+    // A value here would make every importer of the barrel depend on every types file.
+    files: ['src/types/**/*.ts'],
+    ignores: ['src/types/**/*.d.ts'],
+    plugins: { formamorph },
+    rules: { 'formamorph/type-only-module': 'error' },
   },
   {
     files: ['src/**/*.tsx'],
@@ -152,6 +146,36 @@ export default tseslint.config(
           names: ['executeStatCode'],
           except: ['lib/sandboxSnapshot.ts', 'lib/statCodeExecutor.ts', 'test/'],
           reason: "only the Sandbox Snapshot calls the executor, so no caller assembles a Script's world its own way.",
+        },
+        {
+          module: 'version',
+          names: ['WORLD_STEPS', 'migrateEntryKeys', 'migrateEntityRequirementRows', 'migrateEntityMorphBindings', 'dropEntityStartLocation', 'migrateEntityRoutine', 'migrateEntityStatFields', 'migrateEntityStatScripts'],
+          except: ['lib/version.ts'],
+          reason: STEP_REASON,
+        },
+        {
+          module: 'entityImages',
+          names: ['migrateEntityImages'],
+          except: ['lib/entityImages.ts', 'lib/version.ts', 'lib/locationImages.ts'],
+          reason: 'a migration step is not a way in. Call migrateLibraryEntity or migrateLibraryDictionary; only location galleries call the image step.',
+        },
+        {
+          module: 'scriptTextMigration',
+          names: ['migrateEntityScriptText'],
+          except: ['lib/scriptTextMigration.ts', 'lib/version.ts'],
+          reason: STEP_REASON,
+        },
+        {
+          module: 'traitRowMigration',
+          names: ['migrateEntityTraitRows'],
+          except: ['lib/traitRowMigration.ts', 'lib/version.ts'],
+          reason: STEP_REASON,
+        },
+        {
+          module: 'statToggleMigration',
+          names: ['migrateEntityStatToggles'],
+          except: ['lib/statToggleMigration.ts', 'lib/version.ts'],
+          reason: STEP_REASON,
         },
         {
           module: 'bundledDocsIndex',
@@ -228,4 +252,5 @@ export default tseslint.config(
     files: ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'],
     rules: { 'tsdoc/syntax': 'off' },
   },
+  ...literalGuardConfig(),
 )

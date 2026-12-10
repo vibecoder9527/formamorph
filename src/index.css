@@ -903,6 +903,10 @@ b {
 .stat-band-flash {
   animation: stat-band-flash 1.2s ease-out both;
 }
+/* A floating layer that lets the pointer through: Radix's positioning wrapper would otherwise still catch it. */
+[data-radix-popper-content-wrapper]:has(> [data-pass-through]) {
+  pointer-events: none;
+}
 /* Slide the base fill from the turn's previous value to its value (via CSS vars) so it always animates from
    the correct origin — the same mechanism for a live change and for paging between turns, keeping the fill
    in step with the grow band regardless of navigation. */
@@ -947,6 +951,12 @@ b {
 /* A landing that scrolls its row to an edge leaves the pulse its 12px. */
 [data-surface-target] {
   scroll-margin: 12px;
+}
+
+/* The text a Correct Text menu is open for. An outline takes no space, so the text never moves. */
+[data-correction-picked] {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 2px;
 }
 
 /* The Road's fire. RoadFire leaves these classes off under reduced motion. */
@@ -1266,4 +1276,61 @@ b {
 [data-open-value] [data-lexical-slot] {
   caret-color: hsl(var(--foreground));
   outline: none;
+}
+/* Seasonal overlay colors, mixed from the theme. Both layer roots and each cap carry an attribute, so all resolve them. */
+[data-season-layer],
+[data-season-cap-snow] {
+  --season-snow: color-mix(in oklab, hsl(var(--primary)) 10%, white);
+  --season-flake: color-mix(in oklab, hsl(var(--primary)) 65%, hsl(var(--foreground)));
+  --season-shade: color-mix(in oklab, hsl(var(--foreground)) 55%, hsl(var(--primary)));
+  --season-shade-alpha: 0.2;
+  --season-glow: 0.3;
+  --season-warm: #ffd98a;
+  /* Gold for bulbs on the sign's dark board, in both modes. */
+  --season-sign-gold: #f7c04a;
+  /* Gold for marks drawn on the page itself. */
+  --season-gold: #b9770a;
+  /* The midnight show's fixed colors, beside the golds, the warm white and the primary. */
+  --season-show-pink: #ff6b9d;
+  --season-show-blue: #5cc8ff;
+  --season-show-green: #7be0a4;
+  --season-show-violet: #b592ff;
+  --season-board: color-mix(in oklab, color-mix(in oklab, hsl(var(--foreground)) 85%, hsl(var(--primary))) 94%, transparent);
+}
+.dark [data-season-layer] {
+  --season-flake: var(--season-snow);
+  --season-shade: color-mix(in oklab, hsl(var(--primary)) 14%, black);
+  --season-shade-alpha: 0.72;
+  --season-glow: 0.16;
+  --season-gold: var(--season-sign-gold);
+  --season-board: color-mix(in oklab, var(--season-shade) 90%, transparent);
+}
+@keyframes season-twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+/* Room for the first row's caps above a scroll list: 12px holds the thickest cap and its shadow. The
+   room shows only while the list is unscrolled, and takes no clicks. Without scroll timelines the list
+   keeps its edge and the first row's caps are clipped. */
+@supports (animation-timeline: scroll()) {
+  [data-season-cap-room] { margin-top: -12px; pointer-events: none; }
+  [data-season-cap-room] > [data-orientation="vertical"] { margin-top: 12px; height: calc(100% - 12px); pointer-events: auto; }
+  [data-season-cap-room] > [data-radix-scroll-area-viewport] {
+    padding-top: 12px;
+    scroll-padding-top: 12px;
+    pointer-events: none;
+    animation: season-cap-room linear both;
+    animation-timeline: scroll(self);
+    animation-range: 0 1px;
+  }
+  /* The content reaches over the viewport's scroll bar gutter, so a wheel there still scrolls. */
+  [data-season-cap-room] > [data-radix-scroll-area-viewport] > div {
+    pointer-events: auto;
+    margin-right: -11px;
+    padding-right: 11px;
+  }
+}
+@keyframes season-cap-room {
+  from { clip-path: inset(0); }
+  to { clip-path: inset(12px 0 0 0); }
 }

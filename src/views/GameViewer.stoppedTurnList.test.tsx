@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { harborWorld, renderGameViewer } from '@/test/gameViewer';
 import { stubChatLayout } from '@/test/gamePanels';
-import { sseFrame, sseReply, sseResponse } from '@/test/aiTextFixtures';
+import { capabilityCheckReply, isCapabilityCheck, sseFrame, sseReply, sseResponse } from '@/test/aiTextFixtures';
 import { bodyFixture } from '@/test/bodyFixture';
 import { useGameplay } from '@/contexts/GameplayContext';
 import { deleteSaveRecord, getAllSaveRecords } from '@/components/modals/dbUtils';
@@ -20,8 +20,8 @@ vi.mock('react-toastify', () => ({
 }));
 
 const slots: Slot[] = [{ id: 'head', name: 'Head' }];
-const tonic: Item = { id: 'tonic', name: 'Tonic', uses: 1, equipRequires: [], statEffects: [], traitEffects: [] };
-const helm: Item = { id: 'helm', name: 'Helm', slotRule: { mode: 'either', slotIds: ['head'] }, statEffects: [], traitEffects: [], equipRequires: [] };
+const tonic: Item = { id: 'tonic', name: 'Tonic', uses: 1, equipRequires: [], modifiers: [] };
+const helm: Item = { id: 'helm', name: 'Helm', slotRule: { mode: 'either', slotIds: ['head'] }, modifiers: [], equipRequires: [] };
 const placements: Placement[] = [
   { id: 'p-tonic', where: { kind: 'you' }, quantity: 3, source: { kind: 'item', itemId: 'tonic' } },
   { id: 'p-helm', where: { kind: 'you' }, quantity: 1, source: { kind: 'item', itemId: 'helm' } },
@@ -51,7 +51,9 @@ const NARRATION = 'The tide turns under the pier.';
 function stubEndpoint() {
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
     if (!init?.body) return new Response(JSON.stringify({ data: [{ id: 'm' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    const { messages = [] } = JSON.parse(init.body as string) as { messages?: { role: string; content: unknown }[] };
+    const sent = JSON.parse(init.body as string) as { messages?: { role: string; content: unknown }[] };
+    if (isCapabilityCheck(sent)) return capabilityCheckReply();
+    const { messages = [] } = sent;
     requests.push(messages.map((m) => text(m.content)));
     const system = text(messages.find((m) => m.role === 'system')?.content);
     if (system.includes('player choice writer')) return sseResponse(sseReply('1. Ring the bell\n2. Wait at the dock'));

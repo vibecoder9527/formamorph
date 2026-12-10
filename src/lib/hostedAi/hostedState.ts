@@ -1,10 +1,11 @@
-import { isReasoningDialect } from '@/lib/reasoningDialect';
+import { isReasoningDialect, type ReasoningDialect } from '@/lib/reasoningDialect';
 import {
   REASONING_CANDIDATES, UNKNOWN_REASONING_CAPABILITY,
   type ReasoningCapability, type ReasoningEffortField,
 } from '@/lib/reasoningEffort';
 
 /** The states the hosted-state route itself reports. */
+// eslint-disable-next-line no-restricted-syntax -- state ids that define their union
 const SERVER_STATES = ['age-gate', 'locked', 'unconfirmed', 'paused', 'exhausted', 'warned', 'ready'] as const;
 type ServerState = (typeof SERVER_STATES)[number];
 
@@ -37,6 +38,10 @@ export interface HostedState {
   breakdown: Record<string, number> | null;
   /** The percent at which a single prompt is named under its group; null with no breakdown. */
   breakdownThreshold: number | null;
+  /** Characters per token in the server's prompt estimate; null when the server sent none. */
+  tokenRatio: number | null;
+  /** Whether a tier with a larger window exists above this account's; null with no tier. */
+  largerTier: boolean | null;
 }
 
 /** What the proxy reports after a call settles. */
@@ -80,6 +85,7 @@ export function parseHostedState(raw: unknown): HostedState | null {
   // The two travel together: a map with no usable threshold, or the reverse, shows no breakdown.
   const usable = breakdown && threshold !== null && Number.isInteger(threshold) && threshold >= 1 && threshold <= 100;
   const turnLimit = num(data.turnLimitSeconds);
+  const ratio = num(data.tokenRatio);
   return {
     tier: str(data.tier),
     state: state as ServerState,
@@ -95,6 +101,8 @@ export function parseHostedState(raw: unknown): HostedState | null {
     warnThresholds: parseWarnThresholds(data.warnThresholds),
     breakdown: usable ? breakdown : null,
     breakdownThreshold: usable ? threshold : null,
+    tokenRatio: ratio !== null && ratio > 0 ? ratio : null,
+    largerTier: typeof data.largerTier === 'boolean' ? data.largerTier : null,
   };
 }
 
@@ -107,17 +115,11 @@ export function parseHostedUsage(raw: unknown): HostedUsage | null {
   return { percentUsed, turnsLeft: num(data?.turnsLeft), resetAt };
 }
 
-/** The prompt budget: the window less the server's estimate margin, or null with no window. */
-export function hostedPromptWindow(state: HostedState | null): number | null {
-  if (state?.window == null) return null;
-  return Math.max(0, state.window - (state.tokenMargin ?? 0));
-}
-
 /** The served model's capability record, in the request layer's terms. A field the admin left out stays unknown. */
 export function hostedReasoningCapability(capabilities: HostedCapabilities | undefined): ReasoningCapability {
   if (!capabilities) return UNKNOWN_REASONING_CAPABILITY;
   const { tools, reasoning, budget, efforts } = capabilities;
-  const dialect = isReasoningDialect(reasoning) ? reasoning : 'unknown';
+  const dialect: ReasoningDialect | 'unknown' = isReasoningDialect(reasoning) ? reasoning : 'unknown';
   // An explicit null says the model does not reason; an absent or unknown dialect says nothing.
   const reasons = reasoning === null ? false : dialect !== 'unknown' ? true : null;
   const levels = reasons === false

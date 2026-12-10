@@ -13,7 +13,7 @@ vi.mock('@/views/VRMViewer', () => import('@/test/stubs/vrmViewer'));
 vi.mock('@/lib/useTtsPlayback', () => import('@/test/stubs/ttsPlayback'));
 
 const item = (id: string, name: string, over: Partial<Item> = {}): Item =>
-  ({ id, name, statEffects: [], traitEffects: [], equipRequires: [], ...over });
+  ({ id, name, modifiers: [], equipRequires: [], ...over });
 const slots: Slot[] = [{ id: 'hand', name: 'Hand' }, { id: 'head', name: 'Head' }, { id: 'tail', name: 'Tail' }];
 const bodies: Body[] = [bodyFixture({ id: 'humanoid', name: 'Humanoid', entries: [{ slotId: 'hand', capacity: 2 }, { slotId: 'head' }] })];
 const items = [
@@ -28,9 +28,9 @@ const items = [
   item('spike', 'Spike', { stackable: false, slotRule: { mode: 'either', slotIds: ['tail'] } }),
   item('tonic', 'Tonic', { uses: 1 }),
   item('wand', 'Ash Wand', { uses: 3, whenEmpty: { kind: 'stays' }, stackable: false, slotRule: { mode: 'either', slotIds: ['hand'] } }),
-  item('horn', 'War Horn', { statEffects: [{ id: 'h', statId: 'nerve', facet: 'value', timing: 'used', amount: 1, op: 'add' }] }),
+  item('horn', 'War Horn', { modifiers: [{ id: 'h', kind: 'stat', statId: 'nerve', facet: 'value', when: 'used', amount: 1 }] }),
   item('lamp', 'Oil Lamp', { uses: 1, whenEmpty: { kind: 'stays' } }),
-  item('ring', 'Ring of Curses', { unidentifiedName: 'Plain Ring', slotRule: { mode: 'either', slotIds: ['hand'] }, statEffects: [{ id: 'r', statId: 'nerve', facet: 'value', timing: 'used', amount: -1, op: 'add' }] }),
+  item('ring', 'Ring of Curses', { unidentifiedName: 'Plain Ring', slotRule: { mode: 'either', slotIds: ['hand'] }, modifiers: [{ id: 'r', kind: 'stat', statId: 'nerve', facet: 'value', when: 'used', amount: -1 }] }),
 ];
 const yard = { id: 'yard', name: 'Yard' } as GameLocation;
 const hall = { id: 'hall', name: 'Hall' } as GameLocation;
@@ -545,19 +545,6 @@ describe('RightPanel — Inventory tab', () => {
     expect(rows.map((li) => within(li).getByText(/^(lit|unlit)$/).textContent)).toEqual(['lit', 'unlit']);
     expect(within(carried()).queryByRole('textbox')).not.toBeInTheDocument();
     expect(within(carried()).queryByRole('button', { name: /state/i })).not.toBeInTheDocument();
-  });
-
-  it('lists the running timed effects with the time left', async () => {
-    renderRightPanel({
-      inventorySettle: {
-        requirement: () => null, commit: vi.fn(),
-        timed: [{ key: 'k', itemName: 'Tonic', effect: 'Strength +2', hoursLeft: 4 / 3 }, { key: 'h', itemName: null, effect: 'Warded', hoursLeft: 26 }],
-      },
-    }, stage([instance('c', 'coin')]));
-    const effects = await screen.findByRole('list', { name: 'Effects' });
-    expect(within(effects).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'TonicStrength +21 h 20 min left', 'An itemWarded1 d 2 h left',
-    ]);
   });
 
   it('lists a runtime item by name and uses one from its stack (Q56)', async () => {

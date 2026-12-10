@@ -183,7 +183,8 @@ describe('TestBench panel', () => {
     renderBench(defective, { tab: 'aiContext', lens: { lens }, aiContext: buildAiContext(defective, lens) });
     expect(screen.getByText(/A turn from here ≈ ~\d/)).toBeInTheDocument();
     expect(screen.getByText('Entities Here')).toBeInTheDocument();
-    expect(screen.getByText(/can’t be reached from this one/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More about Destinations' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More about Turn Tokens' })).toBeInTheDocument();
   });
 
   it('asks the AI Context instrument for a location when the lens stands nowhere', () => {
@@ -230,10 +231,10 @@ describe('TestBench lens bar', () => {
     traitGroups: [{ id: 'g-origin', name: 'Origin', parentId: null, maxPicks: 1 }],
     traits: [
       {
-        id: 't-sedge', name: 'Sedge-Born', groupId: 'g-origin', statChanges: [], order: 0,
+        id: 't-sedge', name: 'Sedge-Born', groupId: 'g-origin', modifiers: [], order: 0,
         placeholderPins: [{ placeholderId: 'ph-hair', value: 'copper' }],
       },
-      { id: 't-reach', name: 'Reach-Born', groupId: 'g-origin', statChanges: [], order: 1 },
+      { id: 't-reach', name: 'Reach-Born', groupId: 'g-origin', modifiers: [], order: 1 },
     ],
     placeholders: [{ id: 'ph-hair', name: 'Hair Color', values: phValues(['ash', 'copper']) }],
     entities: [{ id: 'e-wren', name: 'Wren', persona: true }, { id: 'e-sable', name: 'Sable', persona: true }],
@@ -504,7 +505,7 @@ describe('TestBench publish size', () => {
 
   it('explains what is measured behind its tip', async () => {
     renderBench(world([]), { issues: { publishBytes: MB } });
-    await userEvent.click(screen.getByRole('button', { name: 'More info' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More about Publish Size' }));
     expect(await screen.findByText(/linked image/i)).toBeInTheDocument();
     expect(screen.getByText(/Export World/)).toBeInTheDocument();
   });
@@ -719,7 +720,8 @@ describe('TestBench Opening instrument', () => {
           id: 's-trust', name: 'Trust', type: 'number', description: '', min: 5, max: 100, value: 20, regen: 2,
           descriptors: [{ id: 'b1', threshold: 25, description: 'Wary' }, { id: 'b2', threshold: 100, description: 'Warm' }],
         }, {
-          id: 's-doubt', name: 'Doubt', type: 'number', description: '', min: 0, max: 10, value: 0, regen: 0, descriptors: [], enabled: false,
+          id: 's-doubt', name: 'Doubt', type: 'number', description: '', min: 0, max: 10, value: 0, regen: 0, descriptors: [],
+          enabledWhen: [{ all: [{ kind: 'opening', openings: [] }] }],
         }],
       }],
     };

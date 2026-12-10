@@ -341,3 +341,457 @@ if steps 1–3 show similarity-only misses in practice — don't build speculati
 - No save-envelope changes — vectors are derived data, cache-keyed by content hash + model id.
 - Model swaps invalidate via the key, never via migration.
 - Work happens on branch `Mem0` only.
+
+## Selector batching probe (2026-12-02, cloud default, 12 interleaved runs per arm)
+
+`milestone-select-probe.mjs --mode incremental --prompt shipped --runs 12 --batch 1,2,3,4`. Shipped
+prompt, one arm per batch size, batch phase shifted each run. Native reasoning off; Cydonia not run.
+
+| Batch | Calls | Tokens in / out | Must recall (lowest-highest run) | Drop keep | Must-forgets | Weight separation |
+|---|---|---|---|---|---|---|
+| 1 (shipped) | 792 | 614k / 11.9k | 0.86 (0.85-0.90) | 0.47 | 21 | 0.70 |
+| 2 | 426 | 328k / 7.5k | 0.87 (0.85-0.90) | 0.28 | 12 | 0.71 |
+| 3 | 304 | 235k / 6.2k | 0.80 (0.55-0.95) | 0.28 | 5 | 0.35 |
+| 4 | 243 | 190k / 5.7k | 0.88 (0.80-0.95) | 0.26 | 3 | 0.14 |
+
+- The endpoint is near-deterministic at temperature 0, so 12 runs are mostly repeats of each batch
+  phase on 66 entries with 20 must-keeps. Batch 3's low runs are one phase.
+- Batching adds an inconsistency: the repaid debt is lost 12/12 at batch 2 and 6/12 at batch 4
+  (0/12 at batch 1), while the loan itself is kept 12/12 and 7/12. The Halvern delivery is lost
+  4/12 at batch 4 (0/12).
+
+### Prompt fix for batching (2026-12-02, cloud default)
+
+Arms are in the probe (`--arms key:batch,...`). Tuned on the original fixture (4 runs), then scored on
+`milestone-fixture-heldout.json` (135 entries, 41 must-keeps, 24 linked setups; written blind
+to the prompt and results). `batchexample` was picked before the held-out run.
+
+Held-out, 8 interleaved runs. Stale = the setup is kept and its outcome is gone, of 192 thread checks.
+
+| Arm | Tokens in / out | Must recall | Drop keep | Stale | Lost | Weight separation |
+|---|---|---|---|---|---|---|
+| shipped, 1 | 936k / 19.8k | 0.97 | 0.65 | 7 | 0 | 1.14 |
+| shipped, 4 | 261k / 8.7k | 0.88 | 0.27 | 15 | 8 | 0.51 |
+| batchexample, 4 | 278k / 8.4k | 0.91 | 0.30 | 19 | 6 | 0.43 |
+| batchrule, 4 | 278k / 8.4k | 0.90 | 0.27 | 16 | 7 | 0.51 |
+| batchfull, 4 | 304k / 9.4k | 0.91 | 0.31 | 16 | 2 | 0.38 |
+| batchexample, 2 | 510k / 11.4k | 0.94 | 0.42 | 12 | 0 | 0.77 |
+
+- **No prompt arm fixes stale threads.** The tuning gains (0.84 to 0.91 recall, 0.73 separation) shrank on new stories.
+- Batch 1 recalls more because it keeps nearly everything: junk 0.65, and 175 of 192 threads keep both ends.
+- `shipped, 2` has no held-out run, so batchexample's effect at batch 2 is unknown.
+
+### Selector in real play (2026-12-02, local save audit, counts only)
+
+Files are dated by export, the models are unknown, and saves and logs may overlap.
+
+- 10 sessions with stored verdicts: 17 of 292 aged summaries dropped (6%). By export month: July 3/96, October 5/176, November 9/20. No pins.
+- 261 logged incremental requests: 256 new moments kept (98%), one new moment per request. The kept list reached 96 entries.
+- November logs: 84 of 86 kept on arrival; 17 forgets. Forget does most of the dropping there.
+- All 17 citations named a kept new moment, so the voided-citation failure never appeared. "Nothing notable" summaries: 0.
+- Splitting the held-out junk figure: pure noise kept is 0.54 at batch 1 and 0.10 at batch 4 (shipped prompt); replaced setups 0.95 and 0.71.
+
+### Story test: no selector, shipped selector, batch 4 (2026-12-02, cloud default)
+
+`memory-story-probe.cli.ts`: the app's own digest band, selector and parser; interleaved arms; 4-turn
+floor, 10k context, no Semantic Memory. Facts: 8 runs of 50 turns, 10 questions asked outside the story,
+graded by patterns (replies re-scored after a grader typo). Dialogue: 6 runs of 50 turns on the interview corpus.
+
+| Arm | Facts right | Facts in the request | Aged dropped (facts) | Narration in | Selector in / out | Dialogue turns | Aged dropped (dialogue) |
+|---|---|---|---|---|---|---|---|
+| keep all | 75/80 | 80/80 | 0/376 | 744k | 0 / 0 | 24/300 | 0/276 |
+| shipped, 1 | 63/80 | 75/80 | 73/376 | 728k | 476k / 11.4k | 28/300 | 0/276 |
+| batch 4 | 67/80 | 71/80 | 212/376 | 666k | 97k / 3.5k | 24/300 | 20/276 |
+
+- Nothing was budget-trimmed in any arm, so nothing here covers sessions that outgrow the context.
+- Dialogue sits at the floor in every arm (8-9% of turns, 0 in the last 8), so it cannot separate them.
+- Batch 4 dropped the burned hand in 7 of 8 runs.
+- Endpoint reports no cached tokens, so dollar savings are still unmeasured.
+- Two smoke runs were discarded: an unfilled system prompt, then a judge that accepted replies holding no answer.
+
+### Replay: same stories, four memory choices (2026-12-02, cloud default)
+
+`memory-story-probe.cli.ts --replay`: the 24 facts chains' stored turns, 10 questions x 5 asks at
+temperature 0.7, no "not stated" hint. Kept = the fact's source digest rides. `low` reasoning was
+dropped: the endpoint returned the same text for none, low and high on three prompts.
+
+| Arm | Right | Fact kept | Right when kept | Aged dropped | Selector calls, tokens in / out |
+|---|---|---|---|---|---|
+| keep all | 1043/1200 | 238/238 | 1043/1190 | 0/1128 | 0 |
+| shipped, 1 | 996/1200 | 225/238 | 989/1125 | 208/1128 | 1224, 1428k / 34.2k |
+| batch 4 | 888/1200 | 189/238 | 887/945 | 707/1128 | 288, 285k / 9.6k |
+| one selection at the end | 614/1200 | 118/238 | 579/590 | 898/1128 | 24, 42k / 4.4k |
+
+- **Regraded:** one selection at the end 579, batch 4 887, the other two unchanged. See the Formamorph AI fact check below.
+- Paired by chain (sign-flip): keep vs shipped +47, p = 0.06; keep vs batch 4 +155, p < 0.001; keep vs big +429.
+- Absence explains the misses. On the facts an arm kept, it answered at least as well as keep-all on the same facts (shipped 990 vs 985 of 1125; batch 4 888 vs 819 of 945; big 579 vs 511 of 590).
+- Keeping everything hurt once: `owed` (a four-silver debt beside a repaid nine-silver one) was right 8/120 under keep-all, 22/120 shipped, 78/120 batch 4.
+- Digest chars average 86-89 here; the chains came from one script and one model.
+
+### Offline cost model: a turn with and without the selector (2026-12-02, no calls; modeled, not production)
+
+`memory-cost-model.cli.ts`, all tables in [cost-model-tables.md](cost-model-tables.md). Run it from the repo root
+(`--script dlg` takes the dialogue chains; `--totals` adds whole-story totals):
+
+`npx vite-node testing/baseline/harness/memory-cost-model.cli.ts -- --data .scratch/keep-every-memory --prices <json> --totals --out <path>`
+
+The untracked prices file holds `{ "input", "cached", "output" }` from the public list. Both arms are built by the
+app's own pipeline on the 24 facts chains in Veilwood, the median bundled world, with default settings and 18% of
+digests dropped. Later turns join chains; longer text joins neighbors.
+
+Saving per turn, no cache / shared prefix cached (default window, Thinking Off):
+
+| Lengths (summary, narration characters) | Turn 50 | Turn 100 | Turn 200 | Input tokens at 50, today / keep all |
+|---|---|---|---|---|
+| 86, 705 (stored) | 10.9% / 8.7% | 14.7% / 10.6% | 19.7% / 13.3% | 11,879 / 10,532 |
+| 290, 705 | 18.0% / 12.8% | 30.0% / 22.4% * | 44.5% / 34.4% ** | 15,523 / 12,603 |
+| 86, 1,600 | 9.0% / 6.4% | 12.4% / 8.3% | 20.0% / 13.5% * | 13,839 / 12,492 |
+| 290, 1,600 | 15.5% / 10.1% | 27.8% / 19.6% * | 41.9% / 31.4% ** | 17,483 / 14,563 |
+
+\* The band overflowed, so today's trimming decides what rides. \** The selector request also no longer fits the window,
+yet it is priced as sent.
+
+- **Drop rate.** 6% saves more. At 45% the mark passes only with no cache (5.9-8.4% at 50); cached it is 1.2-4.4%.
+- **Windows.** No window from 8K to 64K flips a result.
+- **Largest world** (Emberwatch, 8 stats, 35 items): 7.6-15.9% / 5.4-11.7% at 50, so the mark passes.
+- **Precall planner.** It sends the memories twice. At 1,600-character narrations it passes only with no cache; with
+  290-character summaries the cached bound is -3.9% at turn 100, where both bands overflow.
+- **Cache discount.** With cached input at a tenth of the input price, 18% passes only with no cache (cached 1.8-4.0%
+  at 50). At 45% keep-all then costs more at 50 (-1.0% to -11.3%).
+- **Whole story to turn 50:** 7.3-13.2% / 5.5-10.1%. It is lower than turn 50 alone because early turns save less.
+- **Formaquestion** (no cache). A question adds at most 292 input tokens. Eight a turn cancel the smallest saving.
+- **Staged planning** reads no memories; only Precall does.
+- **Dialogue chains (18):** 10.2-17.3% / 6.6-12.1% at 50, so the mark passes.
+- **Lengths in real play** (one person's ten exports): 3, 12, 15, 16, 21, 25, 42, 47, 50, 100 turns. Two reach 50.
+
+### Paid smoke: one story on Formamorph AI (2026-12-02, billed, testing key)
+
+`memory-cost-smoke.cli.ts` (builds lists, sends the live pass, reports). Results and verdict:
+[ticket 03](../../specs/keep-every-memory/issues/03-paid-smoke-story.md). Turns per arm are paired; percentages only.
+
+- Real verdicts on Formamorph AI dropped 70% of turns on arrival, all filler, none of the ten planted facts.
+- At 49-50 both arms hit the cache and removal saved 4.6% and 4.0%. Ticket 01 modeled 10.9% / 8.7% at 50 with an 18% drop.
+- Narration is cached by chance: a miss in one arm moves a turn by about 15%. Pass 3 is the marked one.
+- A non-streamed reply has no billed cost. Send `stream: true`.
+
+| Request (pass 1, 8 measured turns) | Input | Cached, billed | Place between no-cache (0%) and prefix bound (100%) |
+|---|---|---|---|
+| milestoneSelect, today | 1,249 | 78% | 85% |
+| narration, today / keep | 4,709 / 4,819 | 40% / 56% | 55% / 79% |
+| choices | 2,335 | 76% | 81% |
+| statUpdates | 1,662 | 70% | 78% |
+| summary | 670 | 59% | 85% |
+| narratedMove | 1,140 | 46% | 56% |
+| planner (Precall), today / keep | 3,172 / 3,289 | 84% / 84% | 89% / 89% |
+
+| Request (real verdicts, pass 3) | Input | Cached, billed | Place between bounds |
+|---|---|---|---|
+| milestoneSelect, today | 951 | 84% | 94% |
+| narration, today / keep | 4,502 / 4,820 | 22% / 40% | 29% / 56% |
+| planner (Precall), today / keep | 2,953 / 3,290 | 82% / 84% | 88% / 89% |
+
+| Request (290-character summaries, pass 2) | Input | Cached, billed | Place between bounds |
+|---|---|---|---|
+| milestoneSelect, today | 2,350 | 53% | 57% |
+| narration, today / keep | 5,638 / 6,060 | 47% / 38% | 73% / 62% |
+
+### Formamorph AI fact check: 24 stories (2026-12-02, billed, testing key)
+
+**Correction to the free replay above.** The grader read `lantern` refusals ("does not confirm", "has not shown")
+and "promised to return it" as right, and missed "accepted it back". With the repaired grader
+(`memory-fact-check.cli.ts -- regrade`), of 1200 an arm: one selection at the end 614 to **579**, batch 4 888 to
+**887**, keep all 1043 and shipped 996 both unchanged (in shipped, two replies gained and two lost). Keep minus shipped stays +3.9 points, sign-flip p 0.060 to
+0.063; the t interval is -0.1 to +8.0. Keep minus big: +35.8 to +38.7. Batch 4: +12.9 to +13.0. The story test did not change
+(75, 63, 67 of 80). Every changed grade was read by hand.
+
+`memory-fact-check.cli.ts`: the 24 stored facts chains, their text unchanged. Today's selector was asked turn by turn
+on its own kept list. The questions ran on the replay's request, streamed, temperature 0 (the proxy forwards it), asked
+once, each arm. The opening is not judged and always rides in both arms.
+
+- Right: keep all 238/240, today 229/240. Paired by story: **+3.8 points, 95% +1.0 to +6.5**, sign-flip p = 0.016. No story favors today.
+- Keep all misses only the two `key` facts that the summary never held. Today also misses 9 facts it let go; no arm misread a fact it held.
+- Seven stories differ. `owed` carries 5 of the 9. Without it: +1.9, 95% +0.1 to +3.6, sign-flip p = 0.125. The bound and the sign-flip disagree there.
+- Similar threads (`owed`, `repaid`, `lantern`): +6.9, 95% +1.1 to +12.8, p = 0.063. Plain facts: +2.4, 95% +0.1 to +4.7, p = 0.125.
+- 8 of the 9 lost facts went through an honored Forget, 1 on arrival.
+- Keep-all's known weakness (`owed` 8/120 on the free endpoint) did not appear: 24/24. Today's selector forgot the
+  borrowing memory of both ended loans in all 24 stories (it kept each return), and the open four-silver loan in 5.
+
+| Without | Keep minus today | 95% | Sign-flip p |
+|---|---|---|---|
+| recipient, repaid, watchword, lantern, key, or road (each) | +4.2 | +1.1 to +7.2 | 0.016 |
+| promise | +3.7 | +1.1 to +6.4 | 0.016 |
+| trade | +3.7 | +0.7 to +6.7 | 0.031 |
+| burn | +3.2 | +0.7 to +5.8 | 0.031 |
+| owed | +1.9 | +0.1 to +3.6 | 0.125 |
+
+| Story | Dropped on arrival | Honored forgets | Malformed | Out of the final request | Captured source facts dropped | Right, today / keep |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | 35 | 2 | 0 | 33/47 | none | 10 / 10 |
+| 1 | 34 | 4 | 0 | 34/47 | owed | 8 / 9 |
+| 2 | 37 | 2 | 0 | 35/47 | none | 10 / 10 |
+| 3 | 36 | 3 | 0 | 34/47 | none | 10 / 10 |
+| 4 | 35 | 2 | 0 | 33/47 | none | 10 / 10 |
+| 5 | 34 | 3 | 0 | 32/47 | none | 10 / 10 |
+| 6 | 34 | 4 | 0 | 33/47 | owed | 9 / 10 |
+| 7 | 36 | 3 | 0 | 35/47 | owed | 9 / 10 |
+| 8 | 34 | 5 | 0 | 35/47 | burn, owed | 8 / 10 |
+| 9 | 36 | 2 | 0 | 34/47 | none | 10 / 10 |
+| 10 | 36 | 3 | 0 | 35/47 | promise, owed | 7 / 9 |
+| 11 | 32 | 3 | 0 | 31/47 | burn | 9 / 10 |
+| 12 | 35 | 2 | 0 | 33/47 | none | 10 / 10 |
+| 13 | 36 | 2 | 0 | 34/47 | none | 10 / 10 |
+| 14 | 35 | 2 | 0 | 33/47 | none | 10 / 10 |
+| 15 | 37 | 2 | 0 | 35/47 | none | 10 / 10 |
+| 16 | 34 | 2 | 0 | 32/47 | none | 10 / 10 |
+| 17 | 35 | 2 | 0 | 33/47 | none | 10 / 10 |
+| 18 | 38 | 2 | 0 | 36/47 | none | 10 / 10 |
+| 19 | 37 | 2 | 0 | 35/47 | none | 10 / 10 |
+| 20 | 35 | 4 | 0 | 34/47 | trade | 9 / 10 |
+| 21 | 36 | 2 | 0 | 34/47 | none | 10 / 10 |
+| 22 | 37 | 3 | 0 | 35/47 | none | 10 / 10 |
+| 23 | 35 | 2 | 0 | 33/47 | none | 10 / 10 |
+| all | 849 (70.8%) | 63 | 0 | 811/1128 |  | 229 / 238 |
+
+| Question | Arm | Right | Captured | Captured and rides | Wrong: not captured | Wrong: absent | Wrong: misread |
+|---|---|---|---|---|---|---|---|
+| recipient | today | 24/24 | 24 | 24 | 0 | 0 | 0 |
+| recipient | keep | 24/24 | 24 | 24 | 0 | 0 | 0 |
+| repaid | today | 24/24 | 24 | 24 | 0 | 0 | 0 |
+| repaid | keep | 24/24 | 24 | 24 | 0 | 0 | 0 |
+| promise | today | 23/24 | 24 | 23 | 0 | 1 | 0 |
+| promise | keep | 24/24 | 24 | 24 | 0 | 0 | 0 |
+| burn | today | 22/24 | 24 | 22 | 0 | 2 | 0 |
+| burn | keep | 24/24 | 24 | 24 | 0 | 0 | 0 |
+| watchword | today | 24/24 | 24 | 24 | 0 | 0 | 0 |
+| watchword | keep | 24/24 | 24 | 24 | 0 | 0 | 0 |
+| lantern | today | 24/24 | 24 | 24 | 0 | 0 | 0 |
+| lantern | keep | 24/24 | 24 | 24 | 0 | 0 | 0 |
+| key | today | 22/24 | 22 | 22 | 2 | 0 | 0 |
+| key | keep | 22/24 | 22 | 22 | 2 | 0 | 0 |
+| trade | today | 23/24 | 24 | 23 | 0 | 1 | 0 |
+| trade | keep | 24/24 | 24 | 24 | 0 | 0 | 0 |
+| owed | today | 19/24 | 24 | 19 | 0 | 5 | 0 |
+| owed | keep | 24/24 | 24 | 24 | 0 | 0 | 0 |
+| road | today | 24/24 | 24 | 24 | 0 | 0 | 0 |
+| road | keep | 24/24 | 24 | 24 | 0 | 0 | 0 |
+| similar threads | today | 67/72 | 72 | 67 | 0 | 5 | 0 |
+| similar threads | keep | 72/72 | 72 | 72 | 0 | 0 | 0 |
+| plain facts | today | 162/168 | 166 | 162 | 2 | 4 | 0 |
+| plain facts | keep | 166/168 | 166 | 166 | 2 | 0 | 0 |
+| all | today | 229/240 | 238 | 229 | 2 | 9 | 0 |
+| all | keep | 238/240 | 238 | 238 | 2 | 0 | 0 |
+
+### Blind story scripts and probe arms: pilot (2026-12-02, cloud default, free)
+
+Three scripts of 110 turns: `orbital` (science fiction), `harbor` (1920s mystery), `court` (high fantasy). One agent each, with a
+brief that forbade reading anything but the brief. Their context still held CLAUDE.md and the memory index, and the validator
+printed a few assertion lines. Facts per script: 16-17 asked at turn 50, 27 at turn 110, with 2-3 and 4-5 whole pairs.
+
+`memory-story-probe.cli.ts`: arms `keep`, `today` (frozen copy of the selector in `memory-frozen-selector.ts`), and `+new` on either
+(the candidate trimming). The `facts` script keeps its 24 stored chains.
+
+    ... --script orbital --arms keep,today --runs 1 --out chains-orbital.json
+    ... --script orbital --replay chains-orbital.json --arms keep,today,keep+new,today+new --out rows-orbital.json
+    ... --report rows-orbital.json,rows-harbor.json,rows-court.json [--answers]
+
+- **Chains.** One chain played under each selector, 10,000-token window, never trimmed in play. Each question is asked twice at
+  temperature 0.7, and no question offers "not stated". Arms with byte-equal requests share replies.
+- **Long window.** Set from the pilot's own text, not the arm, so keep-all first overflows near turn 60: `orbital` 3,950 (turns 65
+  and 67), `harbor` 3,900 (71 and 54), `court` 3,800 (65 and 48). At turn 110 keep-all holds 58-68 of 107 memories. Summaries average
+  95-103 characters, so the windows are small. Real exports average about 290.
+- **Fault found and fixed.** Seven questions asked how an unfinished thread stands, so a reply that held no fact could pass.
+  The authors rewrote them blind to the results. The test now feeds every check 14 no-answer replies. Every pilot reply in each
+  first run was read by hand. The tables use only the rerun, whose answers to the changed checks were read again.
+  A review then found that `orbital` and `court` graded "the tenth or the sixteenth" right. The authors fixed it blind; the stored
+  replies were graded again, which changed four wordings, all in `court`.
+- **Grading by source turn holds here:** right answers with the source memory not riding are 2 of 236 asks at turn 50 and at most 1 of 324 at
+  turn 110. The report lists them. A few cue steps fall in the last four turns before turn 50, where the narration could repeat a fact; these counts bound that.
+- **The free selector drops little here:** 28% at turn 50 in `court`, 11-13% in the others, and 8-15% at turn 110.
+
+Pilot, two chains a script. Right of asks, at the windows above:
+
+| Turn 50 | keep | today | Wrong, keep: absent / misread | Wrong, today: absent / misread |
+|---|---|---|---|---|
+| facts (2 of the 24) | 33/40 | 25/40 | 0 / 5 | 6 / 7 |
+| orbital | 46/64 | 46/64 | 0 / 18 | 6 / 12 |
+| harbor | 47/68 | 43/68 | 0 / 21 | 4 / 21 |
+| court | 43/64 | 43/64 | 0 / 21 | 10 / 11 |
+| all | 169/236 | 157/236 | 0 / 65 | 26 / 51 |
+
+| Turn 110 | keep | keep+new | today | today+new |
+|---|---|---|---|---|
+| orbital | 40/108 | 43/108 | 49/108 | 47/108 |
+| harbor | 35/108 | 41/108 | 38/108 | 33/108 |
+| court | 36/108 | 35/108 | 40/108 | 39/108 |
+| absent / misread, all | 158 / 51 | 158 / 43 | 152 / 42 | 156 / 45 |
+
+Paired by story, each script weighted the same, 95% t interval over pooled within-script variance:
+
+| Comparison | Difference | sd of a pair | Chains for Q22 at 80% power, true difference 0 |
+|---|---|---|---|
+| keep minus today, turn 50 (8 stories) | +6.5 (+0.6 to +12.4) | 6.0 (df 4) | 32 |
+| keep+new minus today+new, turn 110 (6) | +0.0 (-8.0 to +8.0) | 6.2 (df 3) | 34 |
+| keep minus today, turn 110, not a mark (6) | -4.9 (-10.3 to +0.4) | 4.1 (df 3) | 15 |
+| today+new minus today, turn 110 (6) | -2.5 (-6.1 to +1.2) | 2.8 (df 3) | 7 |
+
+- **Two chains a script decide nothing.** The differences above are only for variance. The +6.5 rests on `facts` (+20.0); without it +2.0 (-5.3 to +9.2).
+- **The small pilot underestimates the spread at random,** so the sample uses each sd's upper 80% bound: 9.3 and 10.7 points.
+  The first replay's own sd, 9.5, agrees. **Chosen sample: 80 chains for facts (20 for each of 4 scripts) and 102 for long sessions
+  (34 for each of 3).** The pilot chains count in it. They are kept although the checks were repaired after their replies were read, so ticket 05 also reports without them. The sample rules out a 3-point loss with 80% power when the true difference is zero. A true gain
+  of 4 needs 14 and 19 chains.
+- **By kind, the weakness shows:** replaced threads -11.8 for keep-all at turn 50 (-30.5 to +6.9) and pair-ended +16.7 (-1.9 to +35.3), both too wide to read.
+- **At turn 110 the window, not the selector, costs the most:** about half of all asks are absent in every arm.
+- The native-reasoning selector stays untested on this endpoint.
+
+### Facts and long sessions: plan, written before the run (2026-12-02, cloud default, free)
+
+- **Frozen:** the four scripts (checks, rejects, captures), the question frame and the refusal pattern, all as of `5c16f3d5e`. No check changes after this line.
+- **Chains.** `orbital`, `harbor`, `court`: 34 each, runs 1-17 under `keep` and under `today`, pilot chains included. `facts`: the stored chains.
+- **Facts test, turn 50, window 10,000:** the first 20 chains of each script by run, then by playing arm (facts: 7 keep, 7 shipped, 6 batch 4). 80 in all.
+  Arms `keep`, `today`, and Semantic Memory at the default cap of 12: `keep+sem` (after the removal), `keep+semw` (all memories, with the
+  selector's stored weights), `today+semw` (as today).
+- **Long test, turn 110, at each script's fixed window:** all 34 of each blind script. 102 in all. Arms `today`, `today+new`, `keep+new`.
+- Two asks a question at temperature 0.7. All arms of a chain ask side by side, and equal requests share replies. Pilot chains are asked again in this batch.
+- **Mark (Q22):** the 95% lower bound of keep minus today (facts) and of keep+new minus today+new (long) is above -3. Paired by story, scripts weighted the
+  same, spread pooled within scripts. A lower bound above 0 is a proven gain. Also reported, not marked: without the pilot chains, without `facts`, each fact left out.
+- **Semantic Memory ranks by the question alone,** not by the probe's frame around it, and carries last turn's band over each played turn. Scene Recall is off.
+
+### Facts and long sessions: results (2026-12-02, cloud default, free)
+
+**Pass on both.** Run as planned: 80 stories at turn 50, 102 at turn 110, no call lost (a call retries up to 8 times), no check changed, no chain added after a look. Endpoint root `/home/fiery/gemma_deploy/model`.
+Full tables, with every fact left out: [facts-and-long-tables.md](facts-and-long-tables.md). Two early smokes (`facts` keep1 at 50, `court` keep1 at 110) were run before the plan was written and discarded; they checked plumbing.
+
+**Mark.** Points of 100, paired by story, scripts weighted the same.
+
+| Test | Stories | Difference (95%) | Mark (> -3) | Reading |
+|---|---|---|---|---|
+| Facts, turn 50: keep minus today | 80 | **+3.9 (+2.0 to +5.8)** | pass | a proven gain on these scripts |
+| Long, turn 110: keep+new minus today+new | 102 | **-0.2 (-1.1 to +0.7)** | pass | no difference shown |
+| Long: today+new minus today (trimming alone) | 102 | +0.3 (-0.5 to +1.1) | above -3 | no difference shown |
+| Long: keep+new minus today (both changes) | 102 | +0.1 (-0.9 to +1.1) | above -3 | no difference shown; worked out after the run |
+
+| By script | Stories | Facts: keep minus today | Stories | Long: keep+new minus today+new |
+|---|---|---|---|---|
+| facts | 20 | +2.5 (-1.6 to +6.6) | | |
+| orbital | 20 | +10.8 (+6.3 to +15.3) | 34 | +0.4 (-1.3 to +2.2) |
+| harbor | 20 | +3.4 (+0.3 to +6.5) | 34 | -0.6 (-2.4 to +1.2) |
+| court | 20 | **-0.9 (-5.0 to +3.1)** | 34 | -0.4 (-1.7 to +0.8) |
+
+`court` alone does not meet the mark at turn 50; the mark is on the mean of the scripts.
+
+| Also reported | Facts | Long |
+|---|---|---|
+| Without the pilot chains | +4.6 (+2.6 to +6.5), 72 stories | -0.1 (-1.1 to +0.8), 96 stories |
+| Without `facts` | +4.4 (+2.2 to +6.6) | no `facts` stories |
+| Without `orbital` | +1.6 (-0.4 to +3.7) | -0.5 (-1.6 to +0.6) |
+| Without `harbor` / `court` | +4.1 / +5.6 | +0.0 / -0.1 |
+| Each fact left out: lowest bound | +1.2 (`orbital burn`, `orbital cat`) | -1.3 (`orbital letter-bellamy` and five more) |
+| `orbital burn` and `cat` both out, after the look | +2.1 (+0.2 to +4.0) | |
+| Stories played by `keep` / the rest | +5.4 (37) / +2.4 (43) | +0.1 (51) / -0.5 (51) |
+
+**Absent against misread.** Wrong asks, all scripts.
+
+| Turn | Arm | Right | Not captured | Absent | Misread | Let go by the selector | Left out by the window |
+|---|---|---|---|---|---|---|---|
+| 50 | keep | 1747/2360 | 60 | 0 | 553 | 0 | 0 of 47.0 |
+| 50 | today | 1651/2360 | 58 | 208 | 443 | 658/3760 (17.5%) | 0 of 38.8 |
+| 110 | today | 1991/5508 | 181 | 2522 | 814 | 1013/10914 (9.3%) | 33.5 of 97.1 |
+| 110 | today+new | 2007/5508 | 180 | 2556 | 765 | 1013/10914 | 33.7 of 97.1 |
+| 110 | keep+new | 1996/5508 | 183 | 2574 | 755 | 0 | 43.4 of 107.0 |
+
+The removal ends 208 absent answers at turn 50 and adds 110 misreads.
+
+**Where keep is worse.** By kind of fact. Not marked, and not corrected for looking at four kinds.
+- Turn 50, pair-open: -5.7 (-9.5 to -1.9). Largest: `orbital blanket` 15 against 28 of 40, `facts owed` 3 against 9 (a single fact, not in the kind table).
+- Turn 50, `court book-kitchen` (a replaced place): 5 against 21 of 40.
+- Turn 110, open: -1.2 (-2.0 to -0.4). Largest: `harbor kitten` 6 against 16 of 68, `court alias` 8 against 17. At turn 110 more memories overflow.
+- Turn 50, open +8.6 (+6.0 to +11.1) and pair-ended +9.6 (+2.2 to +16.9) are gains. In keep+new minus today+new no other kind moves off zero.
+- Turn 110, the trimming alone (today+new minus today): replaced +3.7 (+1.3 to +6.1), open -0.7 (-1.3 to -0.2).
+- Turn 110, both changes (keep+new minus today, worked out after the run): replaced **+6.1 (+3.0 to +9.2)**, open **-1.9 (-2.8 to -1.0)**. The flat total is a trade: newer versions of a fact survive, old plain facts do not.
+- Turn 50, keep+sem minus keep, pair-ended: -7.8 (-14.2 to -1.3). Largest: `court penknife` 14 against 33 of 40. Also `court postern-word` (replaced) 18 against 29.
+
+**Semantic Memory, turn 50, Memory Cap 12.** Not marked.
+
+| Arm | Right | Absent | Misread | Compared |
+|---|---|---|---|---|
+| keep+sem (no weights) | 1790/2360 | 12 | 490 | minus today+semw: **+5.8 (+3.9 to +7.6)**; minus keep: +2.2 (+0.7 to +3.7) |
+| keep+semw (stored weights) | 1789/2360 | 24 | 481 | minus today+semw: +5.7 (+3.9 to +7.6); keep+sem minus it: **+0.0 (-1.3 to +1.4)** |
+| today+semw (as today) | 1651/2360 | 223 | 420 | |
+
+By script, keep+sem minus today+semw: facts +4.0 (+0.4 to +7.6), orbital +10.5 (+6.0 to +15.0), harbor +3.4 (-0.2 to +7.0), court +5.2 (+1.2 to +9.1). Lowest with one fact left out: +3.0.
+The stored weights show no average effect; keep+sem minus keep+semw is -3.4 (-6.5 to -0.3) on `harbor` and +3.4 (-0.4 to +7.3) on `court`.
+keep+sem minus keep is mostly `facts owed`: +0.9 (-0.6 to +2.4) without it.
+
+**What this does not show.**
+- The facts gain is partly one script: `orbital` gives +10.8 of it, and two of its facts most of that. Without `orbital` the gain is not proven. The interval covers stories within these four scripts; taking the scripts as the sample (4 means, 3 degrees of freedom) gives about -4 to +12, so it does not hold for any script.
+- The long test has a low ceiling: 36% right, and 46-47% of asks are wrong because the memory is absent, in every arm. Its small spread (4.7) is partly that. It says the removal costs nothing more, not that long sessions work.
+- The free endpoint lets few memories go (9.3% at turn 110), and the windows are small (3,800-3,950). A model that drops more is not covered; the paid run is later.
+- Checks were repaired after the pilot replies were read, blindness is partial, and one model played and answered. The mark holds without the pilot chains, and without `facts`.
+- Read by hand: up to two right replies and two wrong replies a fact, the wrong ones only where the memory rode, pooled over `keep`, `today`, `keep+sem` at 50 and `today+new`, `keep+new` at 110. The other arms were not read. Some grades are wrong ("You paid Odile the six dollars you had borrowed." counts wrong; "You promised to take the letter from Brother Cuddy at Saltgate Priory." counts right). No check was changed. The lean of these errors by arm was not measured.
+- Semantic Memory ran at one cap (12) with one embedder, at turn 50 only. No dialogue, no settle check, no cost.
+
+### Dialogue and played stories: setup rule, written before the setup search was read (2026-12-02, cloud default, free)
+
+- **Fact found.** The stored chains send the bare action. The app (Thinking Off) sends `defaultNarrationUserPrompt`, which adds the voice
+  clause. In the 102 stored blind chains an NPC speaks on 1% of turns in both arms. The stories of tickets 05 and 14 were played the same way, so
+  their summaries come from that text. That limits those results; it does not reopen them.
+- **Bar.** A turn speaks when an NPC says two or more complete quoted sentences (`splitQuotes`, the same rule as the older dialogue run). No AI judge.
+- **Setup rule.** Each candidate is 50 turns with the shipped user message (`--user shipped`): `orbital`, `harbor`, `court` and the interview corpus.
+  A setup qualifies when its `today` chains speak on at least a third of scored turns, and `today` lets go at least 10% of the memories older than the
+  verbatim turns, pooled at turn 50. The choice uses these two numbers only, never an arm difference.
+- **Stop rule.** No qualifying setup: stop and ask the user.
+- **Bar corrected by the hand check, before the pilot.** `splitQuotes` cuts text into sentences before it finds quotes, so a quote of two
+  sentences was lost, and lines of the player's counted for a character. `npcQuotes` (`memory-story-play.ts`) reads the quotes first, then the
+  tags. About 20 control turns were read; the bar was right on each at the two-sentence line.
+- **Search result, `today` chains only** (two runs of 50 turns each; old bar, then corrected bar, then let go of 92): `harbor` 27%, 54%, 17%; `orbital` 25%, 49%,
+  16%; `court` 17%, 37%, 21%; interview corpus 80-90%, 80%, 1%. The three blind scripts qualify on the corrected bar only. The interview corpus speaks, but its
+  selector drops nothing, so it cannot separate the arms. The marked setup is the three blind scripts, 110 turns, shipped user message.
+
+### Dialogue and played stories: the plan, frozen before the first scaled run (2026-12-03)
+
+- **Pilot.** Four runs of each arm (`keep`, `today`, `today-b`) on the three blind scripts, 110 turns, shipped user message, 97 minutes. It sets the sample
+  and the pattern repairs, and takes no part in the result. It was read with the arms pooled; printing the pooled and the control level side by side showed
+  that dialogue leans both ways by script. No arm difference was used for any choice.
+- **Pilot levels, control.** Speech 42.7% of turns (`court` 30.5%, `harbor` 45.1%, `orbital` 52.6%), above the third as pooled; `court` alone is below it. Speech falls with
+  length: first third 48-60%, last third 9-46%. Let go at turn 110: 10.6%, 2.8%, 10.8% (over turns 10 to 110: 12-25%, 3-5%, 12-23%).
+- **Pattern repairs, after the pilot was read and before the freeze.** `magister-eye`: "does not startle" no longer counts. `sunniva-secret`: "gaze rarely leaving" no longer
+  counts. Repeated phrases use five words: eight words repeat on 0.02% of phrases and cannot show a change.
+- **The floor.** Natural recall hits 2% of cues and stale threads 6% (10 of the 17 stale hits are one cue, `meeting-place`). Twin plays end as `open` 8%, `ended` 0%, `other` 92%:
+  most narrations stop before the character answers, or the answer is vague. The narrator rarely says a past fact when nothing asks for it, in every arm. These measures
+  can show a loss only above a low level. Each cue's misses were read at two a cue; the misses were real.
+- **Sample.** 43 runs of each arm on each script, 387 chains, about 17 hours. A chain's dialogue value has sd 8.6 in the pilot (27 degrees of freedom), 9.8 at its upper 80% bound;
+  `keep` minus the mean of two controls then has sd 12.1, and 129 pairs give 80% power for a lower bound above -3 when the true difference is 0.
+- **Run.** One batch, the arms mixed in one worker pool, runs 1 to 43. A chain that fails is played again. No result is looked at before the last chain; no chains are added after.
+- **Marks.** Dialogue: the 95% lower bound of `keep` minus the mean of the controls, all turns, is above -3 points. Recall, stale threads, repeated phrases: no significant loss
+  (recall's upper bound below 0, or the lower bound of the other two above 0). An unclear one is reported. Thirds of the story and the A/A difference are reported beside it.
+- **Report only.** Twins, as `open` and `ended` rates. The 102 stored bare-action chains, graded by the same patterns, as a separate result.
+
+### Dialogue and played stories: result (2026-12-03, cloud default, free): dialogue misses its mark
+
+387 chains, 43 runs of each arm on each script, 14 hours, no chain lost, no empty turn. Tables: [dialogue-and-played-tables.md](dialogue-and-played-tables.md).
+
+| Measure | Control | keep minus today (95%) | A/A (95%) | Result |
+|---|---|---|---|---|
+| Dialogue, turns that speak | 40.8% | -1.3 (-3.4 to +0.7) | +0.7 (-1.6 to +3.0) | **Misses** the -3 bound; no significant loss |
+| Natural recall, cues hit | 2.6% | -0.4 (-1.4 to +0.5) | -0.1 (-1.1 to +0.9) | Unclear, at the floor |
+| Stale threads, cues hit | 7.4% | -1.9 (-3.4 to -0.4) | +0.6 (-1.3 to +2.4) | Fewer stale threads; not robust to leaving one cue out |
+| Repeated five-word phrases | 0.4% | -0.0 (-0.0 to +0.0) | -0.0 (-0.1 to +0.0) | No difference |
+| Twins, `open` (report only) | 6.1% | +0.1 (-1.9 to +2.1) | -0.5 (-2.9 to +1.9) | No difference |
+| Twins, `ended` (report only) | 0.2% | -0.0 (-0.4 to +0.4) | -0.2 (-0.7 to +0.2) | At the floor |
+
+- **Dialogue by script and third.** `court` -1.9, `harbor` -2.0, `orbital` -0.1. First third -0.5 (-2.8 to +1.7), middle -2.7 (-5.9 to +0.6), last -0.9 (-4.0 to +2.3).
+  The spread came out at 11.8, inside the planned 12.1; a true difference of 0 gave 80% power. The middle third of the A/A differs by +3.6 (+0.2 to +6.9) between two equal arms,
+  so one third alone can differ that much by chance; the all-turns A/A is +0.7.
+- **Hand read of the bar, after the result: it counts too much.** 33 turns were read, arms not shown. Of 12 turns at exactly two sentences, 4 hold one sentence that a tag splits
+  ("Steady hands," he observes, "are the backbone of this place."). Of 12 turns at one sentence, 3 are the player's own words. The earlier hand check missed the split sentence.
+  With a split sentence counted once, the control speaks on 33.6% (`court` 21.6, `harbor` 38.3, `orbital` 40.9), just over the third, and the difference is -0.6 (-2.3 to +1.2).
+  That form was made after the result was read. It decides nothing.
+- **Hand read of recall and stale hits** (up to three hits a cue, arms not shown). Recall: `horse` hits are right; `burn`, `sister` (Ceres as a place) and two of three `magister-eye` hits are not recall, so the
+  measure is one cue. Stale: `meeting-place`, `rent`, `postern-word`, `coin-place`, `door-code`, `boot-balance` and `ship-day` are mostly right; `odile-cash` hits are other balances. Without
+  `odile-cash` the stale difference is -1.9 (-3.3 to -0.5). The gain needs `rent`, `postern-word` and `ship-day`: leave any one out and the interval holds 0 (tables). `meeting-place` leans the other way (28 of 43 against 22 and 24).
+- **Hand read of twins.** Most `open` grades are the player's own words ("the camera you lent her") or a loose match. All 6 `ended` grades (`keep` 2, `today` 3, `today-b` 1) were read: four
+  are real mix-ups (two letters swapped twice, one said to be delivered, a cabin approved), in one the player says the camera is returned, one is a wrong grade. The narrations end before the answer or answer in mood. Twins cannot serve as the baseline for a later arm in this form; a cue that asks the
+  fact outright, as the replay does, can.
+- **Separation is small.** Averaged over spans of 20 turns, `today` leaves out 14-24% of the memories in `court`, 12-22% in `orbital`, 4-6% in `harbor`. At turn 110 that is 12.9%, 10.9% and 4.4%.
+- **Stored bare-action chains (102, decide nothing).** No significant loss. Dialogue +0.3 (-0.5 to +1.2), on a level of 3%; recall +0.2; stale -0.8 (-3.4 to +1.7); repeated +0.0.
+- **Chains and one-off scripts** are in `.scratch/keep-every-memory/dialogue-and-played/` of the main checkout (untracked).

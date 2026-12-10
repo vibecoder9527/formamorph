@@ -1,11 +1,15 @@
+import { i18n } from '@/i18n/instance';
 import { ancestors, parentLookup } from '@/lib/ancestors';
 import type { OpeningKey } from './drawnOpening';
 import { customPersonaEntity } from '@/lib/blueprints';
 import { ungatedPick, type RoutinePick } from '@/lib/entityKind';
-import { evaluateGates, gatePick, hasRoutineGate, worldHasGates, type GateVerdicts, type InPlaySource, type InPlayState } from '@/lib/inPlayGates';
+import {
+  evaluateGates, gatePick, hasRoutineGate, lockGateOnScreen, worldHasGates, type GateVerdicts, type InPlaySource, type InPlayState,
+} from '@/lib/inPlayGates';
 import { setupStatsOf } from '@/lib/setupGateStats';
 import { inPlayOwners } from '@/lib/ownedTraitsInPlay';
 import { gateLine } from '@/lib/traitGateLine';
+import type { StatGatesOff } from '@/lib/traitEffects';
 import { settleDefaults, worldGateInput, type GateActive, type GateInput } from '@/lib/traitGates';
 import type {
   Connection, DiscoveredEntity, Entity, GameLocation, PersonaRef, Stat, StatGroup, Trait, TraitGroup, WorldOption, WorldOptionValues,
@@ -14,8 +18,8 @@ import type {
 /** What the player reads on a locked location: the author's Locked text, still to resolve, or the lock line. */
 export type LockLine = { text: string } | { line: string };
 
-/** The line of a lock with nothing left to show. */
-export const LOCKED_LINE: LockLine = { line: 'Locked' };
+/** The line of a lock with nothing left to show, in the UI Language. */
+export const lockedLine = (): LockLine => ({ line: i18n.t(($) => $.game.inPlayWorld.locked) });
 
 /** A lock line as plain text. */
 export const lockLinePlain = (line: LockLine, resolveText: (text: string) => string): string =>
@@ -44,6 +48,8 @@ export interface InPlayWorld {
   lockLine: (locationId: string) => LockLine | null;
   /** Every entity a gate turns off: authored, library and runtime. */
   offEntityIds: ReadonlySet<string>;
+  /** Each holder's stats whose Enabled gate fails, which the live-stat pass switches off. */
+  offStats: StatGatesOff;
   /** Whether an entity is on: an authored one, a library one or a runtime one, each by its own gate. */
   isEntityOn: (entity: Pick<Entity, 'id'>) => boolean;
   /** On and not stranded: in reach of scenes, the AI and the player (Q27, Q50). */
@@ -116,7 +122,7 @@ type StartWorld = {
 export function startGateInput(
   world: StartWorld, playedEntityId: string | null, optionValues?: WorldOptionValues, picks?: GateActive, library: readonly Entity[] = [],
 ): GateInput {
-  const source = library.some((e) => e.id === playedEntityId) ? 'library' : 'world';
+  const source: Exclude<PersonaRef['source'], 'none'> = library.some((e) => e.id === playedEntityId) ? 'library' : 'world';
   const persona: PersonaRef = playedEntityId ? { source, entityId: playedEntityId } : { source: 'none' };
   const traits = world.traits ?? [];
   const traitGroups = world.traitGroups ?? [];
@@ -160,10 +166,10 @@ function startInPlay(
 
 /** The In-Play World for the authored lists under the playthrough state. */
 export const resolveInPlayWorld = (source: InPlaySource, state: InPlayState): InPlayWorld =>
-  inPlayWorldFrom(source, evaluateGates(source, state), state.playedEntityId ?? null);
+  inPlayWorldFrom(source, evaluateGates(source, state), state.playedEntityId ?? null, state.gate);
 
-/** The In-Play World for the authored lists under verdicts already reached. */
-export function inPlayWorldFrom(source: InPlaySource, verdicts: GateVerdicts, playedEntityId: string | null): InPlayWorld {
+/** The In-Play World for the authored lists under verdicts already reached from `gate`, which the lock line reads. */
+export function inPlayWorldFrom(source: InPlaySource, verdicts: GateVerdicts, playedEntityId: string | null, gate: GateInput | undefined): InPlayWorld {
   const { offEntityIds, offLocationIds, lockedLocationIds, lockRoots, strandedEntityIds, routineIds } = verdicts;
   const isEntityOn = (entity: Pick<Entity, 'id'>) => entity.id === playedEntityId || !offEntityIds.has(entity.id);
   const isEntityOnstage = (entity: Pick<Entity, 'id'>) => isEntityOn(entity) && !strandedEntityIds.has(entity.id);
@@ -186,8 +192,10 @@ export function inPlayWorldFrom(source: InPlaySource, verdicts: GateVerdicts, pl
     const nearest = locksOver(id)[0];
     if (!nearest) return null;
     const text = lockedTextOf(locationById.get(id)) ?? lockedTextOf(locationById.get(nearest));
-    const line = gateLine(lockRoots.get(nearest));
-    return text ? { text } : line ? { line } : LOCKED_LINE;
+    // The verdict's clauses are fixed English for its comparison; the screen reads them again in the UI Language.
+    const lock = locationById.get(nearest);
+    const line = gateLine(gate && lock ? lockGateOnScreen(gate, lock) : lockRoots.get(nearest));
+    return text ? { text } : line ? { line } : lockedLine();
   };
   return {
     entities: kept(runningEntities, isEntityOnstage),
@@ -205,5 +213,6 @@ export function inPlayWorldFrom(source: InPlaySource, verdicts: GateVerdicts, pl
     routinePick: routineIds.size ? (entity) => (routineIds.has(entity.id) ? routineIds.get(entity.id) ?? null : ungatedPick(entity)) : ungatedPick,
     entitiesOn,
     discoveredOn: (list) => kept(list, (d) => isEntityOn(d.entity)),
+    offStats: verdicts.offStats,
   };
 }

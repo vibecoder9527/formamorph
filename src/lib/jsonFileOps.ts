@@ -5,6 +5,7 @@ import { measurePublishBytes } from './publishLimits';
 import { buildPublishBody } from './publishBody';
 import type { PublishPayload } from './publishPayload';
 import { migrateWorld } from './version';
+import { assertReadable } from './contentFormat';
 import { indexBackup } from './backupIndex';
 import { restoreBackup, type RestoreRequest } from './backupRestore';
 
@@ -31,6 +32,7 @@ const isContainer = (value: unknown): value is object =>
  */
 export function jsonParts(value: unknown, depth: number, out: string[] = []): string[] {
   if (depth <= 0 || !isContainer(value)) {
+    // eslint-disable-next-line i18next/no-literal-string -- JSON token
     out.push(JSON.stringify(value) ?? 'null');
     return out;
   }
@@ -62,7 +64,7 @@ export function runJsonFileOp(request: JsonFileOp, onProgress?: (progress: unkno
     case 'parse':
       return JSON.parse(request.text);
     case 'parseWorld':
-      return request.file.text().then((text) => migrateWorld(JSON.parse(text)));
+      return request.file.text().then((text) => migrateWorld(assertReadable('world', JSON.parse(text))));
     case 'measure':
       return measurePublishBytes(request.value);
     case 'publishBody':

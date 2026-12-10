@@ -53,7 +53,7 @@ describe('the on-demand script check', () => {
   });
 
   it('reads an earlier script’s give in a later script, and fires no item script (Q38)', async () => {
-    const gem = { id: 'gem', name: 'Gem', stackable: false, statEffects: [], traitEffects: [], equipRequires: [], scripts: [{ id: 'g', timing: 'gained' as const, code: 'stats.Seen.value = 1;' }] };
+    const gem = { id: 'gem', name: 'Gem', stackable: false, modifiers: [], equipRequires: [], scripts: [{ id: 'g', timing: 'gained' as const, code: 'stats.Seen.value = 1;' }] };
     const world = (second: string): RuleWorld => ({
       ...base([stat({ id: 'seen', name: 'Seen' })]), items: [gem],
       scripts: [{ id: 'w1', timing: 'after', code: 'items.Gem.give(locations["Harbor Steps"]);' }, { id: 'w2', timing: 'after', code: second }],
@@ -62,6 +62,94 @@ describe('the on-demand script check', () => {
     // The control: the same read throws when the copy is there, so the clean run above did read it.
     const [found] = await checkScripts(world('if (items.Gem.instances.length === 1) throw new Error("copies");'));
     expect(found?.ruleId).toBe(SCRIPT_EXECUTION.id);
+  });
+
+  describe('the world play gives a script at turn one (Script Landing Q11)', () => {
+    const world = (code: string): RuleWorld => ({
+      ...base([]),
+      placeholders: [{ id: 'mood', name: 'Mood', values: [{ id: 'wild', text: 'wild' }, { id: 'calm', text: 'calm' }] }],
+      locations: [{ id: 'harbor', name: 'Harbor Steps', isStarting: true, placeholderPins: [{ placeholderId: 'mood', value: 'calm', valueId: 'calm' }] }],
+      entities: [{ id: 'tor', name: 'Tor', description: '' } as Entity],
+      slots: [{ id: 'hand', name: 'Hand' }],
+      bodies: [{ id: 'human', name: 'Human', entries: [{ slotId: 'hand', boxes: [] }], backdrop: { kind: 'plain' }, aspect: 1 }],
+      dictionaries: [{ id: 'lore', name: 'Lore', entries: [{ id: 'pact', name: 'Pact', key: ['pact'], value: 'The pact.', enabled: false }] }],
+      scripts: [{ id: 'w', timing: 'after', code }],
+    });
+    const reads = (body: string) => `if (entities.Tor.body?.name !== "${body}") throw new Error("body " + JSON.stringify(entities.Tor.body));`
+      + ' if (placeholders.Mood.text !== "calm") throw new Error("pin " + placeholders.Mood.text);'
+      + ' if (memories.length !== 0) throw new Error("memories");'
+      + ' if (dictionaries.Lore.entries.Pact.enabled !== false) throw new Error("lore");';
+
+    it('reads a Body pick, the start’s pins, the memories and the lore toggles, and reports none', async () => {
+      expect(await checkScripts(world(reads('Human')))).toEqual([]);
+      // The control: the same reads throw on a Body the entity does not hold, so the clean run above did read it.
+      expect((await checkScripts(world(reads('Wolf')))).map((f) => f.ruleId)).toEqual([SCRIPT_EXECUTION.id]);
+    });
+  });
+
+  describe('an inventory write’s automatic unequips (Script Landing Q17)', () => {
+    const seen = stat({ id: 'seen', name: 'Seen' });
+    // Tor wields the Sword while he owns the Charm, and Armed holds while the Sword is equipped.
+    const world = (second: string, timing: 'after' | 'output' = 'after'): RuleWorld => ({
+      ...base([seen]),
+      entities: [{
+        id: 'tor', name: 'Tor', description: '',
+        traits: [{
+          id: 'armed', name: 'Armed', modifiers: [], mode: 'alwaysOn',
+          requires: [{ all: [{ kind: 'item', id: 'sword', status: 'equipped' }] }],
+          scripts: [{ id: 'sw', timing: 'switch', code: 'stats.Seen.value = 2;' }],
+        }],
+      } as Entity],
+      slots: [{ id: 'hand', name: 'Hand' }],
+      bodies: [{ id: 'human', name: 'Human', entries: [{ slotId: 'hand', boxes: [] }], backdrop: { kind: 'plain' }, aspect: 1 }],
+      items: [
+        { id: 'charm', name: 'Charm', modifiers: [], equipRequires: [] },
+        {
+          id: 'sword', name: 'Sword', modifiers: [], slotRule: { mode: 'either', slotIds: ['hand'] },
+          equipRequires: [{ all: [{ kind: 'item', id: 'charm', status: 'owned' }] }],
+          scripts: [{ id: 'off', timing: 'unequipped', code: 'stats.Seen.value = 1;' }],
+        },
+      ],
+      placements: [
+        { id: 'p1', where: { kind: 'entity', id: 'tor' }, quantity: 1, source: { kind: 'item', itemId: 'charm' } },
+        { id: 'p2', where: { kind: 'entity', id: 'tor' }, quantity: 1, equipped: true, source: { kind: 'item', itemId: 'sword' } },
+      ],
+      scripts: [
+        {
+          id: 'w1', timing,
+          code: 'if (!items.Sword.instances[0].equipped || !entities.Tor.traits.Armed.enabled) throw new Error("setup"); items.Charm.instances[0].lose();',
+        },
+        { id: 'w2', timing, code: second },
+      ],
+    });
+
+    it('reads the item as unequipped once the write breaks its requirement, and fires no item or switch run', async () => {
+      expect(await checkScripts(world(
+        'if (items.Sword.instances[0].equipped) throw new Error("equipped"); if (stats.Seen.value !== 0) throw new Error("fired " + stats.Seen.value);',
+      ))).toEqual([]);
+      // The control: the same read throws while the Sword is off, so the clean run above did read it.
+      const [found] = await checkScripts(world('if (!items.Sword.instances[0].equipped) throw new Error("off");'));
+      expect(found?.ruleId).toBe(SCRIPT_EXECUTION.id);
+    });
+
+    it('holds a During AI Output write’s unequips for the After batch, as play does (Q36)', async () => {
+      expect(await checkScripts(world('if (!items.Sword.instances[0].equipped) throw new Error("off");', 'output'))).toEqual([]);
+      // The control: the next output script did read the Charm's loss.
+      const [found] = await checkScripts(world('if (items.Charm.instances.length === 0) throw new Error("lost");', 'output'));
+      expect(found?.ruleId).toBe(SCRIPT_EXECUTION.id);
+    });
+  });
+
+  it('leaves the world it checks as it was', async () => {
+    const world: RuleWorld = {
+      ...base([stat({ id: 'luck', name: 'Luck', value: 3, regen: 1, scripts: boxScripts({ after: 'self.value = 9; self.max = 20; return 9;' }) })]),
+      items: [{ id: 'gem', name: 'Gem', modifiers: [], equipRequires: [] }],
+      scripts: [{ id: 'w', timing: 'after', code: 'items.Gem.give(persona); placeholders.Mood.pin("calm"); memories.pin("Kept.");' }],
+      placeholders: [{ id: 'mood', name: 'Mood', values: [{ id: 'wild', text: 'wild' }] }],
+    };
+    const before = JSON.stringify(world);
+    await checkScripts(world);
+    expect(JSON.stringify(world)).toBe(before);
   });
 
   it('reads the world’s Currencies', async () => {
@@ -115,7 +203,7 @@ describe('the on-demand script check', () => {
   it('runs a persona-only entity’s trait Script outside the opening cast, as play with no persona does (ticket 04 ruling)', async () => {
     const albus: Entity = {
       id: 'albus', name: 'Albus', persona: true, personaOnly: true,
-      traits: [{ id: 'sly', name: 'Sly', statChanges: [], scripts: [{ id: 's', timing: 'after', code: 'if (owner.name !== "" || self.enabled) throw new Error("cast");\nentities.Albus.diary("Hm.");' }] }],
+      traits: [{ id: 'sly', name: 'Sly', modifiers: [], scripts: [{ id: 's', timing: 'after', code: 'if (owner.name !== "" || self.enabled) throw new Error("cast");\nentities.Albus.diary("Hm.");' }] }],
     };
     expect((await checkScripts({ ...base([]), entities: [albus] })).map((f) => [f.ruleId, f.message])).toEqual([[
       SCRIPT_UNKNOWN_NAME.id, '“Sly · After the AI” of “Albus” writes a diary for “Albus”, a name no entity has yet. An entity with that name can appear during play.',
@@ -133,9 +221,9 @@ describe('the on-demand script check', () => {
     expect(found?.ruleId).toBe(SCRIPT_EXECUTION.id);
   });
 
-  it('reads a switched-off stat as off, as play does (Q2: the authored enabled map)', async () => {
+  it('reads a stat whose gate fails as off, as play does (Q2)', async () => {
     const world = base([
-      stat({ id: 'luck', name: 'Luck', value: 5, enabled: false }),
+      stat({ id: 'luck', name: 'Luck', value: 5, enabledWhen: [{ all: [{ kind: 'opening', openings: [] }] }] }),
       stat({ id: 'grit', name: 'Grit', value: 5, scripts: boxScripts({ after: 'if (stats.Luck.enabled || !stats.Grit.enabled) throw new Error("on"); return 5;' }) }),
     ]);
     expect(await checkScripts(world)).toEqual([]);
@@ -171,9 +259,9 @@ describe('the on-demand script check', () => {
     });
 
     it('still checks a script on an off trait, and it adds nothing to the chain', async () => {
-      const off = (code: string): Trait => ({ id: 'off', name: 'Off', statChanges: [], scripts: [{ id: 'o', timing: 'after', code }] });
+      const off = (code: string): Trait => ({ id: 'off', name: 'Off', modifiers: [], scripts: [{ id: 'o', timing: 'after', code }] });
       // The next row would pass if the off trait's write reached it.
-      const later: Trait = { id: 'next', name: 'Next', statChanges: [], scripts: [read] };
+      const later: Trait = { id: 'next', name: 'Next', modifiers: [], scripts: [read] };
       const found = await checkScripts({ ...base([health()]), traits: [off('stats.Health.value = 90;'), later] });
       expect(found.map((f) => f.message)).toEqual([expect.stringContaining('Next')]);
       const broken = await checkScripts({ ...base([health()]), traits: [off('throw new Error("boom");')] });
@@ -185,11 +273,11 @@ describe('the on-demand script check', () => {
     const fails: Script[] = [{ id: 'f', timing: 'after', code: 'throw new Error("x");' }];
     const ash: Entity = {
       id: 'ash', name: 'Ash', stats: [stat({ id: 'grit', name: 'Grit', scripts: fails })],
-      traits: [{ id: 'grim', name: 'Grim', statChanges: [], scripts: fails }],
+      traits: [{ id: 'grim', name: 'Grim', modifiers: [], scripts: fails }],
     };
     const world: RuleWorld = {
       ...base([stat({ id: 'mana', name: 'Mana', scripts: fails })]),
-      scripts: fails, entities: [ash], traits: [{ id: 'brave', name: 'Brave', statChanges: [], scripts: fails }],
+      scripts: fails, entities: [ash], traits: [{ id: 'brave', name: 'Brave', modifiers: [], scripts: fails }],
     };
     const ran = (await checkScripts(world)).flatMap((f) => f.items);
     expect(ran).toEqual(ruleScripts(world).map(({ item }) => item));
@@ -199,10 +287,10 @@ describe('the on-demand script check', () => {
 
   it('files each failure under the section that holds its script, one finding per script', async () => {
     const fails: Script[] = [{ id: 'f', timing: 'after', code: 'throw new Error("x");' }];
-    const ash: Entity = { id: 'ash', name: 'Ash', traits: [{ id: 'grim', name: 'Grim', statChanges: [], scripts: fails }] };
+    const ash: Entity = { id: 'ash', name: 'Ash', traits: [{ id: 'grim', name: 'Grim', modifiers: [], scripts: fails }] };
     const world: RuleWorld = {
       ...base([stat({ id: 'mana', name: 'Mana', scripts: fails })]),
-      scripts: fails, entities: [ash], traits: [{ id: 'brave', name: 'Brave', statChanges: [], scripts: fails }],
+      scripts: fails, entities: [ash], traits: [{ id: 'brave', name: 'Brave', modifiers: [], scripts: fails }],
     };
     const found = await checkScripts(world);
     expect(found.map((f) => [f.section, f.items.map((item) => item.id)])).toEqual([
@@ -215,7 +303,7 @@ describe('the on-demand script check', () => {
   it('files an unknown-name warning under the section of its script too', async () => {
     const writes: Script[] = [{ id: 'w', timing: 'after', code: 'traits.Nope.enabled = true;' }];
     const found = await checkScripts({
-      ...base([]), scripts: writes, traits: [{ id: 'brave', name: 'Brave', statChanges: [], scripts: writes }],
+      ...base([]), scripts: writes, traits: [{ id: 'brave', name: 'Brave', modifiers: [], scripts: writes }],
     });
     expect(found.map((f) => [f.ruleId, f.section])).toEqual([
       [SCRIPT_UNKNOWN_NAME.id, 'scripts'], [SCRIPT_UNKNOWN_NAME.id, 'traits'],
@@ -226,7 +314,7 @@ describe('the on-demand script check', () => {
     const at = (start: number) => {
       const world = base([stat({ id: 'rage', name: 'Rage', value: start, scripts: boxScripts({ after: 'if (!traits.Berserk.available) throw new Error("locked"); return 1;' }) })]);
       world.traits = [{
-        id: 'berserk', name: 'Berserk', statChanges: [],
+        id: 'berserk', name: 'Berserk', modifiers: [],
         requires: [{ all: [{ kind: 'stat', id: 'rage', operator: '>=', value: 80, unit: 'raw' }] }],
       }];
       return checkScripts(world);
@@ -243,7 +331,7 @@ describe('the on-demand script check', () => {
 
   it('runs code that reads and switches a trait the world has, and reports none', async () => {
     const world = base([stat({ id: 's1', name: 'Fertility', scripts: boxScripts({ after: 'traits.Cursed.enabled = !traits.Cursed.acquired;' }) })]);
-    world.traits = [{ id: 't1', name: 'Cursed', playerDescription: '', aiDescription: '', statChanges: [] }];
+    world.traits = [{ id: 't1', name: 'Cursed', playerDescription: '', aiDescription: '', modifiers: [] }];
     expect(await checkScripts(world)).toEqual([]);
   });
 
@@ -272,7 +360,7 @@ describe('the on-demand script check', () => {
       stat({ id: 's2', name: 'Weave', scripts: boxScripts({ after: 'traits.Cursd.enabled = true; traits.Blessed.enabled = true;' }) }),
     ]);
     world.placeholders = [{ id: 'mood', name: 'Mood', values: [{ id: 'v:calm', text: 'calm' }] }];
-    world.traits = [{ id: 't1', name: 'Cursed', playerDescription: '', aiDescription: '', statChanges: [] }];
+    world.traits = [{ id: 't1', name: 'Cursed', playerDescription: '', aiDescription: '', modifiers: [] }];
     const found = await checkScripts(world);
     expect(found.map((f) => [f.ruleId, f.severity, f.items[0].id])).toEqual([
       [SCRIPT_UNKNOWN_NAME.id, 'warning', 's1'],
@@ -495,7 +583,7 @@ describe('the on-demand script check', () => {
   });
 
   describe('every script and every timing', () => {
-    const brave = (scripts: Script[], over: Partial<Trait> = {}): Trait => ({ id: 'brave', name: 'Brave', statChanges: [], scripts, ...over });
+    const brave = (scripts: Script[], over: Partial<Trait> = {}): Trait => ({ id: 'brave', name: 'Brave', modifiers: [], scripts, ...over });
 
     it('names a named script by its name, timing and stat', async () => {
       const [found] = await checkScripts(base([
@@ -552,7 +640,7 @@ describe('the on-demand script check', () => {
         ...base([stat({ id: 's1', name: 'Mood', scripts: [{ id: 'sw', timing: 'switch', code: reads('Brave') }] })]),
         // Calm is first in the list, Brave first in the tree: its group sits at the top.
         traits: [
-          { id: 'calm', name: 'Calm', statChanges: [], scripts: [{ id: 'own', timing: 'switch' as const, code: `${reads('Calm')} if (self.name !== "Calm") throw new Error("self");` }] },
+          { id: 'calm', name: 'Calm', modifiers: [], scripts: [{ id: 'own', timing: 'switch' as const, code: `${reads('Calm')} if (self.name !== "Calm") throw new Error("self");` }] },
           brave([], { groupId: 'g' }),
         ],
         traitGroups: [{ id: 'g', name: 'Mood', parentId: null }],

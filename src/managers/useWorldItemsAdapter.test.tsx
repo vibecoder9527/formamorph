@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { $createParagraphNode, $createTextNode, $getRoot, getNearestEditorFromDOMNode } from 'lexical';
 import { renderItemsTab } from '@/test/itemsTabBench';
 import { panelWorld } from '@/test/panelBench';
+import { footerButton, footerButtons } from '@/test/detailFooter';
 import { blankItem } from '@/lib/items';
 import { migrateWorld } from '@/lib/version';
 import type { Body, Currency, Item, Placement, Slot, World } from '@/types';
@@ -147,6 +148,14 @@ describe('item groups', () => {
     expect(ctx().items.map((i) => i.name)).toEqual(['New Item']);
   });
 
+  it('draws a group as an organizing row with its direct-child count', () => {
+    renderItemsTab(GROUPED, 'advanced');
+    expect(treeRow('Tools')).toHaveClass('text-muted-foreground');
+    expect(treeRow('Tools')!.textContent).toBe('Tools1');
+    expect(within(treeRow('Tools')!).queryByRole('button', { name: /Duplicate|Delete/ })).toBeNull();
+    expect(treeRow('Lamp')).not.toHaveClass('text-muted-foreground');
+  });
+
   it('collapses every group from the toolbar, hiding the items inside', () => {
     renderItemsTab(GROUPED, 'advanced');
     expect(treeRow('Lamp')).toBeDefined();
@@ -174,11 +183,26 @@ describe('item groups', () => {
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Rope', 'Coin']);
   });
 
-  it('keep their items when deleted, which move up into the group\'s place', () => {
-    const { ctx } = renderItemsTab(GROUPED, 'advanced');
-    fireEvent.click(within(row('Tools')).getByRole('button', { name: 'Delete' }));
+  it('keep their items when deleted from the panel footer, which move up into the group\'s place', () => {
+    const { ctx, selectedId } = renderItemsTab(GROUPED, 'advanced');
+    openItem('Tools');
+    expect(footerButtons()).toEqual(['Delete Group', 'Duplicate']);
+    fireEvent.click(footerButton('Delete Group'));
+    expect(selectedId()).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(ctx().itemGroups).toEqual([]);
     expect(ctx().items.map((i) => [i.id, i.groupId ?? null])).toEqual([['lamp', null], ['coin', null]]);
+    expect(screen.queryByText('Group Name')).toBeNull();
+    expect(footerButtons()).toEqual([]);
+  });
+
+  it('duplicate with their items from the panel footer, and open the copy', () => {
+    const { ctx } = renderItemsTab(GROUPED, 'advanced');
+    openItem('Tools');
+    fireEvent.click(footerButton('Duplicate'));
+    expect(ctx().itemGroups.map((g) => g.name)).toEqual(['Tools', 'Tools (Copy)']);
+    expect(ctx().items.filter((i) => i.name === 'Lamp')).toHaveLength(2);
+    expect(screen.getByDisplayValue('Tools (Copy)')).toBeTruthy();
   });
 });
 
@@ -187,7 +211,7 @@ describe('the item panel', () => {
     renderItemsTab(WORLD, 'advanced');
     openItem('Lamp');
     const tabs = within(screen.getByRole('tablist', { name: 'Item Fields' })).getAllByRole('tab').map((t) => t.textContent?.trim());
-    expect(tabs).toEqual(['Profile', 'Descriptions', 'Properties', 'Effects', 'Requirements', 'Scripts', 'Placeholders']);
+    expect(tabs).toEqual(['Profile', 'Descriptions', 'Properties', 'Modifiers', 'Requirements', 'Scripts', 'Placeholders']);
     itemFieldsTab('Descriptions');
     expect(screen.getByText('Player-Facing Description')).toBeTruthy();
     expect(screen.getByText('AI-Facing Summary')).toBeTruthy();
@@ -215,7 +239,7 @@ describe('the item panel', () => {
     renderItemsTab(WORLD, 'simple');
     openItem('Lamp');
     const tabs = within(screen.getByRole('tablist', { name: 'Item Fields' })).getAllByRole('tab').map((t) => t.textContent?.trim());
-    expect(tabs).toEqual(['Profile', 'Descriptions', 'Properties', 'Effects', 'Requirements']);
+    expect(tabs).toEqual(['Profile', 'Descriptions', 'Properties', 'Modifiers', 'Requirements']);
     itemFieldsTab('Descriptions');
     expect(screen.queryByText('AI-Facing Summary')).toBeNull();
   });
@@ -325,6 +349,19 @@ describe('the item panel', () => {
     openSelect('Slot Mode');
     fireEvent.keyDown(screen.getByRole('option', { name: 'All of' }), { key: 'Enter' });
     expect(ctx().items[0].slotRule).toEqual({ mode: 'all', slotIds: ['ring', 'hand'] });
+  });
+
+  it('says where to add slots and currencies only while the world has none', () => {
+    const shown = () => screen.queryAllByText((_, el) => el?.tagName === 'P' && /^Add (slots|currencies) in /.test(el.textContent ?? '')).map((el) => el.textContent);
+    const bare = renderItemsTab(panelWorld({ items: ITEMS.slice(0, 1) } as Partial<World>), 'advanced');
+    openItem('Lamp');
+    itemFieldsTab('Properties');
+    expect(shown()).toEqual(['Add currencies in Currencies', 'Add slots in Equipment Settings']);
+    bare.unmount();
+    renderItemsTab({ ...WORLD, currencies: CURRENCIES }, 'advanced');
+    openItem('Lamp');
+    itemFieldsTab('Properties');
+    expect(shown()).toEqual([]);
   });
 
   it('clears the rule with its last slot, so the item is not equippable', () => {
@@ -481,7 +518,7 @@ describe('Items Currencies', () => {
     const { ctx } = renderItemsTab(itemWorld(start), 'advanced');
     openCurrencies();
     commitWorth(2, '10');
-    expect(screen.getByRole('alert')).toHaveTextContent('Use a whole number no other item has.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Use a whole number no other item has');
     expect(itemsOf(ctx)).toEqual(start);
     commitWorth(1, '1');
     expect(itemsOf(ctx)).toEqual(start);

@@ -29,12 +29,12 @@ const keeper: Entity = {
 const stranger: Entity = {
   id: 'stranger', name: 'Velka Thorn', playerDescription: 'A tall woman in grey.', aiDescription: 'The heir in hiding.', strangerName: 'a veiled woman', locations: ['vault'],
 };
-const brave: Trait = { id: 'brave', name: 'Brave', statChanges: [], playerToggle: true };
-const cursed: Trait = { id: 'cursed', name: 'Cursed', statChanges: [], playerToggle: true, mode: 'hidden' };
+const brave: Trait = { id: 'brave', name: 'Brave', modifiers: [], playerToggle: true };
+const cursed: Trait = { id: 'cursed', name: 'Cursed', modifiers: [], playerToggle: true, mode: 'hidden' };
 
 const world = (): World => ({
   ...harborWorld({
-    stats: [stat('Coins'), stat('Suspicion', { hidden: true }), stat('Frozen', { enabled: false })],
+    stats: [stat('Coins'), stat('Suspicion', { hidden: true }), stat('Frozen', { enabledWhen: [{ all: [{ kind: 'opening', openings: [] }] }] })],
     entities: [keeper, stranger],
   }),
   locations: [{ id: 'harbor', name: 'Harbor', isStarting: true }, { id: 'vault', name: 'Sunken Vault', aiDescription: 'Where the heir hides.' }],

@@ -19,7 +19,7 @@ import {
 } from '@/lib/resolveWorldNames';
 import type {
   CodePins, Connection, DictionaryEntry, Entity, GameLocation, OwnedTraitStates, PersonaRef, PlaceholderRolls, PlayerStat, Stat,
-  Trait, TraitGroup,
+  Trait, TraitGroup, WorldOptionValues,
 } from '@/types';
 
 /**
@@ -134,6 +134,10 @@ export interface PinSources {
   ownedTraits?: OwnedTraitStates;
   stats?: PlayerStat[];
   entityStats?: Readonly<Record<string, readonly PlayerStat[]>>;
+  /** Where the player stands. Absent ⇒ where they stand now. */
+  locationId?: string;
+  /** The World Option values. Absent ⇒ the live ones. */
+  optionValues?: WorldOptionValues;
 }
 
 /**
@@ -300,9 +304,10 @@ export function useResolvedWorld(): ResolvedWorld {
     sharedPlaceholders: worldPlaceholders,
     entityStats: over.entityStats ?? entityStats,
     blueprints: pinBlueprints,
-    optionStats: { options: worldOptions, optionValues: worldOptionValues },
+    optionStats: { options: worldOptions, optionValues: over.optionValues ?? worldOptionValues },
+    statGatesOff: inPlay.offStats,
   }, {
-    location: rawLocations.find((l) => l.id === storedLocationId),
+    location: rawLocations.find((l) => l.id === (over.locationId ?? storedLocationId)),
     stats: over.stats ?? rawGlobalStats,
     placeholders,
     rolls,

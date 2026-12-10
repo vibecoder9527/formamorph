@@ -8,6 +8,7 @@ import type { LocationImageBearing } from './locationImages';
 import { mapImages } from './mapBackground';
 import { mapConditions } from './requirementRows';
 import { globalItems, ruleStates, type GateInput, type RowState } from './traitGates';
+import type { ClauseText } from './conditionClauseWords';
 import type { PictureOverride } from './mediaOverrides';
 
 /** One image visible in play, with its slot in the authored gallery. */
@@ -97,8 +98,8 @@ function locationRuleRows(input: GateInput, rows: readonly TraitRequirementRow[]
 }
 
 /** Each row's state of a location image's rule. A location owns nothing, so global scope hosts it. */
-export const locationRuleStates = (input: GateInput, rows: readonly TraitRequirementRow[]) =>
-  ruleStates(input, null, locationRuleRows(input, rows));
+export const locationRuleStates = (input: GateInput, rows: readonly TraitRequirementRow[], text?: ClauseText) =>
+  ruleStates(input, null, locationRuleRows(input, rows), undefined, text);
 
 /** The owner an Item Instance's rule reads for a Condition with no owner (Q67); none while it lies at a location. */
 const instanceOwner = (where: ItemInstance['where']): RequirementOwner | null =>
@@ -107,13 +108,13 @@ const instanceOwner = (where: ItemInstance['where']): RequirementOwner | null =>
 /**
  * Each row's state of an item image's rule, for one Item Instance. A Condition with no owner reads the instance's
  * owner, and never holds while the instance lies at a location, Not included (Q67, Q91). An item has no owner of
- * its own, so global scope hosts the rule.
+ * its own, so global scope hosts the rule. `locale` joins the clauses' lists; default: the format locale.
  */
-export function itemRuleStates(input: GateInput, instance: Pick<ItemInstance, 'where'>, rows: readonly TraitRequirementRow[]): RowState[] {
+export function itemRuleStates(input: GateInput, instance: Pick<ItemInstance, 'where'>, rows: readonly TraitRequirementRow[], locale?: string): RowState[] {
   const owner = instanceOwner(instance.where);
   const ownerless = (req: TraitRequirement) => req.kind !== 'playingAs' && req.kind !== 'time' && req.kind !== 'weather' && req.kind !== 'opening' && req.owner === undefined;
   const states = ruleStates(input, null, mapConditions(rows, (req): TraitRequirement =>
-    (owner && ownerless(req) ? { ...req, owner } as TraitRequirement : req)));
+    (owner && ownerless(req) ? { ...req, owner } as TraitRequirement : req)), locale);
   if (owner) return states;
   return states.map((row, i) => {
     const conditions = row.conditions.map((c, j) => (ownerless(rows[i].all[j]) ? { ...c, holds: false } : c));

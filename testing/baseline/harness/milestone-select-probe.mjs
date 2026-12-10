@@ -17,7 +17,9 @@
 // verdict flow (no pins, no oldest-always-kept rule: this measures the selector, not resolve). The
 // END state is scored against the same labels — a superseded setup (labeled drop) must be KEPT when
 // it arrives and FORGOTTEN when its outcome lands, so supersession-across-batches is exercised
-// naturally. Extra diagnostics: must-miss cause (never-kept vs forgotten — a forget of a must-keep
+// naturally. --batch 1,2,4 runs one arm per batch size in the same loop, so the arms share the
+// endpoint's drift. Each run shifts where the first batch ends, so labels meet every batch position;
+// an unfinished last batch is judged too. Reports calls and tokens per arm. Extra diagnostics: must-miss cause (never-kept vs forgotten — a forget of a must-keep
 // is the new failure mode this refactor could introduce) and per-call malformed rate.
 
 import { readFile } from "node:fs/promises";
@@ -308,7 +310,8 @@ if (MODE === "incremental") {
   const at = promptsSrc.indexOf("defaultMilestoneSelectPrompt = `");
   if (at === -1) throw new Error("missing defaultMilestoneSelectPrompt");
   const from = promptsSrc.indexOf("`", at) + 1;
-  const SHIPPED_INC = promptsSrc.slice(from, promptsSrc.indexOf("`;", from));
+  // The app drops this chip when the player has no persona.
+  const SHIPPED_INC = promptsSrc.slice(from, promptsSrc.indexOf("`;", from)).replace(/<PERSONA\|[^>]*>/g, "");
 
   // Incremental prompt candidates (--prompt <key>, default 'shipped' = the live GamePrompts text).
   const INC_PROMPTS = {
@@ -445,13 +448,31 @@ Reply with the Keep line, then the Forget line.`,
   INC_PROMPTS.preweight =
     stripTail(SHIPPED_INC).replace(WEIGHT_RULE, "") + `\n\nReply with the Keep line, then the Forget line.`;
 
+  // batch*: the shipped prompt for several new moments at once. 'batchrule' states what happens when a
+  // setup and its outcome arrive together; 'batchexample' shows it instead, inside the first example so
+  // the prompt keeps two; 'batchweight' adds relative weighting to the rule; 'batchfull' is all three.
+  const must = (from, to, text) => {
+    if (!text.includes(from)) throw new Error(`batch arm: shipped prompt no longer contains '${from.slice(0, 50)}'`);
+    return text.replace(from, () => to);
+  };
+  const BATCH_RULE = (p) => must("Most of the time nothing is replaced",
+    "A new moment that settles something - a debt repaid, a task done, a secret told - is always kept, because it is how that thread ends. When the thread's start and its end are both among the new moments, keep the end and leave the start out. Most of the time nothing is replaced", p);
+  const BATCH_EXAMPLE = (p) => must("Entry 3 is a passing moment.", "Entry 6 ends what entry 5 began and both are new, so 6 is kept and 5 is left out. Entry 3 is a passing moment.",
+    must("Correct reply:\nKeep: 4\nForget: 2 replaced by 4", "5. <the player borrows something from a second character>\n6. <the player gives the borrowed thing back>\nCorrect reply:\nKeep: 4, 6\nForget: 2 replaced by 4", p));
+  const BATCH_WEIGHT = (p) => must("1 when it simply holds true.",
+    "1 when it simply holds true. Weigh each kept moment against everything in memory: its place in this reply says nothing about its weight, and several may share one.", p);
+  INC_PROMPTS.batchrule = BATCH_RULE(SHIPPED_INC);
+  INC_PROMPTS.batchexample = BATCH_EXAMPLE(SHIPPED_INC);
+  INC_PROMPTS.batchweight = BATCH_WEIGHT(BATCH_RULE(SHIPPED_INC));
+  INC_PROMPTS.batchfull = BATCH_WEIGHT(BATCH_EXAMPLE(BATCH_RULE(SHIPPED_INC)));
+
   const INC_KEY = strArg("--prompt", "shipped");
   const MARKED = INC_KEY.startsWith("mark");
   // 'shipped' now carries the weight contract (it grabs the live GamePrompts text), so it must emit
   // the Weight line in the user message too — a system prompt asking for a line the user message
   // never requests measures a mismatch the app doesn't have.
-  const WEIGHTED = INC_KEY.startsWith("weight") || MARKED || INC_KEY === "shipped";
-  const INC_SYS = INC_PROMPTS[INC_KEY] ?? (() => { throw new Error(`unknown incremental prompt '${INC_KEY}'`); })();
+  const WEIGHTED = INC_KEY.startsWith("weight") || INC_KEY.startsWith("batch") || MARKED || INC_KEY === "shipped";
+  const promptOf = (key) => INC_PROMPTS[key] ?? (() => { throw new Error(`unknown incremental prompt '${key}'`); })();
 
   // Mirrors of lib/milestoneMemory's incremental builder + parser (keep in sync by hand).
   const buildIncMsg = (keptOld, fresh) => {
@@ -521,110 +542,162 @@ Reply with the Keep line, then the Forget line.`,
     };
   };
 
-  const callInc = async (keptOld, fresh) => {
+  const callInc = async (sys, keptOld, fresh) => {
     const headers = { "Content-Type": "application/json" };
     if (TOKEN) headers.Authorization = `Bearer ${TOKEN}`;
     const res = await fetch(ENDPOINT, {
       method: "POST", headers,
       body: JSON.stringify({
-        model: MODEL, temperature: 0, max_tokens: 200, reasoning_effort: "none", stream: false,
+        model: MODEL, temperature: 0, max_tokens: 300, reasoning_effort: "none", stream: false,
         messages: [
-          { role: "system", content: INC_SYS },
+          { role: "system", content: sys },
           { role: "user", content: buildIncMsg(keptOld, fresh) },
         ],
       }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 160)}`);
-    return ((await res.json()).choices?.[0]?.message?.content ?? "").trim();
+    const json = await res.json();
+    const reply = (json.choices?.[0]?.message?.content ?? "").trim();
+    if (!reply) throw new Error("empty reply");
+    return { reply, usage: json.usage ?? {} };
+  };
+  // A transport failure is not a verdict: retry, then abort the run.
+  const callRetry = async (sys, keptOld, fresh) => {
+    for (let attempt = 1; ; attempt++) {
+      try { return await callInc(sys, keptOld, fresh); }
+      catch (e) {
+        console.error(`  call failed (${attempt}): ${e.message}`);
+        if (attempt >= 4) throw e;
+        await new Promise((r) => setTimeout(r, 3000 * attempt));
+      }
+    }
   };
 
-  const agg = { mKept: 0, mAll: 0, eKept: 0, eAll: 0, dKept: 0, dAll: 0, malformed: 0, calls: 0, mForgotten: 0,
-    wSeen: 0, wMissing: 0, wMust: [], wDrop: [], wEither: [] };
-  const missNever = new Map(); // must-keep never kept on arrival -> count
-  const missForgot = new Map(); // must-keep later forgotten -> count (the new failure mode)
-  const keptDrops = new Map(); // drop-tier text kept at end -> count (history mass)
+  // --arms key:batch,... compares prompts too; every key must speak the shipped reply protocol.
+  const ARMS_ARG = strArg("--arms", "");
+  const armSpecs = ARMS_ARG
+    ? ARMS_ARG.split(",").map((a) => ({ key: a.split(":")[0], batch: Number(a.split(":")[1]) }))
+    : strArg("--batch", "1").split(",").map((b) => ({ key: INC_KEY, batch: Number(b) }));
+  if (ARMS_ARG && (INC_KEY !== "shipped" || armSpecs.some((a) => !/^(shipped$|batch|weight)/.test(a.key))))
+    throw new Error("--arms takes shipped, batch* and weight* prompts, without --prompt");
+  const newArm = ({ key, batch }) => ({
+    key, batch, sys: promptOf(key),
+    agg: { mKept: 0, mAll: 0, eKept: 0, eAll: 0, dKept: 0, dAll: 0, malformed: 0, calls: 0, mForgotten: 0,
+      tokIn: 0, tokOut: 0, voided: 0, thStale: 0, thBoth: 0, thClean: 0, thLost: 0, wSeen: 0, wMissing: 0, wMust: [], wDrop: [], wEither: [], runMust: [], runDrop: [] },
+    missNever: new Map(), // must-keep never kept on arrival -> count
+    missForgot: new Map(), // must-keep later forgotten -> count (the new failure mode)
+    keptDrops: new Map(), // drop-tier text kept at end -> count (history mass)
+  });
+  const arms = armSpecs.map(newArm);
+  const bump = (map, key) => map.set(key, (map.get(key) || 0) + 1);
 
-  for (const story of stories) {
+  const replay = async (story, r, { sys, batch, agg, missNever, missForgot, keptDrops }) => {
     const { entries } = story;
-    let line = `${story.name.padEnd(14)}`;
-    for (let r = 0; r < RUNS; r++) {
-      const kept = []; // chronological [{i, text}] the selector currently keeps
-      const everKept = new Set();
-      for (let i = 0; i < entries.length; i++) {
-        let reply = "";
-        try { reply = await callInc(kept.map((k) => k.text), [entries[i].text]); }
-        catch (e) { console.error(`[${story.name} r${r + 1} e${i}] ${e.message}`); }
-        agg.calls++;
-        const v = parseInc(reply, kept.length, 1);
-        if (v === null) agg.malformed++;
-        const keepNew = v === null ? true : v.keepFresh.has(0); // malformed → fail-safe keep
-        if (v) {
-          [...v.forgetOld].sort((a, b) => b - a).forEach((oi) => {
-            const gone = kept[oi];
-            if (gone) {
-              kept.splice(oi, 1);
-              if (entries[gone.i].label === "must") { agg.mForgotten++; missForgot.set(gone.text, (missForgot.get(gone.text) || 0) + 1); }
-            }
-          });
-        }
-        if (keepNew) { kept.push({ i, text: entries[i].text }); everKept.add(i); }
-        if (WEIGHTED && keepNew) {
-          // The fresh entry is numbered kept.length (1-based) at call time — i.e. old count + 1.
-          const w = parseWeights(reply, kept.length).get(kept.length);
-          if (w === undefined) agg.wMissing++;
-          else { agg.wSeen++; (entries[i].label === "must" ? agg.wMust : entries[i].label === "drop" ? agg.wDrop : agg.wEither).push(w); }
-        }
-        if (verbose) console.log(`[${story.name} r${r + 1} e${i}] ${reply.replace(/\s+/g, " ").slice(0, 100)}`);
+    let kept = []; // chronological [{i, text}] the selector currently keeps
+    const everKept = new Set();
+    for (let start = 0; start < entries.length;) {
+      const size = start === 0 ? batch - (r % batch) : batch;
+      const fresh = entries.slice(start, start + size).map((e, k) => ({ i: start + k, text: e.text }));
+      const { reply, usage } = await callRetry(sys, kept.map((k) => k.text), fresh.map((f) => f.text));
+      agg.calls++;
+      agg.tokIn += usage.prompt_tokens ?? 0;
+      agg.tokOut += usage.completion_tokens ?? 0;
+      const v = parseInc(reply, kept.length, fresh.length);
+      if (v === null) agg.malformed++;
+      const weights = parseWeights(reply, kept.length + 1);
+      const old = kept;
+      // A replacement cited between two new moments parses to nothing, so count how often it is asked for.
+      for (const m of reply.matchAll(/(\d+)\s*replaced by\s*(\d+)/gi)) if (Number(m[1]) > old.length) agg.voided++;
+      for (const oi of v?.forgetOld ?? []) {
+        const gone = old[oi];
+        if (gone && entries[gone.i].label === "must") { agg.mForgotten++; bump(missForgot, gone.text); }
       }
-      const keepSet = new Set(kept.map((k) => k.i));
-      let mK = 0, mA = 0, eK = 0, eA = 0, dK = 0, dA = 0;
-      entries.forEach((e, i) => {
-        const isKept = keepSet.has(i);
-        if (e.label === "must") {
-          mA++;
-          if (isKept) mK++;
-          else if (!everKept.has(i)) missNever.set(e.text, (missNever.get(e.text) || 0) + 1);
-        } else if (e.label === "either") { eA++; if (isKept) eK++; }
-        else { dA++; if (isKept) { dK++; keptDrops.set(e.text, (keptDrops.get(e.text) || 0) + 1); } }
+      kept = old.filter((_, oi) => !v?.forgetOld.has(oi));
+      fresh.forEach((f, k) => {
+        if (v && !v.keepFresh.has(k)) return; // malformed → fail-safe keep
+        kept.push(f);
+        everKept.add(f.i);
+        if (!WEIGHTED || old.length === 0) return; // the first call asks for no weights
+        const w = weights.get(old.length + k + 1);
+        if (w === undefined) { agg.wMissing++; return; }
+        agg.wSeen++;
+        const { label } = entries[f.i];
+        (label === "must" ? agg.wMust : label === "drop" ? agg.wDrop : agg.wEither).push(w);
       });
-      agg.mKept += mK; agg.mAll += mA; agg.eKept += eK; agg.eAll += eA; agg.dKept += dK; agg.dAll += dA;
-      line += `  r${r + 1}: must ${mK}/${mA} drop↑ ${dK}/${dA} either↑ ${eK}/${eA}`;
+      if (verbose) console.log(`[${story.name} b${batch} r${r + 1} e${start}+${fresh.length}] ${reply.replace(/\s+/g, " ").slice(0, 160)}`);
+      start += size;
     }
-    console.log(line);
+    const keepSet = new Set(kept.map((k) => k.i));
+    const t = { mK: 0, mA: 0, dK: 0, dA: 0 };
+    entries.forEach((e, i) => {
+      const isKept = keepSet.has(i);
+      if (e.resolvedBy !== undefined) {
+        const end = keepSet.has(e.resolvedBy);
+        if (isKept) { if (end) agg.thBoth++; else agg.thStale++; } else if (end) agg.thClean++; else agg.thLost++;
+      }
+      if (e.label === "must") {
+        t.mA++;
+        if (isKept) t.mK++;
+        else if (!everKept.has(i)) bump(missNever, e.text);
+      } else if (e.label === "either") { agg.eAll++; if (isKept) agg.eKept++; }
+      else { t.dA++; if (isKept) { t.dK++; bump(keptDrops, e.text); } }
+    });
+    agg.mKept += t.mK; agg.mAll += t.mA; agg.dKept += t.dK; agg.dAll += t.dA;
+    return t;
+  };
+
+  for (let r = 0; r < RUNS; r++) {
+    for (const arm of arms) {
+      const sum = { mK: 0, mA: 0, dK: 0, dA: 0 };
+      for (const t of await Promise.all(stories.map((story) => replay(story, r, arm))))
+        for (const k of Object.keys(sum)) sum[k] += t[k];
+      arm.agg.runMust.push(sum.mK / sum.mA);
+      arm.agg.runDrop.push(sum.dK / sum.dA);
+      console.log(`r${r + 1} ${arm.key} batch ${arm.batch}: must ${sum.mK}/${sum.mA} drop↑ ${sum.dK}/${sum.dA}`);
+    }
   }
 
-  console.log(`\n==== ${MODEL_LABEL} · incremental (${INC_KEY} prompt) · ${RUNS} run(s)/story ====`);
-  console.log(
-    `must recall ${(agg.mKept / Math.max(1, agg.mAll)).toFixed(2)} (gate >= 0.90)` +
-    ` · drop keep ${(agg.dKept / Math.max(1, agg.dAll)).toFixed(2)} (target <= 0.10)` +
-    ` · either keep ${(agg.eKept / Math.max(1, agg.eAll)).toFixed(2)} (informational)` +
-    ` · must-forgets ${agg.mForgotten}` +
-    ` · malformed ${agg.malformed}/${agg.calls}`,
-  );
-  if (WEIGHTED) {
-    const mean = (a) => (a.length ? (a.reduce((s, x) => s + x, 0) / a.length) : NaN);
-    const cov = agg.wSeen / Math.max(1, agg.wSeen + agg.wMissing);
-    // The whole point: must-keeps must score materially above kept drops. A separation near zero
-    // means the rating is decoration and must not be wired into ranking.
+  for (const { key, batch, agg, missNever, missForgot, keptDrops } of arms) {
+    console.log(`\n==== ${MODEL_LABEL} · incremental (${key} prompt) · batch ${batch} · ${RUNS} run(s)/story ====`);
     console.log(
-      `weight coverage ${cov.toFixed(2)} (${agg.wSeen}/${agg.wSeen + agg.wMissing})` +
-      ` · mean must ${mean(agg.wMust).toFixed(2)} (n=${agg.wMust.length})` +
-      ` · mean either ${mean(agg.wEither).toFixed(2)} (n=${agg.wEither.length})` +
-      ` · mean drop ${mean(agg.wDrop).toFixed(2)} (n=${agg.wDrop.length})` +
-      ` · separation ${(mean(agg.wMust) - mean(agg.wDrop)).toFixed(2)}`,
+      `must recall ${(agg.mKept / Math.max(1, agg.mAll)).toFixed(2)} (gate >= 0.90)` +
+      ` · drop keep ${(agg.dKept / Math.max(1, agg.dAll)).toFixed(2)} (target <= 0.10)` +
+      ` · either keep ${(agg.eKept / Math.max(1, agg.eAll)).toFixed(2)} (informational)` +
+      ` · must-forgets ${agg.mForgotten}` +
+      ` · malformed ${agg.malformed}/${agg.calls}`,
     );
-  }
-  if (missNever.size) {
-    console.log(`\nMUST-KEEPS NEVER KEPT (arrival misses):`);
-    for (const [text, n] of missNever) console.log(`  ${n}× ${text.slice(0, 90)}`);
-  }
-  if (missForgot.size) {
-    console.log(`\nMUST-KEEPS FORGOTTEN (the supersession rule misfiring — expensive):`);
-    for (const [text, n] of missForgot) console.log(`  ${n}× ${text.slice(0, 90)}`);
-  }
-  if (keptDrops.size) {
-    console.log(`\nKEPT DROPS (history mass):`);
-    for (const [text, n] of keptDrops) console.log(`  ${n}× ${text.slice(0, 90)}`);
+    console.log(
+      `calls ${agg.calls} · tokens in ${agg.tokIn} out ${agg.tokOut} · new-by-new replacements ${agg.voided}` +
+      ` · per-run must ${agg.runMust.map((x) => x.toFixed(2)).join(" ")} · per-run drop ${agg.runDrop.map((x) => x.toFixed(2)).join(" ")}`,
+    );
+    // Threads the fixture links with resolvedBy. Stale is the costly one: the setup rides, its outcome is gone.
+    const threads = agg.thStale + agg.thBoth + agg.thClean + agg.thLost;
+    if (threads) console.log(`threads ${threads}: clean ${agg.thClean} both ${agg.thBoth} stale ${agg.thStale} lost ${agg.thLost}`);
+    if (WEIGHTED) {
+      const mean = (a) => (a.length ? (a.reduce((s, x) => s + x, 0) / a.length) : NaN);
+      const cov = agg.wSeen / Math.max(1, agg.wSeen + agg.wMissing);
+      // The whole point: must-keeps must score materially above kept drops. A separation near zero
+      // means the rating is decoration and must not be wired into ranking.
+      console.log(
+        `weight coverage ${cov.toFixed(2)} (${agg.wSeen}/${agg.wSeen + agg.wMissing})` +
+        ` · mean must ${mean(agg.wMust).toFixed(2)} (n=${agg.wMust.length})` +
+        ` · mean either ${mean(agg.wEither).toFixed(2)} (n=${agg.wEither.length})` +
+        ` · mean drop ${mean(agg.wDrop).toFixed(2)} (n=${agg.wDrop.length})` +
+        ` · separation ${(mean(agg.wMust) - mean(agg.wDrop)).toFixed(2)}`,
+      );
+    }
+    if (missNever.size) {
+      console.log(`\nMUST-KEEPS NEVER KEPT (arrival misses):`);
+      for (const [text, n] of missNever) console.log(`  ${n}× ${text.slice(0, 90)}`);
+    }
+    if (missForgot.size) {
+      console.log(`\nMUST-KEEPS FORGOTTEN (the supersession rule misfiring — expensive):`);
+      for (const [text, n] of missForgot) console.log(`  ${n}× ${text.slice(0, 90)}`);
+    }
+    if (keptDrops.size) {
+      console.log(`\nKEPT DROPS (history mass):`);
+      for (const [text, n] of keptDrops) console.log(`  ${n}× ${text.slice(0, 90)}`);
+    }
   }
   process.exit(0);
 }

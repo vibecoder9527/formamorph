@@ -7,6 +7,8 @@ import userEvent from '@testing-library/user-event';
 
 const rig = vi.hoisted(() => {
   vi.stubEnv('VITE_DEFAULT_ENDPOINT', '');
+  // Funnel steps post only from a production build.
+  vi.stubEnv('PROD', true);
   return { nativeApp: false };
 });
 

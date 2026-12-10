@@ -1,6 +1,7 @@
 # Spec: Active Installs
 
-Status: ready-for-agent
+Status: done
+Status note: 2026-12-01, tickets 01–04, last change 1de411c5d. Closed without review or gates (user ruling 2026-12-01: close specs idle over a week).
 Spec session: active-installs — spec
 
 Both repos: the client sends, the server counts. Tickets carry a `Repo:` line for the server half.
@@ -110,7 +111,7 @@ Each copy of the app tells the server once per UTC day that it was opened. The s
 
 **Glossary**
 
-- CONTEXT.md gains **Active Install**, **Daily Send**, **Month Key** and **Month Close**.
+- GLOSSARY.md gains **Active Install**, **Daily Send**, **Month Key** and **Month Close**.
 - **Install** changes to "made by every copy of the app on first need", and **Claim** to "on every sign-in".
 
 ## Testing Decisions

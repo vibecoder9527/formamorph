@@ -1,12 +1,14 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useCudaStatus } from '@/components/modals/CudaEngineRow';
 import { useLocalLlmStatus } from '@/lib/useLocalLlmStatus';
 import { formatModelSize } from '@/lib/localModels';
-import { openModals } from '@/lib/openModals';
+import { useModalOpen } from '@/lib/useModalOpen';
 
 /** Set once the CUDA offer has been answered, on this device only, so it never shows again. */
+// eslint-disable-next-line no-restricted-syntax -- a storage key
 export const CUDA_PROMPT_SEEN_KEY = 'FORMAMORPH_cudaPromptSeen';
 
 const promptSeen = (): boolean => {
@@ -25,40 +27,28 @@ interface CudaNoticeProps {
 
 /** The card that offers the CUDA engine. Bottom-right and non-modal, so the menu stays usable. */
 export function CudaNotice({ downloadBytes, onDownload, onDismiss }: CudaNoticeProps) {
+  const { t } = useTranslation('game');
   return (
     <div
       role="region"
-      aria-label="CUDA Engine"
+      aria-label={t(($) => $.game.cudaNotice.region)}
       className="fixed bottom-4 right-4 z-20 w-80 max-w-[calc(100vw-2rem)] space-y-3 rounded-lg border bg-card p-4 shadow-lg"
     >
       <div className="flex items-start gap-3">
         <Zap className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
         <div className="min-w-0 space-y-0.5">
-          <p className="text-label font-medium">Faster Engine for Your NVIDIA Card</p>
+          <p className="text-label font-medium">{t(($) => $.game.cudaNotice.title)}</p>
           <p className="text-helper text-muted-foreground">
-            Download the CUDA engine (about {formatModelSize(downloadBytes)}) to run your model faster. You can also get it later in Local Model settings.
+            {t(($) => $.game.cudaNotice.body, { size: formatModelSize(downloadBytes) })}
           </p>
         </div>
       </div>
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" onClick={onDismiss}>Not Now</Button>
-        <Button size="sm" onClick={onDownload}>Download</Button>
+        <Button variant="ghost" size="sm" onClick={onDismiss}>{t(($) => $.game.cudaNotice.notNow)}</Button>
+        <Button size="sm" onClick={onDownload}>{t(($) => $.game.cudaNotice.download)}</Button>
       </div>
     </div>
   );
-}
-
-/** True while any modal dialog is open anywhere in the document, wherever its state lives. */
-function useModalOpen(): boolean {
-  const [open, setOpen] = useState(() => openModals().length > 0);
-  useEffect(() => {
-    const check = () => setOpen(openModals().length > 0);
-    check();
-    const observer = new MutationObserver(check);
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state', 'aria-modal', 'role'] });
-    return () => observer.disconnect();
-  }, []);
-  return open;
 }
 
 /**

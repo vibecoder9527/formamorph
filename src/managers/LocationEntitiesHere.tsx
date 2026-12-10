@@ -1,4 +1,5 @@
 import { useMemo, useRef, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Route, Trash2, X } from 'lucide-react';
 import { DESTRUCTIVE_ROW_ACTION_HOVER } from '@/components/EditorRow';
 import { Button } from '@/components/ui/button';
@@ -7,6 +8,7 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from '@/components/
 import { Tip } from '@/components/ui/tooltip';
 import { Hint, Meta } from '@/components/ui/typography';
 import { SelectOptions } from '@/components/SelectOptions';
+import { formatList } from '@/i18n/formatLocale';
 import { isGeneric, isUnique } from '@/lib/entityKind';
 import { fieldFrame } from '@/lib/historyField';
 import { presenceLines } from '@/lib/locationPresenceReasons';
@@ -16,8 +18,6 @@ import { randomUUID } from '@/lib/uuid';
 import { cn } from '@/lib/utils';
 import { EntityPickBody, type PickState } from '@/managers/EntityPickCard';
 import type { Connection, Entity, GameLocation } from '@/types';
-
-const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const ROW_KEYS: Record<string, (at: number, count: number) => number> = {
   ArrowDown: (at, count) => Math.min(at + 1, count - 1),
@@ -47,6 +47,7 @@ export default function LocationEntitiesHere({ locationId, entities, locations, 
   onEditFullScreen?: () => void;
   onChange: (next: Entity) => void;
 }) {
+  const { t } = useTranslation('editor');
   const lines = useMemo(
     () => presenceLines(locationId, entities, { locations, connections }),
     [locationId, entities, locations, connections],
@@ -89,15 +90,14 @@ export default function LocationEntitiesHere({ locationId, entities, locations, 
 
   return (
     <div className="space-y-2" data-testid="entities-here">
-      <Label className="block">Entities Here</Label>
-      <Hint>Lists each entity that can be here, and why</Hint>
-      {lines.length === 0 && <Hint>No entity can be here</Hint>}
+      <Label className="block">{t(($) => $.editor.locationEntitiesHere.entitiesHere)}</Label>
+      {lines.length === 0 && <Hint>{t(($) => $.editor.locationEntitiesHere.noEntity)}</Hint>}
       {lines.length > 0 && (
-        <ul aria-label="Entities Here" className="divide-y divide-border overflow-hidden rounded-md border border-border">
-          {lines.map(({ entity, reasons }, at) => {
+        <ul aria-label={t(($) => $.editor.locationEntitiesHere.entitiesHere)} className="divide-y divide-border overflow-hidden rounded-md border border-border">
+          {lines.map(({ entity, shown }, at) => {
             const label = labelOf(entity);
             const isSelected = entity === selected;
-            const reasonText = capitalized(reasons.join(', '));
+            const reasonText = formatList(shown, 'unit');
             return (
               <li
                 key={entity.id}
@@ -108,7 +108,7 @@ export default function LocationEntitiesHere({ locationId, entities, locations, 
                   ref={(el) => { rowRefs.current[at] = el; }}
                   type="button"
                   aria-current={isSelected ? 'true' : undefined}
-                  aria-label={`${label}, ${reasonText}`}
+                  aria-label={t(($) => $.editor.locationEntitiesHere.rowLabel, { name: label, reasons: reasonText })}
                   disabled={!onPickChange}
                   tabIndex={at === Math.max(selectedAt, 0) ? 0 : -1}
                   onClick={() => toggle(entity)}
@@ -122,8 +122,8 @@ export default function LocationEntitiesHere({ locationId, entities, locations, 
                   <Meta className="min-w-0 flex-1 truncate">{reasonText}</Meta>
                 </button>
                 {onOpenRoutine && (
-                  <Tip tip={`Open ${label}’s Routine`}>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label={`Open ${label}’s Routine`} onClick={() => onOpenRoutine(entity.id)}>
+                  <Tip tip={t(($) => $.editor.locationEntitiesHere.openRoutine, { name: label })}>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label={t(($) => $.editor.locationEntitiesHere.openRoutine, { name: label })} onClick={() => onOpenRoutine(entity.id)}>
                       <Route className="h-4 w-4" />
                     </Button>
                   </Tip>
@@ -132,7 +132,7 @@ export default function LocationEntitiesHere({ locationId, entities, locations, 
                 {removable(entity) && (
                   canRemoveStartsAt(entity, locationId)
                     ? (
-                      <Tip tip={`Remove ${label} from this location`}>
+                      <Tip tip={t(($) => $.editor.locationEntitiesHere.removeFromLocation, { name: label })}>
                         <Button variant="ghost" size="icon" className={cn('h-8 w-8 shrink-0', DESTRUCTIVE_ROW_ACTION_HOVER)} onClick={() => onChange(withoutStartsAt(entity, locationId))}>
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -140,9 +140,9 @@ export default function LocationEntitiesHere({ locationId, entities, locations, 
                     )
                     : (
                       // A disabled button takes no pointer events, so the span carries the reason.
-                      <Tip tip={`${label} begins at no other location, so it stays here`}>
+                      <Tip tip={t(($) => $.editor.locationEntitiesHere.staysHere, { name: label })}>
                         <span tabIndex={0} className="inline-flex shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-                          <Button variant="ghost" size="icon" className="h-8 w-8" disabled aria-label={`Remove ${label} from this location`}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" disabled aria-label={t(($) => $.editor.locationEntitiesHere.removeFromLocation, { name: label })}>
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </span>
@@ -159,7 +159,7 @@ export default function LocationEntitiesHere({ locationId, entities, locations, 
           <section aria-label={labelOf(selected)} data-testid="presence-editor" className="space-y-3 rounded-md border bg-card p-3">
             <div className="flex items-center gap-1">
               <span className="min-w-0 flex-1 truncate font-medium">{labelOf(selected)}</span>
-              <Tip tip="Close Entity">
+              <Tip tip={t(($) => $.editor.locationEntitiesHere.closeEntity)}>
                 <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => onPickChange(null)}>
                   <X className="h-5 w-5" />
                 </Button>
@@ -168,12 +168,13 @@ export default function LocationEntitiesHere({ locationId, entities, locations, 
             <EntityPickBody entity={selected} picking={pick} onPickingChange={onPickChange} onChange={onChange} hereMark={locationId} onEditFullScreen={onEditFullScreen} />
           </section>
         )
-        : lines.length > 0 && onPickChange && <Hint>Select an entity to edit its Routine and Known In</Hint>}
+        : lines.length > 0 && onPickChange && <Hint>{t(($) => $.editor.locationEntitiesHere.selectHint)}</Hint>}
       {addable.length > 0 && (
+        // eslint-disable-next-line i18next/no-literal-string -- history field path, not text
         <div {...fieldFrame('entities')}>
           <Select value="" onValueChange={add}>
-            <SelectTrigger aria-label="Add an entity here">
-              <SelectValue placeholder="Add an entity here" />
+            <SelectTrigger aria-label={t(($) => $.editor.locationEntitiesHere.addEntity)}>
+              <SelectValue placeholder={t(($) => $.editor.locationEntitiesHere.addEntity)} />
             </SelectTrigger>
             <SelectContent>
               <SelectOptions options={addable.map((e) => ({ value: e.id, label: labelOf(e) }))} />

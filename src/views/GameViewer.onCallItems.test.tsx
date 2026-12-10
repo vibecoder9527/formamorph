@@ -25,7 +25,7 @@ const MODEL = 'm';
 const stat = (id: string, name: string, value: number): PlayerStat =>
   ({ id, name, type: 'number', description: '', min: 0, max: 1000, value, regen: 0, descriptors: [] });
 const item = (id: string, name: string, over: Partial<Item> = {}): Item =>
-  ({ id, name, stackable: false, statEffects: [], traitEffects: [], equipRequires: [], scripts: [], ...over });
+  ({ id, name, stackable: false, modifiers: [], equipRequires: [], scripts: [], ...over });
 const script = (id: string, timing: Script['timing'], code: string): Script => ({ id, timing, code });
 const tool = (code: string): Tool => ({ ...scriptWorldTool('fetch', 'fetch', code, 'call'), offeredTo: ['narration'] });
 
@@ -204,7 +204,7 @@ describe('Regenerate Choices', () => {
     ['alone', []],
     ['with an Inventory pass that settles again', gain],
   ])('reads an earlier script’s item effect once, %s', async (_case, pass) => {
-    const charm = item('charm', 'Charm', { statEffects: [{ id: 'e1', statId: 'funds', facet: 'value', timing: 'owned', amount: 5, op: 'add' }] });
+    const charm = item('charm', 'Charm', { modifiers: [{ id: 'e1', kind: 'stat', statId: 'funds', facet: 'value', when: 'owned', amount: 5 }] });
     const calls = await playOneTurn(worldOf({
       items: [charm, GEM],
       scripts: [
@@ -225,7 +225,7 @@ describe('Regenerate Choices', () => {
     await waitFor(() => expect(gameplay().choices).toEqual(['Swim across', 'Wait', 'Funds 30']));
   });
 
-  it('reads no item a During AI Output script wrote, since the save keeps no such write', async () => {
+  it('reads the item a During AI Output script wrote, from the turn\'s saved writes (Turn Landing Q43)', async () => {
     const calls = await playOneTurn(worldOf({
       items: [GEM],
       scripts: [
@@ -234,7 +234,7 @@ describe('Regenerate Choices', () => {
       ],
     }));
     await reroll(calls, 'Held 1');
-    await waitFor(() => expect(gameplay().choices).toEqual(['Swim across', 'Wait', 'Held 0']));
+    await waitFor(() => expect(gameplay().choices).toEqual(['Swim across', 'Wait', 'Held 1']));
   });
 
   it('checks an equip’s requirement against the turn’s stats, not the state the turn ended on', async () => {

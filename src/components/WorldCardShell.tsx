@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { forwardRef, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { WorldIcon } from '@/lib/elementIcons';
 import { cn } from '@/lib/utils';
@@ -44,7 +45,9 @@ export function OverlayTitle({ name, className, onOpen }: { name: string; classN
       // scrollHeight sees past the clamp, so this is the full wrapped height. The measured
       // endpoints go into the max-height vars, so the slide covers the exact distance and every
       // name plays the full easing curve; the clamp still draws the line boundaries and ellipsis.
+      // eslint-disable-next-line i18next/no-literal-string -- a CSS length, not text
       el.style.setProperty('--title-collapsed', `${lineHeight}px`);
+      // eslint-disable-next-line i18next/no-literal-string -- a CSS length, not text
       el.style.setProperty('--title-expanded', `${Math.min(el.scrollHeight, lineHeight * TITLE_MAX_LINES)}px`);
       setClipped(el.scrollHeight > lineHeight * TITLE_MAX_LINES + 1);
     };
@@ -60,6 +63,7 @@ export function OverlayTitle({ name, className, onOpen }: { name: string; classN
   const titleAttrs = {
     // The folder zoom fades every name on the board it is shrinking, and this is the name.
     'data-tile-title': true,
+    'data-content-clamp': true,
     // Until the first measure sets the vars, max-height resolves to none and the clamp alone
     // clips — so there is no flash, just no slide yet.
     className: cn(
@@ -133,9 +137,11 @@ interface WorldCardShellProps extends React.HTMLAttributes<HTMLDivElement> {
  * Forwards a ref + spreads the rest onto the frame so a caller can attach dnd-kit listeners / `onClick`.
  */
 export const WorldCardShell = forwardRef<HTMLDivElement, WorldCardShellProps>(function WorldCardShell(
+  // eslint-disable-next-line no-restricted-syntax -- `layout` is a value of its union type, not text
   { thumbnail, thumbnailOverlay, cornerAction, onOpen, name, description, omitEmptyDescription, author, note, frameClassName, className, loading, layout = 'stacked', children, ...rest },
   ref,
 ) {
+  const { t } = useTranslation('game');
   const split = layout === 'split';
   return (
     <div
@@ -170,7 +176,7 @@ export const WorldCardShell = forwardRef<HTMLDivElement, WorldCardShellProps>(fu
             : <OverlayTitle name={name} className="text-title" onOpen={onOpen} />}
           {/* Flex so a long author truncates inside the art rather than running past its edge. */}
           {!loading && author != null && (
-            <div className="flex min-w-0 text-meta text-white/85">
+            <div data-content-clamp className="flex min-w-0 text-meta text-white/85">
               {typeof author === 'string' ? <span className="truncate">{author}</span> : author}
             </div>
           )}
@@ -178,10 +184,10 @@ export const WorldCardShell = forwardRef<HTMLDivElement, WorldCardShellProps>(fu
       </div>
       <div className="p-4 flex flex-col flex-grow min-w-0">
         {(loading || description || !omitEmptyDescription) && (
-          <div className="text-helper text-muted-foreground mb-2 max-h-20 overflow-hidden">
+          <div data-content-clamp className="text-helper text-muted-foreground mb-2 max-h-20 overflow-hidden">
             {loading
               ? <div className="space-y-1.5"><Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-4/5" /></div>
-              : <MarkdownRenderer text={description || 'No description available.'} />}
+              : <MarkdownRenderer text={description || t(($) => $.game.worldCard.noDescription)} />}
           </div>
         )}
         {note}

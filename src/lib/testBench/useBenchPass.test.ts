@@ -3,9 +3,11 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Component, type ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import type { Entity, WorldOverview } from '@/types';
+import { setDeviceRegionForTests } from '@/i18n/formatLocale';
+import { i18n } from '@/i18n/instance';
+import { TEST_LANGUAGE } from '@/test/testLanguage';
 import { measurePublishBytes } from '@/lib/publishLimits';
 import { worldPublishPayload } from '@/lib/publishPayload';
-import { APP_VERSION } from '@/lib/version';
 import { createBenchReplier } from './benchPass';
 import { createWorldMirror, type WorldPatch } from './worldMirror';
 import { PASS_DEBOUNCE_MS, useBenchPass } from './useBenchPass';
@@ -37,6 +39,8 @@ class FakeWorker {
   static hold = false;
   static failLoad = false;
   patches: WorldPatch[] = [];
+  formatLocales: string[] = [];
+  uiLanguages: string[] = [];
   terminated = false;
   private held: (() => void)[] = [];
   private listeners = new Map<string, ((event: unknown) => void)[]>();
@@ -49,8 +53,10 @@ class FakeWorker {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
   }
 
-  postMessage({ id, patch }: { id: string; patch: WorldPatch }) {
+  postMessage({ id, patch, formatLocale, uiLanguage }: { id: string; patch: WorldPatch; formatLocale: string; uiLanguage: string }) {
     this.patches.push(patch);
+    this.formatLocales.push(formatLocale);
+    this.uiLanguages.push(uiLanguage);
     const emit = (type: string, event: unknown) => this.listeners.get(type)?.forEach((fn) => fn(event));
     if (FakeWorker.failLoad) { queueMicrotask(() => emit('error', { message: 'Worker failed to load' })); return; }
     const result = this.reply(this.mirror.apply(patch));
@@ -83,7 +89,7 @@ describe('useBenchPass', () => {
     vi.useFakeTimers();
     withWorker();
     const { result } = renderHook(() => useBenchPass(broken));
-    expect(result.current).toEqual({ findings: null, bytes: null });
+    expect(result.current).toEqual({ findings: null, bytes: null, language: null });
 
     await act(async () => { vi.advanceTimersByTime(0); });
     await settle();
@@ -91,15 +97,15 @@ describe('useBenchPass', () => {
     expect(result.current.bytes).not.toBeNull();
   });
 
-  it('measures the content a publish sends: the stored copy, version stamped, tags included', async () => {
+  it('measures the content a publish sends: stamped, tags included', async () => {
     withWorker();
     const { result } = renderHook(() => useBenchPass(clean));
     await vi.waitFor(() => expect(result.current.bytes).not.toBeNull(), { timeout: 10_000 });
 
-    // A world with no tags publishes `"tags":[]` in its overview, and the stored copy carries `version`. The
-    // server counts both, so the editor's bare world is the wrong thing to measure.
-    expect(result.current.bytes).toBe(measurePublishBytes(worldPublishPayload({ version: APP_VERSION, ...clean }).contentData));
-    expect(result.current.bytes).not.toBe(measurePublishBytes(worldPublishPayload(clean).contentData));
+    // A world with no tags publishes `"tags":[]` in its overview, plus the stamp fields. The server counts
+    // both, so the editor's bare world is the wrong thing to measure.
+    expect(result.current.bytes).toBe(measurePublishBytes(worldPublishPayload(clean).contentData));
+    expect(result.current.bytes).not.toBe(measurePublishBytes(clean));
   });
 
   it('holds the previous answer until the edits stop, then makes one pass for the burst', async () => {
@@ -122,6 +128,32 @@ describe('useBenchPass', () => {
     await settle();
     expect(result.current.findings).toHaveLength(1);
     expect(FakeWorker.all[0].patches).toHaveLength(2);
+  });
+
+  it("sends the worker the page's format locale, which a worker cannot read for itself", async () => {
+    setDeviceRegionForTests('de-DE');
+    withWorker();
+    renderHook(() => useBenchPass(clean));
+    await vi.waitFor(() => expect(FakeWorker.all[0]?.formatLocales).toEqual(['en-DE']), { timeout: 10_000 });
+  });
+
+  it('words the findings in the UI Language, and passes again when it changes', async () => {
+    vi.useFakeTimers();
+    withWorker();
+    const { result } = renderHook(() => useBenchPass(broken));
+    await act(async () => { vi.advanceTimersByTime(0); });
+    await settle();
+    expect(result.current.language).toBe('en');
+    const english = result.current.findings?.[0].message;
+    expect(english).toBe('Alias “the visitor” begins with an article. Alias matching is case-sensitive, so it misses wherever a sentence capitalizes it differently.');
+
+    await act(() => i18n.changeLanguage(TEST_LANGUAGE));
+    await act(async () => { vi.advanceTimersByTime(PASS_DEBOUNCE_MS); });
+    await settle();
+    expect(FakeWorker.all[0].uiLanguages).toEqual(['en', TEST_LANGUAGE]);
+    expect(result.current.language).toBe(TEST_LANGUAGE);
+    expect(result.current.findings?.[0].message).not.toBe(english);
+    expect(result.current.findings?.[0].message).toContain('“the visitor”');
   });
 
   it('sends the worker only the records an edit replaced', async () => {

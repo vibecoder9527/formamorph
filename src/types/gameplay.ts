@@ -40,8 +40,8 @@ export interface CascadeOffTraitIds {
 }
 
 
-/** A save's trait stat records: trait id → stat id → delta for global traits; for an entity, entity id → trait
- *  id (or `<trait id>/stats` for what the trait moved on the entity's own stats) → stat id → delta. */
+/** Trait stat records by owner: trait id → stat id → delta for global traits; for an entity, entity id → trait id
+ *  (or `<trait id>/stats` for what the trait moved on the entity's own stats) → stat id → delta. Loads read them. */
 export interface SavedAppliedValues {
   global?: Record<string, Record<string, number>>;
   owners?: Record<string, Record<string, Record<string, number>>>;
@@ -133,22 +133,21 @@ export type OwnedTraitPicks = Record<string, string[]>;
 /** A stat during gameplay — a definition Stat whose live `value` is always a number.
  *
  *  `min`, `max` and `regen` are *effective* bounds, derived from the `base*` fields plus the active traits'
- *  contributions plus `aiMaxDelta` plus `codeDelta`. Everything outside the trait runtime — the panel, stat
+ *  contributions plus `modifierDelta` plus `codeDelta`. Everything outside the trait runtime — the panel, stat
  *  code, morph bindings — reads only the effective numbers; the rest is bookkeeping. All of it is optional so
  *  a save written before bounds were derived still loads, its bases reconstructed at load time. */
 export type PlayerStat = Omit<Stat, 'value'> & {
   value: number;
   /** The author's own floor, which no layer may dig below. */
   baseMin?: number;
+  /** The authored max with every Instant cap move, the AI's included, folded in. */
   baseMax?: number;
   baseRegen?: number;
-  /** How far the AI has moved this stat's maximum over the playthrough, kept apart from the trait
-   *  contributions so the maximum stays fully derived. */
-  aiMaxDelta?: number;
-  /** How far stat code has moved each bound, kept apart like `aiMaxDelta` so every layer stays derived. */
+  /** How far stat code has moved each bound. Kept apart from the bases, since a code bound is set outright and the
+   *  min's floor reads the authored base. */
   codeDelta?: CodeBoundDeltas;
-  /** What the item effects in force add to each bound, recomputed from the Item Instances on every change. */
-  itemDelta?: CodeBounds;
+  /** What the Modifier copies the holder holds add to each bound, recomputed on every Modifier change. */
+  modifierDelta?: CodeBounds;
 };
 
 /** A global stat as an older save stores it, with each code-set bound as an absolute number in `codeBounds`. */
@@ -369,7 +368,8 @@ export interface ItemInstance {
   state?: ItemInstanceState;
 }
 
-/** One While Owned or While Equipped source in force on an owner, and the values it actually moved. */
+/** One While Owned or While Equipped source in force on an owner, as a save before Modifiers stores it. Load turns
+ *  it into a held Modifier copy. */
 export interface AppliedItemEffect {
   /** The entity whose own stats it moves. */
   ownerId: string;
@@ -383,7 +383,7 @@ export interface AppliedItemEffect {
   unidentified?: boolean;
 }
 
-/** One running After Use row on an owner, which ends at a story-clock hour (Q40). */
+/** One running timed After Use row, as a save before Effects stores it. Load turns it into an Effect Copy. */
 export interface TimedItemEffect {
   /** A stat row moves the owner's stats; a trait row grants a trait. */
   row: 'stat' | 'trait';
@@ -401,29 +401,87 @@ export interface TimedItemEffect {
   unidentified?: boolean;
 }
 
-/** The item effects in force. Bound facets are derived from the Item Instances and recorded nowhere. */
+/** The first-obtain bookkeeping of item rows. */
 export interface ItemEffectLedger {
+  /** Stat owner id → the items whose On First Obtain rows it got. */
+  firstObtained?: Record<string, string[]>;
+  /** Trait owner id → the traits Instant On First Obtain and After Use rows grant it for good (Q121). */
+  firstObtainTraits?: Record<string, string[]>;
+}
+
+/** The item ledger as a save before Modifiers stores it. Load moves `applied` and `timed` into the Modifier ledger. */
+export interface LegacyItemEffectLedger extends ItemEffectLedger {
   /** Source key → what it applied. */
   applied?: Record<string, AppliedItemEffect>;
-  /** Stat owner id → the items whose On First Obtain effects it got. */
-  firstObtained?: Record<string, string[]>;
-  /** Trait owner id → the traits On First Obtain and Permanent After Use rows grant it for good (Q121). */
-  firstObtainTraits?: Record<string, string[]>;
-  /** `<owner id>:<item id>:<row id>` → the After Use row running there. */
+  /** `<owner id>:<item id>:<row id>` → a running timed After Use row. */
   timed?: Record<string, TimedItemEffect>;
 }
 
-/** One active trait with a Body pick: global (`ownerId` null) or an entity owner's. */
+/** What a held copy lasts as long as: an item, once per owner While Owned or per Item Instance While Equipped; or a
+ *  trait, `ownerId` null for a global trait. */
+export type HeldSource =
+  | ({ itemId: string } & ({ when: 'owned' } | { when: 'equipped'; instanceId: string }))
+  | { when: 'trait'; ownerId: string | null; traitId: string };
+
+/** An item's held source. */
+export type HeldItemSource = Extract<HeldSource, { itemId: string }>;
+
+/** What made a Modifier copy: a named Effect's application (an Effect Copy), held while `held` holds when set; a
+ *  timed plain item row's application; an item's While Owned or While Equipped stat rows; or a trait's rows while
+ *  the trait holds, `ownerId` null for a global trait. */
+export type ModifierOrigin =
+  | { kind: 'effect'; effectId: string; held?: HeldSource & { rowId: string } }
+  | { kind: 'row'; itemId: string; rowId: string }
+  | ({ kind: 'held' } & HeldItemSource)
+  | { kind: 'trait'; ownerId: string | null; traitId: string };
+
+/** One Modifier copy held by one holder, from its start until its end, its source's end, or for good. */
+export interface ModifierCopy {
+  copyId: string;
+  origin: ModifierOrigin;
+  /** The `gameTime` it started at. */
+  startedAt: number;
+  /** The `gameTime` it ends at. Absent = Permanent, or while its held source holds. */
+  endsAt?: number;
+  /** Multiplies its Effect's stat amounts. Absent = 1. */
+  power?: number;
+  /** The holder that applied it. Absent = the world. */
+  from?: string;
+  /** How many re-applications Refresh or Extend accepted. Absent = none. */
+  renewals?: number;
+  /** Stat id → value delta it moved. Its end negates this. */
+  values: Record<string, number>;
+  /** The item whose use applied it. Absent = no item. */
+  itemId?: string;
+  /** The applying Item Instance was hidden, so the copy goes by "An item". */
+  hidden?: boolean;
+  /** The applying Item Instance was unidentified, so the copy goes by the item's unidentified face. */
+  unidentified?: boolean;
+}
+
+/** Holder id → the Modifier copies it holds. A holder is a stat owner, as the item ledger keys them, or
+ *  `GLOBAL_STATS_HOLDER` for the global stats. */
+export type ModifierLedger = Record<string, ModifierCopy[]>;
+
+/** One active trait with a Body pick or a look pin: global (`ownerId` null) or an entity owner's. */
 export interface BodyTraitOn {
   ownerId: string | null;
   traitId: string;
 }
 
+/** One Body or look source in force: a trait, an item's held Body row on the owner it holds for (by slot owner key),
+ *  or a Modifier copy with the Body it sets, kept so the Body before its end reads after the copy is gone.
+ *  `renewals` counts a copy's accepted re-applications, so one moves it last. */
+export type BodySourceOn =
+  | ({ kind: 'trait' } & BodyTraitOn)
+  | { kind: 'item'; owner: string; source: HeldItemSource; rowId: string }
+  | { kind: 'copy'; holderId: string; copyId: string; pick: BodyPick; renewals?: number };
+
 /** The Body state play keeps beyond the authored picks. */
 export interface BodyRuntime {
-  /** The active Body-setting traits, oldest switch-on first. The last one an owner holds wins (Q13). Absent ⇒ none. */
-  traitsOn?: BodyTraitOn[];
-  /** Each owner's base Body a script wrote, by owner key (the empty string is the played Persona). Absent ⇒ the authored picks. */
+  /** The Body and look sources in force, oldest first. The last one with a Body an owner holds wins. Absent ⇒ none. */
+  sourcesOn?: BodySourceOn[];
+  /** Each owner's base Body a script or an Instant row wrote, by owner key (the empty string is the played Persona). Absent ⇒ the authored picks. */
   base?: Record<string, BodyPick>;
 }
 
@@ -486,11 +544,6 @@ export interface GameState {
   /** Ids of chosen global traits the player has switched off during the game. They stay in `globalTraits` so
    *  the switch can go back on; everything trait-driven reads the difference. Absent ⇒ all active. */
   disabledTraitIds?: string[];
-  /** What each trait's last switch actually moved. The next switch of that trait reverses this rather than
-   *  the authored change, so a change a bound refused gives nothing back and a clamp is undone as fully as it
-   *  was applied. Absent on saves written before it, which reverse by negating the authored change as they
-   *  always did. */
-  appliedTraitValues?: SavedAppliedValues;
   /** The traits a gate cascade turned off, which switch back on once their gate holds again. Absent ⇒ none. */
   cascadeOffTraitIds?: CascadeOffTraitIds;
   /** Each entity's owned traits. Absent ⇒ none. */
@@ -515,6 +568,8 @@ export interface GameState {
   runtimeItems?: RuntimeItem[];
   /** What item effects have applied. Absent ⇒ none. */
   itemEffects?: ItemEffectLedger;
+  /** The Modifier copies each holder holds. Absent ⇒ none. */
+  modifiers?: ModifierLedger;
   /** Body state beyond the authored picks. Absent ⇒ none. */
   bodies?: BodyRuntime;
   /** Absent ⇒ none. */

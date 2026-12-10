@@ -7,7 +7,7 @@ import { EditorModeContext } from '@/lib/editorMode';
 import { DetailFooter, DetailFooterScope } from '@/components/ui/detail-footer';
 import { blendColor } from '@/lib/oklab';
 import type { VRMCapabilities } from '@/views/VRMViewer';
-import StatManager, { FLAT_RANGE_PREVIEW_HINT } from './StatManager';
+import StatManager from './StatManager';
 
 const CAPS: VRMCapabilities = {
   headMorphs: ['Ear Shape'],
@@ -137,11 +137,11 @@ describe('the Preview button on a stat whose Max is not above its Min', () => {
     );
     // The row's Avatar resolves first, so only the range keeps the Preview closed.
     await waitFor(() => expect(previewButton()).toBeEnabled());
-    expect(screen.queryByText(FLAT_RANGE_PREVIEW_HINT)).toBeNull();
+    expect(screen.queryByText('Set a Max above Min to preview')).toBeNull();
     world.stats = [{ ...growth, max: 0 }, bulk];
     act(() => world.rerender());
 
-    expect(await screen.findByText(FLAT_RANGE_PREVIEW_HINT)).toBeInTheDocument();
+    expect(await screen.findByText('Set a Max above Min to preview')).toBeInTheDocument();
     expect(previewButton()).toBeDisabled();
   });
 });
@@ -152,7 +152,8 @@ describe("a stat's Preview", () => {
     expect(scrubber()).toHaveAttribute('aria-valuenow', '100');
     expect(shownSliders()).toEqual({ 'Ear Shape': 0, Fat: 1 });
     expect(hairPlan()).toEqual({ steps: [{ target: '#ffffff', t: 1 }] });
-    expect(within(dialog()).getByText("Adds these changes to the player's own slider values during the game")).toBeInTheDocument();
+    fireEvent.click(within(dialog()).getByRole('button', { name: /^More about / }));
+    expect(await screen.findByText(/add to the player's own slider values/)).toBeInTheDocument();
   });
 
   it('writes Change By 0.8 for a drag to 0.8 on a slider with no row, and adds no other row', async () => {

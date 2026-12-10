@@ -1,4 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { type DragEndEvent } from '@dnd-kit/core';
 import { verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { EditorDndContext, StableSortableContext } from '@/components/dnd/EditorDndContext';
@@ -14,12 +16,37 @@ import { Hint } from '@/components/ui/typography';
 import { TreeCollapseAllButton } from '@/components/CollapseAllButton';
 import type { ListCollapse } from '@/components/treeCollapse';
 
+/** What a List Editor lists. */
+export type ListNoun =
+  | 'dictionaries' | 'effects' | 'entities' | 'entries' | 'items' | 'locations'
+  | 'options' | 'placeholders' | 'scripts' | 'stats' | 'tools' | 'traits';
+
+/** The note a search with no match shows. */
+function noMatchText(t: TFunction<'game'>, noun: ListNoun, search: string): string {
+  switch (noun) {
+    case 'dictionaries': return t(($) => $.game.listEditor.noMatch.dictionaries, { search });
+    case 'effects': return t(($) => $.game.listEditor.noMatch.effects, { search });
+    case 'entities': return t(($) => $.game.listEditor.noMatch.entities, { search });
+    case 'entries': return t(($) => $.game.listEditor.noMatch.entries, { search });
+    case 'items': return t(($) => $.game.listEditor.noMatch.items, { search });
+    case 'locations': return t(($) => $.game.listEditor.noMatch.locations, { search });
+    case 'options': return t(($) => $.game.listEditor.noMatch.options, { search });
+    case 'placeholders': return t(($) => $.game.listEditor.noMatch.placeholders, { search });
+    case 'scripts': return t(($) => $.game.listEditor.noMatch.scripts, { search });
+    case 'stats': return t(($) => $.game.listEditor.noMatch.stats, { search });
+    case 'tools': return t(($) => $.game.listEditor.noMatch.tools, { search });
+    case 'traits': return t(($) => $.game.listEditor.noMatch.traits, { search });
+  }
+}
+
 /** One row of the flat search list. `name` is the label its row shows, and what the search matches. */
 export type ListEditorRow = {
   id: string;
   name: string;
   icon?: ReactNode;
   labelClass?: string;
+  /** A short note right of the label, such as an Effect's duration. */
+  meta?: ReactNode;
   actions: EditorRowAction[];
   /** Draws a grip that drags the row, when the adapter takes `onReorder`. */
   sortable?: boolean;
@@ -35,8 +62,8 @@ export type ListEditorAdapter = {
   pinned?: Pick<ListEditorRow, 'id' | 'name' | 'icon'>[];
   /** The placeholders a row's chips resolve through, for matching and for its label. */
   names: ListSearchNames;
-  /** The plural the no-match note names: "No traits match". */
-  noun: string;
+  /** What the no-match note names: `traits` reads "No traits match". */
+  noun: ListNoun;
   /** The detail for the held selection, or for no selection. */
   detail: (id: string | null) => ReactNode;
   /** Frozen below the detail's scroll, for a held selection. */
@@ -92,6 +119,7 @@ export function useListEditor(
     search?: ListSearch;
   },
 ): ListEditorParts {
+  const { t } = useTranslation('game');
   const ownSearch = useListSearch();
   const search = hostSearch ?? ownSearch;
   const { names, onDropStale } = adapter;
@@ -108,17 +136,18 @@ export function useListEditor(
   const matches = search.typed && !ownsSlot ? adapter.rows().filter((row) => matchesListSearch(row.name, search.term, names)) : null;
 
   const { onReorder } = adapter;
-  const rowProps = (row: Pick<ListEditorRow, 'id' | 'name' | 'icon' | 'labelClass'> & { actions?: ListEditorRow['actions'] }) => ({
+  const rowProps = (row: Pick<ListEditorRow, 'id' | 'name' | 'icon' | 'labelClass' | 'meta'> & { actions?: ListEditorRow['actions'] }) => ({
     selected: selectedId === row.id,
     onSelect: () => onSelect(row.id),
-    selectionLabel: `Select ${labelPlaceholders(row.name, names.placeholders)}`,
+    selectionLabel: t(($) => $.game.listEditor.selectRow, { name: labelPlaceholders(row.name, names.placeholders) }),
     icon: row.icon,
     label: <PlaceholderText text={row.name} placeholders={names.placeholders} />,
     labelClass: row.labelClass,
+    meta: row.meta,
     actions: row.actions ?? [],
   });
   const searchList = (rows: ListEditorRow[]) => {
-    if (!rows.length) return <Hint className="p-2">No {adapter.noun} match &ldquo;{search.typed}&rdquo;.</Hint>;
+    if (!rows.length) return <Hint className="p-2">{noMatchText(t, adapter.noun, search.typed)}</Hint>;
     const drawn = rows.map((row) => {
       const props = rowProps(row);
       return onReorder && row.sortable

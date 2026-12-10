@@ -1,19 +1,18 @@
 import { useCallback } from 'react';
 import type {
-  Connection, Currency, Entity, EntityPositions, GameLocation, GenericStates, InventoryOwner, UniqueStates, Item, ItemInstance, Placement, RuntimeItem, OwnedTraitStates, Placeholder, PlayerStat, Trait, TraitGroup,
-  WeatherKind, WorldOption, WorldOptionValues,
+  Effect, ModifierLedger, Connection, Currency, Entity, EntityPositions, GameLocation, GenericStates, InventoryOwner, UniqueStates, Item, ItemInstance, Placement, RuntimeItem, OwnedTraitStates, Placeholder, PlayerStat, Trait, TraitGroup,
+  WeatherKind,
 } from '@/types';
 import { movementStates } from '../movementTag';
 import type { Course } from '../positionEngine';
 import type { Standings } from '../entityPresence';
 import { idsAt, positionsIn } from '../entityPlaces';
-import { entityNamed, scenePresentHere, type OwnedTraitsInForce, type StrangerLabels } from '../locationContext';
+import { entityNamed, scenePresentHere, type StrangerLabels } from '../locationContext';
 import type { GateTree } from '../traitGates';
 import { activeOwnedTraitIds, borneByPlayer, inOwnerPlaces, withOwnerTrees, type OwnerTree } from '../ownedTraitsInPlay';
 import type { ResolvedPersona } from '../persona';
-import { treeStatTraits } from '../traitRuntime';
-import { optionStatTraits } from '../worldOptions';
-import { enabledOwnerStats, withTraitToggles, type OwnerStats } from '../statOwners';
+import { enabledOwnerStats, type OwnerStats } from '../statOwners';
+import { statsOffFor, type StatGatesOff } from '../traitEffects';
 import { resolveEntityTexts, resolveOwnedTraitTexts, type ResolveEntityText } from '../resolveWorldNames';
 import { ownerStatParts, type StatPlacement } from '../statContext';
 import type { ChipScene, ChipSceneTime, SceneEquipment } from './chipScene';
@@ -41,10 +40,8 @@ export interface LiveSceneSources {
   owners?: readonly OwnerTree[];
   /** Each entity's stat values. None when absent. */
   entityStats?: OwnerStats;
-  /** The world's Options, whose current values' rows switch entity stats too. None when absent. */
-  options?: readonly WorldOption[];
-  /** The playthrough's Option values. Absent ⇒ each Option's default. */
-  optionValues?: WorldOptionValues;
+  /** Each holder's stats whose Enabled gate fails. Absent, none. */
+  statGatesOff?: StatGatesOff;
   /** The entities the player plays as, whose stats are the player's. None when absent. */
   playedEntities?: readonly Entity[];
   resolve: (text: string) => string;
@@ -78,6 +75,12 @@ export interface LiveSceneSources {
   itemInstances?: readonly ItemInstance[];
   /** The runtime items the Inventory pass made. None when absent. */
   runtimeItems?: readonly RuntimeItem[];
+  /** The world's authored Effects. None when absent. */
+  effects?: readonly Effect[];
+  /** The Modifier copies each holder holds. None when absent. */
+  modifierLedger?: ModifierLedger;
+  /** The story clock's `gameTime`, which timed Modifiers end against; set while `time` is null too. 0 when absent. */
+  gameTime?: number;
   /** The world's Currencies. None when absent. */
   currencies?: readonly Currency[];
   /** The world's Placements. None when absent. */
@@ -163,13 +166,8 @@ export function liveChipScene(
     trait.aiDescription ? { ...trait, aiDescription: resolveTrait(trait, trait.aiDescription) } : trait,
   );
 
-  const ownedInForce = inForceByOwner(box?.ownedTraits ?? sources.ownedTraits);
-  // An entity's Option rows, then its traits in force, switch its stats on and off.
-  const ownTraits = treeStatTraits(sources.owners ?? [], ownedInForce);
-  const optionWorld = { options: sources.options, optionValues: sources.optionValues };
-  const ownedStats = enabledOwnerStats(withTraitToggles(
-    box?.entityStats ?? sources.entityStats ?? {}, (id) => [...optionStatTraits(optionWorld, id), ...ownTraits(id)],
-  ));
+  const ownedInForce = activeOwnedTraitIds(box?.ownedTraits ?? sources.ownedTraits ?? {});
+  const ownedStats = enabledOwnerStats(box?.entityStats ?? sources.entityStats ?? {}, (id) => statsOffFor(sources.statGatesOff, id));
   return {
     overview: sources.overview,
     stats: box?.activeStats ?? sources.stats,
@@ -200,6 +198,9 @@ export function liveChipScene(
     items: sources.items,
     itemInstances: sources.itemInstances,
     runtimeItems: sources.runtimeItems,
+    effects: sources.effects,
+    modifierLedger: sources.modifierLedger,
+    gameTime: box?.elapsed ?? sources.gameTime,
     currencies: sources.currencies,
     placements: sources.placements,
     equipment: sources.equipment,
@@ -230,23 +231,20 @@ export function inventoryOwnersIn(
   ];
 }
 
-/** Each entity's owned traits in force: its picks on, and the ones an item grant holds. */
-const inForceByOwner = (states: OwnedTraitStates | undefined): OwnedTraitsInForce => activeOwnedTraitIds(states ?? {});
-
 /** The live adapter: one memoized builder over the playthrough's contexts. */
 export function useLiveChipScene(sources: LiveSceneSources): (location?: GameLocation | null, box?: SceneWrites | null) => ChipScene {
   const {
-    overview, stats, statPlacement, traits, traitGroups, ownedTraits, global, owners, entityStats, options, optionValues, playedEntities, resolve, resolveTrait, resolveEntity, persona,
-    location, locations, connections, canEnter, entities, allEntities, standings, participants, notes, time, placeholders, items, itemInstances, runtimeItems, currencies, placements, strangerLabels, equipment, movement,
+    overview, stats, statPlacement, traits, traitGroups, ownedTraits, global, owners, entityStats, statGatesOff, playedEntities, resolve, resolveTrait, resolveEntity, persona,
+    location, locations, connections, canEnter, entities, allEntities, standings, participants, notes, time, placeholders, items, itemInstances, runtimeItems, effects, modifierLedger, gameTime, currencies, placements, strangerLabels, equipment, movement,
   } = sources;
   return useCallback(
     (at?: GameLocation | null, box?: SceneWrites | null) => liveChipScene({
-      overview, stats, statPlacement, traits, traitGroups, ownedTraits, global, owners, entityStats, options, optionValues, playedEntities, resolve, resolveTrait, resolveEntity, persona,
-      location, locations, connections, canEnter, entities, allEntities, standings, participants, notes, time, placeholders, items, itemInstances, runtimeItems, currencies, placements, strangerLabels, equipment, movement,
+      overview, stats, statPlacement, traits, traitGroups, ownedTraits, global, owners, entityStats, statGatesOff, playedEntities, resolve, resolveTrait, resolveEntity, persona,
+      location, locations, connections, canEnter, entities, allEntities, standings, participants, notes, time, placeholders, items, itemInstances, runtimeItems, effects, modifierLedger, gameTime, currencies, placements, strangerLabels, equipment, movement,
     }, at, box),
     [
-      overview, stats, statPlacement, traits, traitGroups, ownedTraits, global, owners, entityStats, options, optionValues, playedEntities, resolve, resolveTrait, resolveEntity, persona,
-      location, locations, connections, canEnter, entities, allEntities, standings, participants, notes, time, placeholders, items, itemInstances, runtimeItems, currencies, placements, strangerLabels, equipment, movement,
+      overview, stats, statPlacement, traits, traitGroups, ownedTraits, global, owners, entityStats, statGatesOff, playedEntities, resolve, resolveTrait, resolveEntity, persona,
+      location, locations, connections, canEnter, entities, allEntities, standings, participants, notes, time, placeholders, items, itemInstances, runtimeItems, effects, modifierLedger, gameTime, currencies, placements, strangerLabels, equipment, movement,
     ],
   );
 }

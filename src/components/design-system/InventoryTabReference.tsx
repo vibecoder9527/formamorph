@@ -7,8 +7,8 @@ import { Hint, Meta } from '@/components/ui/typography';
 import { InventoryTab } from '@/components/game/InventoryTab';
 import type { BalanceRow } from '@/lib/currency';
 import { CollapsingTabsList } from '@/components/ui/collapsing-tabs-list';
-import { applyInventoryOps, type InventoryOp, type TimedEffectView } from '@/lib/inventory';
-import { ItemIcon, LocationIcon, StatIcon, TraitIcon } from '@/lib/elementIcons';
+import { applyInventoryOps, type InventoryOp } from '@/lib/inventory';
+import { EffectIcon, ItemIcon, LocationIcon, StatIcon, TraitIcon } from '@/lib/elementIcons';
 import { randomUUID } from '@/lib/uuid';
 import { bodySlots, parseBodies } from '@/lib/bodies';
 import type { Body, Item, ItemInstance, Slot } from '@/types';
@@ -24,7 +24,7 @@ const BODIES: Body[] = parseBodies([{
 }]);
 const BODY_SLOTS = bodySlots(BODIES[0], SLOTS);
 const item = (id: string, name: string, over: Partial<Item>): Item =>
-  ({ id, name, statEffects: [], traitEffects: [], equipRequires: [], ...over });
+  ({ id, name, modifiers: [], equipRequires: [], ...over });
 const ITEMS: Item[] = [
   item('tonic', 'Healing Tonic', { uses: 1 }),
   item('wand', 'Ash Wand', { uses: 3, whenEmpty: { kind: 'stays' }, stackable: false, bound: true, slotRule: { mode: 'either', slotIds: ['hand', 'off-hand'] } }),
@@ -43,11 +43,6 @@ const START: ItemInstance[] = [
   { id: 'r', item: { kind: 'item', itemId: 'ring' }, where: you, quantity: 1, visibility: 'visible', equipped: { slotId: 'ring', order: 2 } },
   { id: 'l', item: { kind: 'item', itemId: 'tonic' }, where: { kind: 'location', id: 'sample-room' }, quantity: 2, visibility: 'visible' },
 ];
-const TIMED: TimedEffectView[] = [
-  { key: 'tonic-strength', itemName: 'Healing Tonic', effect: 'Strength +2', hoursLeft: 4 / 3 },
-  { key: 'tonic-ward', itemName: 'Healing Tonic', effect: 'Warded', hoursLeft: 26 },
-  { key: 'hidden', itemName: null, effect: 'Max Health -5', hoursLeft: 0.25 },
-];
 const BALANCES: BalanceRow[] = [
   { currencyId: 'crowns', name: 'Crowns', amount: '1 Gold, 5 Copper' },
   { currencyId: 'credits', name: 'Credits', amount: '40' },
@@ -57,6 +52,7 @@ const HERE = 'sample-room';
 const STATUS_TABS = [
   { value: 'stats', icon: StatIcon, label: 'Stats' },
   { value: 'traits', icon: TraitIcon, label: 'Traits' },
+  { value: 'effects', icon: EffectIcon, label: 'Effects' },
   { value: 'inventory', icon: ItemIcon, label: 'Inventory' },
   { value: 'location', icon: LocationIcon, label: 'Location' },
 ];
@@ -96,7 +92,7 @@ export function InventoryTabReference() {
           <li><strong>Use</strong> spends one Healing Tonic or one Ash Wand use, and turns off at zero uses.</li>
           <li>The Ash Wand is Bound, so you can&apos;t drop or give it.</li>
           <li><strong>Money</strong> lists one row per kind of money, with Items as their largest pieces first.</li>
-          <li><strong>Effects</strong> lists the After Use effects running, with the time left.</li>
+          <li><strong>Effects</strong> lists the Effects the player holds, with the time left.</li>
           <li><strong>Give</strong> lists the entities in the scene first, then the rest at the location.</li>
           <li>A card named for the location lists the visible items there, each with <strong>Pick Up</strong>.</li>
         </Hint>
@@ -122,7 +118,6 @@ export function InventoryTabReference() {
             locationName="Sample Room"
             disabled={busy}
             resolveText={(text) => text}
-            timed={TIMED}
             onOps={onOps}
           />
         </div>

@@ -1,22 +1,37 @@
 import { APP_VERSION } from '@/lib/version';
 import type { BugDiagnostics } from '@/types';
+import { i18n } from '@/i18n/instance';
+import { fixedEnglish } from '@/lib/fixedEnglish';
 
-/** Labels for the diagnostics panel, so the reporter reads what is being sent rather than raw keys. */
+/** Labels of the diagnostics lines a report carries. Staff read them, so they stay fixed English. */
+/* eslint-disable no-restricted-syntax -- report labels staff read */
 export const DIAGNOSTIC_LABELS: Record<keyof BugDiagnostics, string> = {
   version: 'Version',
   platform: 'Platform',
   system: 'System',
 };
+/* eslint-enable no-restricted-syntax */
+
+/** A diagnostics line's label as the reporter reads it in the panel, in the UI Language. */
+export function diagnosticLabel(key: keyof BugDiagnostics): string {
+  switch (key) {
+    case 'version': return i18n.t(($) => $.shared.bugDiagnostics.labels.version);
+    case 'platform': return i18n.t(($) => $.shared.bugDiagnostics.labels.platform);
+    case 'system': return i18n.t(($) => $.shared.bugDiagnostics.labels.system);
+  }
+}
 
 /**
  * Reduce a user-agent string to the OS and browser worth reporting.
  *
- * Deliberately coarse. The full string is a fingerprint, and a bug report needs to know "Windows, Chrome",
- * not the exact build of every engine the browser lists.
+ * Deliberately coarse. The full string is a fingerprint, and a bug report needs to know "Windows, Chrome 131",
+ * not the exact build of every engine the browser lists. A Chromium fork also names its Chromium major,
+ * which decides how the web platform behaves.
  *
  * @param userAgent - `navigator.userAgent`
- * @returns Something like `Windows · Chrome`, or `Unknown` when neither is recognizable
+ * @returns Something like `Windows · Chrome 131`, or `Unknown` when neither is recognizable
  */
+/* eslint-disable i18next/no-literal-string -- OS and browser product names a report sends to staff, fixed English */
 export function summarizeUserAgent(userAgent: string): string {
   const ua = userAgent || '';
 
@@ -29,18 +44,26 @@ export function summarizeUserAgent(userAgent: string): string {
     : /Linux/i.test(ua) ? 'Linux'
     : null;
 
+  const major = (pattern: RegExp) => ua.match(pattern)?.[1];
+  const chromium = major(/Chrome\/(\d+)/);
+  const fork = (name: string, version: string | undefined) =>
+    [name, version, chromium && `(Chromium ${chromium})`].filter(Boolean).join(' ');
+
   const browser =
-    // Order matters: Edge and Opera both claim Chrome, and Chrome claims Safari.
-    /Edg\//i.test(ua) ? 'Edge'
-    : /OPR\/|Opera/i.test(ua) ? 'Opera'
-    : /Firefox\//i.test(ua) ? 'Firefox'
-    : /Chrome\//i.test(ua) ? 'Chrome'
-    : /Safari\//i.test(ua) ? 'Safari'
+    // Order matters: Edge, Opera, Samsung Internet and WebViews all claim Chrome, and Chrome claims Safari.
+    /Edg\//i.test(ua) ? ['Edge', major(/Edg\/(\d+)/)].filter(Boolean).join(' ')
+    : /OPR\/|Opera/i.test(ua) ? fork('Opera', major(/OPR\/(\d+)/))
+    : /SamsungBrowser\//i.test(ua) ? fork('Samsung Internet', major(/SamsungBrowser\/(\d+)/))
+    : /Android/i.test(ua) && /; wv\)/.test(ua) ? fork('WebView', undefined)
+    : /Firefox\//i.test(ua) ? ['Firefox', major(/Firefox\/(\d+)/)].filter(Boolean).join(' ')
+    : chromium ? `Chrome ${chromium}`
+    : /Safari\//i.test(ua) ? ['Safari', major(/Version\/(\d+)/)].filter(Boolean).join(' ')
     : null;
 
   const parts = [os, browser].filter(Boolean);
   return parts.length ? parts.join(' · ') : 'Unknown';
 }
+/* eslint-enable i18next/no-literal-string */
 
 /**
  * What the client reports about itself with a bug.
@@ -56,7 +79,7 @@ export function collectDiagnostics(): BugDiagnostics {
 
   return {
     version: APP_VERSION,
-    platform: desktop ? 'Desktop' : 'Browser',
+    platform: desktop ? fixedEnglish('Desktop') : fixedEnglish('Browser'),
     system: summarizeUserAgent(typeof navigator === 'undefined' ? '' : navigator.userAgent),
   };
 }

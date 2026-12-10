@@ -1,11 +1,90 @@
 import { render, fireEvent, cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { EditorRow, EditorRowList, TREE_INDENT } from './EditorRow';
+import { EditorRow, EditorRowDeselectProvider, EditorRowList, TREE_INDENT } from './EditorRow';
 
 afterEach(cleanup);
 
 describe('EditorRow', () => {
+  it.each([
+    ['the row body', () => screen.getByText('Vigor')],
+    ['its selection label', () => screen.getByRole('button', { name: 'Select Vigor' })],
+  ])('deselects inside a list that can clear its selection when %s of the selected row is clicked', (_where, target) => {
+    const onSelect = vi.fn();
+    const deselect = vi.fn();
+    const { rerender } = render(
+      <EditorRowDeselectProvider value={deselect}>
+        <EditorRow selected onSelect={onSelect} label="Vigor" selectionLabel="Select Vigor" />
+      </EditorRowDeselectProvider>,
+    );
+    fireEvent.click(target());
+    expect(deselect).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalled();
+    rerender(
+      <EditorRowDeselectProvider value={deselect}>
+        <EditorRow selected={false} onSelect={onSelect} label="Vigor" selectionLabel="Select Vigor" />
+      </EditorRowDeselectProvider>,
+    );
+    fireEvent.click(target());
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(deselect).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a divider row', 'icon' as const],
+    ['any other row', undefined],
+  ])('puts the grip before the chevron on %s', (_kind, heading) => {
+    render(
+      <EditorRow
+        selected={false}
+        onSelect={vi.fn()}
+        label="Vigor"
+        heading={heading}
+        lead="chevron"
+        collapseLabels={['Expand Vigor', 'Collapse Vigor']}
+        gripProps={{ role: 'button', tabIndex: 0, 'aria-label': 'Drag Vigor' }}
+      />,
+    );
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label')).filter((l) => /Vigor$/.test(l ?? ''))).toEqual(['Drag Vigor', 'Collapse Vigor']);
+  });
+
+  it('draws the divider rule after the name of a parent row, and none on a leaf', () => {
+    const { container, rerender } = render(
+      <EditorRow selected={false} onSelect={vi.fn()} label="Keep" lead="chevron" collapseLabels={['Expand Keep', 'Collapse Keep']} />,
+    );
+    expect(container.querySelector('[data-row-rule]')).not.toBeNull();
+    // The rule takes the spare width, so the name sits beside it instead of pushing it off.
+    expect(screen.getByText('Keep')).not.toHaveClass('flex-grow');
+    rerender(<EditorRow selected={false} onSelect={vi.fn()} label="Keep" />);
+    expect(container.querySelector('[data-row-rule]')).toBeNull();
+    expect(screen.getByText('Keep')).toHaveClass('flex-grow');
+  });
+
+  it('draws its actions with no outline, keeping the hover fill', () => {
+    render(
+      <EditorRow selected={false} onSelect={vi.fn()} label="Vigor" actions={[{ icon: <span>c</span>, title: 'Duplicate', onClick: vi.fn() }]} />,
+    );
+    const dup = screen.getByRole('button', { name: 'Duplicate' });
+    // The ghost button outlines itself with `border-border`; the row's actions turn that off.
+    expect(dup).toHaveClass('border-transparent', 'hover:bg-accent');
+    expect(dup).not.toHaveClass('border-border');
+  });
+
+  it('starts the label right after the grip on a row with no chevron', () => {
+    const { container } = render(
+      <EditorRow selected={false} onSelect={vi.fn()} label="Vigor" gripProps={{ 'aria-label': 'Drag Vigor' }} />,
+    );
+    expect(container.querySelector('span[aria-hidden="true"]')).toBeNull();
+    expect(screen.getByLabelText('Drag Vigor').closest('span')?.nextElementSibling).toHaveTextContent('Vigor');
+  });
+
+  it('selects again when a selected row is clicked outside a list that can clear its selection', () => {
+    const onSelect = vi.fn();
+    render(<EditorRow selected onSelect={onSelect} label="Vigor" />);
+    fireEvent.click(screen.getByText('Vigor'));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
   it('selects when the row body is clicked', () => {
     const onSelect = vi.fn();
     render(<EditorRow selected={false} onSelect={onSelect} label="Vigor" />);

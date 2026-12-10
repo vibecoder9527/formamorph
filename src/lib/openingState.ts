@@ -8,20 +8,20 @@ import { inPlayLibrary, inPlayOwners } from './ownedTraitsInPlay';
 import { allPlaceholders, placeholderOwners } from './placeholderHomes';
 import { startsMet } from './presence';
 import { positionedCast } from './entityPresence';
-import { EMPTY_BOOK } from './positionEngine';
+import { EMPTY_BOOK, type PositionBook } from './positionEngine';
 import { openingWorld, placeAll, scriptPlaces } from './positionPlay';
 import { sampleStart } from './startingLocation';
 import { playStatWorld } from './statLinks';
 import type { ResolveText, SandboxState } from './statCodeTurn';
 import type { UnitHome } from './sandboxSnapshot';
 import { atStartValues, statStartValue } from './statDescriptorGeometry';
-import { activeStatEnabled, inAuthoredOrder, traitOrderIndex } from './traitEffects';
+import { activeStatEnabled, inAuthoredOrder, statsOffFor, traitOrderIndex, type StatGatesOff } from './traitEffects';
 import {
-  entityStatTraitsInForce, gateStatsOf, heldGlobalTraits, startingTraitState, statTraitsInForce, traitGateInput,
+  gateStatsOf, heldGlobalTraits, startingTraitState, traitGateInput,
   type TraitRuntimeState, type TraitWorld,
 } from './traitRuntime';
 import type { GateInput } from './traitGates';
-import { gatePick } from './inPlayGates';
+import { gatePick, offStatsOf, statGateHolders } from './inPlayGates';
 import type { PersonaPick } from './persona';
 import { equipRequirement, settleInventory, startingInstances, type NewId } from './inventory';
 import { randomUUID } from './uuid';
@@ -32,13 +32,13 @@ import { startRead } from './openings';
 import type { OpeningKey } from './drawnOpening';
 import { resolveEntityText, type PlaceholderMode } from './placeholders';
 import type {
-  BodyRuntime, Entity, EntityStatValues, PersonaRef, ItemEffectLedger, Opening, OwnedTraitPicks, Placeholder, Trait, World, WorldOptionValues,
+  BodyRuntime, Entity, EntityStatValues, PersonaRef, ItemEffectLedger, ModifierLedger, Opening, OwnedTraitPicks, Placeholder, Trait, World, WorldOptionValues,
 } from '@/types';
 
 /** The authored slice the fold reads. An absent slice reads as empty, as an editor's half-built world can be. */
 export type OpeningFoldWorld = Partial<Pick<World,
   'stats' | 'statGroups' | 'traits' | 'traitGroups' | 'entities' | 'entityGroups' | 'placeholders' | 'placeholderGroups' | 'dictionaries' | 'locations'
-  | 'connections' | 'worldOverview' | 'items' | 'placements' | 'slots' | 'bodies' | 'currencies' | 'options'
+  | 'connections' | 'worldOverview' | 'items' | 'placements' | 'slots' | 'bodies' | 'currencies' | 'options' | 'effects'
 >>;
 
 /** What the player picked at the entry step: the global trait ids, each owner's trait ids, and the World
@@ -74,14 +74,16 @@ export const NO_OPENING_PICKS: OpeningPicks = { traits: [], owned: {} };
 /** The fold, with the parts play keeps beyond the state. */
 export interface OpeningFold {
   state: SandboxState;
+  /** Each holder's stats whose Enabled gate fails at the start. */
+  statsOff: StatGatesOff;
   /** Every seeded entity's stats, cast or not: play's baseline for their first changes. */
   entityStats: EntityStatValues;
   /** The held picks, then the played owners' global rows, in the order they applied. A row names its owner. */
   startingTraits: { trait: Trait; ownerId: OwnerId }[];
   /** The trait slice as play's trait state holds it. */
   traitState: TraitRuntimeState;
-  /** What the seeded Item Instances' effects applied, for the ledger, and the start log with names unresolved. */
-  itemEffects: { ledger: ItemEffectLedger; log: string[] };
+  /** What the seeded Item Instances' rows applied, for the ledgers, and the start log with names unresolved. */
+  itemEffects: { ledger: ItemEffectLedger; modifiers: ModifierLedger; log: string[] };
   /** Which Body-setting traits opened on, in order. */
   bodies: BodyRuntime;
   /** Every owner's traits, stats, items and Options after the setup picks, as the gates read them (Q12). */
@@ -137,7 +139,7 @@ export function openingFold(
   const opening = startingTraitState(authored, held, traitWorld, picks.owned, seedEntityStats(statEntities));
   let traitState = opening.state;
   // A starting equip that fails its requirement stays carried; none logs, and no script fires (Q37, Q50).
-  const settleWorld = { items: world.items ?? [], traits: traitWorld, persona: ref, entities, quietUnequips: true };
+  const settleWorld = { items: world.items ?? [], effects: world.effects, traits: traitWorld, persona: ref, entities, quietUnequips: true };
   const itemInstances = startingInstances(startWorld, ref, newId, equipRequirement({ traits: traitState, ledger: undefined }, settleWorld));
   // Seeded Item Instances apply their effects, On First Obtain included (Q59).
   const items = settleInventory(
@@ -154,10 +156,12 @@ export function openingFold(
   // A new game has no met-in-play list yet, so the start rule alone says who the player knows.
   const played = openingPlayedEntity(entities, persona);
   const metIds = [...entities, ...library].filter((e) => startsMet(e, played, locations)).map((e) => e.id);
+  // The stat gates read the start as the first commit does.
+  const statsOff = offStatsOf(statGateHolders(authored, statEntities), traitGateInput(traitState, playWorld));
   const state: SandboxState = {
     stats: traitState.stats,
-    enabled: activeStatEnabled(traitState.stats, statTraitsInForce(traitState, playWorld)),
-    owners: entityStatOwners(entityStats, statEntities, ref, (id) => entityStatTraitsInForce(ownedTraits, playWorld, id))
+    enabled: activeStatEnabled(traitState.stats, statsOffFor(statsOff, null)),
+    owners: entityStatOwners(entityStats, statEntities, ref, (id) => statsOffFor(statsOff, id))
       .map(({ id, stats, enabled }) => ({ id, stats, enabled })),
     gateStats: gateStatsOf(traitState, playWorld),
     ownerTraits: {
@@ -175,6 +179,8 @@ export function openingFold(
     items: world.items ?? [],
     slots: world.slots ?? [],
     ...(world.currencies?.length ? { money: { currencies: world.currencies, placements: world.placements ?? [] } } : {}),
+    // A new game holds only the Effect Copies its starting items hold.
+    ...(world.effects?.length ? { effects: { authored: world.effects, ledger: items.modifiers, now: 0 } } : {}),
     media: sandboxMediaOf({
       list: world.worldOverview?.mediaList, overrides: {}, entities, personaId: played?.id, locations, items: world.items ?? [],
       itemInstances: playWorld.itemInstances ?? [], music: world.worldOverview?.bgm, gate: () => gate,
@@ -182,7 +188,7 @@ export function openingFold(
   };
   const startingTraits = [...held.map((trait) => ({ trait, ownerId: null })), ...opening.appliedRows];
   const gate = traitGateInput(traitState, playWorld);
-  return { state, entityStats, startingTraits, traitState, itemEffects: { ledger: items.ledger, log: items.log }, bodies: items.bodies, gate };
+  return { state, statsOff, entityStats, startingTraits, traitState, itemEffects: { ledger: items.ledger, modifiers: items.modifiers, log: items.log }, bodies: items.bodies, gate };
 }
 
 /** The `SandboxState` of turn one. */
@@ -192,14 +198,24 @@ export const openingStateOf = (world: OpeningFoldWorld, picks?: OpeningPicks, pe
 /** The `SandboxState` an authoring run reads: turn one with the cast as `openingBook` places it (Q210). Play never
  *  reads it, since New Game rolls its own book (Q215). */
 export function authoringStateOf(world: OpeningFoldWorld, picks?: OpeningPicks, persona?: OpeningPersona): SandboxState {
+  return authoringFoldOf(world, picks, persona).state;
+}
+
+/** {@link authoringStateOf} with the fold under it and the book that places the cast. */
+export function authoringFoldOf(world: OpeningFoldWorld, picks?: OpeningPicks, persona?: OpeningPersona): {
+  fold: OpeningFold; state: SandboxState; book: PositionBook;
+} {
   const fold = openingFold(world, picks, persona);
   const { state } = fold;
   const cast = positionedCast(state.ownerTraits.entities ?? [], persona?.ref);
   const placed = openingWorld(cast, world.locations ?? [], world.connections ?? [], state.places?.location?.id, gatePick(fold.gate));
   const book = placeAll(EMPTY_BOOK, placed);
   return {
-    ...state, ...scriptPlaces(book, placed),
-    ...(state.media && { media: { ...state.media, instances: genericInstancesOf(book.generics) } }),
+    fold, book,
+    state: {
+      ...state, ...scriptPlaces(book, placed),
+      ...(state.media && { media: { ...state.media, instances: genericInstancesOf(book.generics) } }),
+    },
   };
 }
 

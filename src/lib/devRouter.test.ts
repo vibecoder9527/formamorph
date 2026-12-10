@@ -6,7 +6,7 @@ import { DEV_PUBLISH_SAMPLES } from './devPublishSample';
 import { BROWSE_TABS } from './browseTabs';
 import { DEV_FIXTURES, PICKED_OPENING_TEXT, WORLD_OPENING_TEXT, WRITTEN_OPENING_TEXT, bundledFixture, loadDevFixture } from './devFixtures';
 import { DEFAULT_WORLDS } from './defaultWorlds';
-import { SETTINGS_ENDPOINT_TABS, SETTINGS_TABS } from '@/components/modals/settingsTabs';
+import { SETTINGS_ENDPOINT_ROUTES, SETTINGS_TABS } from '@/components/modals/settingsTabs';
 import { TOOL_EDIT_TABS } from '@/components/modals/toolsView';
 import { allGroupedTabs, PROMPT_SURFACE_ROUTES, PRESET_ROUTES } from './promptGroups';
 import { WORLD_EDITOR_TABS } from '@/views/worldEditorTabs';
@@ -15,6 +15,7 @@ import { TOUR_STEPS } from '@/lib/authoringTour/steps';
 import { LOCATION_VIEWS } from '@/views/locationViews';
 import { ENTITY_EDITOR_SUBTABS, ENTITY_EDITOR_TABS, ENTITY_PANEL_TABS } from '@/views/entityPanelTabs';
 import { ITEM_PANEL_TABS } from '@/views/itemPanelTabs';
+import { EFFECT_PANEL_TABS } from '@/views/effectPanelTabs';
 import { LOCATION_PANEL_TABS } from '@/views/locationPanelTabs';
 import { STAT_PANEL_TABS } from '@/views/statPanelTabs';
 import { OVERVIEW_PANEL_TABS } from '@/views/overviewPanelTabs';
@@ -25,6 +26,7 @@ import { PLACEHOLDER_PANEL_TABS } from '@/views/placeholderPanelTabs';
 import { DICTIONARY_EDITOR_TABS } from '@/views/dictionaryEditorTabs';
 import { MAIN_MENU_CARD_TABS } from '@/views/mainMenuTabs';
 import { FORMAQUESTION_TABS } from '@/components/formaquestion/formaquestionTabs';
+import { MODIFIER_DISPLAY_STATES } from '@/components/design-system/modifierDisplayStates';
 import { FORMAQUESTION_SETTINGS_TABS } from '@/components/formaquestion/formaquestionSettingsTabs';
 import { GAME_LEFT_PANEL_TABS, GAME_RIGHT_PANEL_TABS } from '@/components/game/panelTabs';
 import { NARRATION_LAYOUTS } from '@/contexts/settingsDefaults';
@@ -68,6 +70,9 @@ function parseHash(hash: string): ParsedRoute | null {
 describe('dev-router hash parsing', () => {
   it('covers every profile merge dialog step', () => {
     expect([...DEV_MODAL_TABS.profileMerge]).toEqual([...PROFILE_MERGE_STEPS]);
+  });
+  it('covers every Modifier display state', () => {
+    expect([...DEV_MODAL_TABS.modifierDisplay]).toEqual([...MODIFIER_DISPLAY_STATES]);
   });
   it('covers every library dictionary editor tab', () => {
     expect([...DEV_MODAL_TABS.dictionaryEditor]).toEqual(DICTIONARY_EDITOR_TABS.map((tab) => tab.value));
@@ -145,8 +150,8 @@ describe('dev-router coverage guard', () => {
     expect([...DEV_MODAL_TABS.settings]).toEqual(SETTINGS_TABS.map((t) => t.value));
   });
 
-  it('ledger lists exactly the Endpoints tabs the surface renders', () => {
-    expect([...DEV_MODAL_TABS.settingsEndpoints]).toEqual(SETTINGS_ENDPOINT_TABS.map((t) => t.route));
+  it('ledger lists exactly the Endpoints tabs the surface renders, then the engine landing', () => {
+    expect([...DEV_MODAL_TABS.settingsEndpoints]).toEqual(SETTINGS_ENDPOINT_ROUTES);
   });
 
   it('ledger lists exactly the prompts the Prompts rail can show', () => {
@@ -186,6 +191,10 @@ describe('dev-router coverage guard', () => {
 
   it('ledger lists exactly the tabs the item panel switches between', () => {
     expect([...DEV_MODAL_TABS.worldEditorItem]).toEqual(ITEM_PANEL_TABS.map((t) => t.value));
+  });
+
+  it('ledger lists exactly the tabs the Effect panel switches between', () => {
+    expect([...DEV_MODAL_TABS.worldEditorEffect]).toEqual(EFFECT_PANEL_TABS.map((t) => t.value));
   });
 
   it('ledger lists exactly the tabs the library entity editor switches between', () => {

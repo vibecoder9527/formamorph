@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { decodePlaceholderToken, encodePlaceholderToken } from '@/lib/placeholders';
 import { migrateWorld } from '@/lib/version';
-import { PLAYER_START, type Currency, type Dictionary, type Entity, type GameState, type Item, type Stat, type Tool, type World, type WorldOption } from '@/types';
+import type { Currency, Dictionary, Entity, GameState, Item, Stat, Tool, World, WorldOption } from '@/types';
+import { PLAYER_START } from '@/lib/playerStart';
 import { buildPlayerView } from './playerView';
 import { playerViewPages } from './gameWorld';
 import { playerViewWorld } from './playerViewWorld';
-import { buildWorldIndex, chipsFromText, worldIndexOf, worldTextOf, type WorldIndexInput } from './worldIndex';
+import { buildWorldIndex, chipsFromText, PLAYER_START_LABEL, worldIndexOf, worldTextOf, type WorldIndexInput } from './worldIndex';
+import { playerStartLabel } from '@/lib/locationCanvas';
 import { withFirstTraversable, withFirstStarts } from '@/lib/entityKind';
 import { oneRoutine, withoutTraversable } from '@/test/routines';
 
@@ -30,7 +32,7 @@ const world = (patch: Partial<WorldIndexInput> = {}): WorldIndexInput => ({
   stats: [stat({ scripts: [{ id: 's1', timing: 'before', code: 'return grit.value + 1;' }] })],
   locations: [{ id: 'gate', name: 'North Gate', playerDescription: 'Iron bars and moss.' }],
   entities: [mara],
-  traits: [{ id: 'brave', name: 'Brave', statChanges: [{ statId: 'grit', value: 5 }] }],
+  traits: [{ id: 'brave', name: 'Brave', modifiers: [{ id: 'r0', kind: 'stat' as const, statId: 'grit', facet: 'value' as const, amount: 5 }] }],
   dictionaries: [lore],
   scripts: [{ id: 'w1', name: 'Dawn Bell', timing: 'start', code: 'ringBell();' }],
   tools: [tool],
@@ -92,7 +94,7 @@ describe('the World Index', () => {
   });
 
   it('states an item’s Value with its Currency, and a bare Value with none', () => {
-    const item = (patch: Partial<Item>): Item => ({ id: 'draught', name: 'Healing Draught', value: 10, statEffects: [], traitEffects: [], equipRequires: [], ...patch });
+    const item = (patch: Partial<Item>): Item => ({ id: 'draught', name: 'Healing Draught', value: 10, modifiers: [], equipRequires: [], ...patch });
     const section = (draught: Item) => buildWorldIndex(world({ items: [draught], currencies: [{ id: 'goats', name: 'Goats', backing: { kind: 'name' } }] })).docs.search('draught', 1)[0].markdown;
     expect(section(item({ currencyId: 'goats' }))).toContain('Value: 10 Goats');
     expect(section(item({}))).toMatch(/Value: 10(?! Goats)/);
@@ -100,15 +102,15 @@ describe('the World Index', () => {
   });
 
   it('states an Items Currency’s Value as its Breakdown', () => {
-    const moneyItem = (id: string, name: string): Item => ({ id, name, statEffects: [], traitEffects: [], equipRequires: [] });
-    const draught: Item = { id: 'draught', name: 'Healing Draught', value: 105, currencyId: 'crowns', statEffects: [], traitEffects: [], equipRequires: [] };
+    const moneyItem = (id: string, name: string): Item => ({ id, name, modifiers: [], equipRequires: [] });
+    const draught: Item = { id: 'draught', name: 'Healing Draught', value: 105, currencyId: 'crowns', modifiers: [], equipRequires: [] };
     const currencies: Currency[] = [{ id: 'crowns', name: 'Crowns', backing: { kind: 'items', items: [{ itemId: 'copper', worth: 1 }, { itemId: 'gold', worth: 100 }] } }];
     const index = buildWorldIndex(world({ items: [draught, moneyItem('copper', 'Copper'), moneyItem('gold', 'Gold')], currencies }));
     expect(index.docs.search('draught', 1)[0].markdown).toContain('Value: 1 Gold, 5 Copper');
   });
 
   it('states an item’s Uses and When Empty, and names a Becomes target only when the world holds it', () => {
-    const item = (id: string, name: string, patch: Partial<Item> = {}): Item => ({ id, name, statEffects: [], traitEffects: [], equipRequires: [], ...patch });
+    const item = (id: string, name: string, patch: Partial<Item> = {}): Item => ({ id, name, modifiers: [], equipRequires: [], ...patch });
     const section = (items: Item[]) => buildWorldIndex(world({ items })).docs.search('draught', 1)[0].markdown;
     const draught = item('draught', 'Healing Draught', { uses: 1, whenEmpty: { kind: 'becomes', itemId: 'bottle' } });
     expect(section([draught, item('bottle', 'Empty Bottle')])).toContain('Uses: 1 · When Empty: Becomes Empty Bottle');
@@ -117,7 +119,7 @@ describe('the World Index', () => {
   });
 
   it('states an item’s starting State and a Changes State word', () => {
-    const item = (patch: Partial<Item>): Item => ({ id: 'draught', name: 'Healing Draught', statEffects: [], traitEffects: [], equipRequires: [], ...patch });
+    const item = (patch: Partial<Item>): Item => ({ id: 'draught', name: 'Healing Draught', modifiers: [], equipRequires: [], ...patch });
     const section = (one: Item) => buildWorldIndex(world({ items: [one] })).docs.search('draught', 1)[0].markdown;
     expect(section(item({ uses: 1, whenEmpty: { kind: 'changesState', state: 'drained' }, state: ' sealed ' })))
       .toContain('Uses: 1 · When Empty: Changes State to drained · State: sealed');
@@ -125,7 +127,7 @@ describe('the World Index', () => {
   });
 
   it('lists an item’s Unidentified Name and Unidentified Description for the author', () => {
-    const ring: Item = { id: 'ring', name: 'Ring of Curses', unidentifiedName: 'Plain Ring', unidentifiedDescription: 'A dull band.', statEffects: [], traitEffects: [], equipRequires: [] };
+    const ring: Item = { id: 'ring', name: 'Ring of Curses', unidentifiedName: 'Plain Ring', unidentifiedDescription: 'A dull band.', modifiers: [], equipRequires: [] };
     const [top] = buildWorldIndex(world({ items: [ring] })).docs.search('curses', 1);
     expect(top.markdown).toContain('**Unidentified Name:** Plain Ring');
     expect(top.markdown).toContain('**Unidentified Description:** A dull band.');
@@ -364,5 +366,12 @@ describe('routines and Connections in the World Index', () => {
     expect(md).not.toMatch(/Starts|Unique|Can Also Go|patrols|chance/);
     expect(cut.entities[0]).not.toHaveProperty('routines');
     expect(cut.entities[0]).not.toHaveProperty('kind');
+  });
+});
+
+describe('the player start label', () => {
+  // The help prompt reads the fixed English copy (Q7); the editor reads the catalog. In English they say the same.
+  it('reads the same in the editor and in the prompt', () => {
+    expect(playerStartLabel()).toBe(PLAYER_START_LABEL);
   });
 });

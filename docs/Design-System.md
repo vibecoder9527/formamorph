@@ -47,7 +47,7 @@ A user who steps through choices clicks again where the last choice was. If a se
 - Use several suitable widget types. Do not convert every setting into the same control for visual uniformity.
 - Use the responsive option switcher for mutually exclusive choices: segmented options at `sm` and wider, a select below `sm`.
 - Inside a dense control, a short pick-many set can use the [segmented multi-select](#pattern-segmented-multi-select). A long or grouped one uses the [grouped pick list](#pattern-grouped-pick-list-in-a-chip).
-- Keep long values inside the control column. Select triggers truncate instead of widening the row.
+- Keep long values inside the control column. A select whose options are app text sizes its trigger to the widest option; one whose options are player content truncates.
 
 ### Production mapping
 
@@ -59,7 +59,7 @@ A user who steps through choices clicks again where the last choice was. If a se
 | Checkbox plus description | `CheckRow` in [`SettingsRows.tsx`](../src/components/SettingsRows.tsx) |
 | Segmented desktop / select mobile | `OptionSwitcher` in [`SettingsRows.tsx`](../src/components/SettingsRows.tsx) |
 | Slider plus current value | `ValueSlider` in [`SettingsRows.tsx`](../src/components/SettingsRows.tsx) |
-| Optional detail | `HintInfo` in [`SettingsRows.tsx`](../src/components/SettingsRows.tsx) |
+| Optional detail | `HintInfo` in [`SettingsRows.tsx`](../src/components/SettingsRows.tsx); in an editor panel, `InfoLabel` in [`InfoLabel.tsx`](../src/components/editor/InfoLabel.tsx) sets it beside the field's label |
 | Inputs and choices | `Input`, `Checkbox`, `Slider`, `Select`, and `ToggleGroup` in [`src/components/ui`](../src/components/ui) |
 | Color | `ColorPicker` in [`color-picker.tsx`](../src/components/ui/color-picker.tsx); see [Pattern: Color Picker](#pattern-color-picker) |
 | Display tab body | `DisplaySettingsSection` in [`DisplaySettingsSection.tsx`](../src/components/modals/DisplaySettingsSection.tsx) |
@@ -104,7 +104,7 @@ Use [`ModeSelect`](../src/components/ui/mode-select.tsx). Settings uses it, and 
 
 ### Composition
 
-- Keep the trigger 7.5rem wide in both modes. It shows the mode's name only, so the controls beside it never shift.
+- Keep one trigger width in both modes: at least 7.5rem, and as wide as the longer mode name, so the controls beside it never shift. It shows the mode's name only.
 - Give each mode a second line in the list. The caller supplies the lines: Settings says "Just the essentials" and "Every setting".
 - Show a small primary dot on the trigger's corner while Simple hides a setting that is off its default. The dot has an accessible name and a tooltip. The caller supplies both through `hiddenNotice`, and passes nothing when nothing is hidden.
 - Forward the ref and every extra attribute to the trigger. Tutorial notes, tour anchors and Take Me There targets land on it.
@@ -541,6 +541,7 @@ The reference preserves production density and panel placement. Dense labels can
 - The item's own actions form the final section. Check for Updates, Publish, and the default-persona and default-Avatar actions are item actions.
 - Each item action carries an icon. Delete is last in the final section.
 - A context-dependent action section sits where the fixed action section sits. It keeps its icons.
+- Correct Text, on a right-clicked catalog text, is its own section right above the item's own actions. Delete stays last.
 
 **Density:** Compact. Menu rows use the production label size and padding; section labels use the smaller meta role. The group shortcuts are bounded, so ordinary menus do not need scrolling.
 
@@ -779,10 +780,15 @@ Open `#dev?modal=designSystem&tab=icon-grid-picker`. The reference uses local st
 | List purpose | Composition |
 | --- | --- |
 | Choose one simple destination | Use `CompactSelectionRow`. Do not reserve absent control columns or add sorting. |
-| Edit or order authored items | Use `SortableList`, `SortableRow`, and `EditorRow`; preserve selection, metadata, duplicate/delete controls, and the detail editor. |
+| Edit or order authored items | Use `SortableList`, `SortableRow`, and `EditorRow`; preserve selection, metadata, duplicate/delete controls, and the detail editor. Row actions are ghost icon buttons with no outline: a gray fill on hover, a red chip on Delete. A row with a chevron that is not a divider header draws the divider rule between its name and its meta. |
+| Show a group that only sorts records | Draw it as an organizing row, a short divider header: grip first, in line with the grips of the rows at its depth, then the chevron, a folder icon that is open while the group is unfolded, a small semibold uppercase muted label, a one-pixel rule, and a right-aligned count of its direct children, hidden at zero. It has no row actions. Its panel puts **Delete Group**, then **Duplicate** where the kind has one, at the left of the frozen footer. A selected row uses the standard selected styles, and the rule follows the selected foreground. Spread `organizingGroupRow` into the tree's row spec. A header that names an owner takes the same look (see below). A group that carries fields play or the AI reads, such as a Stat group, a Trait group or Blueprints, keeps the unmuted group row. |
+| Head the records an owner holds | Give the owner's row the divider header look, with the owner's own icon in place of the folder: set `heading: 'icon'` on its `EditorRow` or tree row spec. It keeps its right-end meta, selection and fold. The entity rows in the Stats and Traits trees and the owner rows in the Placeholders list use it. A header that sets prompt position, such as a Dictionary zone, keeps its own look. |
+| Group rows that never drag, beside rows that do | Pass `gripless: 'groups'` to `SortableTree`. Chevron rows then leave no grip slot, so their chevrons sit at the left edge, and the guides sit under the chevrons. The rows inside keep their grips. With `gripless: 'all'`, no row has a grip or a grip slot. The **Scripts** tab's **Turn** view uses `'groups'`, and its **Owners** view uses `'all'`. Open `#dev?modal=designSystem&tab=rich-lists` for **Gripless Group Rows**. |
+| Show which rows a group holds | A tree draws group guides: a one-pixel `border` line under each ancestor group's grip, beside every row in that group, ending in a short corner on the group's last row. A nested row's selection and hover fill start at its own indent, so the guides beside it stay unbroken; a top-level row fills its full width. `SortableTree` passes each row its `guides` from `treeGuides`. |
+| Fold or unfold a whole tree | Put `TreeCollapseAllButton` at the end of the list toolbar, after the filter field: an outlined icon button at the toolbar's 36px height, the size of **+**. It reads Collapse All while any group is open and Expand All once all are folded, and it stays the same size and place either way. A card list's header keeps the small ghost `CollapseAllButton`. |
 | Open settings for a whole list | Pin one `EditorRow` above the list, with no grip, no actions and a divider under it, through the List Editor adapter's `pinned` rows. It never drags, stays under any search, and shows when the list is empty. The Items tab's **Equipment Settings** uses it. |
-| Edit records that hold their own ordered rows | Use an expandable `EditorRow` (chevron, grip, name, meta summary, delete) with an attached bordered body below it. The body holds the record's fields and a nested `EditorRowList` that is its own drag boundary. Morphie's layers and the World Editor's Bodies use it. |
-| Show some owners inside their real nesting | Draw the listed owners as `EditorRow`s at their tree depth. A parent location or folder that holds no listed owner, but has one below it, shows as a dim context row: its icon and name at 60–70% opacity, no selection, no actions except its fold chevron. The Openings tab uses it. |
+| Edit records that hold their own ordered rows | Use an expandable `EditorRow` (grip, chevron, name, rule, meta summary, delete) with an attached bordered body below it. The body holds the record's fields and a nested `EditorRowList` that is its own drag boundary. Morphie's layers and the World Editor's Bodies use it. |
+| Show some owners inside their real nesting | Draw the listed owners as `EditorRow`s at their tree depth, with the tree's group guides. No row drags, so every row takes `grip: 'none'` and keeps no grip slot; the guides then sit under each parent's chevron. A parent location or folder that holds no listed owner, but has one below it, shows as a context row: an `EditorRow` with `heading: 'icon'`, no meta, no actions, never selected, and a click anywhere on it folds it. The Openings tab uses it. |
 | Switch a few fixed options on and edit one at a time | Use status rows in one bordered list: a checkbox, the name, and a status word (**Custom** when on, **Default** when off). Clicking the row selects it and shows its editor below the list, with an accent fill and a chevron on the selected row. The checkbox never changes the selection. The Overview's **Custom Prompts** tab uses it. |
 | List what can be edited and edit one at a time | Use selectable rows in one bordered list: the name, a muted reason line cut off at the row's end, and trailing icon actions. Clicking the row selects it and shows its editor below the list, with the accent fill and a medium-weight name. There is no chevron: the editor region under the list shows the selection. Clicking the row again closes it, and the arrow keys move between rows. A location's **Presence** tab uses it. |
 | Choose and manage saved progress | Use `SaveList`; preserve the save name, timestamp, game time, Auto state, ordering, load/select action, export, and delete. |
@@ -794,6 +800,8 @@ Keep controls that change the collection outside its scrolling pane when they mu
 | Need | Component |
 | --- | --- |
 | World Editor row, selection, metadata, and actions | [`EditorRow.tsx`](../src/components/EditorRow.tsx) |
+| Organizing group row | [`organizingGroupRow.tsx`](../src/managers/organizingGroupRow.tsx) |
+| Organizing group footer actions | [`GroupFooterActions.tsx`](../src/managers/GroupFooterActions.tsx) |
 | World Editor sorting and item actions | [`SortableList.tsx`](../src/components/SortableList.tsx) |
 | Save metadata, ordering, selection, export, and delete | [`SaveList.tsx`](../src/components/modals/SaveList.tsx) and [`LoadGameDialog.tsx`](../src/components/modals/LoadGameDialog.tsx) |
 | Bounded list viewport | [`scroll-area.tsx`](../src/components/ui/scroll-area.tsx) |
@@ -857,6 +865,34 @@ The name after `allow` is one row of the table below. The text after the colon s
 | `migration-candidate` | New work only, never a backlog: a native pane that moves to `ScrollArea` once its behavior is checked |
 
 Remove the comment when the file holds no native scroller.
+
+## Standard: Button States
+
+**Purpose:** Every button shows the same rest, hover, pressed and open states, in every theme.
+
+| State | Look |
+| --- | --- |
+| Hover | Outline and ghost take `accent`. Filled variants fade to 90%. A delete takes the red chip. The change fades over 150 ms. |
+| Pressed | A 10% layer in the button's own text color, over the hover fill. It shows at once, with no fade. It lightens on dark themes and darkens on light ones. |
+| Open | A button that opens a menu or popover keeps the hover fill and the pressed layer while it is open. |
+| Focus | Keyboard focus only: a 2 px inset ring. |
+
+**When a button acts:**
+
+- 🖱️ **On release, by default.** A command runs when you press and release on the same button. Dragging off before the release cancels it. This is the Windows `ClickMode` default.
+- 📂 **Menus on press.** A button that opens a menu or pick list opens it on the mouse press, so press, drag to an item and release picks it. A second press closes it. Touch and the keyboard open it on click. A popover that holds a form or panel still opens on click.
+- ⏩ **Other press exceptions.** Repeat buttons, drag handles and canvases may act on press. Tabs and toggles may too.
+
+Pressed stacks on hover, so a filled button changes one more step when pressed. It also stacks on a gradient or image fill, such as the Main Menu's colored buttons. The 10% layer is the Material 3 pressed value.
+
+| Need | Component |
+| --- | --- |
+| The states | `buttonVariants` in [`button.tsx`](../src/components/ui/button.tsx). A variant sets `--state-layer` to its text color |
+| The `pressed` and `popup-open` variants | [`tailwind.config.js`](../tailwind.config.js) |
+| A popover pick list that opens on press | `pressOpen` on `PopoverTrigger` in [`popover.tsx`](../src/components/ui/popover.tsx); the release pick is in [`pressOpen.ts`](../src/lib/pressOpen.ts) |
+| A button that opens a bubble menu on press | `bubbleMenuButtonProps` in [`bubbleMenuOpen.ts`](../src/lib/bubbleMenuOpen.ts) |
+| A select | `Select` already opens on press |
+| The delete chip | `DESTRUCTIVE_ROW_ACTION_HOVER` in [`EditorRow.tsx`](../src/components/EditorRow.tsx) |
 
 ## Standard: Dialog Title Line
 
@@ -924,11 +960,24 @@ The wording of every label, hint, tooltip, and ⓘ follows the [Writing Guide](W
 
 ### Field help order
 
-A field reads top to bottom as label, help, control. The label names the field. The `Hint` sits directly under the label and says what the field does, in one line, as the [Writing Guide's help-line test](Writing-Guide) sets out. The control comes last. A `HintInfo` goes beside the label, never under the control. A control never has a `Hint` after it, so a reader always knows what a field is before reaching it, and a tall control never pushes its own explanation out of view.
+This section covers fields in editor panels. A Settings row keeps its description, as the [Aligned Settings Stack](#pattern-aligned-settings-stack) shows.
+
+A field has no help line by default: the label names it, and the control follows. Decide each help text in this order:
+
+1. It restates the label or the visible controls: leave it out.
+2. An author who reads only the label and control would build something that breaks: keep one `Hint` line.
+3. It explains how something works, a condition, or what blank does: put it in a `HintInfo` beside the label. What blank does may be the box's placeholder text instead.
+4. Otherwise leave it out. A `HintInfo` that only restates its label is not added.
+
+The [Writing Guide's help-line test](Writing-Guide) sets a line's wording and its 12-word cap. Warnings, refusals, errors, status and count lines, conditions an action requires, empty states and their calls to action, and choice hints inside menus and segmented options are not help lines; they stay in view.
+
+A field with a line reads top to bottom as label, `Hint`, control. The `HintInfo` goes beside the label, never under the control. A control never has a `Hint` after it, so a tall control never pushes its own explanation out of view. A line that varies by choice shows for every choice, at one height, or for none.
+
+A text field that waits for another control stays in place, disabled. `disabledReason` on `PlaceholderField` mutes the box and shows one line inside it that names the control to use first. The line is also the box's description. The box keeps its size, stays reachable by Tab, and never disables while focus is in the field: the box, its toolbar, its popups or its full screen window. Its Undo and Redo keep working.
 
 Two placements sit beside a control instead of above it:
 
-- A checkbox row puts its caption after the box and its `Hint` inline after the caption, as the trait panel's Enabled by Default does.
+- A checkbox row puts its caption after the box and its `Hint`, if it has one, inline after the caption, as the trait panel's Enabled by Default does.
 - A status line under a list, such as an entry count or a band's covered range, is not help. It stays after what it reports on.
 
 Apply that guide by role to all approved patterns: settings labels and information, markdown toolbar names and instructions, card action names and status messages, Find controls and status text, Code Template fields, validation and actions, and context-menu instructions, action labels and local status. Accessible text receives the same review as visible text. World introductions, creation titles, descriptions, tags, and sample Group names are authored content; these samples retain their own voice. Existing production copy is not certified by reuse in the showcase.
@@ -977,7 +1026,7 @@ The dictionary entry panel splits by cadence rather than height. The panel is no
 
 It is also the only one of these panels with two hosts. The World Editor holds its tab in the editor's per-panel slot; the library's dictionary editor has no such slot and holds it in modal state for as long as the modal is open.
 
-A tab name may repeat across panels, and may match a tab on the editor's own strip. The strip's own name keeps them apart: the trait panel's Stats tab and the editor's Stats tab both read as "Stats", and only "Trait Fields" says which strip you are on.
+A tab name may repeat across panels, and may match a tab on the editor's own strip. The strip's own name keeps them apart: the entity panel's Stats tab and the editor's Stats tab both read as "Stats", and only "Entity Fields" says which strip you are on.
 
 ### Production mapping
 
@@ -987,7 +1036,7 @@ A tab name may repeat across panels, and may match a tab on the editor's own str
 | Tab, list, and panel primitives | [`tabs.tsx`](../src/components/ui/tabs.tsx) |
 | Five-tab instance and its registry | `EntityManager` in [`EntityManager.tsx`](../src/managers/EntityManager.tsx) and [`entityPanelTabs.ts`](../src/views/entityPanelTabs.ts) |
 | Five-tab location instance and its registry | `LocationManager` in [`LocationManager.tsx`](../src/managers/LocationManager.tsx) and [`locationPanelTabs.ts`](../src/views/locationPanelTabs.ts) |
-| Instance whose tab name the editor also uses | `TraitManager` in [`TraitManager.tsx`](../src/managers/TraitManager.tsx) and [`traitPanelTabs.ts`](../src/views/traitPanelTabs.ts) |
+| Six-tab trait instance and its registry | `TraitManager` in [`TraitManager.tsx`](../src/managers/TraitManager.tsx) and [`traitPanelTabs.ts`](../src/views/traitPanelTabs.ts) |
 | Instance that drops its strip in Simple mode | `StatManager` in [`StatManager.tsx`](../src/managers/StatManager.tsx) and [`statPanelTabs.ts`](../src/views/statPanelTabs.ts) |
 | Two-tab instance, mounted by two hosts | `DictionaryManager` in [`DictionaryManager.tsx`](../src/managers/DictionaryManager.tsx) and [`dictionaryPanelTabs.ts`](../src/views/dictionaryPanelTabs.ts) |
 | Its second host | `DictionaryEditorModal` in [`DictionaryEditorModal.tsx`](../src/components/modals/DictionaryEditorModal.tsx) |
@@ -1022,7 +1071,7 @@ The live reference renders four of the five production strips against their own 
 ### Writing review
 
 - Tab names come from the four production registries, so the reference and the editor cannot drift. Reuse does not certify those names as fully ASD-STE100 compliant.
-- **Unverified:** the section headings "Six Tabs" (entity), "Five Tabs" (location), "A Tab Name the Editor Also Uses", and "Two Tabs, Two Hosts", and the four `Meta` lines, have terminology review only; vocabulary and grammar evidence is not recorded.
+- **Unverified:** the section headings "Six Tabs" (entity), "Five Tabs" (location), "The Trait Panel", and "Two Tabs, Two Hosts", and the four `Meta` lines, have terminology review only; vocabulary and grammar evidence is not recorded.
 - **Unverified:** the entity bodies for Traits and Openings, "The entity's own traits and groups, each one opening on the editor's Traits tab" and "The entity's openings, drawn when a player starts at one of its locations", and the location body for Openings, "The location's openings, drawn when a game starts at this location", have terminology review against the production tab contents only; vocabulary and grammar evidence is not recorded.
 
 ## Pattern: Sections Bar
@@ -1776,6 +1825,7 @@ This pattern differs from two others on purpose. Its entity list sits inside the
 - 📍 **Location levels.** A location list follows the location tree the same way. A location with a pickable location below it opens its level, with a chevron. Every other row is a plain pick.
 - ➕ **Add to row.** When the location that opened a level can be picked too, the level starts with **Add to <name>**, a plus icon and a divider under it. Without it, a location with pickable children could never be picked.
 - 🚫 **Empty drill-in.** A menu row that opens a list with nothing to pick stays visible and disabled.
+- 📜 **Add Script owners.** The Scripts tab's Stat and Trait lists show the world's own records first. A divider follows, then the entities with records of their own. An entity row carries the entity icon and opens its records.
 - Rows use the menu's row size and padding. Long names wrap. The list scrolls inside the popover when it outgrows the space.
 
 | Instance | Where | After a pick |
@@ -1911,6 +1961,25 @@ Open `#dev?modal=designSystem&tab=connection-widget` for both values of the mark
 
 Open `#dev?modal=designSystem&tab=routine-sentences` to see it in the routine sentences.
 
+## Pattern: Requirement Rows
+
+**Purpose:** Edit when something applies, such as an entity's **Enabled** or a trait's **Requires**, as [sentences](#pattern-sentence-token).
+
+- 🏷️ **Label.** The field's name, then an optional **ⓘ**, then a control such as a link's **Reset**. The **ⓘ** is named for its field, such as *More about Unlocked*. There is no line under the label.
+- ➕ **Empty.** With no requirements, muted words after **Add a requirement…** say what that means, such as *Always on* or *Never locked*. They leave at the first requirement and return when the last one goes. The add control keeps its left edge.
+- 🪆 **Nested.** A location with no requirements inside one that has them reads *Follows* and the nearest such location's name.
+- ⚠️ **Warning.** A problem stays visible under the rows. Where the words would contradict it, only the warning shows.
+- ♿ **Screen reader.** The words are the add control's description.
+
+| Need | Component |
+| --- | --- |
+| The rows | `RequirementRowsField` in [`RequirementRowsField.tsx`](../src/components/editor/RequirementRowsField.tsx) |
+| The rows on an image, gate or item | `HostRuleRows` in [`ImageRuleCog.tsx`](../src/components/editor/ImageRuleCog.tsx) |
+| A gate with its warning | `HostGateField` in [`HostGateField.tsx`](../src/components/editor/HostGateField.tsx) |
+| Isolated reference | [`RequirementRowsReference.tsx`](../src/components/design-system/RequirementRowsReference.tsx) |
+
+Open `#dev?modal=designSystem&tab=requirement-rows` for the field empty, nested, with rows and with an **ⓘ**, in local state.
+
 ## Pattern: Routine Sentences
 
 **Purpose:** Edit an entity's daily routine as plain sentences, such as *Morning – Afternoon, stays at Smithy.*
@@ -1950,6 +2019,48 @@ A swap button leads the row: **Use Hours** or **Use Time of Day**. Time of day u
 | Isolated reference | [`RoutineSentenceReference.tsx`](../src/components/design-system/RoutineSentenceReference.tsx) |
 
 Open `#dev?modal=designSystem&tab=routine-sentences` for a Stay, a locked row, a Wander with a disconnected location and a Patrol under their day strip, in local state.
+
+## Pattern: Modifier Sentences
+
+**Purpose:** Read and edit Modifier rows as plain sentences, such as *While equipped, modify Vigor by +2.*
+
+- 📝 **One row, one sentence.** Stat: *modify Vigor by +2*, with *Min*, *Max* or *Regen* after the stat when the row moves that part. Trait: *give Brave*. Apply Effect: *apply Poison at full power* or *at power 2*. Body: *set the Body to Wolf*.
+- ⏱️ **Duration.** A row that acts once ends with *for 1 hour*, *for an instant*, *for the Effect's duration*, *permanently* (a plain row's Permanent) or *until removed* (an Effect's Until Removed).
+- 🔗 **Tokens.** Each part is a Sentence Token whose popover holds that part's field control. The stat token edits the stat and its part (Min, Max, Regen), since it shows both; the amount token edits only the number. An unset part reads as its noun: *a stat*, *a trait*, *an Effect*, *a Body*.
+- 🧭 **When lead.** On an item, a When token starts the sentence and lowercases the verb. Picking another When moves the row to the end of that When. A row moved to a When that acts all the time loses its duration. A Body row can't move to a When that already has one; that When reads *Has a Body*.
+- 🗂️ **Groups.** Rows sort by When (**While Equipped**, **While Owned**, **On First Obtain**, **After Use**), with space between groups and no header or divider. An empty list reads *No modifiers yet*.
+- ➕ **Add a modifier….** A muted token ends the list. On an item it opens the Whens with their hints, then the kinds behind a Back row. **Add Effect** waits for an Effect and says *No Effects yet*, with a link to the Effects tab. **Add Body** shows only in a world with a Body and says *Has a Body* once that When has one. Without Whens the kinds open directly. An Effect offers no **Add Effect**.
+- 🗑️ **Delete.** A Quiet Trash Button ends each sentence.
+- 🎚️ **One kind.** An Option value's Stat Changes hold stat rows only, so **Add a modifier…** adds one on a click, with no menu. Its stat token names an entity's stat with the owner (*Wolf: Health*), and **Starting Value** is the unnamed part, as Value is on an item.
+
+| Need | Component |
+| --- | --- |
+| One row as a sentence | `ModifierSentence` in [`ModifierSentence.tsx`](../src/managers/ModifierSentence.tsx) |
+| Add a modifier… and its menu | `AddModifierMenu` in [`AddModifierMenu.tsx`](../src/managers/AddModifierMenu.tsx) |
+| An item's list | `ItemModifiersField` in [`ItemModifiersField.tsx`](../src/managers/ItemModifiersField.tsx) |
+| A trait's or an Effect's list | `ModifiersField` in [`ModifiersField.tsx`](../src/managers/ModifiersField.tsx) |
+| A fixed world for a host with none | `ModifierWorldContext` in [`modifierWorld.tsx`](../src/managers/modifierWorld.tsx) |
+| Isolated reference | [`ModifierSentencesReference.tsx`](../src/components/design-system/ModifierSentencesReference.tsx) |
+
+Open `#dev?modal=designSystem&tab=modifier-sentences` for an item with rows in three Whens, in local state.
+
+## Pattern: Quiet Trash Button
+
+**Purpose:** Delete one row without drawing the eye to the delete.
+
+- 🔇 **Look.** An icon button with no outline and no fill. The icon is `muted-foreground`.
+- 🔴 **Hover.** Only the icon turns `destructive`. The button gets no fill.
+- 🎯 **Focus.** An inset focus ring, so it stays inside a tight row.
+- 🏷️ **Label.** The spoken label names what it removes, such as *Remove Stat*.
+
+Modifier Sentences use it today. Other trash buttons keep their current look until they move in a separate effort.
+
+| Need | Component |
+| --- | --- |
+| The button | `QuietTrashButton` in [`quiet-trash-button.tsx`](../src/components/ui/quiet-trash-button.tsx) |
+| Isolated reference | `QuietTrashButtonReference` in [`ModifierSentencesReference.tsx`](../src/components/design-system/ModifierSentencesReference.tsx) |
+
+Open `#dev?modal=designSystem&tab=quiet-trash-button` for the button at rest and disabled.
 
 ## Pattern: Formaquestion Window
 
@@ -2241,7 +2352,8 @@ The name says what the item is, such as **Supporter world**. The tooltip follows
 ### Composition
 
 - 🏷️ **Label and select.** The label reads **Preset**. The select lists the presets, then a separator, then **Add New Preset…** as its last row. It has no Import row. A surface that picks the preset elsewhere, such as the Formaquestion **Endpoint** tab, shows a heading in place of the label and select.
-- 🔘 **Icons at `md` and up.** Each action is a ghost icon button with a tooltip. Destructive actions sit left of the select, with Delete outermost. File actions sit right of it. A panel that opens full screen ends the file actions with **View full screen**, which reads **Exit full screen** while the panel is full screen.
+- 🔘 **Icons at `md` and up.** Each action is a ghost icon button with a tooltip. Destructive actions sit left of the select, with Delete outermost. Delete's icon is red, and hover shows the red delete chip. File actions sit right of it. A panel that opens full screen ends the file actions with **View full screen**, which reads **Exit full screen** while the panel is full screen.
+- 📏 **One height.** The select, every icon button and the **Preset Actions** button are 40 px high. Icons are 16 px. The label is centered on the row.
 - ⋯ **One menu below `md`.** A single **Preset Actions** button holds every action. File actions come first, then a separator, then the destructive ones in red.
 - ✋ **Confirm first.** Reset and Delete open a confirm that names the preset. A surface whose Reset Undo or Cancel can revert, such as the Formaquestion **Mascot** tab, resets with no confirm. A surface can title its own confirm. Cancel returns focus to the icon, or to the **Preset Actions** button when the menu opened the confirm.
 - 🟢 **Badge.** An endpoint preset select shows whether its server answers, under the select. The row carries one dot, one line and **Recheck**.
@@ -2680,6 +2792,7 @@ The Selected step is sized for the widest label, so a new pick never changes the
 
 - 🧩 **Component.** `CollapsingToggleGroup` in [`collapsing-toggle-group.tsx`](../src/components/ui/collapsing-toggle-group.tsx), built on `ToggleGroup` at its `h-10` size. The production use is the main menu's top bar in [`MainMenu.tsx`](../src/views/MainMenu.tsx).
 - 📏 **Room, not viewport.** It fills its parent and folds by that width. It never takes less than its icons-only width, so it can't overlap the controls beside it.
+- ↔️ **Filled.** With `fill`, the segments share the parent's full width, as the tab strip's do. Use it when the control heads a list, such as the World Editor's **Scripts** tab views. A pick never moves or resizes a segment.
 - 💊 **One pill.** A single pill slides and resizes to the selected option. Labels open and close on the same 200 ms `cubic-bezier(0.2, 0, 0, 1)` as the Nav Rail. With reduced motion, both change at once.
 - 🎞️ **One motion.** Every strip takes its pill, label and width motion from [`segmentMotion.ts`](../src/components/ui/segmentMotion.ts). That curve is Material 3's Standard; Carbon, Fluent 2, Material 3 Emphasized Decelerate and spring curves were tried against it and lost.
 - 💬 **Tips.** An option that shows only its icon shows its name in a `Tip` on hover or focus. An option whose label shows has no tip.
@@ -2687,7 +2800,7 @@ The Selected step is sized for the widest label, so a new pick never changes the
 - 📱 **Mobile.** Below `md`, the main menu uses its bottom tab bar instead.
 - 🔊 **Name.** The group carries an `aria-label`. Each option keeps its label text, so a screen reader reads it when the label is folded.
 
-Open `#dev?modal=designSystem&tab=collapsing-segmented` for the library tabs in a wide and a narrow cell, with local state.
+Open `#dev?modal=designSystem&tab=collapsing-segmented` for the library tabs in a wide and a narrow cell, and in a filled cell, with local state.
 
 ### In the main menu top bar
 
@@ -2753,7 +2866,7 @@ Editor detail panels, the game's side panels, the library editors' headers and t
 
 **Purpose:** Show the player's equipment and carried items in the game's side panel, and act on them in one click.
 
-> ✅ **Approved.** The user approved the layout on 2026-10-28 (Inventory ticket 03), with one change: side panel tabs show icons alone whenever their labels would overlap. The user approved the Use button and the Effects section on 2026-10-29 (Inventory ticket 06).
+> ✅ **Approved.** The user approved the layout on 2026-10-28 (Inventory ticket 03), with one change: side panel tabs show icons alone whenever their labels would overlap. The user approved the Use button on 2026-10-29 (Inventory ticket 06). Effects moved to their own tab (Modifiers ticket 09).
 
 **Density:** Compact, like the Stats and Traits tabs. Item rows are 36px tall; a uses line adds one meta line.
 
@@ -2766,8 +2879,7 @@ Editor detail panels, the game's side panels, the library editors' headers and t
 - ⬜ **Empty box.** A blank outline. Hover or tap shows the slot's name.
 - 🎒 **Carried.** One row per Item Instance: the same icon or image as the box, the name, ×count for a stack, a lock for Bound, and a uses line ("2 of 3 uses" for Uses 2+, "No uses left" for a spent Uses 1 instance). Icon buttons on the right: Use (only for an item with Uses, After Use effects or a When Used script), Equip (only for an item with a slot), Drop and Give.
 - ✨ **Use.** A sparkles icon button on carried and equipped rows. It spends one use, and turns off at zero uses.
-- 💰 **Money.** Above Carried, while the played Persona has a Currency with Items or a visible stat. One row per Currency, built like an Effects row: the Currency's name, and its amount in meta text at the end.
-- ⏳ **Effects.** Between Carried and Here, only while an effect runs. One row per running After Use effect, soonest end first: the item name, the effect under it in meta text ("Strength +2", or the trait's name), and "1 h 20 min left" on the right. A hidden Item Instance's effect reads **An item**.
+- 💰 **Money.** Above Carried, while the played Persona has a Currency with Items or a visible stat. One row per Currency: the Currency's name, and its amount in meta text at the end.
 - 🔢 **Count.** Drop on one Item Instance acts at once. Drop on a stack and Give open a popover. It holds a number field that starts at 1, an **All** button and "of N". Give adds the entities in the scene, each under its label, as `CompactSelectionRow`s, or "Nobody is in the scene."
 - 🔒 **Bound.** Drop and Give stay in place, disabled, with the reason in their tooltips.
 - 🔍 **Item popup.** The name's button covers the row, and the row's buttons sit above it. It opens an [Entity Popup](#pattern-entity-popup)'s layout with the item's image, description, with State, count and uses beside its name. With no image it is a short 520px window.
@@ -2807,6 +2919,57 @@ The tab fills the right panel on desktop and the **Status** sheet on mobile. Row
 Button names are verb-first and name the item: "Equip Greatsword", "Drop Ash Wand: Bound". Status lines are short sentences. Item names are authored and keep their own voice.
 
 Open `#dev?modal=designSystem&tab=inventory-tab`, or `#dev?view=gameViewer&fixture=items&tab=inventory` for the tab in a game.
+
+## Pattern: Modifier Display
+
+**Purpose:** Show the player what acts on a stat, a trait or a Body, which Effects they hold, and what just applied.
+
+> ✅ **Approved.** The user approved the stat breakdown, trait sources, Body line, Effects tab and callout on 2026-11-30 (Modifiers ticket 11), from the prototype on fixture data, and grouped owners the same day. Production: the game's Stats, Traits, Effects and Inventory tabs and the entity popup, for the player and entities.
+
+**Density:** Compact, like the Stats and Traits tabs. Every change line uses one style.
+
+### Composition
+
+- 🧾 **Change line.** One style in every tab: meta text, the name in the foreground color, and the amount in `text-success` or `text-destructive`. Stats read "Max Health +10" or "Health -2 / h". A Regen amount reads in the stat's Regen unit: `/ min`, `/ h`, `/ day` or `/ wk`. Traits read "Trait: Warded" and Bodies "Body: Wolf Form".
+- 👥 **Grouped owners.** The same change on several characters is one line, with their names after a middle dot in authored order: "Affection +70 · Roxanne, Coco, Clementine". One character still reads "Health -2 / h · Wolf". Past six names, a **+N more** button shows the rest in place.
+- 📊 **Stat breakdown.** A popover under the stat row: the stat and its value, a **Base** line, then one line per source with its time left and amount. **Max**, **Min** and **Regen** groups follow, each only when it has a line. The name, the readout and the bar all open it; on an editable row only the name does.
+- 🖱️ **Hover and pin.** A mouse opens it on hover. While unpinned it lets the pointer through, so moving down the list opens each row's breakdown in turn, at once. A click or a tap pins it; a second click or a click outside closes it.
+- 🧬 **Trait sources.** Inside the trait's inline expansion: **From**, one line per source with its time left, then the trait's changes. A trait the player picked, or one that starts on, shows no **From**.
+- 🐺 **Body line.** One meta line above the figure, or above an entity's **Equipped** list: "Wolf Form · Moonlit Curse · 6 h left".
+- ⏳ **Effects tab.** Between Traits and Inventory. Each Effect is a trait-style row: its name, ×N for copies, the time left or **Until Removed** at the end, and the description under it. A chevron expands the changes, summed over the copies, at the bottom. Rows start collapsed.
+- 💬 **Callout.** A small bubble above the touched row's end: the source's name and the change, "Healing Tonic +12 Health". It lets the pointer through and fades after 4 seconds.
+
+### Production mapping
+
+| Need | Component |
+| --- | --- |
+| The change line | `ChangeList` in [`ChangeList.tsx`](../src/components/game/modifiers/ChangeList.tsx) |
+| The breakdown and its trigger | `StatBreakdownPopover` in [`StatBreakdown.tsx`](../src/components/game/modifiers/StatBreakdown.tsx), through `StatRow`'s `breakdown` prop |
+| Trait sources and the Body line | `TraitSourceList` and `BodySourceLine` in [`SourceLines.tsx`](../src/components/game/modifiers/SourceLines.tsx), through `TraitsTab`'s `sourcesOf` and `InventoryTab`'s `bodySource` |
+| The Effects tab | `EffectsTab` in [`EffectsTab.tsx`](../src/components/game/modifiers/EffectsTab.tsx); the entity popup's list is `EntityEffects` |
+| The callout | `ModifierCallout` in [`ModifierCallout.tsx`](../src/components/game/modifiers/ModifierCallout.tsx), through `StatRow`'s `callout` prop, fed by [`modifierCallouts.tsx`](../src/components/game/modifierCallouts.tsx) |
+| The props each takes | [`types.ts`](../src/components/game/modifiers/types.ts) |
+| Isolated reference | [`ModifierDisplayReference.tsx`](../src/components/design-system/ModifierDisplayReference.tsx) |
+
+### Responsive behavior
+
+On mobile a tap opens and pins the breakdown, since there is no hover. The breakdown and the callout float over the rows, so opening either moves no row. A trait's expansion opens inline and moves the rows below it, as it always has.
+
+### State reference
+
+| State | Treatment |
+| --- | --- |
+| Hidden Effect | Its line reads **Unknown source**. It is never listed in the Effects tab. |
+| Hidden or unidentified item | Its line uses the name the log uses, such as **An item**. |
+| World-level script | The callout shows the change with no source name. |
+| Plain timed row, such as a potion | In the breakdown and callout; never in the Effects tab. |
+| No Effects | "No effects to show." |
+
+### Writing review
+
+Source names are authored and keep their own voice. Times read "6 h left" and "1 h 10 min left". **Unknown source** is reserved for Hidden Effects.
+
+Open `#dev?modal=designSystem&tab=modifier-display`, or `#dev?modal=modifierDisplay&tab=<state>` for one state on its own page.
 
 ## Pattern: License Rows
 
@@ -2927,6 +3090,163 @@ Below `sm` the grid is one column, in the same order: each Major, then its pair.
 ### State reference
 
 Open `#dev?modal=designSystem&tab=paired-tiles` for the 3.7.0 summary in both modes, or `#dev?modal=whatsNew` for the dialog. An emoji outside the icon map shows the default icon.
+
+## Pattern: Seasonal Overlay
+
+**Purpose:** Dress the main menu for a season, on top of the player's color theme. The theme stays; the scene takes its colors from it.
+
+> 📝 **Look picked in the Seasonal Menu prototype rounds.** It has no showcase tab: the main menu itself is the reference.
+
+**Density:** None of its own. The overlay changes no layout and takes no clicks.
+
+### Composition
+
+- 📅 **Schedule.** One pure function turns a date into the active season and its day values, or none. Nothing else reads dates.
+- 🪟 **Two layers.** Both are fixed, cover the window, and take no pointer events. They carry `data-season-layer`.
+  - **Back** renders before the menu with no z-index, so the menu's controls paint over it. The menu's root has no background.
+  - **Front** sits at z-30: over the menu's top bar (z-10), under screens and dialogs (z-50).
+- 🧭 **Where it shows.** The main menu only. The host wraps the menu, so the menu's surfaces can read whether caps are on, and it renders no layer while a screen such as the World Editor is fully open. It may show during the zoom.
+- 🔄 **Clock.** The host reads the local time at mount and again when the window becomes visible. On December 31, with motion, it wakes 60 s before midnight and ticks every 250 ms until midnight; without motion it wakes at midnight. Before that it reads the time again once a minute, so a computer that slept through midnight catches up. On January 1 no timer runs for the clock. It stops while a screen covers the menu, while the document is hidden, and at unmount, and reads the time again when it starts.
+- ♿ **Motion.** The scene gets a motion flag, false with the operating system's reduced motion.
+- 🌲 **Winter base.** The treeline, the drifts, the caps and the falling snow, shared by every winter scene. The treeline is two rows of fir shadows along the bottom edge, tallest at the sides, in front of a glow in the primary color. The trees, the drifts, the presents and the year sign share one scale: full size at a 1100×900 window, smaller below it, and up to 1.2× on a larger one.
+- 🎄 **Christmas.** December 1 to 30. Snow depth is `min(day, 25) / 25`; presents show on December 25.
+  - 🎄 **Feature tree.** One fir in the bottom-left corner of the back layer, at 1.25× the treeline's shade alpha so it reads darker. A string of lights winds down it side to side, and a star sits on top. It scales with the treeline; at 1440×900 the star's halo starts below the second row of world tiles. `featureTree()` owns its position, so other parts of the scene can stand at its foot.
+  - 💡 **Garland.** A string of lights along the top edge, in the front layer, drooping 5 px between stops about 190 px apart. It takes no clicks: a click on a top bar button under a bulb reaches the button.
+  - 🎁 **Presents.** On December 25, three boxes stand at the feature tree's foot: one left of the trunk, two right, each its own size. They paint after the feature tree and before the drifts, in the back layer. Each base sits a few px below the lowest snow under the box, so the drift covers its foot with no gap. With motion they rise with the drift while it settles. Boxes mix from the primary color (plain, toward the background, toward `--season-warm`), so no two read as one block; ribbons and bows are `--season-warm`.
+  - ✨ **Bulbs.** Bulbs alternate between the primary color and `--season-warm`; the star is `--season-warm`. Each has a halo, a second shape at 20% opacity, with no filter. With motion each fades between full and 30% over 2.8 s, starting at its own point in the cycle. Without motion they hold at full.
+- 🎆 **New Year.** December 31 and January 1. The winter base at full depth, with no feature tree, garland or presents.
+  - 💡 **Year sign.** Numerals of bulbs on a board, on two posts that stand on the bottom edge, at the bottom center of the back layer. It shows the old year on December 31 and the new year on January 1. At 1440×900 the board is about 370×117 px; it scales with the scene. On mobile the board centers in the footer under the tab bar, and the copyright moves to the footer's bottom edge to make room.
+  - 🔢 **Numerals.** One 5×7 dot table holds the ten numerals. A bulb's key and its place in the twinkle cycle come from its numeral cell and grid point, so a numeral that stays keeps its bulbs.
+  - ✨ **Bulbs.** `--season-sign-gold` with a halo at 20% opacity, and the Christmas bulbs' twinkle. Without motion they hold at full.
+  - ⏱️ **Countdown.** One pure function turns the local time into the sign's text and the ball's drop. In the last 60 s of December 31 the sign shows the seconds that remain, rounded up, as two numerals (`60` to `01`). The tens numeral keeps its bulbs and their twinkle while it stays the same.
+  - 🔮 **Ball.** A dark ball (`--season-board`) covered in small lights of `--season-sign-gold`, `--season-warm` and the primary color, hanging on a 1.5 px line from the top edge. It draws in the front layer under the snowfall, so it paints over the tiles and, on mobile, over the tab bar near the end; it takes no clicks. It rests with its top 80 px below the top safe area, just below the top bar. Through the last 60 s it comes down at an even speed and lands on the top edge of the sign's board at midnight, read from the sign's layout. Once down it stays there with a larger `--season-warm` glow. Its radius is 24 px at full size and never under 12 px.
+  - 🎆 **Show.** Fireworks and confetti over the menu for 15 s, one canvas each in the front layer, so they paint over the tiles and under dialogs. Each canvas is a pure function of the seconds since the start, from seeded lists: 10 bursts of 46 sparks from about 1 s to 14 s, and 170 confetti pieces that a window under 1440 px wide gets its share of, never under 35%. Confetti pieces start across the first 9 s, so some still fall when the confetti fades over the last 1.5 s.
+  - 🗓️ **Once per year.** The rule is one line: the scene shows, the date is January 1, and this year's show has not played. Midnight with the menu open is the same rule. The device keeps the year of the last show in local storage (`FORMAMORPH_newYearShow`), written when the show starts and only while the document shows. It is not a setting and not part of any export.
+  - ⏹️ **Frame loop.** It runs only while the show plays. It stops and clears both canvases at the end, when a screen covers the menu, when the document is hidden, and at unmount. A show cut short this way does not play again.
+  - ✨ **Fast twinkle.** While the show plays, the sign's and the ball's bulbs twinkle on a 0.7 s cycle.
+  - 🧊 **Still scene.** No seconds and no tick: the old year with the ball at rest, then the new year from midnight with the ball on the sign. No show plays and no record is written, so turning motion on later on January 1 still gives the show.
+
+### Snow
+
+- ❄️ **Falling snow.** About 90 flakes on one canvas in the front layer, fewer on a narrow window. Flakes fill with `--season-flake`.
+- ❆ **Crystals.** About 5 large six-armed crystals fall among the flakes, fewer on a narrow window and never fewer than 2. They fall slower than any flake, sway and turn. Each is stroked in `--season-flake`, the same shape as the crystals of the in-game snow weather.
+- 🏔️ **Drifts.** One in each bottom corner, on a canvas in the back layer, so the menu's corner buttons paint over them. One drift-shape function gives the snow height at a distance from the screen edge; the canvas and anything seated in the snow read it. Drifts shrink with a short or narrow window.
+- 🧢 **Caps.** A thin, uneven cap on the top edge of each surface that carries `data-season-cap`: the world tiles and the notice banner. Each cap is an element inside its surface, so the browser moves it with the surface on scroll, slide and drag. No script measures where a cap is.
+  - A surface carries the marker only while the season dresses the menu. The carried tile's empty slot and the drag ghost wear no cap.
+  - The cap takes no clicks and changes no layout. Its bumps stay the same for each surface.
+- 📜 **Room above a list.** A capped scroll list opens 12 px of room above its first row, so that row's caps show while the list is unscrolled. Once the list scrolls, the room closes and nothing shows above the list's edge. A scroll timeline in CSS runs this, so a browser without scroll timelines keeps the edge and clips the first row's caps. The list, its tiles and its scroll bar keep their place.
+- 📏 **Depth.** Drifts and caps grow with the day's snow depth. Cap thickness is `2 + 8 × depth` px.
+- ⏳ **Settling.** With motion, a session starts at 55% of the day's depth and reaches it over a minute. The clock runs once per app session, so reopening the menu does not restart it. The still scene shows the full depth at once.
+- 🧊 **Still scene.** No flakes, no snowfall canvas and no frame loop. Drifts redraw on mount and resize.
+- 🔋 **Cost.** The frame loop runs only while the scene is mounted and the document is visible. Caps grow twice a second while the snow settles, then stop. The flakes read their color each frame, so a theme switch recolors them at once. Drifts stop redrawing once settled.
+- 🎨 **Paint.** Drifts and caps fill with `--season-snow` and carry a soft black shadow at 30%, the scene's one fixed color besides the warm white. They have no edge line, so in light mode they stay faint against the page. The drifts redraw when the theme or the mode changes.
+
+### Colors
+
+Every scene color mixes from theme tokens, apart from the warm white of bulbs, star and ribbons, the two golds, and the four show colors. The tokens resolve on `[data-season-layer]` and on each cap, so both layers and the caps read them.
+
+| Token | Light | Dark |
+|---|---|---|
+| `--season-snow` | primary 10% into white | same |
+| `--season-flake` | primary 65% into foreground | `--season-snow` |
+| `--season-shade` | foreground 55% into primary | primary 14% into black |
+| `--season-shade-alpha` | 0.2 | 0.72 |
+| `--season-glow` | 0.3 | 0.16 |
+| `--season-warm` | `#ffd98a`, a fixed color | same |
+| `--season-sign-gold` | `#f7c04a`, a fixed color, for bulbs on the sign's dark board | same |
+| `--season-gold` | `#b9770a`, for gold drawn on the page | `--season-sign-gold` |
+| `--season-board` | foreground 85% into primary, at 94% | `--season-shade` at 90% |
+| `--season-show-pink` | `#ff6b9d`, a fixed color | same |
+| `--season-show-blue` | `#5cc8ff`, a fixed color | same |
+| `--season-show-green` | `#7be0a4`, a fixed color | same |
+| `--season-show-violet` | `#b592ff`, a fixed color | same |
+
+The show cycles seven colors: `--season-gold`, `--season-warm`, the primary color, and the four show colors. It reads them from the tokens each frame, so a theme or mode switch during the show recolors it. The sign's numerals stay `--season-sign-gold`.
+
+Firs fill with `--season-shade` at `--season-shade-alpha` (the back row at half). The glow is the primary color at `--season-glow`, fading to nothing upward. The sign's board and posts fill with `--season-board`, dark in both modes. In light mode the gold bulbs reach about 8.7:1 against the board, and the board about 11:1 against the page.
+
+### Production mapping
+
+| Part | Code |
+|---|---|
+| Schedule | [`seasonSchedule.ts`](../src/lib/seasonSchedule.ts) |
+| Host and layers | [`SeasonalOverlay.tsx`](../src/components/seasonal/SeasonalOverlay.tsx) |
+| Winter base: treeline | [`WinterBase.tsx`](../src/components/seasonal/WinterBase.tsx) |
+| Christmas scene | [`ChristmasScene.tsx`](../src/components/seasonal/ChristmasScene.tsx) |
+| New Year scene | [`NewYearScene.tsx`](../src/components/seasonal/NewYearScene.tsx) |
+| Countdown: sign text, ball drop, show start | [`newYearCountdown.ts`](../src/lib/newYearCountdown.ts) |
+| Scene clock | [`useSceneClock.ts`](../src/components/seasonal/useSceneClock.ts) |
+| Ball and its line | [`BallDrop.tsx`](../src/components/seasonal/BallDrop.tsx) |
+| Show: canvases and frame loop | [`MidnightShow.tsx`](../src/components/seasonal/MidnightShow.tsx) |
+| Show: fireworks and confetti time functions | [`showFrames.ts`](../src/components/seasonal/showFrames.ts) |
+| Show record | [`newYearShowRecord.ts`](../src/lib/newYearShowRecord.ts) |
+| Year sign, numeral table and layout | [`YearSign.tsx`](../src/components/seasonal/YearSign.tsx), [`signLayout.ts`](../src/components/seasonal/signLayout.ts) |
+| Fir shapes | [`firs.ts`](../src/components/seasonal/firs.ts) |
+| Feature tree and star positions, light strings | [`featureTree.ts`](../src/components/seasonal/featureTree.ts) |
+| Feature tree, garland, bulbs | [`Lights.tsx`](../src/components/seasonal/Lights.tsx) |
+| Falling snow, drifts | [`Snow.tsx`](../src/components/seasonal/Snow.tsx) |
+| Caps and their depth | [`SeasonCap.tsx`](../src/components/seasonal/SeasonCap.tsx) |
+| Presents and their seats in the drift | [`Presents.tsx`](../src/components/seasonal/Presents.tsx), [`presentSeats.ts`](../src/components/seasonal/presentSeats.ts) |
+| Drift shape, cap thickness, settling, flake and crystal counts | [`snowDepth.ts`](../src/components/seasonal/snowDepth.ts) |
+| Crystal shape, shared with the in-game snow | [`snowCrystal.ts`](../src/lib/snowCrystal.ts) |
+| Color tokens | [`index.css`](../src/index.css) |
+
+A later season adds one member to the schedule's `ActiveSeason` type and one scene.
+
+### State reference
+
+Open `#dev?view=mainMenu&date=2026-12-18`. `date=` takes any local day as `YYYY-MM-DD`, which starts at noon, or a local time as `YYYY-MM-DDTHH:MM[:SS]`. The scene's clock runs on from that moment, so `date=2026-12-31T23:58:55` shows the whole countdown and midnight. An invalid value falls back to now. A forced date keeps the show record in memory for the page load, so each load on January 1 replays the show. `showAt=<seconds>` paints one still frame of the show (`date=2027-01-01&showAt=7`).
+
+| Date | Menu shows |
+|---|---|
+| November 30, January 2 | No overlay |
+| December 1 to 24 | Christmas, snow depth by the day |
+| December 25 | Full depth, presents |
+| December 26 to 30 | Full depth, no presents |
+| December 31 | New Year, the sign shows the old year, the ball rests at the top |
+| December 31, last 60 s | The sign counts the seconds, the ball comes down |
+| January 1 | New Year, the sign shows the new year, the ball sits on the sign |
+| Midnight, or the first menu on January 1 | The show plays once, unless this year's record is there |
+
+## Pattern: New-Translation Notice
+
+**Purpose:** Tell a player once that their app language is a new AI translation, and offer the next steps.
+
+**Density:** Compact. One card, `w-80`, the size of the CUDA engine offer.
+
+✅ **Approved** by the developer on a standalone mock, 2026-12-07.
+
+### Composition
+
+- 📍 **Corner card.** Bottom-right, just above the main menu's bottom controls (the footer, and the tab bar on mobile). It floats over the scrolling content and outside the layout, so no choice moves and no bottom control is covered.
+- ⏳ **Waits its turn.** It appears after the startup steps and after the screen's tutorial tour. It steps aside while a modal dialog is open.
+- 🏷️ **Title.** `<language> Translation (WIP)`, with the language's own name.
+- 📝 **Two paragraphs.** The first says the AI made it and how much the community has reviewed. The second invites corrections: right-click (press and hold on touch), then **Correct Text**.
+- 🔘 **Story button.** A full-width outline button sets AI Language to the language's English name. It hides when AI Language already names the language.
+- 🔗 **Footer row.** Two text links, **Corrections** and **App Language**, then the ghost **Got It** at the right edge.
+
+### Production mapping
+
+| Part | Component |
+|---|---|
+| Card and its placement class | [`TranslationNotice`](../src/components/menu/TranslationNotice.tsx) |
+| Show rule and placement | `useDueTranslationNotice`, `TranslationNoticeHost` in the same file |
+| Slot above the bottom controls | [`menuCornerSlot.ts`](../src/lib/menuCornerSlot.ts) |
+| Tour wait | `useTutorialNoteWaiting` in [`tutorials.ts`](../src/lib/tutorials.ts) |
+
+### Responsive behavior
+
+The card keeps `w-80` and shrinks to the screen width less `2rem` on mobile.
+
+### State reference
+
+Open `#dev?modal=designSystem&tab=translation-notice`. In the app, `#dev?view=mainMenu&modal=translationNotice&tab=ru` shows the card for any language.
+
+| State | Card shows |
+|---|---|
+| AI Language does not name the language | Story button |
+| AI Language names it, by English or own name | No story button |
+| Touch device | "Press and hold" in place of "Right-click" |
 
 ## UI and prototype workflow
 

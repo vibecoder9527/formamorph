@@ -26,6 +26,7 @@ export interface ReasoningIdentityRow {
 }
 
 /** The record for a model its own vendor gives no thinking parameter at all. */
+// eslint-disable-next-line no-restricted-syntax -- a dialect id, not text
 const NO_THINKING: ReasoningIdentityAnswer = { dialect: 'unknown', reasons: false, levels: [], budget: false };
 
 /**
@@ -53,6 +54,7 @@ function geminiGeneration(modelId: string): number | null {
 }
 
 /** The Claude lines that cannot stop thinking, so a switched-off request is refused rather than honored. */
+// eslint-disable-next-line no-restricted-syntax -- model line ids, not text
 const ALWAYS_THINKING_LINES: readonly string[] = ['fable', 'mythos'];
 
 /**
@@ -174,6 +176,7 @@ const MOONSHOT_ROW: ReasoningIdentityRow = {
 
 /** The Novita model families that think: DeepSeek from V3.1, GLM from 4.5. `alwaysFrom` is the first
  *  generation that ignores `enable_thinking` and always reasons. */
+/* eslint-disable no-restricted-syntax -- model id prefixes, a host and a dialect id, not text */
 const NOVITA_THINKING: readonly { prefix: string; from: number; alwaysFrom?: number }[] = [
   { prefix: 'deepseek/deepseek-v', from: 301 },
   { prefix: 'zai-org/glm-', from: 405, alwaysFrom: 503 },
@@ -198,11 +201,22 @@ const NOVITA_ROW: ReasoningIdentityRow = {
     return { dialect: 'novita', reasons: true, levels: [], budget: false, ...(always && { offAllowed: false }) };
   },
 };
+/* eslint-enable no-restricted-syntax */
 
 /** Every first-party API whose own address names its reasoning dialect. */
 export const REASONING_IDENTITY_ROWS: readonly ReasoningIdentityRow[] = [
   ANTHROPIC_ROW, GOOGLE_ROW, MOONSHOT_ROW, NOVITA_ROW,
 ];
+
+/** Whether a row claims the endpoint's host: a first-party API, never LM Studio or a self-hosted server. */
+export function isIdentifiedHost(endpointUrl: string): boolean {
+  try {
+    const hostname = new URL(endpointUrl).hostname.toLowerCase();
+    return REASONING_IDENTITY_ROWS.some((r) => r.hosts.includes(hostname));
+  } catch {
+    return false;
+  }
+}
 
 /**
  * The answer the endpoint's own identity proves, or `null` where no row claims the host or the model. It

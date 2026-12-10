@@ -1,4 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import { i18n } from '@/i18n/instance';
 import { Check, Info, Lock } from 'lucide-react';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { Button } from '@/components/ui/button';
@@ -14,13 +16,17 @@ import { isAlwaysOn, isDormant, isShown } from '@/lib/traitEffects';
 import { statRowSide } from '@/lib/traitTree';
 import { traitAvatarChanges } from '@/lib/avatarChanges';
 import { AvatarChangeIcon } from './AvatarChangeIcon';
-import { StatChangeItem } from './StatChangeItem';
-import type { Stat, StatChange, Trait, TraitGroup } from '@/types';
+import { ChangeList } from './modifiers/ChangeList';
+import type { Stat, Trait, TraitGroup, TraitStatRow } from '@/types';
+import { traitStatRows } from '@/lib/traitRows';
+import { readoutUnit } from '@/lib/regenUnits';
+import { formatList } from '@/i18n/formatLocale';
+import type { CascadeReason } from '@/lib/cascadeReason';
 
 /** What the last selection change turned off, by name, and the pick that caused it; or, after a Preset click,
  *  the value applied, the traits it turned on and off, and the rows it could not apply or set. */
 export type TraitCascade =
-  | { kind?: 'cascade'; off: string[]; because: string }
+  | { kind?: 'cascade'; off: string[]; because: CascadeReason }
   | {
     kind: 'preset'; value: string; on: string[]; off: string[];
     /** The persona and Starting Location the click changed to; absent when unchanged. */
@@ -28,22 +34,25 @@ export type TraitCascade =
     traitsNotApplied: string[]; notSet: string[];
   };
 
-const LIST = new Intl.ListFormat('en', { type: 'conjunction' });
 const LISTED_NAMES = 6;
 
 /** Names joined as a list, the rest counted after the first six (Q30). */
 const listedNames = (names: readonly string[]) => (names.length > LISTED_NAMES
-  ? LIST.format([...names.slice(0, LISTED_NAMES), `${names.length - LISTED_NAMES} more`])
-  : LIST.format(names));
+  ? formatList([...names.slice(0, LISTED_NAMES), i18n.t(($) => $.game.setupTraits.moreNames, { count: names.length - LISTED_NAMES })])
+  : formatList(names));
 
 function PresetLines({ cascade }: { cascade: Extract<TraitCascade, { kind: 'preset' }> }) {
-  const line = (lead: string, names: readonly string[]) => (names.length ? <> {lead} <strong>{listedNames(names)}</strong>.</> : null);
+  const { t } = useTranslation('game');
+  const line = (sentence: ReactNode, names: readonly string[]) => (names.length ? <> {sentence}</> : null);
   return (
     <>
-      Applied <strong>{cascade.value}</strong>.{line('Turned on', cascade.on)}{line('Turned off', cascade.off)}
-      {cascade.persona && <> Persona set to <strong>{cascade.persona}</strong>.</>}
-      {cascade.location && <> Starting Location set to <strong>{cascade.location}</strong>.</>}
-      {line('Couldn’t apply', cascade.traitsNotApplied)}{line('Couldn’t set', cascade.notSet)}
+      <Trans t={t} i18nKey={($) => $.game.setupTraits.applied} components={{ value: <strong>{cascade.value}</strong> }} />
+      {line(<Trans t={t} i18nKey={($) => $.game.setupTraits.turnedOn} components={{ value: <strong>{listedNames(cascade.on)}</strong> }} />, cascade.on)}
+      {line(<Trans t={t} i18nKey={($) => $.game.setupTraits.turnedOff} components={{ value: <strong>{listedNames(cascade.off)}</strong> }} />, cascade.off)}
+      {cascade.persona && <> <Trans t={t} i18nKey={($) => $.game.setupTraits.personaSet} components={{ value: <strong>{cascade.persona}</strong> }} /></>}
+      {cascade.location && <> <Trans t={t} i18nKey={($) => $.game.setupTraits.locationSet} components={{ value: <strong>{cascade.location}</strong> }} /></>}
+      {line(<Trans t={t} i18nKey={($) => $.game.setupTraits.couldntApply} components={{ value: <strong>{listedNames(cascade.traitsNotApplied)}</strong> }} />, cascade.traitsNotApplied)}
+      {line(<Trans t={t} i18nKey={($) => $.game.setupTraits.couldntSet} components={{ value: <strong>{listedNames(cascade.notSet)}</strong> }} />, cascade.notSet)}
     </>
   );
 }
@@ -51,6 +60,7 @@ function PresetLines({ cascade }: { cascade: Extract<TraitCascade, { kind: 'pres
 /** The banner after a selection change turns gated traits off, or after a Preset click. It renders last in its
  *  scroll host and sticks to the host's bottom edge, so the rows above it never move when it appears. */
 export function TraitCascadeNotice({ cascade, onDismiss }: { cascade: TraitCascade; onDismiss: () => void }) {
+  const { t } = useTranslation('game');
   return (
     <div
       role="status"
@@ -59,11 +69,31 @@ export function TraitCascadeNotice({ cascade, onDismiss }: { cascade: TraitCasca
       <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
       <span className="flex-1">
         {cascade.kind === 'preset' ? <PresetLines cascade={cascade} />
-          : <>Turned off <strong>{LIST.format(cascade.off)}</strong>, because of {cascade.because}.</>}
+          : <CascadeLine off={cascade.off} because={cascade.because} />}
       </span>
-      <Button type="button" variant="ghost" size="sm" className="-my-1 h-7" onClick={onDismiss}>Dismiss</Button>
+      <Button type="button" variant="ghost" size="sm" className="-my-1 h-7" onClick={onDismiss}>{t(($) => $.game.setupTraits.dismiss)}</Button>
     </div>
   );
+}
+
+/** The cascade sentence, one whole sentence per reason kind. */
+function CascadeLine({ off, because }: { off: string[]; because: CascadeReason }) {
+  const { t } = useTranslation('game');
+  const names = <strong>{formatList(off)}</strong>;
+  switch (because.kind) {
+    case 'name':
+      return <Trans t={t} i18nKey={($) => $.game.setupTraits.turnedOffBecause} components={{ names, because: <>{because.name}</> }} />;
+    case 'itemChange':
+      return <Trans t={t} i18nKey={($) => $.game.setupTraits.turnedOffItemChange} components={{ names }} />;
+    case 'worldChange':
+      return <Trans t={t} i18nKey={($) => $.game.setupTraits.turnedOffWorldChange} components={{ names }} />;
+    case 'personaChange':
+      return <Trans t={t} i18nKey={($) => $.game.setupTraits.turnedOffPersonaChange} components={{ names }} />;
+    case 'worldOptionChange':
+      return <Trans t={t} i18nKey={($) => $.game.setupTraits.turnedOffWorldOptionChange} components={{ names }} />;
+    case 'script':
+      return <Trans t={t} i18nKey={($) => $.game.setupTraits.turnedOffScript} components={{ names }} />;
+  }
 }
 
 /**
@@ -103,14 +133,15 @@ export function SetupTraitList({
   /** Whether the list owner's Avatar is in use, which shows the Avatar icon on traits that change it. */
   avatarInUse?: boolean;
 }) {
+  const { t } = useTranslation('game');
   // The stat a change moves: a global trait's moves a global stat, and an entity's as its row routes.
   const statOf = useMemo(() => {
     const global = new Map(stats.map((stat) => [stat.id, stat]));
-    if (ownerId === null) return (change: StatChange) => global.get(change.statId);
+    if (ownerId === null) return (change: TraitStatRow) => global.get(change.statId);
     const own = new Map((ownStats ?? []).map((stat) => [stat.id, stat]));
     const ownIds = new Set(own.keys());
     const globalIds = new Set(global.keys());
-    return (change: StatChange) => {
+    return (change: TraitStatRow) => {
       const side = statRowSide(change, ownIds, globalIds);
       return side === 'own' ? own.get(change.statId) : side === 'global' ? global.get(change.statId) : undefined;
     };
@@ -129,10 +160,11 @@ export function SetupTraitList({
     const disabled = locked || (!selected && (radio ? fixedRadio : !!picks?.full));
     const line = gateLine(gate);
     const description = resolveTraitText(trait, trait.playerDescription ?? '').trim();
-    const changes = trait.statChanges
+    const changes = traitStatRows(trait)
       .map((change) => ({ change, stat: statOf(change) }))
-      .filter((row): row is { change: StatChange; stat: Stat } => row.stat !== undefined && row.stat.hidden !== true);
+      .filter((row): row is { change: TraitStatRow; stat: Stat } => row.stat !== undefined && row.stat.hidden !== true);
     // The whole framed row is the label, so every point that highlights on hover also toggles.
+    // eslint-disable-next-line i18next/no-literal-string -- element tag names
     const Row = fixed ? 'div' : 'label';
     return (
       <Row
@@ -141,7 +173,7 @@ export function SetupTraitList({
         className={cn(choiceRowClass(selected), fixed && 'cursor-default', disabled && 'cursor-not-allowed opacity-60 hover:border-border hover:bg-card')}
       >
         {fixed ? (
-          <Check role="img" aria-label="Automatic" className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+          <Check role="img" aria-label={t(($) => $.game.setupTraits.automatic)} className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
         ) : radio ? (
           <RadioGroupItem
             id={`setup-trait-${trait.id}`}
@@ -176,13 +208,13 @@ export function SetupTraitList({
           {line && (
             <span className={cn('mt-1 block text-meta', locked ? 'text-foreground' : 'text-muted-foreground')}>{line}</span>
           )}
-          {changes.length > 0 && (
-            <ul className="mt-2 list-inside list-disc text-helper text-muted-foreground">
-              {changes.map(({ change, stat }, index) => (
-                <StatChangeItem key={index} label={resolveTraitText(trait, stat.name)} value={change.value} type={change.type} />
-              ))}
-            </ul>
-          )}
+          <ChangeList
+            label={t(($) => $.game.setupTraits.changes, { name: trait.name })}
+            className="mt-1"
+            changes={changes.map(({ change, stat }, index) => ({
+              key: String(index), kind: 'stat' as const, statName: resolveTraitText(trait, stat.name), facet: change.facet, amount: change.amount, ...readoutUnit(change.facet, stat),
+            }))}
+          />
         </span>
       </Row>
     );
@@ -192,7 +224,7 @@ export function SetupTraitList({
     <>
       {heading ?? (
         <>
-          <p className="mb-1 text-meta font-medium tracking-wide text-muted-foreground">Starting Traits</p>
+          <p className="mb-1 text-meta font-medium tracking-wide text-muted-foreground">{t(($) => $.game.setupTraits.startingTraits)}</p>
           <h2 className="mb-3 text-heading font-semibold">{name}</h2>
         </>
       )}
@@ -202,7 +234,7 @@ export function SetupTraitList({
         </div>
       ))}
       <fieldset className="mt-4 min-w-0">
-        <legend className="sr-only">{name} choices</legend>
+        <legend className="sr-only">{t(($) => $.game.setupTraits.choices, { name })}</legend>
         {radio ? (
           <RadioGroup
             value={selectedRadio ?? ''}
@@ -215,7 +247,7 @@ export function SetupTraitList({
           <div className="grid min-w-0 gap-3 xl:grid-cols-2">{rows}</div>
         )}
       </fieldset>
-      {needed > 0 && <Hint className="mt-3">Choose {needed} more {needed === 1 ? 'trait' : 'traits'}</Hint>}
+      {needed > 0 && <Hint className="mt-3">{t(($) => $.game.setupTraits.chooseMore, { count: needed })}</Hint>}
       {cascade && onDismissCascade && <TraitCascadeNotice cascade={cascade} onDismiss={onDismissCascade} />}
     </>
   );

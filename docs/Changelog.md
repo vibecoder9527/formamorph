@@ -2,7 +2,7 @@
 
 All notable changes to Formamorph. This fork's first line is **2.0.0** — a full TypeScript rebuild of the upstream JavaScript app ([FieryLionite's Formamorph](https://fierylion.itch.io/formamorph), ~v1.2) — with feature parity as the baseline plus new features on top.
 
-> ✅ **3.0.0 – 3.9.0 are released** (collapsed below). Releases 2.0.0 – 2.19.x are in [Changelog-v2](Changelog-v2). New work lands under **🚧 In Progress** — an unnumbered section, so changes accumulate without pinning a version. When a batch earns a release its section is marked **Released** and collapsed, and a fresh In Progress opens. `package.json` reads **3.9.0** — the latest released version.
+> ✅ **3.0.0 – 3.11.0 are released** (collapsed below). Releases 2.0.0 – 2.19.x are in [Changelog-v2](Changelog-v2). New work lands under **🚧 In Progress** — an unnumbered section, so changes accumulate without pinning a version. When a batch earns a release its section is marked **Released** and collapsed, and a fresh In Progress opens. `package.json` reads **3.11.0** — the latest released version.
 
 Each release groups changes as **Major** / **Minor**, then **Added** / **Removed** / **Fixed**, and within those by audience: 👤 user-facing · 🛠️ developer tooling · ⚙️ backend. Where two or more additions touch the same feature, they sit together under that feature's name. Fixes sit under the part of the app they touch, such as **In Game** or **World Editor**.
 
@@ -10,9 +10,289 @@ Each release groups changes as **Major** / **Minor**, then **Added** / **Removed
 
 ## 🚧 In Progress
 
-_Unreleased — new work accumulates here until it earns a version bump. The next batch will pin its own version; `package.json` reads **3.9.0** (just released below)._
+_Unreleased — new work accumulates here until it earns a version bump. The next batch will pin its own version; `package.json` reads **3.11.0** (just released below)._
 
 ---
+
+<details>
+<summary><strong>✅ 3.11.0 — Released 2026-12-08</strong> — Russian, Spanish and German translations you can correct — a Christmas and New Year main menu — long games that fit Formamorph AI's window (click to expand)</summary>
+
+### Major Changes
+
+#### ➕ Added
+
+- **👤 User-facing**
+  - **Christmas Main Menu:**
+    - **In December, fir trees now stand along the bottom of the main menu.** The trees and the glow behind them take their colors from your color theme. The rest of the year, the menu looks the same.
+    - **A decorated tree with twinkling lights and a star now stands in the main menu's bottom-left corner in December.** A string of lights hangs along the top edge of the menu. The lights hold still when your system reduces motion.
+    - **Snow now falls on the main menu in December.** It piles up in the bottom corners and on top of your world tiles, a little deeper each day until Christmas. With reduced motion on, the snow lies still.
+    - **Large six-armed snow crystals fall among the main menu's snowflakes.** They match the crystals you see when it snows in a world.
+    - **On December 25, three presents sit in the snow under the main menu's decorated tree.** Their colors come from your color theme.
+    - **A new Seasonal Scenes setting in Display turns off the main menu's holiday scenes.** It is under Appearance.
+  - **New Year Main Menu:**
+    - **On December 31 and January 1, a sign of gold lights shows the year on the main menu.** It shows the old year on December 31 and the new year on January 1. The snow and the fir trees stay; the Christmas tree, its lights and the presents are gone.
+    - **In the last minute of December 31, the main menu's year sign counts down the seconds.** A ball of lights comes down a line from the top of the window and lands on the sign at midnight.
+    - **At midnight on New Year's, fireworks and confetti play over the main menu for about 15 seconds.** If you missed midnight, they play the first time you open the menu on January 1. They play once a year, and not when your system reduces motion.
+
+### Minor Changes
+
+#### ➕ Added
+
+- **👤 User-facing**
+  - **Russian Translation:**
+    - **Formamorph's screens are now available in Russian, as an AI draft you can correct.** A device set to Russian starts in Russian, and App Language in Settings switches it. The landing page is at formamorph.ai/ru/.
+    - **Settings shows an App Language picker once a second language ships.** Each language shows its own name, an AI Draft mark and how much of it people have checked.
+    - **When your app language is a new translation, the main menu shows a card about it until you close it.** It shows while people have reviewed under half the text. It links to corrections and App Language, and can set AI Language to match.
+    - **Mail and inbox notices from formamorph.ai now come in your account's language, Russian included.** Contest results now list tied worlds with a serial comma: A, B, and C.
+    - **The font picker marks fonts with no Cyrillic.** Russian text shows in your chosen font when it has Cyrillic, and in Inter when it doesn't.
+    - **Russian text fits its buttons, menus and settings on every screen.** Pickers widen to their longest option, and rows of buttons wrap on narrow screens.
+  - **Translation Corrections:**
+    - **You can now correct Formamorph's English text and vote for other people's corrections.** Open Correct Text in the Feedback window, or go to formamorph.ai/translate. My Corrections shows whether each one was accepted. Your first correction asks you to accept the contributor agreement.
+    - **Right-click a text in Load Game and choose Correct Text to correct it right there.** On a touch screen, press and hold the text. Vote for a correction someone already sent, or write your own.
+    - **My Corrections says when another text was accepted instead, and shows what you sent when a reviewer edited it.**
+    - **People who corrected Formamorph's text can now be named in the Credits, if they choose.** Turn on Show My Username in the Credits in My Corrections once a correction of yours is accepted. Names show per language in the Credits window and at formamorph.ai/translate/credits.
+  - **Formamorph's screens are now available in Spanish, as an AI draft you can correct.** A device set to Spanish, from Spain or Latin America, starts in Spanish. The landing page is at formamorph.ai/es/.
+  - **German speakers can now play Formamorph in German, as an AI draft you can correct.** A device set to German starts in German. The landing page is at formamorph.ai/de/.
+  - **Dates, times and numbers in the app and on formamorph.ai now follow your device's region.** With English text on a device set to Germany, a date reads 4 Dec 2026 and a number reads 1.234,5.
+  - **Save counts and game time in Load Game now follow your device's region, so 1000 saves reads 1,000 saves.** On a device set to Germany it reads 1.000 saves. Password length messages follow it as well.
+- **🛠️ Developer tooling**
+  - **Translation Corrections:**
+    - **Each language's catalog now records which strings a person reviewed, and marks them for review when their English changes.** `node scripts/catalog/cli.mjs` reports the states, a summary per language and the snapshot body. `src/i18n/README.md` explains the status file.
+    - **Accepted translation corrections now go into the catalogs with one export command before a release.** It writes a change report that names the tests of each changed English sentence. `upload` then sends the committed snapshot. `src/i18n/README.md` lists the release steps.
+    - **Strings with no translation can now be drafted before a release, and each exported change gets a back-translation.** `missing`, `draft` and `backtranslate` in `node scripts/catalog/cli.mjs` do it. `src/i18n/README.md` says how to open a language.
+  - **Russian Translation:**
+    - **A new browser check finds text that overflows its box on every screen in one UI Language.** Run `npm run test:e2e:overflow` with `OVERFLOW_LANG` set. `e2e/README.md` explains the report and the allow list.
+    - **The catalog tooling now reads the server's mail and notice text from the FormamorphServer folder beside the repo.** Drafts, review marks, exports and the snapshot cover it. Requests to the Formamorph API now send the UI Language as `Accept-Language`. `src/i18n/README.md` explains both.
+  - **App text can now come from an English catalog with typed keys, in `src/i18n/`.** A misspelled key fails typecheck, and a catalog edit runs only the tests of the code that names a changed key. `src/i18n/README.md` shows how to add a string, a value and a plural.
+  - **The formamorph.ai landing page is now built from `landing/template.html` and the landing catalog.** The deploy and the site's dev server build it, and visitors see the same page. `src/i18n/README.md` says how to change its text.
+  - **The app now picks a UI Language per device from a saved choice, the device's language list, then English.** It sets the page's `lang` and `dir`. `#dev?uiLanguage=qaa` switches a dev build to the test language. `src/i18n/README.md` has the rule.
+  - **The formamorph.ai landing page's tour and hero text now comes from the landing catalog.** Visitors see the same English. `src/i18n/README.md` says how to add a line to those scripts.
+  - **The desktop app's dialogs now take their text from the shell catalog, in the app's UI Language.** The unsaved-changes prompt is the first. `src/i18n/README.md` says how shell text differs from app text.
+  - **The formamorph.ai account pages now take text from the site catalog, in the same UI Language as the app.** They load only the shared, site and error namespaces. `src/i18n/README.md` names them.
+  - **Server errors whose code is in the errors catalog now show the catalog sentence in the app and account site.** Other errors keep the server's English sentence. `src/i18n/README.md` says how to add a code.
+  - **The formamorph.ai landing page builder now writes one page per language, with English at the root.** Each new language gets its page under `/<language>/`, and the header follows the page's language. English visitors see the same page. `src/i18n/README.md` says how to add one.
+  - **The lint now fails on inline player-facing text anywhere in the app, account site and desktop shell.** It replaces the hardcoded-string check. `src/i18n/README.md` says how to exempt a string.
+  - **The affected-test gate runs each test file named with `--also`, whatever the change reaches.** The named files run in one extra Vitest call, in any project, and share the final failed-test list. A file the selection already ran does not run again.
+  - **The test and lint gates now leave a note in the gate run log.** It names the failed tests, the selection reason, the tests a timeout rerun turned green, and a lint run on every file.
+  - **Ticket gates now run the type snapshots a type edit reaches, and a type edit no longer runs most tests.** A world types edit runs 30 test files, not about 1,700. A lint rule keeps runtime values out of `src/types`.
+- **⚙️ Backend**
+  - **Your account now learns which interface language the app shows.** The app tells it when you sign in, change the language, or open a saved session.
+
+#### 🔧 Fixed
+
+- **👤 User-facing**
+  - **In Game:**
+    - **Regenerate Stats and Regenerate Choices now give scripts the weather the turn started in.** A script that read `world.weather` saw the turn's new weather and could act differently. Each Turn scripts still read the new weather.
+    - **Regenerate Stats and Regenerate Choices now give scripts the characters the turn started with.** Before, a character the turn's story introduced already showed in `entities`. A character you edited since keeps your edit, and one you deleted stays gone.
+    - **After the AI scripts now see a placeholder value that a Before the AI script set in the same turn.** When the AI answered quickly, a dictionary entry, place name or item worth could show the value from before that change.
+    - **Regenerate Stats and Regenerate Choices now show the script text the turn showed.** A choice a script built from a dictionary entry could show a placeholder value the script set later in that turn.
+    - **Placeholders in a library entity or dictionary now show their values in saves from before 2.16.** Before, an entity you added when you entered the world, or a dictionary you picked, showed blank text where its placeholder was.
+    - **A save now uses the world's current dictionary entries, so edited keywords and text work in games already started.** Books you added from your library keep the copy you started with.
+    - **The Planning and Staged thinking modes now plan the first turn from the opening your story starts with.** Before, they planned from "START GAME" and could set a scene and cast the world doesn't have.
+    - **Diaries, summaries and character descriptions now catch up four at a time in the background.** Turning on Character Diaries in a long game sent a request for every past turn at once, so Formamorph AI could refuse your next turn. After too many requests, they now pause for a minute.
+  - **World Editor:**
+    - **Saving a world right after you open it now updates your own library dictionaries and entities that it uses.** Before, that first save could leave the library copy unchanged until the next save.
+    - **The Authoring Tour no longer covers the + menu on its add steps for entities, stats, traits and dictionary entries.** Before, the tour's note hid the menu's Add button, so the tour stopped at that step.
+  - **Formamorph AI:**
+    - **Long games on Formamorph AI keep going instead of stopping with a window error.** The oldest story drops first, so the turn fits your tier's window. Help and the turn plan fit the same way, and your tier's whole window now holds story.
+    - **Formamorph AI now names the tokens a prompt needs and your context window's size when the prompt doesn't fit.** In a game it names the opening turn or your location, and Open in World Editor opens the Test Bench readout with that number. A link to the tiers on Patreon shows when a larger tier exists.
+  - **Desktop App:**
+    - **The built-in engine now names the tokens a prompt needs and the room it has when the prompt doesn't fit.** This replaces the HTTP 400 error. **Open Engine Settings** shows **Context Size** and **Max Output Tokens**, even while another preset is active. A llama-server endpoint you run yourself names its context size.
+    - **On the built-in engine, Help and the turn plan now shorten their story to fit instead of failing.** Help drops its oldest questions first. When the world text and your turn alone are too long, the message naming **Context Size** shows at once. On a llama-server you run yourself, older story in a turn shortens too.
+  - **The bar above a built-in prompt or mascot preset now fits on one line on any screen.** It reads Read-Only, and its tip names the preset.
+  - **The Endpoint tab of Formaquestion Settings scrolls as one page on mobile, so Endpoint URL and Model Name show.** The four endpoint pickers scroll away with the rest of the tab.
+  - **Library entities now have an Image Name field and a Remove Image button under each picture.** The name stays with the image when the entity moves into or out of a world. Before, the Visibility Rule button covered the remove button.
+  - **Requests to Novita, Anthropic, Google and Moonshot now leave out a repetition penalty field that only LM Studio reads.** A Novita model that rejects unknown fields answered "unsupported parameter" to every request.
+  - **Importing a character card now keeps each trait's Mode, scripts, Sliders and Colors.** A trait link also keeps its own scripts. Before, the import dropped them with no message.
+  - **The Test Bench's Check Scripts and Test Code now run scripts in the world play gives at turn one.** Scripts read each character's Body and the placeholder values the starting location sets. After the AI scripts read stats after the hour's regen, and an item unequips when an earlier script breaks its requirement.
+  - **A main menu window that the World Editor covered returns keyboard focus to its button when you close it.** The same holds under Community Creations. Before, focus left the page, so Tab started over from the top.
+- **🛠️ Developer tooling**
+  - **`npm run gen-notices` now runs without a `NODE_ENV` setting.** Its builds use production mode, so they pass the bundled world check.
+  - **Every browser test file loads again, and CI fails when one stops loading.** Specs read app values from leaf modules or the running app, never the app's import graph.
+
+</details>
+
+<details>
+<summary><strong>✅ 3.10.1 — Released 2026-12-04</strong> — sign in with your email or username — Text to Speech fixed on some AMD graphics cards — library downloads and saves recover in Safari (click to expand)</summary>
+
+### Minor Changes
+
+#### ➕ Added
+
+- **👤 User-facing**
+  - **You can now sign in with your email or your username.** The Login dialog and the Sign In page on formamorph.ai take either one in the same field.
+  - **Text to Speech now shows how much of its voice model has downloaded.** The first load shows the megabytes so far in place of a bar with no amount.
+- **🛠️ Developer tooling**
+  - **A red test run now ends by naming each failed test and its first error line.** The list stops at 20 tests. Each slow-test list stops at 10 lines.
+  - **A repeated test gate in a ticket worktree skips the test files that passed and that the fix cannot reach.** The output counts the skipped files and names the tree they passed on.
+  - **`renderGameViewer` tests now play a turn without waiting for the narration reveal or the action row.** `realRevealTiming` brings back the app's own timing for a test about the reveal or the turn end.
+  - **Tests skip React's stack recording for each element, cutting World Editor test time by about a fifth.** `FORMAMORPH_ELEMENT_STACKS=1` turns the recording back on for a run that needs `captureOwnerStack()`.
+  - **`node scripts/patchKokoroModel.mjs` rebuilds the hosted Text to Speech model from the official file.** It rewrites one layer and prints the checksum of both files.
+- **⚙️ Backend**
+  - **A release whose last version number is above 0 needs no Release Summary.** The release workflow rejects one and builds the GitHub release notes from that version's changelog section.
+
+#### 🔧 Fixed
+
+- **👤 User-facing**
+  - **Downloading or saving a dictionary, entity or Avatar no longer fails after the browser closes the library's storage.** Before, each try showed an error such as "Failed to download dictionary" until you reloaded the page. Safari was the browser that reported it.
+  - **Signing in no longer depends on capitals or stray spaces in your username.** Mobile keyboards also stop capitalizing and correcting names on the sign-in and register forms.
+  - **Text to Speech no longer plays garbled audio on some AMD graphics cards.** It now loads a corrected copy of the voice model. If you used Text to Speech before, the model downloads again one time, about 310 MB.
+  - **What's New stays closed after an update that only fixes bugs.** It still opens once if you skipped the release those fixes belong to.
+- **🛠️ Developer tooling**
+  - **Dev servers, debug builds and Playwright runs no longer add to the live Active Installs and funnel totals.** Only production builds send the Daily Check-In and the funnel steps.
+  - **A build whose output folder is on another drive now keeps its source maps.** Before, it emptied `sourcemaps/` and then failed on the first map.
+
+</details>
+
+<details>
+<summary><strong>✅ 3.10.0 — Released 2026-12-03</strong> — timed Effects on items and scripts — Modifiers read as sentences — newer content names the version it needs — a Scripts tab with four views — help behind an ⓘ in the World Editor (click to expand)</summary>
+
+### Major Changes
+
+#### ➕ Added
+
+- **👤 User-facing**
+  - **Effects:**
+    - **Items can apply named Effects that change stats or give traits for a set story time.** Make them on the **Effects** tab, under **Combat** in the World Editor. Each one undoes its change when it ends.
+    - **The World Editor's Effects tab can sort Effects into nested groups and make preset Effects.** Drag an Effect into a group to move it. The **+** button makes damage or healing over time, a stat buff or debuff, or instant damage or healing.
+    - **Each Effect can refresh, extend or stack when applied again, and each dose can set its own power.** Pick it under **When Applied Again**, and a stack can have a limit. Power multiplies stat changes, and Refresh and Extend refuse a weaker dose.
+    - **An Effect can be Hidden from the player.** A Hidden Effect still changes stats and gives traits, but no panel or log line names it.
+    - **In a game, Effects have their own tab between Traits and Inventory, and Inventory lists only items.** Expand an Effect to see what it changes. A companion's popup lists its Effects too. When an item, an Effect or a script changes a stat, a bubble over that stat names the cause.
+    - **The AI that writes the story now hears about the Effects you and the entities in the scene are under.** It gets their time left but no numbers, including timed item boosts such as a potion. Yours come with each action. Uncheck Tell the AI to keep an Effect out.
+    - **Scripts can give, end and read Effects, and end every Effect with a tag at once.** Add tags to an Effect on its **Profile** tab. Test Code lists each call, and renaming an Effect updates the scripts that name it.
+    - **An Effect can run a script each turn it lasts, once per copy, such as poison that hurts over time.** Add it under **Scripts** on the Effect. The script reads the story minutes the turn took, so a long rest runs it once for the whole rest.
+    - **A world's timed After Use item rows now become Effects named after the item.** Saved games keep their running boosts. An Effect from a hidden or unidentified item keeps that item's hidden or unidentified name.
+- **🛠️ Developer tooling**
+  - **Effects:**
+    - **Effects, items and traits now settle through one Modifier settle.** Saves keep held Effects in one Modifier ledger (`modifiers`), and each stat carries one `modifierDelta` for min, max and regen.
+    - **AI stat changes, regen ticks and script stat writes now land through the Modifier settle as Instant writes.** Each names its source, and the log shows AI and script changes ("Narration: Health -5"). Saves fold `aiMaxDelta` into `baseMax`.
+
+### Minor Changes
+
+#### ➕ Added
+
+- **👤 User-facing**
+  - **Update Required:**
+    - **Worlds, entities, dictionaries and saves in your library now record the oldest Formamorph version that opens them.** Restore a backup or merge a profile into an older version, and anything it can't open stays locked.
+    - **World file imports refuse a world made for a newer version of Formamorph, and add nothing to your library.** Worlds you export or publish now record the oldest version that opens them.
+    - **Worlds made for a newer version of Formamorph show as locked tiles in your library, with an Update button.** Downloads refuse them, and restored backups keep them locked. A locked world opens once you update, and you can still delete it.
+    - **Entities and dictionaries from a newer Formamorph version are refused at import and download, and show as locked tiles.** A world that requires one is refused whole, and such an add-on is skipped and reported. Entities and dictionaries you export or publish now record the oldest version that opens them.
+    - **Save files from a newer Formamorph version are refused at import and show as locked in Load Game.** A locked save offers Update, Export and Delete, and loads once you update.
+    - **Community Creations shows the Formamorph version a listing requires, disables its Download, and offers Update.** A copy you already have offers no update that you can't open. Older released versions now get the Update Required dialog for content they can't read.
+    - **New mascot card, prompt preset, Tool pack and Formaquestion preset files don't open in older Formamorph versions.** Older files still import. A mascot card, preset or pack made by a newer version is now refused.
+    - **A Supporter Mascot update from a newer Formamorph version now shows in the Mascot tab with Update.** Your current mascot keeps working until you update.
+  - **World Editor Help:**
+    - **Requirement fields in the World Editor now say what no requirements means, such as Always on or Never locked.** The paragraphs moved behind an ⓘ beside the label. An inner location reads Follows and the name of the location it depends on.
+    - **A location's Locked Text is now disabled in the World Editor until an Unlocked requirement can lock that location.** A requirement on a location above it counts. Text you already wrote stays and can still be edited.
+    - **Item, Effect, placeholder and dictionary panels in the World Editor show their fields without help paragraphs.** Detail is behind the **ⓘ** beside a field. Some blank fields show what blank means, such as *Unlimited* for **Uses**.
+    - **Entity, location, stat and trait panels in the World Editor put field details behind an ⓘ.** **Placement**, **On Map**, **Known In** and **Can Also Go** each explain every choice there. A trait's **Availability** shows one short line for its **Mode**.
+    - **The Scripts, Tools, Options and Openings tabs in the World Editor no longer open with paragraphs of help.** The detail is behind an ⓘ, and script help is in the ? beside Scripts, which now explains every timing and the tab's four views.
+    - **The World Editor's Overview tab, Test Bench, stat Preview and Code Templates put their help behind an ⓘ.** **Starting Persona**, **Weather**, **Readme** and **Custom Prompts** each explain themselves there.
+  - **Modifiers:**
+    - **Item, trait, Effect and Option value rows in the World Editor read as sentences, such as "Modify Vigor by +2."** The item, trait and Effect tabs are now named Modifiers. Click a part of a sentence to edit it. On an item, **Add a modifier…** asks for the When first.
+    - **Items and traits now share one list of stat, trait and Effect rows.** An item's Modifiers tab groups them by When, and timed rows run beside earlier uses. A trait's Modifiers tab holds the same rows while the trait is active. Worlds and saves convert on load.
+    - **Items and Effects can set a Body, as traits do, and the newest Body wins.** Add a Body row on an item's or an Effect's Modifiers tab. A trait's Body row moves to its Modifiers tab. Worlds and saves convert on load.
+    - **Hover or tap a stat in the Stats tab to see what changes it, with each amount and time left.** Expanding a trait shows what gives it, and the Inventory tab names what set your Body. Before a game, Option lists show each change once, with its characters.
+    - **An expanded trait in the Traits tab lists its stat changes as "Max Strength +2", in green or red.** Regen changes read in the stat's Regen unit, such as "Health -2 / h" or "Heat -5 / min".
+    - **A Regen row in the World Editor's Modifiers lists now sets its amount per minute, hour, day or week.** Click the amount to pick the unit. A row you turn to Regen starts on its stat's unit, and rows you already made stay per hour.
+  - **Scripts Tab:**
+    - **The World Editor's Scripts tab switches between Turn, Each Turn, Items and Owners views.** Owners groups scripts by what holds them: the world, a stat, trait, entity, Blueprint, item, Effect or Tool. The tab opens on the view you picked last.
+    - **The World Editor's Scripts tab now lists and edits item, Effect and World Tool scripts.** Items shows each item timing by item, Each Turn lists Effects' scripts, and a World Tool's script is pinned at the top of its timing.
+    - **Drag an Effect's script in the Scripts tab's Each Turn view to change which Effect runs first.** Each entity then runs its Effects in that order, so poison can hurt before regeneration heals. An Effect's scripts move together.
+    - **Drag an item's scripts in the Scripts tab's Items view to change their order within one timing.** The scripts run in that order. A drag stays within its item. Worlds without a set order run as before.
+    - **Add Script on the World Editor's Scripts tab now adds stat, trait, item and Effect scripts.** Pick the kind, the owner, then the timing. An entity's own stats and traits are one level down.
+  - **Lists:**
+    - **World Editor groups and owner headers that only sort lists now show as short divider rows.** Sorting groups show counts; select one to delete or duplicate it from its panel. Placeholder groups only delete. Owner headers keep their icons and clicks. Stat groups, trait groups and Blueprints keep their full-size rows.
+    - **Clicking the selected row in a World Editor or Library list now deselects it.** On the Openings tab, the World shows again, and a click anywhere on a location or folder header folds it.
+    - **World Editor and Library trees now draw a line down the left of each group, closing at its last row.** A selected nested row highlights from its own indent, so the line stays visible beside it.
+    - **World Editor and Library row buttons lose their outlines, and rows that hold others draw a line after their name.** Buttons still fill on hover, and Delete still turns red.
+    - **The Collapse All button beside a World Editor list's filter now matches the Add button's size, with an outline.** It still switches to Expand All when every group is folded.
+  - **SillyTavern Import:**
+    - **A SillyTavern card now keeps its example dialogue, Character's Note, nickname and group greetings.** A warning lists dropped fields, such as the system prompt and creator notes.
+    - **The World Editor now warns you when a card import leaves out the card's lorebook.** The warning names the lorebook.
+    - **You can import Agnai, NovelAI and RisuAI lorebooks as dictionaries.** NovelAI lorebooks work as `.json` or `.png` files. A warning names probability when a RisuAI activation chance is below 100%.
+  - **Weather Masks:**
+    - **A location image in the World Editor can get its own copy of a shared Weather Mask.** **Copy for This Image** in the Weather Mask menu keeps the original on the other images and opens the brush editor on the copy.
+    - **The Weather Mask brush editor shows the mask in magenta, cyan, or black and white.** Magenta is the new default, and Show Mask in the Weather Mask menu also tints in magenta. An eye button hides or shows the mask.
+  - **Presets:**
+    - **Preset buttons in Settings and Formaquestion now match the height of the preset list beside them.** The action icons and the Preset Actions button are 40 pixels tall, like the list.
+    - **The preset Delete button in Settings and Formaquestion now has a red icon and turns red on hover.**
+  - **A stat in the World Editor can now have Enabled requirements that keep it active while any is met.** Find them under **Availability** in Advanced mode. A trait row can switch a stat on and off as the player gains and loses that trait.
+  - **Find All Uses now lists the lines in item and Effect scripts, and a click opens that script.** An item's row opens its Scripts tab. An Effect's row opens that Effect's Scripts tab.
+  - **Each script's Test Code now has its own Test Opening, below the Test Code button.** It shows when the script uses `opening`. A pick there changes no other script or the Test Bench, and the result names the Opening it ran as.
+  - **Buttons now change color while you press them, and stay highlighted while their menu is open.** This works in every theme, on colored buttons too.
+  - **Menus and pick lists now open on mouse press, so you can drag to a choice and release.** A second press closes them. Touch and keys still open them with a tap or Enter.
+  - **Settings in a game shows Backup & Restore, which exits to the main menu before it opens.** The rows on the Data tab now appear wherever Settings opens.
+  - **User Profile, Feedback and Login now open in a game without leaving it.** Help's links reach them from a game, and the game stays as it was behind them. A listing link inside them still asks before you leave the game.
+  - **Daily Check-In now sends your device language and AI Language choice.** The AI Language goes as a listed language or "other," never your typed words. Turning the switch off stops the whole send.
+  - **Bug reports now name your browser's version.** Samsung Internet and in-app browsers on Android show as themselves, not as Chrome.
+- **🛠️ Developer tooling**
+  - **A dev route previews the stat breakdown, trait sources, Body line, Effects tab and callout on fixture data.** `#dev?modal=modifierDisplay&tab=<state>` shows the player and an entity side by side.
+  - **`narration-layout-probe.mjs` measures whether moving the changing scene blocks after history costs narration quality.** It replays captured requests in three layouts and reports the shared prefix between turns, reply metrics, and blind pairs for judging.
+  - **`memory-story-probe.cli.ts` measures what choosing memories costs a 50-turn story.** It compares keeping every memory with the shipped memory selection, one turn or four at a time, on facts recalled, dialogue and tokens. The milestone selection probe also compares batch sizes and prompts, on a second story set.
+  - **A new prompt probe measures whether the story AI mentions a timed item boost, such as a potion, later on.** It compares the Effects line against a run without it and against a named Effect, and counts any hours or amounts that leak.
+  - **An App-shell test harness renders the whole app on the main menu.** Tests move between screens, send surface requests and the back button, count main-menu renders, and read service call records.
+  - **World files store an Option value's stat changes as Modifier rows, like those of items, traits and Effects.** A world from 3.9.0 or earlier converts when you open or import it, and plays the same.
+
+#### ➖ Removed
+
+- **👤 User-facing**
+  - **The Blueprints group's panel on the World Editor's Traits and Stats tabs now shows only its name.** Its descriptions, pick count and AI heading never reached play. Its name stays Blueprints, as on the Placeholders tab.
+  - **Stat Availability is gone from traits and Option values; each stat's Enabled requirements now decide when it is active.** Worlds and character cards that used it, or a stat's On by Default box, open with those settings as Enabled requirements. A stat link can override Enabled for its entity.
+
+#### 🔧 Fixed
+
+- **👤 User-facing**
+  - **In Game:**
+    - **Regenerate Choices now runs a turn's After the AI World Tool calls again.** A script that reads a Tool's write edits the new choices as it edited the old ones.
+    - **Regenerate Stats and Regenerate Choices now match a turn whose After the AI script advanced the clock.** Scripts read the same hours, and regen lands in the same order. Extra time from such a script now applies regen and starvation to the same stats every time.
+    - **Stopping Regenerate Stats or Regenerate Choices puts the turn back as it was.** Stats, traits, items, stat bar changes and choices could stay half undone, and either one could still finish over your next turn.
+    - **Loading a save while a turn runs now cancels that turn.** It could finish inside the loaded save, replacing its last turn and changing its stats, time and memories.
+    - **Stopping a turn whose results are being applied now keeps Send locked until they are in.** A slow script's results could overwrite your next turn, and memory lines from other scripts could be lost.
+    - **A stat re-roll now gives later scripts the choices an earlier script set.** Before, they read the AI's own choices. A re-roll now matches the first roll.
+    - **Regenerate Stats now matches a turn that switched a stat on or off or changed Hunger.** It applies the regen, starvation Health loss and payments the turn had, and asks the AI about the same stats. Scripts that run on Regenerate Choices see the same.
+    - **Regenerate Stats now makes the memories of a turn's scripts again.** Pins, diary lines and `meet()`, `edit()`, `remove()` and `forget()` calls follow the new stats. A memory you changed stays as you left it. Turns saved earlier keep theirs.
+    - **Regenerate Stats now keeps what During AI Output scripts and On Call World Tools changed in the turn.** Before, an output script's stat, trait, placeholder and item changes disappeared, and so did a Body that either one set. Scripts on Regenerate Choices read them. Older saves re-roll as before.
+    - **Regenerate Stats keeps the turn's value for a World Option that a script switches each turn.** Regenerate Stats and Regenerate Choices give scripts the World Options the turn had. An Option you changed after the turn goes back when you regenerate the stats.
+    - **A stat or choices re-roll shows scripts the location and entity positions that the turn showed them.** Before, a re-roll read where everyone stood when you re-rolled. A script that relied on that now reads the places from the turn itself.
+  - **World Editor:**
+    - **Undo and redo of an item or item group change now open the Items tab.** The item or group is selected.
+    - **Stat amount fields on items, traits, Effects and Options now accept a minus sign or an empty field while typing.** The saved amount changes once the field holds a number.
+    - **Typing in World Editor fields is faster on large worlds.** The main menu behind the editor no longer redraws on each keystroke.
+    - **The World Editor opens and closes without a pause on worlds with many Layered Images.** The Test Bench now reads image sizes in the background, so the main menu responds at once after you close the editor.
+    - **A Community Creations link opened from the World Editor asks about unsaved changes before the editor closes.** The age check comes first, so declining it keeps the editor open.
+    - **A checked Custom Prompt with no text now reads Default in the World Editor.** Its row said Custom, though the game uses the player's own prompt there.
+    - **The import dialog in the World Editor no longer shifts when you check Link through my library.** It moved on narrow screens, where the line under the checkbox wraps.
+    - **The weather preview in the Weather Mask brush editor now stops at the mask's edges.** It also stays inside them while a stroke paints.
+    - **The Test Bench no longer crashes on a world whose stat has a descriptor with no description.** The AI reads no status for that stat while its value sits in that descriptor's range.
+  - **Community Creations:**
+    - **Open Listing in an entity or dictionary import now asks Adult Content Ahead first.** Every way into Community Creations asks it before anything opens.
+    - **Community Creations keeps its cards in place while its window zooms closed.** While the catalog loads or refreshes, a full page of full-size placeholder cards shows instead of four. The page buttons and each card's tags no longer shift the cards as they appear.
+    - **Community Creations downloads now show their progress.** The progress bar fills as a world, entity or dictionary arrives.
+    - **Community downloads no longer stop while Formamorph is in the background.** A download that gets no data for 30 seconds now says so, in place of "The user aborted a request."
+  - **Library:**
+    - **A SillyTavern card's lorebook that fails to import is now named in the import message.** The entity still imports. A card's lorebook also lists the card's creator as its author.
+    - **SillyTavern lorebooks keep their Secondary Keywords and entry settings when you import them.** Keywords match as SillyTavern matches them, and entries go to Background or Foreground Lore as SillyTavern places them. A warning names the settings Formamorph can't apply.
+    - **The main menu announces updated default worlds once per launch, not after every game.** Default worlds update when you start Formamorph.
+    - **The main menu no longer crashes on a world whose library card has no usable cover.** The card shows its placeholder art until the world is saved again.
+  - **Avatars:**
+    - **Character Customization now shows pop-up messages.** If an Avatar can't be saved, you see the error and its details.
+    - **Avatar Customization zooms open and closed over the main menu, as the World Editor does.** Opened from Help's **Take Me There**, **Finalize Avatar** now sets your Default Avatar and returns you to the menu instead of starting a game.
+    - **Leaving a screen while its Avatar is still loading no longer shows an error.** An Avatar that was loading when the graphics driver reset no longer stays blank.
+  - **Desktop App:**
+    - **macOS no longer says the Mac desktop app is damaged.** On first launch, open it from Privacy & Security in System Settings with Open Anyway.
+    - **The built-in engine is back on the llama.cpp build of 3.8.0, which avoids a Vulkan bug on AMD cards.** A CUDA engine you installed is replaced to match.
+    - **The CUDA engine now installs on drives formatted as FAT32 or exFAT.** A File Explorer window open in the engine folders no longer stops the install either.
+  - **The desktop, Android and web builds of Formamorph are smaller.** 3.9.0 carried about 130 MB of bundled world art that the game never loads.
+  - **A world save that fails because the disk is full or blocked now offers Export World.** The message says the disk may be full, or security software blocked the file. Autosaves, world downloads and imports name the same causes.
+  - **Copy Error Details on the crash screen now works in the itch.io web build.** When the copy still fails, the details show below the message, ready to select and copy.
+  - **A save moved to another device now loads with its world there.** Import or download the world, then import the save. Saves already imported this way find their world the next time Load Game opens. When two of your worlds share the name, the save still asks for its world.
+  - **A dropped connection in the web build no longer shows an error or crashes the game screen.** Code then shows without colors and code fields edit as plain text. Text to Speech and the date picker say they couldn't load.
+  - **The unread messages notice no longer repeats each time you return from a game.** It shows once per launch or sign-in. A new message that arrives during a game shows its notice when you're back on the main menu.
+- **🛠️ Developer tooling**
+  - **The release smoke browser tests pass again and ignore a developer's `.env.local` AI defaults.** The test servers blank every `VITE_DEFAULT_*`, so a personal endpoint no longer hides the Demo AI or reaches a run.
+
+</details>
 
 <details>
 <summary><strong>✅ 3.9.0 — Released 2026-11-25</strong> — Weather with Weather Masks — Requirement Sentences — Layered Images — Opening names and times — character diaries in Memories (click to expand)</summary>
@@ -128,10 +408,10 @@ _Unreleased — new work accumulates here until it earns a version bump. The nex
   - **World Options:**
     - **Worlds can offer World Options at new game.** Authors add choices, switches and number sliders on the new Options tab; the player sets them above the traits, and choices and switches pin placeholder text.
     - **Players can change a World Option during play on a new World Options tab.** It lists the Options the author allows to change. A change applies at once and **Undo** reverses it.
-    - **Authors can switch an entity on and off during a game with its new Enabled rows.** Set them on the entity's Presence tab. While off, it's hidden from the player and the AI, and its stats, scripts and routine pause until it returns. Rows read each entity's starting traits, in the Test Bench too.
+    - **Authors can switch an entity on and off during a game with its new Enabled requirements.** Set them on the entity's Presence tab. While off, it's hidden from the player and the AI, and its stats, scripts and routine pause until it returns. Requirements read each entity's starting traits, in the Test Bench too.
     - **Traits and images can require a World Option, and scripts can change one.** A Requires row checks a Choice value, On or Off, or a Number. Scripts read and write `options`, and the Test Bench lets you pick each value. A default trait starts on when the Option's default meets its Requires.
-    - **Authors can switch a location and the locations inside it on and off during a game with Enabled rows.** Set them on the location's Presence tab. While off, it's gone from the map, the list and the AI, and no new game starts there.
-    - **Authors can lock a location with Unlocked rows, so the player can't travel in until a row holds.** Set them on the location's Presence tab. The map and the list show a lock and the reason. The AI never moves the player in; a script still can.
+    - **Authors can switch a location and the locations inside it on and off during a game with Enabled requirements.** Set them on the location's Presence tab. While off, it's gone from the map, the list and the AI, and no new game starts there.
+    - **Authors can lock a location with Unlocked requirements, so the player can't travel in until one is met.** Set them on the location's Presence tab. The map and the list show a lock and the reason. The AI never moves the player in; a script still can.
     - **Open Chat sets Reply Length, Style and Pacing as World Options.** They show at new game and change in the World Options tab. Old saves start on the defaults.
     - **Preset Options set several World Options in one click at new game.** Authors list the values each Preset value sets, and choose whether it resets the other Options or keeps them. The selected value shows while the setup still matches it.
     - **Preset Options can turn traits on or off and choose the persona and Starting Location at new game.** A value applies in one click even when your current picks would block it. A notice names what changed. Reset to Defaults keeps your persona and Starting Location unless it sets them.

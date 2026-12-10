@@ -18,6 +18,7 @@ import type { ChatMessage } from '@/types';
  */
 
 /** Token bases whose rendered blocks are scanned; every variant of these is in scope. */
+// eslint-disable-next-line no-restricted-syntax -- prompt template tokens, not text
 const SCANNED_BASES = ['<LOCATION>', '<ENTITIES>'];
 
 /** Whether a token is one of the scanned scene blocks (any variant). */

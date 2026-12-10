@@ -13,6 +13,7 @@ import { scoped } from '@/lib/scope';
 import { cascadeOffInput } from '@/lib/traitRuntime';
 import type { TraitCascade } from '@/components/game/SetupTraitList';
 import { offeredStartLocations, personaStartLocation, withoutPersona } from '@/lib/personaPick';
+import { optionRows } from '@/test/traitRows';
 import type { Entity, EntityMetadata, GameLocation, Item, PersonaRef, Placement, Stat, Trait, WorldOption } from '@/types';
 
 const identity = (text: string) => text;
@@ -96,9 +97,9 @@ const groups = [
 ];
 
 const traits: Trait[] = [
-  { id: 'local', name: 'Local', groupId: 'culture', order: 0, isDefault: true, statChanges: [] },
-  { id: 'outsider', name: 'Outsider', groupId: 'culture', order: 1, statChanges: [] },
-  { id: 'artisan', name: 'Artisan', groupId: 'practice', order: 0, statChanges: [] },
+  { id: 'local', name: 'Local', groupId: 'culture', order: 0, isDefault: true, modifiers: [] },
+  { id: 'outsider', name: 'Outsider', groupId: 'culture', order: 1, modifiers: [] },
+  { id: 'artisan', name: 'Artisan', groupId: 'practice', order: 0, modifiers: [] },
 ];
 
 const libraryEntities: EntityMetadata[] = [
@@ -362,10 +363,7 @@ describe('EnterWorldWorkspace', () => {
       <Harness
         traits={[
           {
-            id: 'local', name: 'Local', groupId: 'culture', order: 0, statChanges: [
-              { statId: 'favor', value: 5, type: 'starting' },
-              { statId: 'secret', value: -2, type: 'starting' },
-            ],
+            id: 'local', name: 'Local', groupId: 'culture', order: 0, modifiers: [{ id: 'r0', kind: 'stat', statId: 'favor', facet: 'value', amount: 5 }, { id: 'r1', kind: 'stat', statId: 'secret', facet: 'value', amount: -2 }],
             playerDescription: 'Known around TOKEN.',
           },
         ]}
@@ -380,7 +378,7 @@ describe('EnterWorldWorkspace', () => {
     expect(screen.getByText('Known around Sedge.')).toBeInTheDocument();
     expect(
       screen.getByText(
-        (_, element) => element?.tagName === 'LI' && element.textContent === 'Sedge Standing: +5',
+        (_, element) => element?.tagName === 'LI' && element.textContent === 'Sedge Standing +5',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Secret/)).not.toBeInTheDocument();
@@ -655,9 +653,9 @@ describe('subtree pages', () => {
         { id: 'footwork', name: 'Footwork', parentId: 'martial', order: 1, playerDescription: 'How it moves.' },
       ],
       traits: [
-        { id: 'calm', name: 'Calm', groupId: 'temper', statChanges: [] },
-        { id: 'claws', name: 'Claws', groupId: 'style', statChanges: [] },
-        { id: 'pounce', name: 'Pounce', groupId: 'footwork', statChanges: [] },
+        { id: 'calm', name: 'Calm', groupId: 'temper', modifiers: [] },
+        { id: 'claws', name: 'Claws', groupId: 'style', modifiers: [] },
+        { id: 'pounce', name: 'Pounce', groupId: 'footwork', modifiers: [] },
       ],
     };
     render(<Harness traitEntities={[wolf]} />);
@@ -697,7 +695,7 @@ describe('subtree pages', () => {
   });
 
   it('shows the cascade notice once on a page of several sections', () => {
-    render(<Harness traitCascade={{ off: ['Outsider'], because: 'Local' }} onDismissTraitCascade={vi.fn()} />);
+    render(<Harness traitCascade={{ off: ['Outsider'], because: { kind: 'name', name: 'Local' } }} onDismissTraitCascade={vi.fn()} />);
     fireEvent.click(within(nav()).getByRole('button', { name: /^Origin/ }));
     expect(within(main()).getAllByText(/Turned off/)).toHaveLength(1);
   });
@@ -919,8 +917,8 @@ describe('Begin and group minimums', () => {
   it('leaves out a page with no row the player sees, and still holds Begin for its short group', () => {
     const omens = { id: 'omens', name: 'Omens', parentId: null, order: 2, minPicks: 1 };
     const unseen: Trait[] = [
-      { id: 'sign', name: 'Sign', groupId: 'omens', order: 0, mode: 'alwaysOn', requires: [{ all: [{ kind: 'trait', id: 'outsider' }] }], statChanges: [] },
-      { id: 'veil', name: 'Veil', groupId: 'practice', order: 1, mode: 'hidden', statChanges: [] },
+      { id: 'sign', name: 'Sign', groupId: 'omens', order: 0, mode: 'alwaysOn', requires: [{ all: [{ kind: 'trait', id: 'outsider' }] }], modifiers: [] },
+      { id: 'veil', name: 'Veil', groupId: 'practice', order: 1, mode: 'hidden', modifiers: [] },
     ];
     render(<Harness traitGroups={[...groups, omens]} traits={[...traits, ...unseen]} />);
     expect(screen.queryByRole('button', { name: /^Omens/ })).toBeNull();
@@ -1318,7 +1316,7 @@ describe('world personas in the Persona category', () => {
 });
 
 describe('EnterWorldWorkspace cast pages', () => {
-  const owned = (id: string, extra: Partial<Trait> = {}): Trait => ({ id, name: id[0].toUpperCase() + id.slice(1), statChanges: [], ...extra });
+  const owned = (id: string, extra: Partial<Trait> = {}): Trait => ({ id, name: id[0].toUpperCase() + id.slice(1), modifiers: [], ...extra });
   const ash: Entity = {
     id: 'ash', name: 'Ash', persona: true, images: [{ data: 'data:image/png;base64,ash' }], playerDescription: 'A grey wolf.',
     traitPlacement: { groupId: 'origin', order: 1 },
@@ -1340,7 +1338,7 @@ describe('EnterWorldWorkspace cast pages', () => {
         const settled = (base: EntryDraft, result: SettleResult, because: string) => {
       setDraft(withSettledTraits(base, result));
       const off = result.turnedOff.map((r) => gateTreeOf(input, r.ownerId)!.traits.find((t) => t.id === r.traitId)!.name);
-      setCascade(off.length ? { off, because } : null);
+      setCascade(off.length ? { off, because: { kind: 'name', name: because } } : null);
     };
     return (
       <Harness
@@ -1392,11 +1390,11 @@ describe('EnterWorldWorkspace cast pages', () => {
     const howling: Entity = {
       ...ash,
       stats: [{ id: 'howl', name: 'Howl', min: 0, max: 10, value: 1 } as Stat],
-      traits: [owned('tamed', { isDefault: true, statChanges: [{ statId: 'howl', value: 2, type: 'starting' }] })],
+      traits: [owned('tamed', { isDefault: true, modifiers: [{ id: 'r0', kind: 'stat', statId: 'howl', facet: 'value', amount: 2 }] })],
     };
     render(<CastHarness cast={{ ...castWorld, entities: [howling, bob] }} />);
     await user.click(within(nav()).getByRole('button', { name: /^Ash/ }));
-    expect(within(screen.getByRole('main')).getByRole('listitem')).toHaveTextContent('Howl: +2');
+    expect(within(screen.getByRole('main')).getByRole('listitem')).toHaveTextContent('Howl +2');
   });
 
   it("shows an owned trait's change to its owner's own stat on a group page under the owner", async () => {
@@ -1405,11 +1403,11 @@ describe('EnterWorldWorkspace cast pages', () => {
       ...ash,
       stats: [{ id: 'howl', name: 'Howl', min: 0, max: 10, value: 1 } as Stat],
       traitGroups: [{ id: 'pack', name: 'Pack', parentId: null }],
-      traits: [owned('alpha', { groupId: 'pack', statChanges: [{ statId: 'howl', value: 4, type: 'regen' }] })],
+      traits: [owned('alpha', { groupId: 'pack', modifiers: [{ id: 'r0', kind: 'stat', statId: 'howl', facet: 'regen', amount: 4 }] })],
     };
     render(<CastHarness cast={{ ...castWorld, entities: [howling, bob] }} />);
     await user.click(within(nav()).getByRole('button', { name: /^Pack/ }));
-    expect(within(screen.getByRole('main')).getByRole('listitem')).toHaveTextContent('Howl: +4 (regen)');
+    expect(within(screen.getByRole('main')).getByRole('listitem')).toHaveTextContent('Howl +4 / h');
   });
 
   it("shows slot 0 on an entity's page even when slot 0 carries a Visibility rule that would hide it in play", async () => {
@@ -1588,19 +1586,19 @@ describe('EnterWorldWorkspace World Options', () => {
     const rowed: WorldOption[] = [{
       id: 'o-diff', name: 'Difficulty', type: 'choice', shownToPlayer: true, midGame: false, default: 'v-easy',
       values: [
-        { id: 'v-easy', name: 'Easy', statChanges: [{ statId: 'gold', type: 'starting', value: 100 }, { statId: 'luck', type: 'starting', value: 5 }] },
-        { id: 'v-hard', name: 'Hard', statChanges: [{ statId: 'gold', type: 'regen', value: -1 }, { statId: 'gone', type: 'max', value: 1 }] },
+        { id: 'v-easy', name: 'Easy', modifiers: optionRows([{ statId: 'gold', type: 'starting', value: 100 }, { statId: 'luck', type: 'starting', value: 5 }]) },
+        { id: 'v-hard', name: 'Hard', modifiers: optionRows([{ statId: 'gold', type: 'regen', value: -1 }, { statId: 'gone', type: 'max', value: 1 }]) },
       ],
     }, {
       id: 'o-mode', name: 'Hardcore', type: 'boolean', shownToPlayer: true, midGame: false, default: false,
-      onStatChanges: [{ statId: 'hp', type: 'regen', value: -2, ownerId: 'wolf' }, { statId: 'hp', type: 'max', value: 9, ownerId: 'ghost' }],
+      onModifiers: optionRows([{ statId: 'hp', type: 'regen', value: -2, ownerId: 'wolf' }, { statId: 'hp', type: 'max', value: 9, ownerId: 'ghost' }]),
     }];
     const wolf = { id: 'wolf', name: 'Wolf', stats: [stat('hp', 'Health')] } as unknown as Entity;
     render(<Harness options={rowed} stats={[stat('gold', 'Gold'), stat('luck', 'Luck', true)]} traitEntities={[wolf]} onOptionChange={vi.fn()} />);
     const lines = (name: string) => Array.from(screen.getByRole('radio', { name }).closest('label')!.querySelectorAll('li')).map((li) => li.textContent);
-    expect(lines('Easy')).toEqual(['Gold: +100']);
-    expect(lines('Hard')).toEqual(['Gold: -1 (regen)']);
-    expect(screen.getByRole('checkbox', { name: /Hardcore/ }).closest('label')!.textContent).toMatch(/Wolf: Health: -2 \(regen\)$/);
+    expect(lines('Easy')).toEqual(['Gold +100']);
+    expect(lines('Hard')).toEqual(['Gold -1 / h']);
+    expect(screen.getByRole('checkbox', { name: /Hardcore/ }).closest('label')!.textContent).toMatch(/Health -2 \/ h · Wolf$/);
   });
 
   it("lists each value's Starting Items after its stat rows, by recipient, and leaves out hidden and broken rows", () => {
@@ -1612,7 +1610,7 @@ describe('EnterWorldWorkspace World Options', () => {
     const kit: WorldOption[] = [{
       id: 'o-kit', name: 'Kit', type: 'choice', shownToPlayer: true, midGame: false, default: 'v-full',
       values: [{
-        id: 'v-full', name: 'Full', statChanges: [{ statId: 'gold', type: 'starting', value: 5 }],
+        id: 'v-full', name: 'Full', modifiers: optionRows([{ statId: 'gold', type: 'starting', value: 5 }]),
         placements: [
           give('potion', 3), give('rope', 1, { kind: 'entity', id: 'wolf' }), give('rope', 2, { kind: 'location', id: 'den' }),
           give('orb', 1), give('potion', 9, { kind: 'you' }, true), give('gone', 1), give('rope', 1, { kind: 'entity', id: 'ghost' }),
@@ -1628,7 +1626,7 @@ describe('EnterWorldWorkspace World Options', () => {
       />,
     );
     const lines = Array.from(screen.getByRole('radio', { name: 'Full' }).closest('label')!.querySelectorAll('li')).map((li) => li.textContent);
-    expect(lines).toEqual(['Gold: +5', 'Potion ×3', 'Wolf: Rope', 'Den: Rope ×2', 'Strange Sphere']);
+    expect(lines).toEqual(['Gold +5', 'Potion ×3', 'Wolf: Rope', 'Den: Rope ×2', 'Strange Sphere']);
   });
 
   it("lists a Starting Item where the new game puts it under the picked persona, and drops one an out-of-play entity would get", () => {

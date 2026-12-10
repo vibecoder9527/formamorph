@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { expectDividerRow } from '@/test/dividerRow';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { panelWorld } from '@/test/panelBench';
 import { renderStatsTab } from '@/test/statsTabBench';
 import { StatDropRefusalNotice } from '@/managers/WorldStatTree';
@@ -59,6 +60,17 @@ const maxInput = () => screen.getAllByText('Max').find((el) => el.tagName === 'L
 beforeEach(() => { localStorage.clear(); });
 
 describe('entity nodes on the Stats tab', () => {
+  it('draws a node as a divider row with the entity icon and its kind, and a click opens the entity panel', () => {
+    renderStatsTab(WORLD, 'advanced');
+    const node = entityNodeRow('Ash')!;
+    expectDividerRow(node, 'Ash', 'user');
+    expect(node.querySelector('[data-row-rule]')!.nextElementSibling).toHaveTextContent('Playable');
+    expect(screen.queryByRole('button', { name: 'Open Entity' })).toBeNull();
+    fireEvent.click(node);
+    expect(entityNodeRow('Ash')).toHaveAttribute('data-editor-row-selected');
+    expect(screen.getByRole('button', { name: 'Open Entity' })).toBeInTheDocument();
+  });
+
   it('shows a node with a user icon for each entity that owns a stat, and none for one that owns nothing', () => {
     renderStatsTab(WORLD, 'advanced');
     const node = entityNodeRow('Ash')!;
@@ -100,6 +112,13 @@ describe('entity nodes on the Stats tab', () => {
     expect(ctx().stats.map((s) => s.id)).toEqual(['hp', 'luck']);
   });
 
+  it('keeps a stat group on the purpose row', () => {
+    renderStatsTab(WORLD, 'advanced');
+    const group = treeRows('Bond')[0];
+    expect(group).not.toHaveClass('text-muted-foreground');
+    expect(group.textContent).toBe('Bond');
+  });
+
   it('opens a link row on the link\'s panel, and Detach turns it into the entity\'s own stat', () => {
     const linked = {
       ...WORLD,
@@ -128,44 +147,6 @@ describe('entity nodes on the Stats tab', () => {
   });
 });
 
-describe('the Off marker on a disabled stat', () => {
-  const OFF_WORLD: World = {
-    ...WORLD,
-    stats: [stat('hp', 'Health', { enabled: false }), stat('luck', 'Luck')],
-    entities: WORLD.entities.map((e) => (e.id === 'ash'
-      ? { ...e, stats: e.stats!.map((s) => (s.id === 'vigor' ? { ...s, enabled: false } : s)) }
-      : e)),
-  };
-  /** The row's own dim, read off the nearest ancestor that carries one. */
-  const opacityOf = (row: HTMLElement) => {
-    let el: HTMLElement | null = row;
-    while (el && !el.style.opacity) el = el.parentElement;
-    return el?.style.opacity;
-  };
-
-  it('dims a disabled world stat and an entity-owned stat in the world tree, and marks each Off', () => {
-    renderStatsTab(OFF_WORLD, 'advanced');
-    const [worldHealth, ashHealth] = treeRows('Health');
-    const [vigor] = treeRows('Vigor');
-    expect(worldHealth).toHaveTextContent(/Off/);
-    expect(opacityOf(worldHealth)).toBe('0.5');
-    expect(vigor).toHaveTextContent(/Off/);
-    expect(opacityOf(vigor)).toBe('0.5');
-    // An enabled stat shows neither, though it shares the disabled one's id.
-    expect(ashHealth).not.toHaveTextContent(/Off/);
-    expect(opacityOf(ashHealth)).toBe('1');
-    expect(treeRows('Luck')[0]).not.toHaveTextContent(/Off/);
-  });
-
-  it('drops the marker when the stat is enabled again', () => {
-    const { ctx } = renderStatsTab(OFF_WORLD, 'advanced');
-    expect(treeRows('Health')[0]).toHaveTextContent(/Off/);
-    act(() => ctx().updateStat({ ...ctx().stats[0], enabled: true }));
-    expect(treeRows('Health')[0]).not.toHaveTextContent(/Off/);
-    expect(opacityOf(treeRows('Health')[0])).toBe('1');
-  });
-});
-
 describe('the refused-drop note', () => {
   const noteFor = (refusal: StatDropRefusal) => {
     const { unmount } = render(<StatDropRefusalNotice refusal={refusal} placeholders={[]} onDismiss={() => {}} />);
@@ -183,8 +164,6 @@ describe('the refused-drop note', () => {
       .toBe('Trust stays a world stat, because a script of Watcher reads it.Dismiss');
     expect(noteFor({ reason: 'read', name: 'Trust', owner: null, reader: { kind: 'readByWorld' } }))
       .toBe('Trust stays a world stat, because a world script reads it.Dismiss');
-    expect(noteFor({ reason: 'into-blueprints', name: 'Luck', reader: { kind: 'toggle', trait: 'Lit' } }))
-      .toBe('Luck stays out of Blueprints, because Lit switches it on or off. Remove that stat toggle first.Dismiss');
     expect(noteFor({ reason: 'duplicate', name: 'Trust', owner: 'Odette' })).toBe('Odette already has Trust.Dismiss');
     expect(noteFor({ reason: 'held', owner: 'Ash', held: { kind: 'inside', name: 'Social', group: 'Fear' } }))
       .toBe('Ash already links Social, which Fear holds.Dismiss');

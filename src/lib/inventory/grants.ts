@@ -2,12 +2,15 @@
  * Item trait grants: which owner traits the Item Instances hold on (Q52). A grant reaches only the owner's own
  * tree: an entity's, or for `you` the played entity's (Q117). Pure.
  */
-import { instanceSighting, faceName, foldSighting, isUnidentified, storedSighting, type SourceSighting } from '@/lib/items';
+import { fixedEnglish } from '@/lib/fixedEnglish';
+import { i18n } from '@/i18n/instance';
+import { instanceSighting, faceName, foldSighting, isUnidentified, type SourceSighting } from '@/lib/items';
 import { playedEntityIds } from '@/lib/scope';
 import { isAlwaysOn } from '@/lib/traitEffects';
 import type { GateOwner } from '@/lib/traitGates';
-import type { Item, ItemInstance, ItemInstanceWhere, ItemTraitEffect, PersonaRef, TimedItemEffect } from '@/types';
-import { timedKey, timedTraitRow, type ItemUse } from './effects';
+import type { EffectTraitHold } from '@/lib/modifierSettle';
+import type { Item, ItemInstance, ItemInstanceWhere, ItemTiming, PersonaRef, TraitModifierRow } from '@/types';
+import type { ItemUse } from './effects';
 
 /** The slice the grants read. */
 export interface GrantWorld {
@@ -23,24 +26,22 @@ export interface WantedGrants {
   held: Record<string, string[]>;
   /** `<owner id>:<trait id>` → the first item holding it, and whether every Item Instance behind it is hidden. */
   sources: Map<string, SourceSighting & { item: Item }>;
-  /** Owner id → the traits On First Obtain and Permanent After Use rows granted for good, this settle's included. */
+  /** `<owner id>:<trait id>` → every item holding it While Owned or Equipped, each with how its Item Instances look. */
+  granters: Map<string, (SourceSighting & { item: Item })[]>;
+  /** Owner id → the traits On First Obtain and After Use rows granted for good, this settle's included. */
   firstObtainTraits: Record<string, string[]>;
-  /** The trait rows still running after this settle's expiry and uses, keyed as the ledger keys them. */
-  timedTraits: Record<string, TimedItemEffect>;
   diagnostics: string[];
-}
-
-/** The running After Use trait rows a settle reads, and the uses it starts. */
-export interface TimedGrants {
-  entries?: Readonly<Record<string, TimedItemEffect>>;
-  itemUses?: readonly ItemUse[];
-  /** The story clock's `gameTime`. Absent: no timed grant ends. */
-  now?: number;
+  /** The lines from Hidden Effects, which only an author surface shows. */
+  hiddenDiagnostics: string[];
 }
 
 export const grantKey = (ownerId: string, traitId: string): string => `${ownerId}:${traitId}`;
 
-const rowsOf = (item: Item, timing: ItemTraitEffect['timing']) => (item.traitEffects ?? []).filter((row) => row.timing === timing);
+/** The trait rows of `item` the grants hold at `timing`: every one While Owned or Equipped, the Instant ones once. */
+const rowsOf = (item: Item, timing: ItemTiming): (TraitModifierRow & { when: ItemTiming })[] => item.modifiers.filter(
+  (row): row is TraitModifierRow & { when: ItemTiming } => row.kind === 'trait' && row.when === timing
+    && (timing === 'owned' || timing === 'equipped' || !(row.duration?.kind === 'time' && row.duration.hours > 0)),
+);
 
 /** The owner whose tree holds `traitId` for an instance at `where`, or null. */
 function treeOwnerOf(where: ItemInstanceWhere, traitId: string, world: GrantWorld): string | null {
@@ -51,7 +52,16 @@ function treeOwnerOf(where: ItemInstanceWhere, traitId: string, world: GrantWorl
   return played.find(holds) ?? null;
 }
 
-const whereText = (where: ItemInstanceWhere): string => (where.kind === 'you' ? 'you' : where.id);
+/** The owner whose list an Effect Copy on `holderId` holds `traitId` on: for a played holder, the played entity whose
+ *  tree has it; otherwise, or when none has it, the holder. */
+export function effectTraitOwnerOf(holderId: string, traitId: string, world: Pick<GrantWorld, 'owners' | 'persona' | 'entities'>): string {
+  const played = world.persona ? playedEntityIds(world.persona, world.entities) : [];
+  if (!played.includes(holderId)) return holderId;
+  return played.find((id) => !!world.owners.find((o) => o.id === id)?.traits.some((t) => t.id === traitId)) ?? holderId;
+}
+
+/** An owner as a diagnostic names it: `you`, or its id. */
+const whereText = (where: ItemInstanceWhere): string => (where.kind === 'you' ? fixedEnglish('you') : where.id);
 
 /**
  * The grants the Item Instances put in force: While Owned rows once per owner and item, While Equipped rows per
@@ -59,65 +69,65 @@ const whereText = (where: ItemInstanceWhere): string => (where.kind === 'you' ? 
  * trait, or names an Automatic trait, is skipped with a diagnostic. Hidden Item Instances count (Q63).
  */
 export function wantedGrants(
-  instances: readonly ItemInstance[], world: GrantWorld, firstObtained: Readonly<Record<string, readonly string[]>> = {}, timed: TimedGrants = {},
+  instances: readonly ItemInstance[], world: GrantWorld, firstObtained: Readonly<Record<string, readonly string[]>> = {}, itemUses: readonly ItemUse[] = [],
+  effectHolds: readonly EffectTraitHold[] = [], instantHolds: readonly EffectTraitHold[] = [],
 ): WantedGrants {
   const held: Record<string, string[]> = {};
   const sources = new Map<string, SourceSighting & { item: Item }>();
+  const granters = new Map<string, (SourceSighting & { item: Item })[]>();
   const firstObtainTraits: Record<string, string[]> = Object.fromEntries(Object.entries(firstObtained).map(([id, ids]) => [id, [...ids]]));
   const diagnostics = new Set<string>();
-  const hold = (ownerId: string, traitId: string, item: Item | null, sighting: SourceSighting) => {
+  const hold = (ownerId: string, traitId: string, item: Item | null, sighting: SourceSighting, whileHeld = false) => {
     if (!(held[ownerId] ??= []).includes(traitId)) held[ownerId].push(traitId);
     if (!item) return;
     const key = grantKey(ownerId, traitId);
+    if (whileHeld) {
+      const list = granters.get(key) ?? [];
+      const same = list.find((one) => one.item === item);
+      if (same) foldSighting(same, sighting);
+      else granters.set(key, [...list, { item, ...sighting }]);
+    }
     const seen = sources.get(key);
     if (!seen) sources.set(key, { item, ...sighting });
     else if (seen.item === item) foldSighting(seen, sighting);
   };
   const traitOf = (ownerId: string, traitId: string) => world.owners.find((o) => o.id === ownerId)?.traits.find((t) => t.id === traitId);
-  // A timed grant ends once the clock reaches its end, or once its item, row or trait is gone.
-  const timedTraits: Record<string, TimedItemEffect> = {};
-  for (const [key, entry] of Object.entries(timed.entries ?? {})) {
-    if (entry.row !== 'trait') continue;
-    const row = timedTraitRow(entry, world.items);
-    const ended = timed.now !== undefined && timed.now >= entry.endsAt;
-    if (row && traitOf(entry.ownerId, row.traitId) && !ended) timedTraits[key] = entry;
-  }
-  for (const itemUse of timed.itemUses ?? []) {
+  for (const itemUse of itemUses) {
     const item = world.items.get(itemUse.itemId);
     if (!item) continue;
     for (const row of rowsOf(item, 'used')) {
       const ownerId = treeOwnerOf(itemUse.where, row.traitId, world);
       const trait = ownerId === null ? undefined : traitOf(ownerId, row.traitId);
       if (ownerId === null || !trait) {
-        diagnostics.add(`Item ${faceName(item, !!itemUse.unidentified)}: owner ${whereText(itemUse.where)} has no trait ${row.traitId}`);
+        diagnostics.add(i18n.t(($) => $.game.inventoryLog.grants.noTrait, { item: faceName(item, !!itemUse.unidentified), owner: whereText(itemUse.where), trait: row.traitId }));
         continue;
       }
       if (isAlwaysOn(trait)) {
-        diagnostics.add(`Item ${faceName(item, !!itemUse.unidentified)}: trait ${trait.name} is Automatic`);
+        diagnostics.add(i18n.t(($) => $.game.inventoryLog.grants.automatic, { item: faceName(item, !!itemUse.unidentified), trait: trait.name }));
         continue;
       }
-      if (row.duration?.kind !== 'time') {
-        const forGood = (firstObtainTraits[ownerId] ??= []);
-        if (!forGood.includes(trait.id)) forGood.push(trait.id);
-        continue;
-      }
-      // A second use restarts the timer (Q64).
-      const key = timedKey(ownerId, item.id, row.id);
-      const endsAt = (timed.now ?? 0) + row.duration.hours;
-      timedTraits[key] = timedTraits[key]
-        ? { ...timedTraits[key], endsAt }
-        : {
-          row: 'trait', ownerId, itemId: item.id, rowId: row.id, endsAt,
-          ...storedSighting(itemUse),
-        };
+      const forGood = (firstObtainTraits[ownerId] ??= []);
+      if (!forGood.includes(trait.id)) forGood.push(trait.id);
     }
   }
-  for (const [ownerId, ids] of Object.entries(firstObtainTraits)) for (const id of ids) hold(ownerId, id, null, { hidden: true, unidentified: false });
-  for (const entry of Object.values(timedTraits)) {
-    const item = world.items.get(entry.itemId);
-    const row = timedTraitRow(entry, world.items);
-    if (item && row) hold(entry.ownerId, row.traitId, item, { hidden: !!entry.hidden, unidentified: !!entry.unidentified });
+  const hiddenDiagnostics = new Set<string>();
+  /** The trait an Effect's row names on the owner whose list holds it; undefined, with a diagnostic, when none can. */
+  const effectTrait = ({ holderId: copyHolderId, traitId, sourceLabel, hidden }: EffectTraitHold) => {
+    const holderId = effectTraitOwnerOf(copyHolderId, traitId, world);
+    const trait = traitOf(holderId, traitId);
+    const report = (line: string) => { (hidden ? hiddenDiagnostics : diagnostics).add(line); };
+    if (!trait) report(i18n.t(($) => $.game.inventoryLog.grants.holderNoTrait, { source: sourceLabel, holder: holderId, trait: traitId }));
+    else if (isAlwaysOn(trait)) report(i18n.t(($) => $.game.inventoryLog.grants.holderAutomatic, { source: sourceLabel, trait: trait.name }));
+    else return { holderId, trait };
+    return undefined;
+  };
+  // An Instant Effect's trait rows grant for good, as After Use rows do.
+  for (const found of instantHolds.flatMap((one) => effectTrait(one) ?? [])) {
+    const forGood = (firstObtainTraits[found.holderId] ??= []);
+    if (!forGood.includes(found.trait.id)) forGood.push(found.trait.id);
   }
+  for (const [ownerId, ids] of Object.entries(firstObtainTraits)) for (const id of ids) hold(ownerId, id, null, { hidden: true, unidentified: false });
+  for (const found of effectHolds.flatMap((one) => effectTrait(one) ?? [])) hold(found.holderId, found.trait.id, null, { hidden: true, unidentified: false });
   for (const instance of instances) {
     if (instance.item.kind !== 'item' || !(instance.quantity > 0) || instance.where.kind === 'location') continue;
     const item = world.items.get(instance.item.itemId);
@@ -127,19 +137,19 @@ export function wantedGrants(
       const ownerId = treeOwnerOf(instance.where, row.traitId, world);
       const trait = ownerId === null ? undefined : world.owners.find((o) => o.id === ownerId)?.traits.find((t) => t.id === row.traitId);
       if (ownerId === null || !trait) {
-        diagnostics.add(`Item ${faceName(item, isUnidentified(instance))}: owner ${whereText(instance.where)} has no trait ${row.traitId}`);
+        diagnostics.add(i18n.t(($) => $.game.inventoryLog.grants.noTrait, { item: faceName(item, isUnidentified(instance)), owner: whereText(instance.where), trait: row.traitId }));
         continue;
       }
       if (isAlwaysOn(trait)) {
-        diagnostics.add(`Item ${faceName(item, isUnidentified(instance))}: trait ${trait.name} is Automatic`);
+        diagnostics.add(i18n.t(($) => $.game.inventoryLog.grants.automatic, { item: faceName(item, isUnidentified(instance)), trait: trait.name }));
         continue;
       }
-      if (row.timing === 'firstObtain') {
+      if (row.when === 'firstObtain') {
         const forGood = (firstObtainTraits[ownerId] ??= []);
         if (!forGood.includes(trait.id)) forGood.push(trait.id);
       }
-      hold(ownerId, trait.id, item, instanceSighting(instance));
+      hold(ownerId, trait.id, item, instanceSighting(instance), row.when !== 'firstObtain');
     }
   }
-  return { held, sources, firstObtainTraits, timedTraits, diagnostics: [...diagnostics] };
+  return { held, sources, granters, firstObtainTraits, diagnostics: [...diagnostics], hiddenDiagnostics: [...hiddenDiagnostics] };
 }

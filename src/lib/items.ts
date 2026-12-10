@@ -1,20 +1,21 @@
+import { i18n } from '@/i18n/instance';
+import { fixedEnglish } from '@/lib/fixedEnglish';
 import { remintScopedPlaceholders } from '@/lib/placeholderHomes';
 import { remapPlaceholderIds, remintPlaceholdersDeep } from '@/lib/placeholders';
 import { randomUUID } from '@/lib/uuid';
 import { isAlwaysOn } from '@/lib/traitEffects';
-import type { Item, ItemInstance, ItemInstanceState, ItemRequirement, ItemWhenEmpty, Placement, PlacementWhere, RuntimeItem, Slot, SlotRule, Trait } from '@/types';
+import type { Item, ItemInstance, ItemTiming, ItemInstanceState, ItemRequirement, ItemWhenEmpty, Placement, PlacementWhere, RuntimeItem, Slot, SlotRule, Trait } from '@/types';
 
-/** A new item with every list empty. */
-export const blankItem = (id: string, name = 'New Item'): Item =>
-  ({ id, name, statEffects: [], traitEffects: [], equipRequires: [] });
+/** A new item with every list empty. With no name, the default name in the UI Language. */
+export const blankItem = (id: string, name?: string): Item =>
+  ({ id, name: name ?? i18n.t(($) => $.game.items.newItem), modifiers: [], equipRequires: [] });
 
 /** Uses 2 or more rule stacking out, since each instance counts its own; otherwise stacking is on unless switched off. */
 export const itemStackable = (item: Item): boolean => (item.uses === undefined || item.uses <= 1) && item.stackable !== false;
 
 /** Use applies to it: it has Uses, After Use effects or a When Used script (Q20). */
 export const itemUsable = (item: Item): boolean => item.uses !== undefined
-  || item.statEffects.some((row) => row.timing === 'used') || item.traitEffects.some((row) => row.timing === 'used')
-  || !!item.scripts?.some((script) => script.timing === 'used');
+  || item.modifiers.some((row) => row.when === 'used') || !!item.scripts?.some((script) => script.timing === 'used');
 
 /** The uses an Item Instance of `item` has left: full when it records none. Undefined when the item has no Uses. */
 export const usesLeft = (instance: Pick<ItemInstance, 'state'>, item: Pick<Item, 'uses'> | undefined): number | undefined =>
@@ -24,8 +25,8 @@ export const usesLeft = (instance: Pick<ItemInstance, 'state'>, item: Pick<Item,
 export const usesLine = (instance: Pick<ItemInstance, 'state'>, item: Pick<Item, 'uses'> | undefined): string | null => {
   const left = usesLeft(instance, item);
   if (left === undefined || item?.uses === undefined) return null;
-  if (item.uses > 1) return `${left} of ${item.uses} uses`;
-  return left === 0 ? 'No uses left' : null;
+  if (item.uses > 1) return i18n.t(($) => $.game.items.usesLeft, { left, total: item.uses });
+  return left === 0 ? i18n.t(($) => $.game.items.noUsesLeft) : null;
 };
 
 /** Its instances start unidentified: it has an Unidentified Name or Unidentified Description (Q16). */
@@ -42,9 +43,9 @@ export function instanceName(
   instance: ItemInstance, items: readonly Item[], runtimeItems: readonly Pick<RuntimeItem, 'id' | 'name'>[], resolve: (text: string) => string,
 ): string {
   const ref = instance.item;
-  if (ref.kind === 'runtime') return runtimeItems.find((r) => r.id === ref.runtimeItemId)?.name || 'Unknown Item';
+  if (ref.kind === 'runtime') return runtimeItems.find((r) => r.id === ref.runtimeItemId)?.name || i18n.t(($) => $.game.items.unknownItem);
   const item = items.find((i) => i.id === ref.itemId);
-  return (item && resolve(instanceFace(item, instance).name)) || 'Unknown Item';
+  return (item && resolve(instanceFace(item, instance).name)) || i18n.t(($) => $.game.items.unknownItem);
 }
 
 /** The name and player description the player sees on `instance`: the unidentified face while it is unidentified,
@@ -87,9 +88,30 @@ export function foldSighting(seen: SourceSighting, next: SourceSighting): void {
   seen.hidden &&= next.hidden;
 }
 
-/** How the editor and Formaquestion name each When Empty outcome. */
+/** How the editor names each When of an item row. */
+export const ITEM_WHEN_LABEL: Record<ItemTiming, string> = {
+  get equipped() { return i18n.t(($) => $.game.items.when.equipped); },
+  get owned() { return i18n.t(($) => $.game.items.when.owned); },
+  get firstObtain() { return i18n.t(($) => $.game.items.when.firstObtain); },
+  get used() { return i18n.t(($) => $.game.items.when.used); },
+};
+
+/** Each When of an item row as Formaquestion's world reading names it: fixed English (Q7). */
+export const ITEM_WHEN_PROMPT_LABEL: Record<ItemTiming, string> = {
+  equipped: fixedEnglish('While Equipped'), owned: fixedEnglish('While Owned'), firstObtain: fixedEnglish('On First Obtain'), used: fixedEnglish('After Use'),
+};
+
+/** How the editor names each When Empty outcome. */
 export const WHEN_EMPTY_LABEL: Record<ItemWhenEmpty['kind'], string> = {
-  stays: 'Stays', gone: 'Gone', becomes: 'Becomes', changesState: 'Changes State',
+  get stays() { return i18n.t(($) => $.game.items.whenEmpty.stays); },
+  get gone() { return i18n.t(($) => $.game.items.whenEmpty.gone); },
+  get becomes() { return i18n.t(($) => $.game.items.whenEmpty.becomes); },
+  get changesState() { return i18n.t(($) => $.game.items.whenEmpty.changesState); },
+};
+
+/** Each When Empty outcome as Formaquestion's world reading names it: fixed English (Q7). */
+export const WHEN_EMPTY_PROMPT_LABEL: Record<ItemWhenEmpty['kind'], string> = {
+  stays: fixedEnglish('Stays'), gone: fixedEnglish('Gone'), becomes: fixedEnglish('Becomes'), changesState: fixedEnglish('Changes State'),
 };
 
 /** A State word as stored: trimmed, or undefined when blank. */
@@ -143,7 +165,7 @@ export const occupiedSlots = (instance: Pick<ItemInstance, 'equipped'>, item: Pi
 
 /** A Slot Rule as the prompt writes it: `A or B` for Either of, `A + B` for All of. Empty when no listed slot exists. */
 export const slotRuleMark = (rule: SlotRule | undefined, slots: readonly Slot[]): string =>
-  (rule?.slotIds ?? []).flatMap((id) => slots.find((s) => s.id === id)?.name ?? []).join(rule?.mode === 'all' ? ' + ' : ' or ');
+  (rule?.slotIds ?? []).flatMap((id) => slots.find((s) => s.id === id)?.name ?? []).join(rule?.mode === 'all' ? fixedEnglish(' + ') : fixedEnglish(' or '));
 
 /** The rule's slots that keep a Body from holding the item: all of them for Either of, each missing one for All of. Empty = it fits. */
 export function ruleGaps(rule: SlotRule, held: (slotId: string) => boolean): string[] {
@@ -167,8 +189,7 @@ export function parseItems(raw: unknown): Item[] {
     return {
       ...item,
       name: typeof item.name === 'string' ? item.name : '',
-      statEffects: listOf(item.statEffects),
-      traitEffects: listOf(item.traitEffects),
+      modifiers: listOf(item.modifiers),
       equipRequires: listOf(item.equipRequires),
       ...(rule && { slotRule: rule }),
     };
@@ -220,14 +241,14 @@ export function duplicateItem(items: readonly Item[], id: string): { items: Item
   const index = items.findIndex((i) => i.id === id);
   if (index < 0) return { items: [...items], newId: id };
   const copy = remintPlaceholdersDeep(structuredClone(items[index]));
-  const next = remintItemCopy({ ...copy, id: randomUUID(), name: `${copy.name} (Copy)` });
+  const next = remintItemCopy({ ...copy, id: randomUUID(), name: i18n.t(($) => $.game.items.copyName, { name: copy.name }) });
   return { items: [...items.slice(0, index + 1), next, ...items.slice(index + 1)], newId: next.id };
 }
 
 /** Fresh ids for what a copied item owns: its effect rows and its own placeholders, its chips re-aimed at them. */
 export function remintItemCopy(copy: Item): Item {
   const fresh = <T extends { id: string }>(rows: T[]) => rows.map((row) => ({ ...row, id: randomUUID() }));
-  const next: Item = { ...copy, statEffects: fresh(copy.statEffects), traitEffects: fresh(copy.traitEffects) };
+  const next: Item = { ...copy, modifiers: fresh(copy.modifiers) };
   if (!next.placeholders?.length) return next;
   const { placeholders, idMap } = remintScopedPlaceholders(next.placeholders);
   return mapItemChips({ ...next, placeholders }, (text) => remapPlaceholderIds(text, idMap));

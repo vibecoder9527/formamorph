@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { BubbleAction } from '@/lib/bubbleActions';
 import { CONTINUE_CHOICE, choiceRuns, choiceWordCount, splitWords } from '@/lib/choices';
 import { QUOTE_CLASS } from '@/lib/quoteSegments';
@@ -15,6 +16,7 @@ const BUBBLE = [
   // Staged wins over hover and focus, and the ring takes the fill's foreground.
   'data-[selected]:border-solid data-[selected]:bg-primary data-[selected]:text-primary-foreground',
   'data-[selected]:hover:bg-primary data-[selected]:focus-visible:bg-primary data-[selected]:focus-visible:ring-primary-foreground',
+  // eslint-disable-next-line no-restricted-syntax -- a class name
   '[&[data-selected]_.dialogue-quote]:!text-inherit',
   'disabled:pointer-events-none disabled:opacity-50',
 ].join(' ');
@@ -66,9 +68,13 @@ export function ChatChoices({ choices, showContinue, disabled, isSelected, choic
   actions: BubbleAction[];
 }) {
   // A touch long press on a choice appends it, so that press never reaches the block's menu.
+  const { t } = useTranslation('play');
   const touchPress = useRef(false);
   const all = showContinue ? [...choices, CONTINUE_CHOICE] : choices;
-  const reveal: RowReveal = useRowReveal(all, choiceWordCount, stream);
+  // What each bubble shows; Continue stages its prompt copy and shows its catalog label.
+  const continueLabel = t(($) => $.play.choices.continueStory);
+  const shown = showContinue ? [...choices, continueLabel] : choices;
+  const reveal: RowReveal = useRowReveal(shown, choiceWordCount, stream);
   if (all.length === 0 && actions.length === 0) return null;
 
   return (
@@ -96,9 +102,9 @@ export function ChatChoices({ choices, showContinue, disabled, isSelected, choic
                 touchPress.current = false;
               }}
             >
-              {!reveal.streaming && choice === CONTINUE_CHOICE
-                ? choice
-                : <ChoiceText choice={choice} word={reveal.streaming ? (w) => reveal.word(index, w) : undefined} />}
+              {!reveal.streaming && index === choices.length
+                ? continueLabel
+                : <ChoiceText choice={shown[index]} word={reveal.streaming ? (w) => reveal.word(index, w) : undefined} />}
             </button>
           );
         })}

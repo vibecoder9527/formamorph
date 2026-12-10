@@ -24,7 +24,7 @@ const ph = (id: string, name: string, values: readonly string[], over: Partial<P
 /** A value that is exactly one chip of `id`: what nests one placeholder under another, or names a stat. */
 const chip = (id: string) => `{{ph:${id}:world:p-${id}}}`;
 
-const trait = (id: string, name: string): Trait => ({ id, name, statChanges: [] });
+const trait = (id: string, name: string): Trait => ({ id, name, modifiers: [] });
 
 const stat = (id: string, name: string): Stat =>
   ({ id, name, type: 'number', description: '', min: 0, max: 100, value: 50, regen: 0 } as Stat);
@@ -60,7 +60,7 @@ const world = {
     ],
   }] as Dictionary[],
   items: [{
-    id: 'lamp', name: 'Brass Lamp', placeholders: [ph('l-glow', 'Glow', ['dim'])], statEffects: [], traitEffects: [], equipRequires: [],
+    id: 'lamp', name: 'Brass Lamp', placeholders: [ph('l-glow', 'Glow', ['dim'])], modifiers: [], equipRequires: [],
   }] as Item[],
 };
 
@@ -75,6 +75,7 @@ function editorNames(): VariableTreeNames {
     locations: ['Dock', 'Old Mill'],
     items: [{ id: 'lamp', name: 'Brass Lamp' }],
     currencies: [{ id: 'coin', name: 'Coin' }],
+    effects: [{ id: 'poison', name: 'Poisoned' }],
     optionNames: ['Lanterns Lit'],
   };
 }
@@ -120,7 +121,7 @@ const asLevel = (entries: readonly { name: string }[]) => entries.map((entry) =>
 
 describe('the top level', () => {
   it('lists the sandbox’s globals in the order an author meets them, without console', () => {
-    expect(tree.map(labelOf)).toEqual(['This Stat', 'Stats', 'Traits', 'Entities', 'Persona', 'Placeholders', 'Dictionaries', 'Items', 'Currencies', 'World Options', 'Clock', 'Turn', 'Opening', 'Locations', 'Location', 'Memories', 'Music', 'Weather', 'notes', 'discover']);
+    expect(tree.map(labelOf)).toEqual(['This Stat', 'Stats', 'Traits', 'Entities', 'Persona', 'Placeholders', 'Dictionaries', 'Items', 'Currencies', 'Effects', 'World Options', 'Clock', 'Turn', 'Opening', 'Locations', 'Location', 'Memories', 'Music', 'Weather', 'notes', 'discover']);
   });
 
   it('keeps the in-group order of a stat’s fields', () => {
@@ -373,8 +374,8 @@ describe('verbs last in a group (R7)', () => {
     expect(misordered(toolTree)).toEqual([]);
   });
 
-  it('reads an entity’s fields, then move, follow, unfollow, meet, diary', () => {
-    expect(levelAt(tree, 'Entities', 'Mira').slice(-5)).toEqual(['move', 'follow', 'unfollow', 'meet', 'diary']);
+  it('reads an entity’s fields, then move, follow, unfollow, meet, diary, removeEffects', () => {
+    expect(levelAt(tree, 'Entities', 'Mira').slice(-6)).toEqual(['move', 'follow', 'unfollow', 'meet', 'diary', 'removeEffects']);
   });
 
   it('reads the memory entry’s thirteen fields, then pin, forget, edit, remove', () => {
@@ -499,7 +500,7 @@ describe('array elements', () => {
   // The fields only: the persona has no verbs and stands first where the player is.
   const presentFields = [
     'id', 'category', 'name', 'type', 'pronouns', 'inScene', 'met', 'location', 'following', 'waiting', 'kind', 'action', 'held', 'knownIn', 'knownInPlaces',
-    'description', 'summary', 'aliases', 'traits', 'placeholders', 'stats', 'items', 'body', 'image', 'sound', 'layers', 'instances',
+    'description', 'summary', 'aliases', 'traits', 'placeholders', 'stats', 'items', 'effects', 'body', 'image', 'sound', 'layers', 'instances',
   ];
 
   it('lists the memory element’s group, then the memories calls, with the verbs last', () => {
@@ -605,6 +606,7 @@ describe('every leaf against the sandbox', () => {
     places: { locations: [{ id: 'dock', name: 'Dock' }, { id: 'mill', name: 'Old Mill' }], location: { id: 'dock', name: 'Dock' } },
     items: [{ id: 'lamp', name: 'Brass Lamp', placeholders: placeholders.owners.get('lamp'), instances: [] }],
     currencies: [{ id: 'coin', name: 'Coin', kind: 'name' }],
+    effects: [{ id: 'poison', name: 'Poisoned', description: '', tags: [] }],
     // An Opening Mira owns, so `opening.owner` reaches her entry.
     opening: { id: 'o1', name: 'ambush', kind: 'action', self: false, time: null, weather: null, text: 'Arrows fly.', owner: { category: 'entity', id: 'mira' } },
   });

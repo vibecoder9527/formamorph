@@ -1,5 +1,6 @@
 import { forwardRef, useId, type ComponentPropsWithoutRef, type ElementRef } from 'react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useTranslation } from 'react-i18next';
+import { Select, SelectContent, SelectItem, SelectSizedValue, SelectTrigger } from '@/components/ui/select';
 import { Tip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { Hint } from '@/components/ui/typography';
@@ -21,13 +22,16 @@ export const ModeSelect = forwardRef<ElementRef<typeof SelectTrigger>, TriggerPr
   /** Text for the dot and its tooltip. Absent: no dot. */
   hiddenNotice?: { label: string; tip: string };
 }>(function ModeSelect({ mode, onModeChange, descriptions, hiddenNotice, className, 'aria-describedby': describedBy, ...rest }, ref) {
+  const { t } = useTranslation('shared');
   const dotId = useId();
   // The trigger's own aria-label overrides its content, so the dot's text reaches a screen reader as a description.
   const describedByIds = [describedBy, hiddenNotice && dotId].filter(Boolean).join(' ') || undefined;
+  const simple = t(($) => $.shared.modeSelect.simple);
+  const advanced = t(($) => $.shared.modeSelect.advanced);
   return (
     <Select value={mode} onValueChange={(v) => onModeChange(v as ModeSelectValue)}>
-      <SelectTrigger ref={ref} {...rest} aria-describedby={describedByIds} className={cn('relative w-[7.5rem] gap-2', className)}>
-        <SelectValue>{mode === 'advanced' ? 'Advanced' : 'Simple'}</SelectValue>
+      <SelectTrigger ref={ref} {...rest} aria-describedby={describedByIds} className={cn('relative w-auto min-w-[7.5rem] gap-2', className)}>
+        <SelectSizedValue labels={[simple, advanced]}>{mode === 'advanced' ? advanced : simple}</SelectSizedValue>
         {/* The tip wraps the dot, not the trigger: a Tip with no text drops its wrapper, so a trigger-wide
             tip would remount the trigger, and its focus with it, when the dot appears. */}
         {hiddenNotice && (
@@ -43,11 +47,11 @@ export const ModeSelect = forwardRef<ElementRef<typeof SelectTrigger>, TriggerPr
       </SelectTrigger>
       <SelectContent align="end">
         <SelectItem value="simple">
-          <span className="block">Simple</span>
+          <span className="block">{t(($) => $.shared.modeSelect.simple)}</span>
           <Hint as="span" className="block">{descriptions.simple}</Hint>
         </SelectItem>
         <SelectItem value="advanced">
-          <span className="block">Advanced</span>
+          <span className="block">{t(($) => $.shared.modeSelect.advanced)}</span>
           <Hint as="span" className="block">{descriptions.advanced}</Hint>
         </SelectItem>
       </SelectContent>

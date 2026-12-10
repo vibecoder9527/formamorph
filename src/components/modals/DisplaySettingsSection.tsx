@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ParagraphLimit } from '@/contexts/SettingsContext';
 import { THEME_COLORS, FONT_OPTIONS, NARRATION_FONT_OPTIONS, DEFAULT_NARRATION_SCALE, DEFAULT_NARRATION_LINE_HEIGHT, NARRATION_LAYOUTS, type ThemeColor, type FontChoice, type NarrationFont } from '@/contexts/settingsDefaults';
 import { ThemePreviewButton } from '@/components/ThemePreviewDialog';
@@ -6,14 +7,14 @@ import { RevealAnimationDemoButton } from '@/components/RevealAnimationDemo';
 import { FontTuneButton } from '@/components/FontTuneDialog';
 import { Row, CheckRow, Section, SubGroup, RecommendedMark, OptionSwitcher } from '@/components/SettingsRows';
 import { Meta } from '@/components/ui/typography';
-import { SETTINGS_BUTTONS, SETTINGS_CONFIRMS, SETTINGS_OPTIONS, type SettingOptionCopy } from '@/components/modals/settingsCopy';
+import { settingsButtons, settingsConfirms, settingsCopy, settingsOptions, type SettingOptionCopy } from '@/components/modals/settingsCopy';
 import { rowCopy, optionRowCopy } from '@/components/modals/settingsRowCopy';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { TokenAutocomplete } from '@/components/TokenAutocomplete';
 import { COMMON_LANGUAGES } from '@/lib/languages';
 import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
+import { Select, SelectTrigger, SelectSizedValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { ColorPicker } from '@/components/ui/color-picker';
 import { useRootSnapshot } from '@/lib/useRootSnapshot';
@@ -22,14 +23,40 @@ import { hslTripleToHex } from '@/lib/hslColor';
 import type { SettingsMode } from '@/lib/settingsMode';
 import type { DisplaySettingsSource } from './settingsSource';
 import { CharacterMentionsRows } from './CharacterMentionsRows';
+import { UiLanguageRow } from './UiLanguageRow';
 
 // These bindings narrow each option's `value` to the setting's union, so a drifted option fails to compile.
-const THEME_OPTIONS: readonly SettingOptionCopy<'light' | 'dark' | 'system'>[] = SETTINGS_OPTIONS.theme;
-const PARAGRAPH_LIMIT_OPTIONS: readonly SettingOptionCopy<ParagraphLimit>[] = SETTINGS_OPTIONS.paragraphLimit;
+const THEME_OPTIONS: readonly SettingOptionCopy<'light' | 'dark' | 'system'>[] = settingsOptions().theme;
+const PARAGRAPH_LIMIT_OPTIONS: readonly SettingOptionCopy<ParagraphLimit>[] = settingsOptions().paragraphLimit;
 
 /** The active theme's own dialogue color, before any custom override. */
 const readThemeDialogueHex = () =>
   hslTripleToHex(getComputedStyle(document.documentElement).getPropertyValue('--dialogue'));
+
+type FontOption = { value: string; label: string; stack: string; cyrillic: boolean };
+
+/** A font's name, with a mark when it has no Cyrillic. */
+function FontOptionLabel({ option }: { option: FontOption }) {
+  const { t } = useTranslation('shared');
+  return (
+    <>
+      {option.label}
+      {!option.cyrillic && <Meta className="ml-2">{t(($) => $.shared.settingsOptions.fontNoCyrillic)}</Meta>}
+    </>
+  );
+}
+
+/** One font picker row per option. */
+function FontOptionItems({ options }: { options: readonly FontOption[] }) {
+  return options.map((o) => (
+    <SelectItem key={o.value} value={o.value} style={{ fontFamily: o.stack || undefined }}>
+      <FontOptionLabel option={o} />
+    </SelectItem>
+  ));
+}
+
+/** What a font trigger may show, for its width. */
+const fontLabels = (options: readonly FontOption[]) => options.map((o) => <FontOptionLabel key={o.value} option={o} />);
 
 /** The custom quote color for the mode on screen. Memoized so the style read skips the owner's re-renders. */
 const QuoteColorField = memo(function QuoteColorField({ quoteColorMode, activeQuoteColor, setActiveQuoteColor }:
@@ -42,7 +69,7 @@ const QuoteColorField = memo(function QuoteColorField({ quoteColorMode, activeQu
         value={activeQuoteColor ?? themeDialogueHex}
         onChange={setActiveQuoteColor}
         onReset={() => setActiveQuoteColor(null)}
-        resetLabel={SETTINGS_BUTTONS.resetToTheme}
+        resetLabel={settingsButtons().resetToTheme}
       />
     </Row>
   );
@@ -50,6 +77,7 @@ const QuoteColorField = memo(function QuoteColorField({ quoteColorMode, activeQu
 
 /** The Settings Display tab body: how the app and the story look. */
 export function DisplaySettingsSection({ source, mode }: { source: DisplaySettingsSource; mode: SettingsMode }) {
+  const { t } = useTranslation('settings');
   const advanced = mode === 'advanced';
   const {
     theme, setTheme,
@@ -59,6 +87,7 @@ export function DisplaySettingsSection({ source, mode }: { source: DisplaySettin
     locationBackground, setLocationBackground,
     weatherBackground, setWeatherBackground,
     weatherForeground, setWeatherForeground,
+    seasonalScenes, setSeasonalScenes,
     backgroundOverlay, setBackgroundOverlay,
     imageGenDisabled,
     sceneImageAuto, setSceneImageAuto,
@@ -78,7 +107,8 @@ export function DisplaySettingsSection({ source, mode }: { source: DisplaySettin
   } = source;
   return (
     <div className="grid gap-6 py-4">
-      <Section title="Appearance">
+      <Section title={t(($) => $.settings.displaySettingsSection.appearanceTitle)}>
+      <UiLanguageRow />
       <Row top {...optionRowCopy('theme', THEME_OPTIONS.find((o) => o.value === theme))}>
         <div>
           <ToggleGroup
@@ -107,10 +137,10 @@ export function DisplaySettingsSection({ source, mode }: { source: DisplaySettin
         </div>
       </Row>
       <Row htmlFor="themeColor" {...rowCopy('themeColor')}>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Select value={themeColor} onValueChange={(v) => setThemeColor(v as ThemeColor)}>
-            <SelectTrigger id="themeColor" className="w-48">
-              <SelectValue />
+            <SelectTrigger id="themeColor" className="w-auto min-w-48">
+              <SelectSizedValue labels={THEME_COLORS.map((o) => o.label)} />
             </SelectTrigger>
             <SelectContent>
               {THEME_COLORS.map((o) => (
@@ -122,25 +152,27 @@ export function DisplaySettingsSection({ source, mode }: { source: DisplaySettin
         </div>
       </Row>
       <Row htmlFor="fontFamily" {...rowCopy('font')}>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Select value={fontFamily} onValueChange={(v) => setFontFamily(v as FontChoice)}>
-            <SelectTrigger id="fontFamily" className="w-48">
-              <SelectValue />
+            <SelectTrigger id="fontFamily" className="w-auto min-w-48">
+              <SelectSizedValue labels={fontLabels(FONT_OPTIONS)} />
             </SelectTrigger>
             <SelectContent>
-              {FONT_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value} style={{ fontFamily: o.stack || undefined }}>
-                  {o.label}
-                </SelectItem>
-              ))}
+              <FontOptionItems options={FONT_OPTIONS} />
             </SelectContent>
           </Select>
           <FontTuneButton font={fontFamily} source={source} />
         </div>
       </Row>
+      <CheckRow
+        htmlFor="seasonalScenes"
+        checked={seasonalScenes}
+        onChange={setSeasonalScenes}
+        {...rowCopy('seasonalScenes')}
+      />
       </Section>
 
-      <Section title="Scene">
+      <Section title={t(($) => $.settings.displaySettingsSection.sceneTitle)}>
       <CheckRow
         htmlFor="bgmEnabled"
         checked={bgmEnabled}
@@ -185,7 +217,7 @@ export function DisplaySettingsSection({ source, mode }: { source: DisplaySettin
       )}
       </Section>
 
-      <Section title="Weather">
+      <Section title={t(($) => $.settings.displaySettingsSection.weatherTitle)}>
       <CheckRow
         htmlFor="weatherBackground"
         checked={weatherBackground}
@@ -200,10 +232,10 @@ export function DisplaySettingsSection({ source, mode }: { source: DisplaySettin
       />
       </Section>
 
-      <Section title="Narration">
+      <Section title={t(($) => $.settings.displaySettingsSection.narrationTitle)}>
       <Row target={targetAttribute('settings.display', 'narration-layout')} {...rowCopy('narrationLayout')}>
         <OptionSwitcher
-          ariaLabel="Narration Layout"
+          ariaLabel={settingsCopy().narrationLayout.label}
           value={narrationLayout}
           onChange={setNarrationLayout}
           options={NARRATION_LAYOUTS}
@@ -219,7 +251,7 @@ export function DisplaySettingsSection({ source, mode }: { source: DisplaySettin
           values={language ? [language] : []}
           onChange={(vals) => setLanguage(vals[0] ?? '')}
           options={COMMON_LANGUAGES}
-          placeholder="Type a language or style"
+          placeholder={t(($) => $.settings.displaySettingsSection.languagePlaceholder)}
         />
       </Row>
       {advanced && (
@@ -272,19 +304,15 @@ export function DisplaySettingsSection({ source, mode }: { source: DisplaySettin
 
       {/* These rows sit with the rest of what the story looks like; the section keeps the word
           "Accessibility" so the term stays findable. */}
-      <Section title="Accessibility" hint="Applies to the story text only, not the rest of the app">
+      <Section title={t(($) => $.settings.displaySettingsSection.accessibilityTitle)} hint={t(($) => $.settings.displaySettingsSection.accessibilityHint)}>
       <Row htmlFor="narrationFont" target={targetAttribute('settings.display', 'narration-font')} {...rowCopy('narrationFont')}>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Select value={narrationFont} onValueChange={(v) => setNarrationFont(v as NarrationFont)}>
-            <SelectTrigger id="narrationFont" className="w-56">
-              <SelectValue />
+            <SelectTrigger id="narrationFont" className="w-auto min-w-56">
+              <SelectSizedValue labels={fontLabels(NARRATION_FONT_OPTIONS)} />
             </SelectTrigger>
             <SelectContent>
-              {NARRATION_FONT_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value} style={{ fontFamily: o.stack || undefined }}>
-                  {o.label}
-                </SelectItem>
-              ))}
+              <FontOptionItems options={NARRATION_FONT_OPTIONS} />
             </SelectContent>
           </Select>
           {/* `global` ⇒ this pane runs on the app font, so Customize tunes that same font. */}
@@ -325,7 +353,7 @@ export function DisplaySettingsSection({ source, mode }: { source: DisplaySettin
       <Row>
         <div>
           <ConfirmDialog
-            {...SETTINGS_CONFIRMS.resetSizeSpacing}
+            {...settingsConfirms().resetSizeSpacing}
             onConfirm={() => { setNarrationScale(DEFAULT_NARRATION_SCALE); setNarrationLineHeight(DEFAULT_NARRATION_LINE_HEIGHT); }}
           >
             <Button
@@ -333,7 +361,7 @@ export function DisplaySettingsSection({ source, mode }: { source: DisplaySettin
               size="sm"
               disabled={narrationScale === DEFAULT_NARRATION_SCALE && narrationLineHeight === DEFAULT_NARRATION_LINE_HEIGHT}
             >
-              {SETTINGS_BUTTONS.resetSizeSpacing}
+              {settingsButtons().resetSizeSpacing}
             </Button>
           </ConfirmDialog>
         </div>
@@ -360,7 +388,7 @@ export function DisplaySettingsSection({ source, mode }: { source: DisplaySettin
       {/* Both rows only decide whether a panel appears on screen — nothing about them changes what
           the AI produces, which is what keeps the Output tab honest. */}
       {advanced && (
-      <Section title="Inspection" hint="Shows the AI work you normally don't see">
+      <Section title={t(($) => $.settings.displaySettingsSection.inspectionTitle)} hint={t(($) => $.settings.displaySettingsSection.inspectionHint)}>
       <CheckRow
         htmlFor="showReasoning"
         checked={showReasoning}

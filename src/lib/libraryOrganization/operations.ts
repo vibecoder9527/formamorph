@@ -6,12 +6,14 @@ import {
   withPlacements,
 } from './placements';
 import {
-  NEW_GROUP_NAME,
+  newGroupName,
+  newGroupNameNumbered,
   type LibraryGroup,
   type LibraryTabOrganization,
   type LibraryTileSize,
   type PlacementMap,
 } from './types';
+import { i18n } from '@/i18n/instance';
 
 /** The same record without one key, for the many places a default is stored as no entry at all. */
 const dropKey = <T,>(record: Record<string, T>, key: string): Record<string, T> => {
@@ -44,8 +46,8 @@ export const isGroupId = (org: LibraryTabOrganization, id: string): boolean => i
 export const groupOf = (org: LibraryTabOrganization, itemId: string): LibraryGroup | undefined =>
   Object.values(org.groups).find((group) => group.members.includes(itemId));
 
-/** The error line for a Group name another Group already carries. */
-export const GROUP_NAME_TAKEN_MESSAGE = 'A group already has this name.';
+/** The error line for a Group name another Group already carries, in the current UI Language. */
+export const groupNameTakenMessage = (): string => i18n.t(($) => $.game.library.groupNameTaken);
 
 /** True when another folder already carries the name, compared trimmed and case-insensitive. */
 export const isGroupNameTaken = (groups: LibraryGroup[], name: string, exceptId?: string): boolean => {
@@ -56,7 +58,7 @@ export const isGroupNameTaken = (groups: LibraryGroup[], name: string, exceptId?
 /** The first free name in the series New Group, New Group 2, New Group 3. */
 const nextFreeGroupName = (org: LibraryTabOrganization): string => {
   for (let n = 1; ; n += 1) {
-    const candidate = n === 1 ? NEW_GROUP_NAME : `${NEW_GROUP_NAME} ${n}`;
+    const candidate = n === 1 ? newGroupName() : newGroupNameNumbered(n);
     if (!isGroupNameTaken(Object.values(org.groups), candidate)) return candidate;
   }
 };

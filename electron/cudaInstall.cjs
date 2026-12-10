@@ -4,14 +4,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
+const { shellT } = require('./shellLanguage.cjs');
 const { receivedBytes, removeSidecar, sidecarPathFor, DOWNLOAD_PAUSED } = require('./modelDownload.cjs');
 
 const FOLDER_PREFIX = 'llama-server-cuda-';
 const MARKER = 'cuda-install.json';
+// eslint-disable-next-line no-restricted-syntax -- a folder name
 const STAGING = 'staging';
 const CANCEL_RECORD = 'cuda-replace-canceled.json';
 const DISCARD_PREFIX = 'deleting-';
 const FAILURE_RECORD = 'cuda-failed.json';
+const UNPACK_PREFIX = 'unpack-';
 
 /** The cards' sorted distinct driver versions, or null when the facts query failed. */
 function driverVersions(cards) {
@@ -53,16 +56,18 @@ function readMarker(dir) {
 async function sha256Of(file) {
   const hash = crypto.createHash('sha256');
   for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
+  // eslint-disable-next-line i18next/no-literal-string -- a checksum format prefix
   return `sha256:${hash.digest('hex')}`;
 }
 
 // Windows' own bsdtar reads zip; relative names, since GNU tar reads "C:" in an absolute path as a host.
+// `-m` skips restoring times: some entries carry a 1970 time that FAT and exFAT refuse.
 const TAR = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe');
 function tarExtract(archive, destDir) {
   const cwd = path.dirname(archive);
   return new Promise((resolve, reject) => {
-    execFile(TAR, ['-xf', path.basename(archive), '-C', path.relative(cwd, destDir)], { cwd, windowsHide: true }, (err, _out, stderr) => {
-      if (err) reject(new Error(`Could not unpack ${path.basename(archive)}: ${stderr || err.message}`));
+    execFile(TAR, ['-xmf', path.basename(archive), '-C', path.relative(cwd, destDir)], { cwd, windowsHide: true }, (err, _out, stderr) => {
+      if (err) reject(new Error(shellT(($) => $.shell.cudaInstall.unpackFailed, { file: path.basename(archive), detail: stderr || err.message })));
       else resolve();
     });
   });
@@ -184,14 +189,18 @@ function createCudaInstall({
     const { nvidia, support, drivers = null } = await machine();
     const base = { nvidia, support, downloadBytes };
     if (job) {
+      // eslint-disable-next-line i18next/no-literal-string -- CUDA install state ids the page maps to its own text
       return { ...base, state: 'downloading', received: job.received, total: job.total, phase: job.phase, ...(job.replacing ? { replacing: true } : {}) };
     }
     const tag = installedTag();
+    // eslint-disable-next-line i18next/no-literal-string -- CUDA install state ids the page maps to its own text
     if (tag) return { ...base, state: 'installed', tag, ...(failedFor(drivers) ? { failedLastTime: true } : {}) };
+    // eslint-disable-next-line i18next/no-literal-string -- CUDA install state ids the page maps to its own text
     if (!support?.supported) return { ...base, state: 'unsupported', ...(staleTag() ? { hasFiles: true } : {}) };
     const partialBytes = sumOf(onDisk);
     const rest = { partialBytes, ...(lastError ? { error: lastError } : {}) };
     const stale = staleTag();
+    // eslint-disable-next-line i18next/no-literal-string -- CUDA install state ids the page maps to its own text
     return stale ? { ...base, state: 'stale', tag: stale, ...rest } : { ...base, state: 'not-installed', ...rest };
   }
 
@@ -234,15 +243,15 @@ function createCudaInstall({
 
     job.phase = 'unpack';
     await emit();
-    const unpack = path.join(staging, 'unpack');
-    fs.rmSync(unpack, { recursive: true, force: true });
+    // A fresh name each attempt: an earlier folder may still be open in Explorer, so its delete stays pending.
+    for (const n of fs.readdirSync(staging)) if (n.startsWith(UNPACK_PREFIX)) await tryRemove(path.join(staging, n));
+    const unpack = path.join(staging, `${UNPACK_PREFIX}${crypto.randomUUID()}`);
     fs.mkdirSync(unpack, { recursive: true });
     for (const a of assets) await extract(zipPath(a), unpack);
     fs.writeFileSync(path.join(unpack, MARKER), JSON.stringify({ tag: pin.tag, digests: assets.map((a) => a.digest) }));
-    const target = installDirFor(enginesDir, pin.tag);
-    fs.rmSync(target, { recursive: true, force: true });
-    fs.renameSync(unpack, target);
-    fs.rmSync(staging, { recursive: true, force: true });
+    await discard(enginesDir, path.basename(installDirFor(enginesDir, pin.tag)));
+    fs.renameSync(unpack, installDirFor(enginesDir, pin.tag));
+    await tryRemove(staging);
   }
 
   async function begin() {

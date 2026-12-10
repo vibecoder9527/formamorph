@@ -13,16 +13,16 @@ import { statCodeTurnOf, type FlatStatCodeTurn } from '@/test/statCodeTurnFixtur
 
 const stat = (over: Partial<PlayerStat>): PlayerStat => ({
   id: 'x', name: 'Stat', type: 'number', description: '', min: 0, max: 100, value: 50, regen: 0, descriptors: [],
-  baseMin: 0, baseMax: 100, baseRegen: 0, aiMaxDelta: 0, ...over,
+  baseMin: 0, baseMax: 100, baseRegen: 0, ...over,
 });
 
 const mood: TraitGroup = { id: 'mood', name: 'Mood', parentId: null };
 // The world trait is Always On and gated on a trait the player lacks; the gifted one is player-toggled in a group.
-const edge: Trait = { id: 'edge', name: 'Edge', statChanges: [] };
-const oath: Trait = { id: 'oath', name: 'Oath', mode: 'alwaysOn', requires: [{ all: [{ kind: 'trait', id: 'edge' }] }], statChanges: [] };
-const gifted: Trait = { id: 'gifted', name: 'Gifted', groupId: 'mood', playerToggle: true, statChanges: [] };
-const calm: Trait = { id: 'calm', name: 'Calm', statChanges: [] };
-const sworn: Trait = { id: 'sworn', name: 'Sworn', requires: [{ all: [{ kind: 'trait', id: 'calm' }] }], statChanges: [] };
+const edge: Trait = { id: 'edge', name: 'Edge', modifiers: [] };
+const oath: Trait = { id: 'oath', name: 'Oath', mode: 'alwaysOn', requires: [{ all: [{ kind: 'trait', id: 'edge' }] }], modifiers: [] };
+const gifted: Trait = { id: 'gifted', name: 'Gifted', groupId: 'mood', playerToggle: true, modifiers: [] };
+const calm: Trait = { id: 'calm', name: 'Calm', modifiers: [] };
+const sworn: Trait = { id: 'sworn', name: 'Sworn', requires: [{ all: [{ kind: 'trait', id: 'calm' }] }], modifiers: [] };
 const mira: Entity = { id: 'mira', name: 'Mira', persona: true, type: 'Knight', pronouns: 'she/her', traits: [calm] };
 const rook: Entity = { id: 'rook', name: 'Rook', traits: [calm, sworn].map((t) => ({ ...t, id: `rook-${t.id}`, requires: t.requires?.map((row) => ({ all: row.all.map((r) => ({ ...r, id: `rook-${r.id}` }) as TraitRequirement) })) })) };
 const pip: Entity = { id: 'pip', name: 'Pip' };

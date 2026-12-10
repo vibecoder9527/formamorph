@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Entity, Placeholder, Stat, Trait } from '@/types';
+import type { Entity, Placeholder, Stat, Trait, TraitRequirementRow } from '@/types';
 import type { CodeTemplate } from '@/lib/statCodeTemplates';
 import type { CodeEntityNames, CodeTraitPlace } from '@/lib/statCodeAnalysis';
 import type { CodeWorldLookup } from '@/lib/codeWorldLookup';
@@ -22,25 +22,28 @@ const stats = [
 const beast = { id: 'p1', name: 'Beast', values: [] } as unknown as Placeholder;
 const FURY = `${encodePlaceholderToken({ id: 'p1', mode: 'world', placementId: 'pl1' })} Fury`;
 const traits = [
-  { id: 't1', name: 'Brave', statChanges: [] },
-  { id: 't2', name: 'Night Owl', statChanges: [] },
-  { id: 't3', name: FURY, statChanges: [] },
+  { id: 't1', name: 'Brave', modifiers: [] },
+  { id: 't2', name: 'Night Owl', modifiers: [] },
+  { id: 't3', name: FURY, modifiers: [] },
 ] as Trait[];
 
-// Mira can be played and Ash cannot, so only Mira's trait is a persona trait. Ash owns a switched-off stat.
-const ashStock = { id: 'a1', name: 'Stock', type: 'number', value: 4, min: 0, max: 10, regen: 0, description: '', enabled: false } as Stat;
+// Mira can be played and Ash cannot, so only Mira's trait is a persona trait. Ash owns a stat whose Enabled gate never holds.
+const NEVER: TraitRequirementRow[] = [{ all: [{ kind: 'opening', openings: [] }] }];
+const ashStock = { id: 'a1', name: 'Stock', type: 'number', value: 4, min: 0, max: 10, regen: 0, description: '', enabledWhen: NEVER } as Stat;
 const entities = [
-  { id: 'e1', name: 'Mira', persona: true, traits: [{ id: 't4', name: 'Scarred', statChanges: [] }] },
-  { id: 'e2', name: 'Ash', traits: [{ id: 't5', name: 'Loyal', statChanges: [] }], stats: [ashStock] },
+  { id: 'e1', name: 'Mira', persona: true, traits: [{ id: 't4', name: 'Scarred', modifiers: [] }] },
+  { id: 'e2', name: 'Ash', traits: [{ id: 't5', name: 'Loyal', modifiers: [] }], stats: [ashStock] },
 ] as Entity[];
 
 /** The seed fields turn one adds to a stat with min 0, max 10 and no regen. */
-const BASES = { baseMin: 0, baseMax: 10, baseRegen: 0, aiMaxDelta: 0 };
+const BASES = { baseMin: 0, baseMax: 10, baseRegen: 0 };
 /** `stats` as turn one seeds them (Q3). */
 const SEEDED = [{ ...stats[0], starting: 7, ...BASES }, { ...stats[1], starting: 3, ...BASES }];
 
 /** The executor's `persona` when none plays. */
-const NO_PERSONA = { id: '', name: '', type: '', pronouns: '', inScene: false, met: false, traits: [] };
+// No Body world in this fixture, so each entry holds no Body and none is locked (Script Landing Q27).
+const NO_BODY = { id: null, locked: false };
+const NO_PERSONA = { id: '', name: '', type: '', pronouns: '', inScene: false, met: false, traits: [], body: NO_BODY };
 
 const updateStat = vi.fn();
 /** What a case adds to the mocked world, such as Blueprint stats. */
@@ -431,9 +434,9 @@ describe('what Test Code reports', () => {
     ]);
     // The world keeps its authored names, chip token and all: only the sandbox entries read the code name.
     expect(traits).toEqual([
-      { id: 't1', name: 'Brave', statChanges: [] },
-      { id: 't2', name: 'Night Owl', statChanges: [] },
-      { id: 't3', name: FURY, statChanges: [] },
+      { id: 't1', name: 'Brave', modifiers: [] },
+      { id: 't2', name: 'Night Owl', modifiers: [] },
+      { id: 't3', name: FURY, modifiers: [] },
     ]);
   });
 
@@ -476,7 +479,7 @@ describe('what Test Code reports', () => {
     // Turn one's cast entries, built by the opening fold as play builds them (Q3).
     const unheld = { enabled: false, acquired: false, available: true, group: '', mode: 'optional', playerToggle: false };
     // No authored text and no location, so each entity reads blank text and stands nowhere.
-    const unplaced = { description: '', summary: '', aliases: [], locationIds: [] };
+    const unplaced = { description: '', summary: '', aliases: [], locationIds: [], body: NO_BODY };
     expect(executeStatCode.mock.calls[0][3].entities).toEqual([
       { id: 'e1', name: 'Mira', type: '', pronouns: '', inScene: false, met: true, ...unplaced, traits: [{ id: 't4', name: 'Scarred', ...unheld }] },
       {

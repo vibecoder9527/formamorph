@@ -1,3 +1,4 @@
+import { fixedEnglish } from '@/lib/fixedEnglish';
 import type { AITurnResult, PlayerStat, TurnStatAsk } from '@/types';
 import type { StatPlacement } from './statContext';
 import { stripMarkdown } from './stripMarkdown';
@@ -5,7 +6,8 @@ import { statChipPartValues } from './chipValues/chipValues';
 import type { ChipScene } from './chipValues/chipScene';
 import { maxKeyOf, statKeys } from './statKeys';
 import type { ValueLookup } from './promptValues';
-import { applyAiMaxChanges, applyAiStatChanges, parseStatUpdates } from './statChanges';
+import { parseStatUpdates } from './statChanges';
+import { settleInstants, type EffectEvent } from './modifierSettle';
 import { randomUUID } from './uuid';
 import { scopeKey, type OwnerId } from './scope';
 import type { ResponseSchema, ResponseSchemaNode } from './aiRequest/responseSchema';
@@ -14,10 +16,10 @@ const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
 const symbolKey = (name: string) => nameKey(name).replace(/\p{Variation_Selector}|[^\p{L}\p{N}\p{M}]/gu, '');
 
 /** The heading every played entity's stats sit under, and their key in a schema reply. */
-export const PLAYER_STAT_HEADING = 'Player Character';
+export const PLAYER_STAT_HEADING = fixedEnglish('Player Character');
 
 /** The heading the global stats sit under, and their key in a schema reply. */
-export const GLOBAL_STATS_HEADING = 'Global Stats';
+export const GLOBAL_STATS_HEADING = fixedEnglish('Global Stats');
 
 export interface StatRequestTarget {
   id: string;
@@ -84,7 +86,7 @@ export interface StatResponse {
 /** Unique owner keys, in order, after the keys already `taken`: a plain name, or its first free numbered form. */
 function ownerKeys(names: readonly string[], taken: Set<string>): string[] {
   return names.map((name) => {
-    const base = stripMarkdown(name).trim() || 'Character';
+    const base = stripMarkdown(name).trim() || fixedEnglish('Character');
     let key = base;
     for (let n = 2; taken.has(key); n++) key = `${base} (${n})`;
     taken.add(key);
@@ -262,6 +264,7 @@ export function readStatResponse(raw: string, snapshot: StatRequestSnapshot): St
     const plain = stripMarkdown(line);
     const separator = plain.lastIndexOf(':');
     const name = plain.slice(0, separator).trim();
+    // eslint-disable-next-line i18next/no-literal-string -- a parse key, code
     const { values, maxes } = parseStatUpdates(`stat:${plain.slice(separator + 1)}`);
     if (separator < 0 || !name || (values.stat === undefined && maxes.stat === undefined)) {
       diagnostics.push({ name: line.trim(), reason: 'invalid' });
@@ -290,14 +293,26 @@ export function readStatResponse(raw: string, snapshot: StatRequestSnapshot): St
   return { requestId: snapshot.id, updates: [...updates.values()], diagnostics };
 }
 
-/** Apply `ownerId`'s updates to that owner's `stats`, caps before values, by identity, preserving authored
- *  text and enforcing the owner's live set. The response's own diagnostics come back with the owner's. */
+/** The deltas the AI may move `stat` by: a percentage stat's cap stays at 100, and each no-increase or no-decrease
+ *  flag refuses its direction. */
+function allowedAsk(stat: PlayerStat, update: Pick<ResolvedStatUpdate, 'value' | 'max'>): { max: number; value: number } {
+  const allowed = (delta: number, noUp: boolean | undefined, noDown: boolean | undefined) =>
+    ((delta > 0 && !noUp) || (delta < 0 && !noDown) ? delta : 0);
+  return {
+    max: stat.type === 'percentage' ? 0 : allowed(update.max, stat.noIncreaseMax, stat.noDecreaseMax),
+    value: allowed(update.value, stat.noIncrease, stat.noDecrease),
+  };
+}
+
+/** Apply `ownerId`'s updates to that owner's `stats` through the Modifier settle as one Instant write from the AI,
+ *  caps before values, by identity, preserving authored text and enforcing the owner's live set. The response's own
+ *  diagnostics come back with the owner's. */
 export function applyStatResponse(
   stats: PlayerStat[],
   response: StatResponse,
   enabledIds: ReadonlySet<string>,
   ownerId: OwnerId = null,
-): { stats: PlayerStat[]; diagnostics: StatUpdateDiagnostic[] } {
+): { stats: PlayerStat[]; diagnostics: StatUpdateDiagnostic[]; events: EffectEvent[] } {
   const owned = response.updates.filter((update) => update.ownerId === ownerId);
   const byId = new Map(owned.map((update) => [update.id, update]));
   const presentIds = new Set(stats.map((stat) => stat.id));
@@ -306,16 +321,17 @@ export function applyStatResponse(
     if (!presentIds.has(update.id)) diagnostics.push({ name: update.name, reason: 'missing' });
     else if (!enabledIds.has(update.id)) diagnostics.push({ name: update.name, reason: 'disabled' });
   }
-  return {
-    stats: stats.map((stat) => {
-      const update = byId.get(stat.id);
-      if (!update || !enabledIds.has(stat.id)) return stat;
-      const key = stat.name.toLowerCase();
-      const capped = applyAiMaxChanges([stat], { [key]: update.max });
-      return applyAiStatChanges(capped, { [key]: update.value })[0];
-    }),
-    diagnostics,
-  };
+  const maxes: Record<string, number> = {};
+  const values: Record<string, number> = {};
+  for (const stat of stats) {
+    const update = byId.get(stat.id);
+    if (!update || !enabledIds.has(stat.id)) continue;
+    const ask = allowedAsk(stat, update);
+    if (ask.max) maxes[stat.id] = ask.max;
+    if (ask.value) values[stat.id] = ask.value;
+  }
+  const settled = settleInstants(stats, [{ source: { kind: 'ai' }, maxes, values }], scopeKey(ownerId));
+  return { stats: settled.stats, diagnostics, events: settled.events };
 }
 
 /** The asks a turn record saves (Q28), by owner and stat id; undefined with none. */

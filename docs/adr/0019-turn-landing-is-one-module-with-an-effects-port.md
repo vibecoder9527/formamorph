@@ -1,6 +1,8 @@
 # ADR-0019 — The Turn Landing is one module with an effects port
 
-**Status:** Accepted · **Date:** 2026-11-18
+**Date:** 2026-11-18
+
+**Amended 2026-12-05:** The script half moved to its own module, and the Turn Landing calls it directly. See [ADR-0020](0020-script-landing-is-one-module-with-an-effects-port.md).
 
 ## Context
 

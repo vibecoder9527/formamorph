@@ -5,7 +5,7 @@
   python testing/coref/train.py --arch fcoref --run smoke --smoke      # CPU check on a corpus slice
 
 Stops cleanly on Ctrl+C or when <runs>/STOP exists (exit 3, state saved); saves every SAVE_MINUTES (10).
-The best checkpoint on the LitBank dev split lands in <runs>/<run>/model; best_f1.json marks the run finished.
+The best checkpoint on narration dev lands in <runs>/<run>/model; best_f1.json marks the run finished.
 """
 import argparse
 import json
@@ -138,14 +138,18 @@ def main():
         torch.set_num_threads(4)
         train_file, dev_file = smoke_corpus(out + '.smoke-data')
     else:
-        kit.gpu_guard()
-        train_file, dev_file = (os.path.join(kit.CORPUS, f) for f in ('train.jsonlines', 'litbank.dev.jsonlines'))
+        kit.gpu_guard(a.arch, a.max_tokens)
+        train_file, dev_file = (os.path.join(kit.CORPUS, f) for f in ('train.jsonlines', 'narration.dev.jsonlines'))
         for f in (train_file, dev_file):
             if not os.path.exists(f):
-                sys.exit(f'{f} is missing. Build the corpus first: python testing/coref/corpus.py')
+                sys.exit(f'{f} is missing. Build the corpus with a narration-dev file: python testing/coref/corpus.py')
     sys.path.insert(0, kit.VENDOR)
     argv = vendor_args(a, out, train_file, dev_file)
     (train_lingmess if a.arch == 'lingmess' else train_fcoref)(argv)
+    if not a.smoke:
+        import torch
+        # PyTorch's own peak; the CUDA context adds a few hundred MiB on top.
+        print(f'Peak GPU memory reserved by PyTorch: {torch.cuda.max_memory_reserved() >> 20} MiB', flush=True)
 
 
 if __name__ == '__main__':

@@ -12,7 +12,7 @@ A script can use only these objects. In the table, a word in angle brackets is a
 | --- | --- | --- | --- |
 | `self` | `id`, `category`, `name`, `type`, `description`, `enabled`, `min`, `max`, `value`, `regen`, `hidden`, `descriptor`, `previous`, `delta` | `self.value` | `self.value = <n>` |
 | `stats` | `id`, `category`, `name`, `type`, `description`, `enabled`, `min`, `max`, `value`, `regen`, `hidden`, `descriptor`, `previous`, `delta` | `stats.<Stat>.value` | `stats.<Stat>.value = <n>` |
-| `owner` | `id`, `category`, `name`, `type`, `pronouns`, `inScene`, `met`, `location`, `following`, `waiting`, `kind`, `action`, `held`, `knownIn`, `knownInPlaces`, `description`, `summary`, `aliases`, `traits`, `placeholders`, `stats`, `items`, `body`, `image`, `sound`, `layers`, `instances`, `move()`, `follow()`, `unfollow()`, `meet()`, `diary()` | `owner.stats.<Stat>.value` | `owner.stats.<Stat>.value = <n>` |
+| `owner` | `id`, `category`, `name`, `type`, `pronouns`, `inScene`, `met`, `location`, `following`, `waiting`, `kind`, `action`, `held`, `knownIn`, `knownInPlaces`, `description`, `summary`, `aliases`, `traits`, `placeholders`, `stats`, `items`, `effects`, `removeEffects()`, `body`, `image`, `sound`, `layers`, `instances`, `move()`, `follow()`, `unfollow()`, `meet()`, `diary()` | `owner.stats.<Stat>.value` | `owner.stats.<Stat>.value = <n>` |
 | `clock` | `day`, `daypart`, `hour`, `minute`, `deltaHours`, `elapsedHours`, `previous`, `advance()` | `clock.day` | `clock.advance(<n>)` |
 | `turn` | `action`, `number`, `narration`, `choices` | `turn.number` | `turn.choices = [<text>]`, After the AI only |
 | `opening` | `category`, `id`, `name`, `owner`, `kind`, `self`, `time`, `weather`, `text` | `opening.name` | Read-only |
@@ -22,12 +22,13 @@ A script can use only these objects. In the table, a word in angle brackets is a
 | `memories` | `id`, `category`, `turn`, `timestamp`, `day`, `daypart`, `text`, `name`, `custom`, `kept`, `inContext`, `pinned`, `forgotten`, `append()`, `pin()`, `forget()`, `edit()`, `remove()` | `memories.length` | `memories.pin(<text>)` |
 | `notes` | — | `notes` | Read-only |
 | `traits` | `enabled`, `acquired`, `id`, `category`, `name`, `mode`, `available`, `group`, `playerToggle` | `traits.<Trait>.enabled` | `traits.<Trait>.enabled = true` |
-| `persona` | `id`, `category`, `name`, `type`, `pronouns`, `inScene`, `met`, `location`, `following`, `waiting`, `kind`, `action`, `held`, `knownIn`, `knownInPlaces`, `description`, `summary`, `aliases`, `traits`, `placeholders`, `stats`, `items`, `body`, `image`, `sound`, `layers`, `instances` | `persona.traits.<Trait>.enabled` | `persona.traits.<Trait>.enabled = true` |
-| `entities` | `id`, `category`, `name`, `type`, `pronouns`, `inScene`, `met`, `location`, `following`, `waiting`, `kind`, `action`, `held`, `knownIn`, `knownInPlaces`, `description`, `summary`, `aliases`, `traits`, `placeholders`, `stats`, `items`, `body`, `image`, `sound`, `layers`, `instances`, `move()`, `follow()`, `unfollow()`, `meet()`, `diary()` | `entities.<Entity>.stats.<Stat>.value` | `entities.<Entity>.traits.<Trait>.enabled = true` |
+| `persona` | `id`, `category`, `name`, `type`, `pronouns`, `inScene`, `met`, `location`, `following`, `waiting`, `kind`, `action`, `held`, `knownIn`, `knownInPlaces`, `description`, `summary`, `aliases`, `traits`, `placeholders`, `stats`, `items`, `effects`, `removeEffects()`, `body`, `image`, `sound`, `layers`, `instances` | `persona.traits.<Trait>.enabled` | `persona.traits.<Trait>.enabled = true` |
+| `entities` | `id`, `category`, `name`, `type`, `pronouns`, `inScene`, `met`, `location`, `following`, `waiting`, `kind`, `action`, `held`, `knownIn`, `knownInPlaces`, `description`, `summary`, `aliases`, `traits`, `placeholders`, `stats`, `items`, `effects`, `removeEffects()`, `body`, `image`, `sound`, `layers`, `instances`, `move()`, `follow()`, `unfollow()`, `meet()`, `diary()` | `entities.<Entity>.stats.<Stat>.value` | `entities.<Entity>.traits.<Trait>.enabled = true` |
 | `placeholders` | `id`, `name`, `value`, `values`, `text`, `roll()`, `pin()`, `unpin()` | `placeholders.<Placeholder>.text` | `placeholders.<Placeholder>.pin(<text>)` |
 | `dictionaries` | `id`, `category`, `name`, `enabled`, `entries`, `placeholders` | `dictionaries.<Dictionary>.enabled` | `dictionaries.<Dictionary>.enabled = true` |
 | `items` | `id`, `category`, `name`, `unidentifiedName`, `unidentifiedDescription`, `placeholders`, `instances`, `give()` | `items.<Item>.instances.length` | `items.<Item>.give(persona)` |
 | `currencies` | `id`, `category`, `name`, `kind`, `balance()`, `pay()` | `currencies.<Currency>.balance(persona)` | `currencies.<Currency>.pay(persona, null, <n>)` |
+| `effects` | `id`, `category`, `name`, `description`, `tags`, `apply()`, `remove()` | `effects.<Effect>.tags` | `effects.<Effect>.apply(persona)` |
 | `options` | — | `options.<Option>` | `options.<Option> = true` |
 | `world` | `music`, `weather` | `world.music`, `world.weather` | `world.music = "<Sound>"`, `world.weather = "<Kind>"` |
 | `console` | `log()` | — | `console.log(<text>)` |
@@ -280,6 +281,7 @@ Every stat entry on every path takes writes to the same five fields as `self`: `
 | Rule | What it means |
 | --- | --- |
 | Scripts tab order | Writes apply in the order of the **Scripts** tab, and a later write to a field overwrites an earlier one. A Blueprint script's row runs for all its owners, one after another. A library entity's scripts run after every row, in the order the player picked them |
+| Item script order | An item's scripts at one timing run in the order the **Items** view of the **Scripts** tab lists them. To change the order, drag a row within its item. With no **order** set, they run in the order the item lists them |
 | Stat order inside one owner | With no **order** set, one owner's stats run in the order of that owner's stat list. A write through `self` and a write through any other path count the same. The target's own box is one of the writers |
 | Each script reads the one before it | If Health is lower in the list than a hub, Health's own script reads the hub's write on the same turn, in `value` and `delta.actual`. If Health is higher, its script reads the write on the next turn |
 | Blueprint stats | A Blueprint stat's code runs once for each owner. In it, `owner` is the entity the run is for, and `owner.stats.Mana.value` sets that owner's own copy of Mana. A write through `stats` sets the global stat |
@@ -293,7 +295,7 @@ A stat that a hub set shows the change on its bar, as with any code change. The 
 **Test Code** lists each write to another stat, such as `stats.Health.value = 30`. It applies none of them to your world.
 
 - A write to an entity's stat shows with the owner, the stat, the field and the number.
-- Every target stat starts at its starting value.
+- Every target stat starts at its starting value. In an After the AI box, one hour of its regen applies first, as in play.
 - In a Blueprint stat's box, `owner.stats` holds only the stats of that Blueprint's group.
 
 #### Two Scripts, One Field
@@ -576,6 +578,7 @@ When the player plays no entity, `persona` is an empty entry:
 | `placeholders` | The placeholders the entity owns. See [Owned Placeholders](#owned-placeholders) |
 | `stats` | The entity's own stats by name. Entries take writes |
 | `items` | The Item Instances the entity owns. See [Items](#items). Read-only |
+| `effects` | The Effects the entity has, soonest end first. See [Effects](#effects). Read-only |
 | `body` | The entity's Body in force, or `null`. Assign a Body name to set its base Body. See [Bodies](#bodies) |
 | `image` | The name of the Media List image the entity shows first, or `null`. Assign an image's name to show it. See [Media](#media) |
 | `sound` | The name of the Media List sound the entity plays, or `null`. Assign a sound's name to play it. See [Media](#media) |
@@ -586,6 +589,7 @@ When the player plays no entity, `persona` is an empty entry:
 | `unfollow()` | Stops a Unique entity following or waiting, so it goes back to its usual places. Ignored on a Generic entity |
 | `meet()` | The player meets the entity. See [Meeting Entities](#meeting-entities) |
 | `diary(line)` | Adds a line to the entity's diary. See [Diary](#diary) |
+| `removeEffects(tag)` | Ends every Effect with that tag on the entity. See [Effects](#effects) |
 
 Each entry in an entity's `stats` has the [same members as a `stats` entry](#stat-properties), `previous` and `delta` included.
 
@@ -687,13 +691,13 @@ Each timing reads `location`, `following`, `waiting`, `action`, `held` and `pres
 | 🌅 **At Game Start** and **Before the AI** | As the turn began, before the player moves |
 | ✍️ **During AI Output**, and a Tool's script during the turn | After the player's move, once it is known: followers beside the player, the entities told to wait left behind. An entity the narration calls over is still where it was |
 | ✅ **After the AI**, and an item script that the turn's item changes fire | After the player's move and the followers, with each entity the narration calls over at the player's location |
-| 🎲 A re-roll of the turn's stats | Where they are now, after the turn ended |
+| 🎲 A re-roll of the turn's stats or choices | Where that timing's scripts read them during the turn |
 | ⏸️ Between turns | Where they are now |
 
 - **A move the narration describes is known only when the narration ends.** Until then, scripts read the entities as the turn began.
 - **After the AI scripts read the end of the turn.** Each entity is where its routine puts it when the turn ends, and `action` and `held` read that same time.
 - **A turn that begins with no current location is the exception.** After the AI scripts then read the entities, with their `action` and `held`, as the turn began.
-- **After the AI scripts' own writes come later.** Their entity writes, and a `clock.advance` they call, apply once the turn's item scripts run. A re-roll reads the result.
+- **After the AI scripts' own writes come later.** Their entity writes, and a `clock.advance` they call, apply once the turn's item scripts run. A re-roll reads the entities from before those writes, as the turn did.
 
 Which scripts read an entity write before the turn ends:
 
@@ -703,7 +707,7 @@ Which scripts read an entity write before the turn ends:
 | 🌅 **Before the AI** | The next Before the AI scripts and the After the AI scripts read it. The script that wrote it, During AI Output and a Tool's script don't. |
 | ✅ **After the AI** | The next After the AI scripts read it. |
 
-**Test Code** lists every authored entity except persona-only ones. No trait is chosen, and each stat is at its starting value. A switch or a stat write that it makes is reported and never applied.
+**Test Code** lists every authored entity except persona-only ones. No trait is chosen, and each stat is at its starting value, after one hour of regen in an After the AI box. A switch or a stat write that it makes is reported and never applied.
 
 ### Dictionaries
 <!-- keywords: book variables, disabled book, lore owned values, unlock a book, switch a book on, switch a book off, hidden book -->
@@ -879,6 +883,41 @@ if (!toll.paid) player.toast("You can't pay the toll.");
 - **An unknown Currency or party stops the script with an error.**
 - **A user Tool reads `balance` and can't pay.** Calling `pay` stops the Tool with an error.
 - **Test Code and the Test Bench apply nothing.** **Test Code** lists each `pay` with its result. With no persona in play, `persona` holds only what the world places on the player, and a Global Stat. A payment it can't afford is refused. To test with a persona's own money, select a persona in the Test Bench.
+
+### Effects
+<!-- keywords: effects, effect, apply, remove, removeEffects, tag, tags, poison, curse, blessing, buff, condition, cure, cleanse, hours left, copies, power, source, from, instant -->
+
+`effects` holds every Effect of the world by code name. Each entry has `id`, `category`, `name`, `description`, `tags` and two calls. The **Effects** tab under **Combat** sets them up.
+
+| Call | What it does |
+| --- | --- |
+| `effects.<Effect>.apply(to, hours)` | Gives the Effect to an entity or the persona. Without `hours` it lasts its own duration. Pass a number of hours, `"instant"` or `"permanent"` |
+| `effects.<Effect>.apply(to, { hours, power, from })` | The same, with a power and a source. Each field is optional. `power` is a number above 0, 1 by default. `from` is the entity or persona that applies it; without it, the world does |
+| `effects.<Effect>.remove(from)` | Ends the Effect on an entity or the persona |
+| `<holder>.removeEffects(tag)` | Ends every Effect with that tag on the entity or the persona |
+
+`to` and `from` are an entity or the persona, as an entry or by name. Each entity entry and `persona` has `effects`: the Effects it has, soonest end first. Each one has `name`, `tags`, `hoursLeft` and `copies`. `hoursLeft` is `null` for a Permanent Effect.
+
+```javascript
+// The spring washes every poison away.
+persona.removeEffects("poison");
+// The trap poisons whoever walks in, for 2 hours.
+effects.Poisoned.apply(entities.Guard, 2);
+// The viper's bite is twice as strong, and counts as the viper's.
+effects.Poisoned.apply(persona, { hours: 1, power: 2, from: entities.Viper });
+```
+
+- **A call lands when the script ends.** The change goes through the same rules as an item's: a second **apply** follows the Effect's **When Applied Again** setting, and each change undoes itself when the Effect ends.
+- **`power` multiplies every stat row.** Trait rows ignore it. Under **Refresh** and **Extend**, a lower power than the held Effect's is refused; an equal or higher one takes over its power and time.
+- **`from` matters under Separate by Source.** Each source keeps its own copies. A call without `from` counts as the world.
+- **`"instant"` acts once and keeps no Effect.** Nothing gives it back.
+- **`effects` on a holder reads the start of the script.** A call in the same script doesn't change it.
+- **A tag matches in any letter case.** `"Poison"` and `"poison"` are one tag.
+- **Scripts see every Effect, hidden ones included.**
+- **An unknown Effect or holder stops the script with an error.**
+- **A user Tool reads `effects` and can't call them.**
+- **Test Code applies nothing.** It lists each call with its holder.
+- **Each entity runs its Effects' Each Turn scripts in the order of the Scripts tab's Each Turn view.** All copies of a dragged Effect run together. Effects no one has dragged run after the dragged ones, in the order the entity got them.
 
 ### World Options
 <!-- keywords: options, world options, setting, switch, flag, choice, on or off, setup, unlock, open a door, hidden flag -->
@@ -1236,6 +1275,7 @@ A bound that a stat writes applies at the written number, after that script's tr
 - **A switch applies to the scripts below it.** A script that an earlier script switched off is skipped. A script that an earlier script switched on runs if it is lower in the list.
 - **`previous` holds the start value.** In After the AI, it is the value at the start of the turn. In every other timing, it is the value when the timing began. `value` and `delta.actual` include earlier scripts' writes. `delta.ai` and `delta.regen` keep their meaning.
 - **During AI Output scripts read each other's writes on each sentence.** The writes still land with After the AI, and a stopped turn applies none.
+- **A stat re-roll applies the During AI Output writes again.** The save keeps the changes that the scripts and Tools made to stats, traits, placeholders, items, Effects and Bodies. The re-roll applies those changes before After the AI and doesn't run those scripts. A change that switches a trait or moves an item still runs the scripts for that event.
 - **A World Tool's writes come first.** On a re-roll, its saved writes apply before the list, and every script reads them.
 - **During AI Output scripts read an On Call Tool's writes.** When the AI calls a Tool during the reply, the Tool's writes apply at once, and scripts on later sentences read them. Item scripts and Currency payments read them too.
 - **A switch runs its When a Trait Switches scripts at once.** They run before the next script in the list, and the next script reads their result. A World Tool's switch does the same. Two scripts that switch one trait on and then off run these scripts twice, in that order.
@@ -1322,7 +1362,7 @@ An After the AI script can change the choices the player sees. Edit `turn.choice
 - **It is read-only at other timings.** Before the AI, At Game Start, During AI Output, When a Trait Switches, Tools and runs between turns read the list. A change there is ignored and reported. With the player's choices off, a change is ignored too.
 - **A stats re-roll starts again.** It runs the scripts on the AI's own choices. Edits never add up. The save keeps both lists.
 - **Regenerate Choices runs the scripts again.** They read the new list and the AI's stat changes for the turn. Only their choice edits apply. The new list shows once they finish.
-- **Regenerate Choices reads items as the turn did.** The scripts read the items from Before the AI, On Call Tools and the story's item changes. They don't read an item that a During AI Output script wrote.
+- **Regenerate Choices reads items as the turn did.** The scripts read the items from Before the AI, On Call Tools, During AI Output and the story's item changes. The save keeps the During AI Output changes, so those scripts don't run again.
 - **A `player` call shows nothing on that run.** `tell`, `toast` and `show` show nothing, `confirm` answers `false`, `ask` answers `null` (`[]` with `multiple`), and `input` answers `""`. The script runs on.
 
 ```js
@@ -1394,7 +1434,7 @@ const exit = location.exits[Math.floor(Math.random() * location.exits.length)];
 if (exit) location.move(exit.name);
 ```
 
-`location.move` moves the player into a [locked](World-Editor-Locations#unlocked) location too. To open a locked location to the player, set the [World Option](#world-options) its **Unlocked** rows read.
+`location.move` moves the player into a [locked](World-Editor-Locations#unlocked) location too. To open a locked location to the player, set the [World Option](#world-options) its **Unlocked** requirements read.
 
 `location` and its `exits` keep reading the location where the script started, even after `location.move` in the same script. The scripts below it read the new location, with its `present` and `exits`.
 
@@ -1541,7 +1581,13 @@ if (traits.Betrayed.enabled) entities.Mira.diary("I trusted them, and they sold 
 
 A script's move, advance or discovery wins over the AI's answer for the same turn. Memory and diary lines are the exception. They join the AI's summary and diary entries. With no script write, the AI's answer applies.
 
-Like every script write, each one belongs to its turn. A regenerate or a stopped turn discards it. A stat re-roll keeps the turn's location, time, scene entities, memories and diary lines.
+Like every script write, each one belongs to its turn. A regenerate or a stopped turn discards it.
+
+A stat re-roll treats them in three ways:
+
+- **Kept:** the turn's location, time and scene entities.
+- **Made again from the new stats:** memories, named memories, appended lines, diary lines and `meet()` calls. A `pin()`, `forget()`, `edit()` or `remove()` on an unnamed memory is undone first.
+- **Left alone:** a memory that the player edited or deleted.
 
 ### Examples
 <!-- keywords: sample scripts, cookbook, survival needs, decay over time, combat math, rng, randomness same number, soft cap, copy paste ideas -->

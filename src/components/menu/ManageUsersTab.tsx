@@ -1,7 +1,8 @@
 import { Fragment, useState, useEffect, useRef } from "react";
 import { toast } from "react-toastify";
 import { toastError } from "@/lib/linkToast";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, History, ImageOff, Link2, Mail, MailCheck, RotateCcw, ShieldCheck } from "lucide-react";
+import { formatServerDateTime } from "@/lib/serverDate";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, History, ImageOff, Link2, Mail, MailCheck, RotateCcw, ShieldCheck, ShieldOff } from "lucide-react";
 import { SearchField } from "@/components/ui/search-field";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,11 +14,13 @@ import { StatusPill } from "@/components/StatusPill";
 import { ASSIGNABLE_ROLES, ROLE_LABELS, canModerate, isAdmin, isStaff, roleOf, type Role } from "@/lib/roles";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LinkedAccountsPanel } from "@/components/menu/LinkedAccountsPanel";
+import { PauseAddressesDialog } from "@/components/menu/PauseAddressesDialog";
+import { PausedNetworksDialog } from "@/components/menu/PausedNetworksDialog";
 import { MessageComposerDialog, type ComposerTarget } from "@/components/menu/MessageComposerDialog";
 import { SentMessagesDialog } from "@/components/menu/SentMessagesDialog";
 import { MailHistoryDialog } from "@/components/menu/MailHistoryDialog";
 import PolicyService from "@/services/PolicyService";
-import WorldStorageService from "@/services/WorldStorageService";
+import { API_BASE_URL } from "@/lib/apiBase";
 import AuthService from "@/services/AuthService";
 import { responseError } from "@/services/responseError";
 import MessageService from "@/services/MessageService";
@@ -26,11 +29,12 @@ import ReviewService from "@/services/ReviewService";
 import { useListingReviewMeta } from "@/lib/useListingReviewMeta";
 import { useUserProfile } from "@/contexts/userProfileStore";
 import { type WorldRecord } from "@/components/WorldDetails";
-import type { AdminUser, LinkedAccount, SentMessage } from "@/types";
+import type { AddressPause, AdminUser, LinkedAccount, SentMessage } from "@/types";
 import { Tip } from "@/components/ui/tooltip";
 import { useMountedRef } from "@/lib/useMountedRef";
 import { SuspendDialog } from "@/components/menu/SuspendDialog";
 import { suspensionEndLabel, suspensionTemplate } from "@/lib/suspension";
+import { languageEnglishName } from "@/i18n/languageSummary";
 
 /** Prefill offered after clearing somebody's picture, so they learn why rather than just finding it gone. */
 const AVATAR_REMOVAL_TEMPLATE = {
@@ -53,6 +57,13 @@ const answerOf = (value: unknown): PolicyAnswer =>
 
 const termsResponseOf = (user: WorldRecord) => answerOf(user.termsResponse);
 const privacyResponseOf = (user: WorldRecord) => answerOf(user.privacyResponse);
+
+/** An account's language as staff read it, "Russian (ru)"; the raw tag when English has no name, a dash when none is stored. */
+const languageLabel = (value: unknown): string => {
+  if (typeof value !== 'string' || value === '') return '—';
+  const name = languageEnglishName(value);
+  return name ? `${name} (${value})` : value;
+};
 
 /** Sortable columns, in table order. Actions holds controls rather than data, so it isn't one. */
 const SORT_COLUMNS = [
@@ -123,6 +134,10 @@ export function ManageUsersTab({ active }: ManageUsersTabProps) {
   // The last answer per row, so a count survives collapsing. Every open still asks the server again —
   // the log is meant to hold one entry per look, not one per account.
   const [linkedFor, setLinkedFor] = useState<Map<string, LinkedAccount[]>>(new Map());
+  // Set to the user whose addresses the pause dialog is about to pause.
+  const [pendingPause, setPendingPause] = useState<WorldRecord | null>(null);
+  const [pauseBusy, setPauseBusy] = useState(false);
+  const [showPausedNetworks, setShowPausedNetworks] = useState(false);
 
   // The app's one profile dialog, so a staff member sees an account exactly as the room does.
   const { openProfile } = useUserProfile();
@@ -204,7 +219,7 @@ export function ManageUsersTab({ active }: ManageUsersTabProps) {
         query.set('sort', sort);
         query.set('order', sortOrder);
       }
-      const response = await fetch(`${WorldStorageService.API_URL}/users?${query}`, {
+      const response = await fetch(`${API_BASE_URL}/users?${query}`, {
         headers: {
           'Authorization': `Bearer ${AuthService.token}`
         }
@@ -251,7 +266,7 @@ export function ManageUsersTab({ active }: ManageUsersTabProps) {
   ): Promise<boolean> => {
     try {
       // Call API to update user status - use the same endpoint for both actions
-      const endpoint = `${WorldStorageService.API_URL}/users/${userId}/status`;
+      const endpoint = `${API_BASE_URL}/users/${userId}/status`;
 
       const response = await fetch(endpoint, {
         method: 'PUT',
@@ -351,7 +366,7 @@ export function ManageUsersTab({ active }: ManageUsersTabProps) {
     if (accountType === previous) return;
 
     try {
-      const response = await fetch(`${WorldStorageService.API_URL}/users/${userIdOf(user)}/status`, {
+      const response = await fetch(`${API_BASE_URL}/users/${userIdOf(user)}/status`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -439,6 +454,50 @@ export function ManageUsersTab({ active }: ManageUsersTabProps) {
     }
   };
 
+  /** The row's active address pause, as the user list carries it. */
+  const pauseOf = (user: WorldRecord): AddressPause =>
+    (user.addressPause as AddressPause | undefined) ?? { count: 0, expiresAt: null };
+
+  /** Put the server's answer on one row. */
+  const setRowPause = (userId: string, pause: AddressPause) =>
+    setUsers((prev) => prev.map((row) => (userIdOf(row) === userId ? { ...row, addressPause: pause } : row)));
+
+  /** Pause the dialog's user's recent addresses, closing the dialog once the server accepts. */
+  const confirmPause = async (days: number) => {
+    if (!pendingPause) return;
+    const userId = userIdOf(pendingPause);
+
+    setPauseBusy(true);
+    try {
+      const pause = await UserService.pauseAddresses(userId, days);
+      if (!mountedRef.current) return;
+      setRowPause(userId, pause);
+      toast.success(`Paused ${usernameOf(pendingPause)}’s addresses for ${days} days`);
+      setPendingPause(null);
+    } catch (error) {
+      toastError(error, 'Failed to pause their addresses');
+    } finally {
+      if (mountedRef.current) setPauseBusy(false);
+    }
+  };
+
+  /** End one user's address pause now. */
+  const endPause = async (user: WorldRecord) => {
+    const userId = userIdOf(user);
+
+    setPauseBusy(true);
+    try {
+      const pause = await UserService.endAddressPause(userId);
+      if (!mountedRef.current) return;
+      setRowPause(userId, pause);
+      toast.success(`Ended the pause on ${usernameOf(user)}’s addresses`);
+    } catch (error) {
+      toastError(error, 'Failed to end the address pause');
+    } finally {
+      if (mountedRef.current) setPauseBusy(false);
+    }
+  };
+
   /** Bring one linked account up in the table, which is where the moderation controls are. */
   const findAccount = (username: string) => {
     setOpenLinked(null);
@@ -493,6 +552,12 @@ export function ManageUsersTab({ active }: ManageUsersTabProps) {
               <History className="mr-2 h-4 w-4" /> All Messages ({directTotal})
             </Button>
 
+            {viewerIsStaff && (
+              <Button variant="outline" size="sm" onClick={() => setShowPausedNetworks(true)}>
+                <ShieldOff className="mr-2 h-4 w-4" /> Paused Networks
+              </Button>
+            )}
+
             {selected.size > 0 && (
               <Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>
                 Clear Selection
@@ -513,8 +578,8 @@ export function ManageUsersTab({ active }: ManageUsersTabProps) {
                     />
                   </th>
                   {SORT_COLUMNS.map((column) => (
+                    <Fragment key={column.key}>
                     <th
-                      key={column.key}
                       scope="col"
                       className="px-3 py-3 text-left text-meta font-medium text-muted-foreground uppercase tracking-wider"
                       // Tells a screen reader which way the table is ordered, and by which column.
@@ -531,6 +596,13 @@ export function ManageUsersTab({ active }: ManageUsersTabProps) {
                           : <ArrowUpDown className="h-3 w-3 opacity-40" />}
                       </button>
                     </th>
+                    {/* Not sortable: the server has no language sort. */}
+                    {column.key === 'type' && (
+                      <th scope="col" className="px-3 py-3 text-left text-meta font-medium text-muted-foreground uppercase tracking-wider">
+                        Language
+                      </th>
+                    )}
+                    </Fragment>
                   ))}
                   <th scope="col" className="px-3 py-3 text-left text-meta font-medium text-muted-foreground uppercase tracking-wider">
                     Actions
@@ -569,13 +641,16 @@ export function ManageUsersTab({ active }: ManageUsersTabProps) {
                         <Skeleton className="h-4 w-20" />
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap">
+                        <Skeleton className="h-4 w-20" />
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap">
                         <Skeleton className="h-8 w-20" />
                       </td>
                     </tr>
                   ))
                 ) : users.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-6 py-4 text-center text-muted-foreground">
+                    <td colSpan={8} className="px-6 py-4 text-center text-muted-foreground">
                       No users found.
                     </td>
                   </tr>
@@ -654,6 +729,9 @@ export function ManageUsersTab({ active }: ManageUsersTabProps) {
                             </div>
                           )}
                         </td>
+                        <td className="px-3 py-3 whitespace-nowrap text-helper text-muted-foreground">
+                          {languageLabel(user.language)}
+                        </td>
                         <td className="px-3 py-3 whitespace-nowrap">
                           <StatusPill status={user.status as string | null | undefined} />
                           {/* A suspension with no end shows no date. */}
@@ -709,7 +787,7 @@ export function ManageUsersTab({ active }: ManageUsersTabProps) {
                                 <Mail className="mr-1 h-3 w-3" /> Message
                               </Button>
                               <Popover>
-                                <PopoverTrigger asChild>
+                                <PopoverTrigger asChild pressOpen>
                                   <Button
                                     size="sm"
                                     variant="outline"
@@ -821,13 +899,42 @@ export function ManageUsersTab({ active }: ManageUsersTabProps) {
                                 </Button>
                               </Tip>
                             )}
+
+                            {/* Fixed width, so switching between the two labels never moves a control. */}
+                            {viewerIsStaff && mayModerate(user) && (pauseOf(user).expiresAt ? (
+                              <Tip tip={`Paused until ${formatServerDateTime(pauseOf(user).expiresAt as string)}`} labelsChild={false}>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="w-36"
+                                  disabled={pauseBusy}
+                                  aria-label={`End the pause on ${usernameOf(user)}’s addresses`}
+                                  onClick={() => endPause(user)}
+                                >
+                                  End Pause
+                                </Button>
+                              </Tip>
+                            ) : (
+                              <Tip tip="Pause new accounts, feedback and reports from their recent networks" labelsChild={false}>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="w-36 text-destructive hover:text-destructive/80"
+                                  disabled={pauseBusy}
+                                  aria-label={`Pause ${usernameOf(user)}’s addresses`}
+                                  onClick={() => setPendingPause(user)}
+                                >
+                                  Pause Addresses
+                                </Button>
+                              </Tip>
+                            ))}
                           </div>
                         </td>
                         </tr>
 
                         {expanded && (
                           <tr>
-                            <td colSpan={7} className="bg-muted/40 px-6 py-4">
+                            <td colSpan={8} className="bg-muted/40 px-6 py-4">
                               <LinkedAccountsPanel
                                 accounts={linked}
                                 loading={expanded.loading}
@@ -944,6 +1051,20 @@ export function ManageUsersTab({ active }: ManageUsersTabProps) {
         setPendingTermsReset(null);
       }}
       onCancel={() => setPendingTermsReset(null)}
+    />
+
+    <PausedNetworksDialog
+      open={showPausedNetworks}
+      onOpenChange={setShowPausedNetworks}
+      onEnded={fetchUsers}
+    />
+
+    <PauseAddressesDialog
+      open={pendingPause !== null}
+      onOpenChange={(isOpen) => { if (!isOpen && !pauseBusy) setPendingPause(null); }}
+      username={pendingPause ? usernameOf(pendingPause) : ''}
+      onConfirm={confirmPause}
+      busy={pauseBusy}
     />
 
     <SuspendDialog

@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useRef, useState } from "react";
 import { toast } from "react-toastify";
 import {
@@ -10,7 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Hint } from "@/components/ui/typography";
+import { Hint, textVariants } from "@/components/ui/typography";
 import { PolicyDialog } from "@/components/menu/PolicyDialog";
 import { usePrivacyPolicy } from "@/contexts/PrivacyPolicyContext";
 import { useAgeGate } from "@/contexts/AgeGateContext";
@@ -18,7 +19,7 @@ import { useAccountDeletion } from "@/contexts/AccountDeletionContext";
 import PolicyService from "@/services/PolicyService";
 import AuthService from "@/services/AuthService";
 import { useResetOnOpen } from "@/lib/useResetOnOpen";
-import { USERNAME_RULE_HELP, checkUsername } from "@/lib/usernameRule";
+import { USERNAME_INPUT_PROPS, usernameRuleHelp, checkUsername } from "@/lib/usernameRule";
 import type { PublicPrivacyPolicy } from "@/types";
 
 interface SignInDialogProps {
@@ -30,13 +31,15 @@ interface SignInDialogProps {
 
 /** The login/register dialog. Owns its form state; the parent controls open/close. */
 export function SignInDialog({ open, onOpenChange, onAuthenticated }: SignInDialogProps) {
-  const [authMode, setAuthMode] = useState('login'); // 'login' or 'register'
+  const { t } = useTranslation('game');
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [authError, setAuthError] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   // Optional at signup, and never asked for at sign-in. It is what password reset runs on.
   const [email, setEmail] = useState('');
+  const [confirmEmail, setConfirmEmail] = useState('');
 
   // The Privacy Policy shown before an account is created, and null whenever there is nothing to show:
   // no policy switched on, or the reader has not reached that step. Read without a token, because at
@@ -59,6 +62,7 @@ export function SignInDialog({ open, onOpenChange, onAuthenticated }: SignInDial
     setPassword('');
     setConfirmPassword('');
     setEmail('');
+    setConfirmEmail('');
     setAuthError('');
   };
 
@@ -70,7 +74,7 @@ export function SignInDialog({ open, onOpenChange, onAuthenticated }: SignInDial
     setAuthError('');
 
     if (!username || !password) {
-      setAuthError('Enter your username and password');
+      setAuthError(t(($) => $.game.signIn.enterBoth));
       return;
     }
 
@@ -80,12 +84,12 @@ export function SignInDialog({ open, onOpenChange, onAuthenticated }: SignInDial
       authenticationSucceeded(() => { void checkPrivacyPolicy(); });
       onOpenChange(false);
       resetForm();
-      toast.success('Logged in');
+      toast.success(t(($) => $.game.signIn.loggedIn));
       // Signing in is what cancels a pending deletion, and the server does it without being asked. The
       // account may not remember asking, so it is said out loud rather than left to be noticed.
       if (deletionCancelled) noticeCancelled();
     } catch (error) {
-      setAuthError((error as Error).message || 'Login failed');
+      setAuthError((error as Error).message || t(($) => $.game.signIn.loginFailed));
     }
   };
 
@@ -101,24 +105,29 @@ export function SignInDialog({ open, onOpenChange, onAuthenticated }: SignInDial
     checkedName.current = usernameVerdict.username;
 
     if (!password) {
-      setAuthError('Enter a password');
+      setAuthError(t(($) => $.game.signIn.enterPassword));
       return;
     }
 
     if (password.length < 6) {
-      setAuthError('Use a password of at least 6 characters');
+      setAuthError(t(($) => $.game.signIn.passwordTooShort));
       return;
     }
 
     if (password !== confirmPassword) {
-      setAuthError("The passwords don't match");
+      setAuthError(t(($) => $.game.signIn.passwordsDiffer));
       return;
     }
 
     // Checked here as well as in AuthService, because the policy step runs between the two. Left to the
     // service, a mistyped address would be found only after the reader had read and accepted a policy.
     if (email.trim() && !AuthService.isValidEmail(email.trim())) {
-      setAuthError('Enter a valid email address');
+      setAuthError(t(($) => $.game.signIn.enterValidEmail));
+      return;
+    }
+
+    if (email.trim().toLowerCase() !== confirmEmail.trim().toLowerCase()) {
+      setAuthError(t(($) => $.game.signIn.emailsDiffer));
       return;
     }
 
@@ -152,7 +161,7 @@ export function SignInDialog({ open, onOpenChange, onAuthenticated }: SignInDial
       authenticationSucceeded();
       return true;
     } catch (error) {
-      setAuthError((error as Error).message || 'Registration failed');
+      setAuthError((error as Error).message || t(($) => $.game.signIn.registrationFailed));
       return false;
     }
   };
@@ -165,7 +174,7 @@ export function SignInDialog({ open, onOpenChange, onAuthenticated }: SignInDial
     if (resolveAgeGate) authenticationSucceeded(() => { void checkPrivacyPolicy(); });
     onOpenChange(false);
     resetForm();
-    toast.success('Account created');
+    toast.success(t(($) => $.game.signIn.accountCreated));
   };
 
   /**
@@ -192,7 +201,7 @@ export function SignInDialog({ open, onOpenChange, onAuthenticated }: SignInDial
           await PolicyService.acceptPrivacyPolicy();
         } catch (error) {
           console.error('Failed to record the privacy acceptance after signup:', error);
-          toast.warn("Your account was created, but your acceptance didn't save. You'll be asked again.");
+          toast.warn(t(($) => $.game.signIn.acceptanceNotSaved));
           privacyAccepted = false;
           void checkPrivacyPolicy();
         }
@@ -220,11 +229,11 @@ export function SignInDialog({ open, onOpenChange, onAuthenticated }: SignInDial
       >
         <DialogContent surface="auth" className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle>{authMode === 'login' ? 'Login' : 'Register'}</DialogTitle>
+            <DialogTitle>{authMode === 'login' ? t(($) => $.game.signIn.login) : t(($) => $.game.signIn.register)}</DialogTitle>
             <DialogDescription>
               {authMode === 'login'
-                ? 'Log in with your username and password'
-                : 'Create an account for Community Creations and Formamorph AI'}
+                ? t(($) => $.game.signIn.loginDescription)
+                : t(($) => $.game.signIn.registerDescription)}
             </DialogDescription>
           </DialogHeader>
 
@@ -236,27 +245,41 @@ export function SignInDialog({ open, onOpenChange, onAuthenticated }: SignInDial
             )}
 
             <div className="space-y-2">
-              <label htmlFor="username" className="text-label font-medium">Username</label>
+              <label htmlFor="username" className="text-label font-medium">{authMode === 'login' ? t(($) => $.game.signIn.usernameOrEmail) : t(($) => $.game.signIn.username)}</label>
               {authMode === 'register' && (
-                <Hint>{USERNAME_RULE_HELP}</Hint>
+                <Hint>{usernameRuleHelp()}</Hint>
               )}
               <Input
                 id="username"
+                autoComplete="username"
+                {...USERNAME_INPUT_PROPS}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Enter your username"
+                placeholder={authMode === 'login' ? t(($) => $.game.signIn.usernameOrEmailPlaceholder) : t(($) => $.game.signIn.usernamePlaceholder)}
               />
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="password" className="text-label font-medium">Password</label>
+              <label htmlFor="password" className="text-label font-medium">{t(($) => $.game.signIn.password)}</label>
               <Input
                 id="password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
+                placeholder={t(($) => $.game.signIn.passwordPlaceholder)}
               />
+              {authMode === 'register' && (
+                <div className="space-y-1">
+                  <label htmlFor="confirmPassword" className={textVariants()}><Trans t={t} i18nKey={($) => $.game.signIn.confirmPassword} components={{ srOnly: <span className="sr-only" /> }} /></label>
+                  <Input
+                    id="confirmPassword"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder={t(($) => $.game.signIn.confirmPasswordPlaceholder)}
+                  />
+                </div>
+              )}
             </div>
 
             {authMode === 'login' && (
@@ -267,37 +290,37 @@ export function SignInDialog({ open, onOpenChange, onAuthenticated }: SignInDial
                   rel="noopener noreferrer"
                   className="text-primary hover:underline"
                 >
-                  Forgot password?
+                  {t(($) => $.game.signIn.forgotPassword)}
                 </a>
               </p>
             )}
 
             {authMode === 'register' && (
               <>
-                <div className="space-y-2">
-                  <label htmlFor="confirmPassword" className="text-label font-medium">Confirm Password</label>
-                  <Input
-                    id="confirmPassword"
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Confirm your password"
-                  />
-                </div>
-
                 {/* Last, and only in register mode, so switching between the two modes never moves a
                     box the reader is already typing in. */}
                 <div className="space-y-2">
-                  <label htmlFor="email" className="text-label font-medium">Email</label>
-                  <Hint>Optional. Lets you reset your password once you confirm it by email.</Hint>
+                  <label htmlFor="email" className="text-label font-medium">{t(($) => $.game.signIn.email)}</label>
+                  <Hint>{t(($) => $.game.signIn.emailHint)}</Hint>
                   <Input
                     id="email"
                     type="email"
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
+                    placeholder={t(($) => $.game.signIn.emailPlaceholder)}
                   />
+                  <div className="space-y-1">
+                    <label htmlFor="confirmEmail" className={textVariants()}><Trans t={t} i18nKey={($) => $.game.signIn.confirmEmail} components={{ srOnly: <span className="sr-only" /> }} /></label>
+                    <Input
+                      id="confirmEmail"
+                      type="email"
+                      autoComplete="off"
+                      value={confirmEmail}
+                      onChange={(e) => setConfirmEmail(e.target.value)}
+                      placeholder={t(($) => $.game.signIn.confirmEmailPlaceholder)}
+                    />
+                  </div>
                 </div>
               </>
             )}
@@ -309,7 +332,7 @@ export function SignInDialog({ open, onOpenChange, onAuthenticated }: SignInDial
               onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}
               className="sm:order-1"
             >
-              {authMode === 'login' ? 'Create Account' : 'Back to Login'}
+              {authMode === 'login' ? t(($) => $.game.signIn.createAccount) : t(($) => $.game.signIn.backToLogin)}
             </Button>
 
             <Button
@@ -317,7 +340,7 @@ export function SignInDialog({ open, onOpenChange, onAuthenticated }: SignInDial
               disabled={signupBusy}
               className="sm:order-2"
             >
-              {authMode === 'login' ? 'Login' : 'Register'}
+              {authMode === 'login' ? t(($) => $.game.signIn.login) : t(($) => $.game.signIn.register)}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -330,8 +353,8 @@ export function SignInDialog({ open, onOpenChange, onAuthenticated }: SignInDial
           open
           title={signupPolicy.title}
           body={signupPolicy.body}
-          confirmLabel="Accept and Create Account"
-          cancelLabel="Decline"
+          confirmLabel={t(($) => $.game.signIn.acceptAndCreate)}
+          cancelLabel={t(($) => $.game.signIn.decline)}
           onConfirm={() => { void acceptAtSignup(); }}
           onCancel={declineAtSignup}
           busy={signupBusy}

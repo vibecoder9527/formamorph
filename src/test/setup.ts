@@ -20,6 +20,13 @@ net.Socket.prototype.connect = function guardedConnect(this: net.Socket, ...args
   return this;
 } as typeof net.Socket.prototype.connect;
 
+// The real English catalog; a variable path keeps test selection from tying every test to it.
+const i18nSetup = '@/test/i18nSetup';
+await import(/* @vite-ignore */ i18nSetup);
+
+// The element stack recording is off; `FORMAMORPH_ELEMENT_STACKS=1` turns it back on.
+(await import('./elementStacks')).applyElementStackSwitch();
+
 // `findBy*` and `waitFor` give up after this; a starved run must not read as a miss.
 testingLibrary?.configure({ asyncUtilTimeout: 10_000 });
 

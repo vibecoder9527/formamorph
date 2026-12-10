@@ -1,20 +1,16 @@
+import { i18n } from '@/i18n/instance';
 import type { Entity, OnMap } from '@/types';
 
 /** The four values in editor order, with the label the control shows. */
-export const ON_MAP_OPTIONS: readonly { value: OnMap; label: string }[] = [
-  { value: 'always', label: 'Always' },
-  { value: 'onceMet', label: 'Once Met' },
-  { value: 'whenNearby', label: 'When Nearby' },
-  { value: 'never', label: 'Never' },
+export const ON_MAP_OPTIONS: readonly { value: OnMap; readonly label: string }[] = [
+  { value: 'always', get label() { return i18n.t(($) => $.game.onMap.always); } },
+  { value: 'onceMet', get label() { return i18n.t(($) => $.game.onMap.onceMet); } },
+  { value: 'whenNearby', get label() { return i18n.t(($) => $.game.onMap.whenNearby); } },
+  { value: 'never', get label() { return i18n.t(($) => $.game.onMap.never); } },
 ];
 
-/** The help line under the control, by value. */
-export const ON_MAP_HELP: Record<OnMap, string> = {
-  always: 'Shows it on the player’s map wherever it stands',
-  onceMet: 'Keeps it off the player’s map until the player meets it. Needs a Stranger Name.',
-  whenNearby: 'Shows it only in the player’s location and Nearby locations',
-  never: 'Keeps it off the player’s map',
-};
+/** The ⓘ body beside the control. */
+export const onMapInfo = (): string => i18n.t(($) => $.game.onMap.info);
 
 /** `raw` as an On Map value. */
 export const readOnMap = (raw: unknown): OnMap | undefined =>

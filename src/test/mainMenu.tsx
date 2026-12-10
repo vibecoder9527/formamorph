@@ -13,9 +13,26 @@ import { UserProfileProvider } from '@/contexts/UserProfileContext';
 import { AgeGateProvider } from '@/contexts/AgeGateContext';
 import { PrivacyPolicyProvider } from '@/contexts/PrivacyPolicyContext';
 import { AccountDeletionProvider } from '@/contexts/AccountDeletionContext';
+import { LibraryStoreProvider } from '@/contexts/LibraryStoreContext';
 import { SignInHost } from '@/components/SignInHost';
+import { AppOwners } from '@/contexts/AppOwners';
+import { DialogHost } from '@/contexts/DialogHostContext';
 import { COMMUNITY_ENABLED } from '@/lib/featureFlags';
 import MainMenu from '@/views/MainMenu';
+import type { StartGame } from '@/views/EnterWorldFlow';
+import { WorldEntryFlow, WorldEntryProvider } from '@/contexts/WorldEntryContext';
+import { CommunityEntryProvider } from '@/contexts/CommunityEntryContext';
+import { ScreensProvider } from '@/contexts/ScreensContext';
+import { MenuScreens } from '@/views/MenuScreens';
+
+/** The menu's props, plus the entry's start and the intro facts App hands the dialog host. */
+type MenuHarnessProps = Partial<React.ComponentProps<typeof MainMenu> & {
+  onStartGame: StartGame;
+  introActive: boolean;
+  introSeenAtLaunch: boolean;
+}>;
+
+const menuPropsOnly = ({ onStartGame: _start, introActive: _intro, introSeenAtLaunch: _seen, ...rest }: MenuHarnessProps) => rest;
 
 /**
  * Render the real main menu under the real app providers — the same stack `App.tsx` puts up, in the same
@@ -27,7 +44,7 @@ import MainMenu from '@/views/MainMenu';
  * `vi.mock`ed by the calling test file, because mocks hoist per file and cannot live in a helper.
  */
 export function renderMainMenu(
-  props: Partial<React.ComponentProps<typeof MainMenu>> = {},
+  props: MenuHarnessProps = {},
   { registry = null, children }: { registry?: SurfaceReporter | null; children?: ReactNode } = {},
 ) {
   const tree = (menuProps: typeof props) => (
@@ -41,18 +58,33 @@ export function renderMainMenu(
                   <AccountDeletionProvider>
                   <PrivacyPolicyProvider>
                   {COMMUNITY_ENABLED && <SignInHost />}
+                  <AppOwners>
                   {children}
+                  <LibraryStoreProvider>
+                  <WorldEntryProvider onStartGame={menuProps.onStartGame ?? (() => {})}>
+                  <ScreensProvider>
+                  <CommunityEntryProvider held={false}>
                   <SurfaceReporterContext.Provider value={registry}>
-                    <SurfaceLayer id="mainMenu">
-                      <MainMenu
-                        onStartGame={() => {}}
-                        onLoadSaveGame={() => {}}
-                        onReplayIntro={() => {}}
-                        introActive={false}
-                        {...menuProps}
-                      />
-                    </SurfaceLayer>
+                  <DialogHost view="mainMenu" introActive={menuProps.introActive ?? false} introSeenAtLaunch={menuProps.introSeenAtLaunch ?? true}>
+                    <WorldEntryFlow />
+                    <MenuScreens
+                      menu={(
+                        <SurfaceLayer id="mainMenu" screen>
+                          <MainMenu
+                            onLoadSaveGame={() => {}}
+                            onReplayIntro={() => {}}
+                            {...menuPropsOnly(menuProps)}
+                          />
+                        </SurfaceLayer>
+                      )}
+                    />
+                  </DialogHost>
                   </SurfaceReporterContext.Provider>
+                  </CommunityEntryProvider>
+                  </ScreensProvider>
+                  </WorldEntryProvider>
+                  </LibraryStoreProvider>
+                  </AppOwners>
                   </PrivacyPolicyProvider>
                   </AccountDeletionProvider>
                 </AgeGateProvider>

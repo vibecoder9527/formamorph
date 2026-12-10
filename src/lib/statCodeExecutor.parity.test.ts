@@ -18,7 +18,7 @@ const stat = (id: string, name: string, value: number): Stat =>
   ({ id, name, type: 'number', description: `${name} text`, min: 0, max: 100, value, regen: 1, descriptors: [] });
 const ph = (id: string, name: string, values: readonly string[], over: Partial<Placeholder> = {}): Placeholder =>
   ({ id, name, values: phValues(values), ...over });
-const authoredTrait = (id: string, name: string): Trait => ({ id, name, statChanges: [] });
+const authoredTrait = (id: string, name: string): Trait => ({ id, name, modifiers: [] });
 const sandboxTrait = (id: string, name: string, enabled: boolean, over: Partial<SandboxTrait> = {}): SandboxTrait =>
   ({ id, name, enabled, acquired: enabled, ...over });
 const instance = (id: string, where: SandboxItemInstance['where'], over: Partial<SandboxItemInstance> = {}): SandboxItemInstance =>
@@ -52,8 +52,8 @@ const world = {
     { id: 'beasts', name: 'Bestiary', enabled: false, entries: [{ id: 'wolf', name: 'Wolf', key: ['wolf'], value: 'Gray.' }] },
   ] as Dictionary[],
   items: [
-    { id: 'lamp', name: 'Brass Lamp', placeholders: [ph('l-glow', 'Glow', ['dim'])], statEffects: [], traitEffects: [], equipRequires: [] },
-    { id: 'wand', name: 'Wand', statEffects: [], traitEffects: [], equipRequires: [] },
+    { id: 'lamp', name: 'Brass Lamp', placeholders: [ph('l-glow', 'Glow', ['dim'])], modifiers: [], equipRequires: [] },
+    { id: 'wand', name: 'Wand', modifiers: [], equipRequires: [] },
   ] as Item[],
   traits: [authoredTrait('t-brave', 'Brave'), authoredTrait('t-iron', 'Iron Will')],
 };
@@ -182,6 +182,7 @@ describe('Lazy World Entries parity (eager-code pins)', () => {
             },
             "category": "entity",
             "description": "A smith.",
+            "effects": [],
             "following": false,
             "held": false,
             "id": "rook",
@@ -418,6 +419,7 @@ describe('Lazy World Entries parity (eager-code pins)', () => {
               },
               "category": "entity",
               "description": "A smith.",
+              "effects": [],
               "following": false,
               "held": false,
               "id": "rook",
@@ -617,6 +619,7 @@ describe('Lazy World Entries parity (eager-code pins)', () => {
               "body": null,
               "category": "entity",
               "description": "A sailor.",
+              "effects": [],
               "following": false,
               "held": false,
               "id": "mira",
@@ -926,6 +929,7 @@ describe('Lazy World Entries parity (eager-code pins)', () => {
                   "body": null,
                   "category": "entity",
                   "description": "A sailor.",
+                  "effects": [],
                   "following": false,
                   "held": false,
                   "id": "mira",
@@ -1033,6 +1037,7 @@ describe('Lazy World Entries parity (eager-code pins)', () => {
                   },
                   "category": "entity",
                   "description": "A smith.",
+                  "effects": [],
                   "following": false,
                   "held": false,
                   "id": "rook",
@@ -1278,6 +1283,7 @@ describe('Lazy World Entries parity (eager-code pins)', () => {
                   "body": null,
                   "category": "entity",
                   "description": "A sailor.",
+                  "effects": [],
                   "following": false,
                   "held": false,
                   "id": "mira",
@@ -1385,6 +1391,7 @@ describe('Lazy World Entries parity (eager-code pins)', () => {
                   },
                   "category": "entity",
                   "description": "A smith.",
+                  "effects": [],
                   "following": false,
                   "held": false,
                   "id": "rook",
@@ -1599,6 +1606,7 @@ describe('Lazy World Entries parity (eager-code pins)', () => {
                   "body": null,
                   "category": "entity",
                   "description": "",
+                  "effects": [],
                   "following": false,
                   "held": false,
                   "id": "tom",
@@ -2006,6 +2014,7 @@ describe('Lazy World Entries parity (eager-code pins)', () => {
             "body": null,
             "category": "entity",
             "description": "",
+            "effects": [],
             "following": false,
             "held": false,
             "id": "",

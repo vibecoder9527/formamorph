@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { i18n } from "@/i18n/instance";
 import { ChevronUp, Lock, MessageSquare, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,7 +15,8 @@ import { cn } from "@/lib/utils";
 import { FieldError, Meta } from "@/components/ui/typography";
 import { DetailedError } from "@/lib/errorDetails";
 import { APP_FEEDBACK_CAPABILITIES, type FeedbackCapabilities, type FeedbackNotify } from "@/lib/feedbackCapabilities";
-import { isVotableBoard, type FeedbackCategory, type FeedbackStatus, type FeedbackThread, type FeedbackType } from "@/types";
+import type { FeedbackCategory, FeedbackStatus, FeedbackThread, FeedbackType } from "@/types";
+import { isVotableBoard } from "@/lib/feedbackLists";
 
 const PAGE_SIZE = 10;
 
@@ -56,8 +59,9 @@ interface FeedbackListProps {
  */
 export function FeedbackList({
   active, type, scope, status, category, sort, search, page, onPageChange, refreshNonce = 0, onOpen,
-  emptyLabel = 'Nothing here yet.', notify, capabilities = APP_FEEDBACK_CAPABILITIES, onGuestWrite,
+  emptyLabel, notify, capabilities = APP_FEEDBACK_CAPABILITIES, onGuestWrite,
 }: FeedbackListProps) {
+  const { t } = useTranslation('shared');
   const [threads, setThreads] = useState<FeedbackThread[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [total, setTotal] = useState(0);
@@ -116,7 +120,7 @@ export function FeedbackList({
       setFailed(false);
     } catch (error) {
       if (!isCurrent()) return;
-      notifyRef.current('Failed to load these', 'error', error);
+      notifyRef.current(i18n.t(($) => $.shared.feedback.list.loadFailed), 'error', error);
       setThreads([]);
       setTotal(0);
       setFailed(true);
@@ -156,7 +160,7 @@ export function FeedbackList({
       // out from under the pointer.
       setThreads((prev) => prev.map((row) => (row.id === updated.id ? { ...row, ...updated } : row)));
     } catch (error) {
-      const message = 'Failed to record your vote';
+      const message = i18n.t(($) => $.shared.feedback.list.voteFailed);
       // A 401 always goes to `notify`, which owns the session.
       if (capabilities.inlineNotes && !(error instanceof DetailedError && error.status === 401)) {
         if (mountedRef.current) setVoteNote({ id: thread.id, text: message });
@@ -189,13 +193,13 @@ export function FeedbackList({
       >
         {failed ? (
           <div role="alert" className="flex flex-col items-center gap-3 py-8 text-center">
-            <Meta as="p">These threads didn’t load.</Meta>
+            <Meta as="p">{t(($) => $.shared.feedback.list.didNotLoad)}</Meta>
             <Button variant="outline" size="sm" onClick={() => setRetryNonce((n) => n + 1)}>
-              <RotateCcw className="mr-2 h-4 w-4" aria-hidden /> Try Again
+              <RotateCcw className="mr-2 h-4 w-4" aria-hidden /> {t(($) => $.shared.feedback.list.tryAgain)}
             </Button>
           </div>
         ) : threads.length === 0 ? (
-          <Meta as="p" className="py-8 text-center">{emptyLabel}</Meta>
+          <Meta as="p" className="py-8 text-center">{emptyLabel ?? t(($) => $.shared.feedback.list.empty)}</Meta>
         ) : (
           threads.map((thread) => {
             const style = statusStyle(thread.status);
@@ -219,7 +223,9 @@ export function FeedbackList({
                         // was invisible in the list even though the thread it opens said Voted plainly.
                         thread.voted && 'text-primary'
                       )}
-                      aria-label={thread.voted ? `Remove your vote for ${thread.title}` : `Vote for ${thread.title}`}
+                      aria-label={thread.voted
+                        ? t(($) => $.shared.feedback.list.removeVote, { title: thread.title })
+                        : t(($) => $.shared.feedback.list.voteFor, { title: thread.title })}
                       aria-pressed={thread.voted}
                       disabled={voting.has(thread.id)}
                       onClick={() => toggleVote(thread)}
@@ -240,21 +246,21 @@ export function FeedbackList({
                       <p className="flex items-center gap-2 text-label">
                         {/* Weight as well as the dot, the way the inbox does it: color alone excludes
                             anybody whose vision does not separate these hues. */}
-                        <span className={cn('truncate', unread ? 'font-semibold' : 'font-medium')}>
+                        <span data-content-clamp className={cn('truncate', unread ? 'font-semibold' : 'font-medium')}>
                           {thread.title}
                         </span>
                         {/* A dot rather than a count: a thread is read as a whole, so the number of new
                             replies in it is not something the reader acts on differently. */}
                         {unread && (
-                          <UnreadDot label="New replies" kind="feedback" />
+                          <UnreadDot label={t(($) => $.shared.feedback.list.newReplies)} kind="feedback" />
                         )}
-                        {thread.locked && <Lock className="h-3 w-3 shrink-0 text-muted-foreground" aria-label="Locked" />}
+                        {thread.locked && <Lock className="h-3 w-3 shrink-0 text-muted-foreground" aria-label={t(($) => $.shared.feedback.list.locked)} />}
                       </p>
-                      <Meta as="p" className="truncate">
+                      <Meta as="p" data-content-clamp className="truncate">
                         #{thread.number} · {FEEDBACK_CATEGORY_LABELS[thread.category]}
                         {scope === 'all' && (
                           <>
-                            {' · '}{thread.reporter.username || 'Unknown'}
+                            {' · '}{thread.reporter.username || t(($) => $.shared.feedback.list.unknownReporter)}
                             {/* The badge alone, not `UserName`: the whole row is already a button that opens
                                 the thread, and a name-button inside it would be a button within a button. */}
                             <RoleBadge role={thread.reporter.role} className="ml-1 align-middle" />
@@ -272,7 +278,7 @@ export function FeedbackList({
                       {replies > 0 && (
                         <Meta
                           className="inline-flex items-center gap-1 pr-0.5"
-                          aria-label={replies === 1 ? '1 reply' : `${replies} replies`}
+                          aria-label={t(($) => $.shared.feedback.list.replies, { count: replies })}
                         >
                           <MessageSquare className="h-3 w-3" aria-hidden="true" />
                           <span className="tabular-nums">{replies}</span>
@@ -298,16 +304,16 @@ export function FeedbackList({
           }`}
         >
           <Button variant="outline" size="sm" onClick={() => onPageChange(Math.max(page - 1, 1))} disabled={page <= 1}>
-            Previous
+            {t(($) => $.shared.pagination.previous)}
           </Button>
-          <span className="px-2 text-label">Page {page} of {totalPages}</span>
+          <span className="px-2 text-label">{t(($) => $.shared.feedback.list.pageOf, { page, pages: totalPages })}</span>
           <Button
             variant="outline"
             size="sm"
             onClick={() => onPageChange(Math.min(page + 1, totalPages))}
             disabled={page >= totalPages}
           >
-            Next
+            {t(($) => $.shared.pagination.next)}
           </Button>
         </div>
       )}

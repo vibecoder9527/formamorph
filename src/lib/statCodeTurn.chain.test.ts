@@ -15,7 +15,7 @@ import { statCodeTurnOf, type FlatStatCodeTurn } from '@/test/statCodeTurnFixtur
 
 const stat = (over: Partial<PlayerStat>): PlayerStat => ({
   id: 'x', name: 'Stat', type: 'number', description: '', min: 0, max: 100, value: 50, regen: 0, descriptors: [],
-  baseMin: 0, baseMax: 100, baseRegen: 0, aiMaxDelta: 0, ...over,
+  baseMin: 0, baseMax: 100, baseRegen: 0, ...over,
 });
 
 const hp = () => stat({ id: 'hp', name: 'HP' });
@@ -25,7 +25,7 @@ const echo = () => stat({ id: 'echo', name: 'Echo', value: 0 });
 const scripts = (timing: ScriptTiming | 'after', ...codes: string[]): Script[] =>
   codes.map((code, i) => ({ id: `s${i}`, timing: timing as ScriptTiming, code }));
 
-const trait = (id: string, name: string, own: Script[] = [], over: Partial<Trait> = {}): Trait => ({ id, name, statChanges: [], scripts: own, ...over });
+const trait = (id: string, name: string, own: Script[] = [], over: Partial<Trait> = {}): Trait => ({ id, name, modifiers: [], scripts: own, ...over });
 
 const heldTraits = (traits: Trait[], acquired: Trait[] = traits): StatCodeOwners =>
   ({ acquired, disabledTraitIds: [], appliedValues: {}, world: { traits, groups: [] } });
@@ -105,7 +105,7 @@ describe('what a script reads from the scripts above it', () => {
   });
 
   it('reads an earlier script’s trait switch, and the bounds it moved', async () => {
-    const cursed = trait('cursed', 'Cursed', [], { statChanges: [{ statId: 'hp', value: 50, type: 'max' }] });
+    const cursed = trait('cursed', 'Cursed', [], { modifiers: [{ id: 'r0', kind: 'stat', statId: 'hp', facet: 'max', amount: 50 }] });
     const out = await run({
       stats: [stat({ id: 'hp', name: 'HP', value: 100, max: 100 }), echo()], ownerTraits: heldTraits([cursed], []),
       worldScripts: scripts('after', 'traits.Cursed.enabled = true;', 'stats.Echo.value = traits.Cursed.enabled ? stats.HP.max / 10 : 0;'),
@@ -240,21 +240,21 @@ describe('which scripts run reads at each script’s turn', () => {
     expect(valueOf(out.stats, 'hp')).toBe(45);
   });
 
-  it('skips a stat’s script when an earlier script’s trait switches the stat off, and runs one it switches on', async () => {
-    const swap = trait('swap', 'Swap', [], {
-      statToggles: [{ statId: 'on', enabled: false }, { statId: 'off', enabled: true }],
-    });
+  // The gate verdict is fixed from the turn start: a trait a script switches on moves it at the next commit.
+  it('keeps each stat’s script on its turn-start gate when an earlier script switches the gating trait', async () => {
+    const swap = trait('swap', 'Swap');
     const out = await run({
       stats: [
         hp(),
-        stat({ id: 'on', name: 'On', scripts: scripts('after', TAKE) }),
-        stat({ id: 'off', name: 'Off', enabled: false, scripts: scripts('after', 'stats.HP.value -= 20;') }),
+        stat({ id: 'on', name: 'On', enabledWhen: [{ all: [{ kind: 'trait', id: 'swap', not: true }] }], scripts: scripts('after', TAKE) }),
+        stat({ id: 'off', name: 'Off', enabledWhen: [{ all: [{ kind: 'trait', id: 'swap' }] }], scripts: scripts('after', 'stats.HP.value -= 20;') }),
       ],
       enabled: { off: false },
       ownerTraits: heldTraits([swap], []),
       worldScripts: scripts('after', 'traits.Swap.enabled = true;'),
     });
-    expect(valueOf(out.stats, 'hp')).toBe(30);
+    expect(valueOf(out.stats, 'hp')).toBe(45);
+    expect(out.traits?.acquired.map((held) => held.id)).toEqual(['swap']);
   });
 });
 
@@ -359,7 +359,7 @@ describe('penalties', () => {
 describe('two scripts on one item event', () => {
   it('read each other’s writes through runItemScripts', async () => {
     const gem: Item = {
-      id: 'gem', name: 'Gem', stackable: false, statEffects: [], traitEffects: [], equipRequires: [],
+      id: 'gem', name: 'Gem', stackable: false, modifiers: [], equipRequires: [],
       scripts: [
         { id: 'a', timing: 'gained', code: TAKE },
         { id: 'b', timing: 'gained', code: READ },

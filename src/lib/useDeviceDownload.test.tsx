@@ -38,12 +38,13 @@ vi.mock('react-toastify', () => ({ toast: { error: vi.fn(), success: vi.fn() } }
 import { toast } from 'react-toastify';
 import { toastTexts } from '@/test/toastText';
 import { PROMPT_TEXT_KEYS } from './promptPresets';
-import { FORMAT_VERSION, SHARE_KIND, parseSharedJson } from './promptPresetShare';
-import { DEFAULT_MASCOT_RIG, type MascotImageRef, type MascotRig } from './formaquestion/mascot';
+import { SHARE_KIND, parseSharedJson } from './promptPresetShare';
+import { defaultMascotRig, type MascotImageRef, type MascotRig } from './formaquestion/mascot';
 import { buildMascotCardData } from './formaquestion/mascotCard';
 import { readMascotCard, storeMascotCard } from './formaquestion/mascotCardFile';
 import { useDeviceDownload } from './useDeviceDownload';
 import { coverData } from './mediaImages';
+import { READABLE_FORMATS } from './contentFormat';
 
 const worldListing = {
   _id: 'world-listing', id: 'world-listing', kind: 'world', name: 'Sedge Landing', listingChangelog: 'Website-only metadata',
@@ -56,20 +57,20 @@ const mascotListing = { _id: 'mascot-listing', id: 'mascot-listing', kind: 'masc
 
 /** A preset as the listing serves it: the share artifact the app publishes unchanged. */
 const sharedPreset = {
-  kind: SHARE_KIND, formatVersion: FORMAT_VERSION, appVersion: '3.0.1', name: 'Harbor Voice: Night',
+  formamorphKind: SHARE_KIND, format: 2, appVersion: '3.0.1', name: 'Harbor Voice: Night',
   style: 'markdown', values: { [PROMPT_TEXT_KEYS[0]]: 'Speak like the tide.' },
 };
 
 const stored = (id: string): MascotImageRef => ({ kind: 'stored', id });
 /** A rig whose Initial pick draws the base and the wave layer, never the off-pick grin. */
 const mascotRig: MascotRig = {
-  ...DEFAULT_MASCOT_RIG,
+  ...defaultMascotRig(),
   base: stored('base'),
   layers: [
     { id: 'wave', name: 'Wave', kind: 'state', enabled: true, images: [stored('arm')] },
     { id: 'grin', name: 'Grin', kind: 'expression', enabled: true, images: [stored('mouth')] },
   ],
-  picks: { ...DEFAULT_MASCOT_RIG.picks, initial: { expression: null, state: 'wave' } },
+  picks: { ...defaultMascotRig().picks, initial: { expression: null, state: 'wave' } },
 };
 /** A Mascot listing's content: the card data, each image a PNG data URL whose bytes spell its id. */
 const mascotContent = buildMascotCardData('Ferry Cat', mascotRig, (ref) => `data:image/png;base64,${btoa((ref as { id: string }).id)}`, '3.0.1');
@@ -135,6 +136,20 @@ describe('useDeviceDownload', () => {
     expect(payload.locations[0].backgroundImage).toBe('https://cdn.example/shore.webp');
     expect(coverData(migrateWorld(payload).worldOverview)).toBe('https://cdn.example/sedge.webp');
     expect(toast.success).toHaveBeenCalledWith('"Sedge Landing" downloaded');
+  });
+
+  it.each([
+    [worldListing, { worldOverview: { name: 'W' } }, 'world'],
+    [entityListing, { name: 'River Warden' }, 'entity'],
+    [dictionaryListing, { name: 'Harbor Terms', entries: [] }, 'dictionary'],
+  ] as const)('writes no file for a $2 listing in a newer format', async (listing, content, kind) => {
+    mocks.fetchCatalogContent.mockResolvedValue({ ...content, format: READABLE_FORMATS[kind] + 1 });
+    const { result } = renderHook(() => useDeviceDownload());
+
+    await act(async () => { await result.current.download(listing); });
+
+    expect(mocks.downloadBlob).not.toHaveBeenCalled();
+    expect(toastTexts(vi.mocked(toast.error)).join(' ')).toContain(`This ${kind} requires a Formamorph update.`);
   });
 
   it('writes existing entity cards and dictionary files in their importable formats', async () => {
@@ -236,6 +251,27 @@ describe('useDeviceDownload', () => {
     await act(async () => { await result.current.download(presetListing); });
 
     expect(toastTexts(vi.mocked(toast.error))).toContain('This listing is not a Formamorph prompt preset.View Details →');
+    expect(mocks.downloadBlob).not.toHaveBeenCalled();
+  });
+
+  it('saves a released preset listing under the standard fields', async () => {
+    const { formamorphKind: _kind, format: _format, ...content } = sharedPreset;
+    mocks.fetchCatalogContent.mockResolvedValueOnce({ id: 'preset-content', kind: 'formamorph-prompt-preset', formatVersion: 1, ...content });
+    const { result } = renderHook(() => useDeviceDownload());
+
+    await act(async () => { await result.current.download(presetListing); });
+
+    const saved = JSON.parse(await blobText(vi.mocked(mocks.downloadBlob).mock.calls[0][0]));
+    expect(saved).toEqual(sharedPreset);
+  });
+
+  it('refuses a preset listing in a newer format and saves nothing', async () => {
+    mocks.fetchCatalogContent.mockResolvedValueOnce({ id: 'preset-content', ...sharedPreset, format: 3 });
+    const { result } = renderHook(() => useDeviceDownload());
+
+    await act(async () => { await result.current.download(presetListing); });
+
+    expect(toastTexts(vi.mocked(toast.error)).join()).toContain('This prompt preset requires a Formamorph update.');
     expect(mocks.downloadBlob).not.toHaveBeenCalled();
   });
 

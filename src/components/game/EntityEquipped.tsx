@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { useGameDataOptional } from '@/contexts/GameDataContext';
 import { ItemRowArt } from '@/components/ItemIconArt';
@@ -14,12 +15,14 @@ import { useViewedGateInput } from '@/lib/useViewedGateInput';
 import { useViewedMediaOverrides } from '@/lib/useMediaOverrides';
 import type { Entity, ItemInstance } from '@/types';
 import { ItemModal } from '../modals/ItemModal';
+import { PanelSubheader } from './PanelOwnerCard';
 
 /**
  * An entity's visible equipped items, each under its slot (Q31, Q116), each opening its popup. Carried and
  * hidden Item Instances stay private. Draws nothing when the entity wears nothing the player can see.
  */
 export function EntityEquipped({ entity }: { entity: Entity }) {
+  const { t } = useTranslation('play');
   const { itemInstances, personaRef } = useGameplay();
   const data = useGameDataOptional();
   const resolveText = usePlaceholderResolver();
@@ -41,8 +44,8 @@ export function EntityEquipped({ entity }: { entity: Entity }) {
   const viewing = worn.find((instance) => instance.id === viewingId);
   const viewingItem = viewing && itemOf(viewing);
   return (
-    <section aria-label="Equipped" className="flex flex-col gap-1">
-      <p className="text-meta uppercase tracking-wide text-muted-foreground">Equipped</p>
+    <section aria-label={t(($) => $.play.equipped.title)} className="flex flex-col">
+      <PanelSubheader>{t(($) => $.play.equipped.title)}</PanelSubheader>
       <ul>
         {worn.map((instance) => {
           const item = itemOf(instance);

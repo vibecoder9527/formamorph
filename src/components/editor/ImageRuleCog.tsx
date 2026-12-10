@@ -1,4 +1,6 @@
 import { useContext, useMemo, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { i18n } from '@/i18n/instance';
 import { Eye, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RequirementRowsField } from '@/components/editor/RequirementRowsField';
@@ -17,11 +19,17 @@ import { cn } from '@/lib/utils';
 import type { TraitRequirementRow } from '@/types';
 
 /** Whose images a rule shows: an entity's, read from that entity; a location's, read from the played persona
- *  (Q48); or an item's, read from its Item Instance's owner. */
-export type RuleHost = { kind: 'entity'; id: string } | { kind: 'location' } | { kind: 'item'; id: string };
+ *  (Q48); or an item's, read from its Item Instance's owner. A Blueprint stat's gate reads the entity that holds it. */
+export type RuleHost = { kind: 'entity'; id: string } | { kind: 'location' } | { kind: 'item'; id: string } | { kind: 'blueprint' };
 
 /** Every location's rule host, one object so a memo keyed on it holds. */
 export const LOCATION_RULE_HOST: RuleHost = { kind: 'location' };
+
+/** A world stat's rule host: it reads the played persona, as a location's does. */
+export const PLAYER_RULE_HOST = LOCATION_RULE_HOST;
+
+/** A Blueprint stat's rule host. */
+export const BLUEPRINT_RULE_HOST: RuleHost = { kind: 'blueprint' };
 
 /** An entity's rule host, the same object while the id holds. */
 export const useEntityRuleHost = (id: string | undefined): RuleHost | undefined =>
@@ -32,16 +40,18 @@ export const useItemRuleHost = (id: string): RuleHost => useMemo(() => ({ kind: 
 
 const ITEM_CLAUSE_HOST: ClauseHost = { kind: 'item' };
 const PERSONA_CLAUSE_HOST: ClauseHost = { kind: 'persona' };
+const BLUEPRINT_CLAUSE_HOST: ClauseHost = { kind: 'blueprint' };
 
 /** The host a rule's Conditions sit on, as its clauses read them. */
 const clauseHostOf = (input: GateInput, host: RuleHost): ClauseHost => {
   if (host.kind === 'entity') return { kind: 'entity', id: host.id, name: input.owners.find((o) => o.id === host.id)?.name };
+  if (host.kind === 'blueprint') return BLUEPRINT_CLAUSE_HOST;
   return host.kind === 'item' ? ITEM_CLAUSE_HOST : PERSONA_CLAUSE_HOST;
 };
 
 /** Each row of an image rule on `host` as its Conditions' clauses, in the Requires field's words. */
 const hostRuleClauses = (input: GateInput, host: RuleHost, rows: readonly TraitRequirementRow[]): string[][] => {
-  const clausesOf = conditionClauses(input);
+  const clausesOf = conditionClauses(input, 'ui');
   const clauseHost = clauseHostOf(input, host);
   return rows.map((row) => row.all.map((req) => clauseText(clausesOf(req, { host: clauseHost }))));
 };
@@ -67,14 +77,24 @@ export function useHasRuleSource(): boolean {
   return !!(build ?? store ?? world);
 }
 
+/** The ⓘ body beside an image's Visibility Rule. */
+// eslint-disable-next-line react-refresh/only-export-components -- the ⓘ copy stays beside its field; a reload costs nothing here
+export const visibilityRuleInfo = (): string => i18n.t(($) => $.editor.imageRuleCog.visibilityRuleInfo);
+
 /** The Requirement Rows editor over one rule of `host`, such as an image's, with the host as the default owner. */
-export function HostRuleRows({ host, rows, onChange, label = 'Visibility Rule', hint }: {
+export function HostRuleRows({ host, rows, onChange, label, info, labelAside, emptyLabel }: {
   host: RuleHost;
   rows: TraitRequirementRow[];
   onChange: (rows: TraitRequirementRow[]) => void;
   label?: string;
-  hint?: ReactNode;
+  /** The ⓘ body beside the label. */
+  info?: string;
+  /** Beside the label, such as a Link's Reset. */
+  labelAside?: ReactNode;
+  /** What no rows means. */
+  emptyLabel?: string;
 }) {
+  const { t } = useTranslation('editor');
   const source = useRuleSource();
   const read = useMemo(() => {
     if (!source) return null;
@@ -82,14 +102,16 @@ export function HostRuleRows({ host, rows, onChange, label = 'Visibility Rule', 
     // No trait is the host, so nothing is left out of the targets.
     return {
       targets: requirementTargets(source.gateInput, clauseHost), options: requirementOptions(source.gateInput),
-      clausesOf: conditionClauses(source.gateInput), clauseHost,
+      clausesOf: conditionClauses(source.gateInput, 'ui'), clauseHost,
     };
   }, [source, host]);
   if (!source || !read) return null;
   return (
     <RequirementRowsField
-      label={label}
-      hint={hint}
+      label={label ?? t(($) => $.editor.imageRuleCog.visibilityRule)}
+      info={info}
+      labelAside={labelAside}
+      emptyLabel={emptyLabel}
       rows={rows}
       targets={read.targets}
       options={read.options}
@@ -104,16 +126,15 @@ export function HostRuleRows({ host, rows, onChange, label = 'Visibility Rule', 
   );
 }
 
-/** One image's rule editor with its help line, as the cog's popover and the Media tab's image panel show it. */
+/** One image's rule editor, as the cog's popover and the Media tab's image panel show it. */
 export function ImageRuleEditor(props: {
   host: RuleHost;
   rows: TraitRequirementRow[];
   onChange: (rows: TraitRequirementRow[]) => void;
 }) {
+  const { t } = useTranslation('editor');
   return (
-    <div className="space-y-2">
-      <HostRuleRows {...props} hint="Shows this image to the player while any row holds. With no rows, it always shows." />
-    </div>
+    <HostRuleRows {...props} info={visibilityRuleInfo()} emptyLabel={t(($) => $.editor.imageRuleCog.alwaysShows)} />
   );
 }
 
@@ -140,10 +161,14 @@ export function ImageRuleButton({ host, rows, onChange, className }: {
   onChange: (rows: TraitRequirementRow[]) => void;
   className?: string;
 }) {
+  const { t } = useTranslation('editor');
   const text = useHostRuleText(host, rows);
+  const tip = text
+    ? t(($) => $.editor.imageRuleCog.tipShownWhile, { rule: text })
+    : t(($) => $.editor.imageRuleCog.tipAlwaysShows);
   return (
     <Popover modal>
-      <Tip tip={`Visibility Rule: ${text ? `Shown while ${text}` : 'Always shows'}`}>
+      <Tip tip={tip}>
         <PopoverTrigger asChild>
           <Button
             type="button"
@@ -176,9 +201,10 @@ export function ImageRuleCog({ host, rows, onChange, className }: {
   onChange: (rows: TraitRequirementRow[]) => void;
   className?: string;
 }) {
+  const { t } = useTranslation('editor');
   return (
     <Popover modal>
-      <Tip tip="Visibility Rule">
+      <Tip tip={t(($) => $.editor.imageRuleCog.visibilityRule)}>
         <PopoverTrigger asChild>
           <button
             type="button"

@@ -6,7 +6,7 @@ import BodiesSection from './BodiesSection';
 import type { EditorMode } from '@/lib/editorMode';
 import { centerBox, KEY_STEP, MAX_ASPECT } from '@/lib/bodyLayout';
 import { blankItem } from '@/lib/items';
-import type { Body, Entity, Item, Placement, Slot, World } from '@/types';
+import type { Body, BodyPick, Entity, Item, Placement, Slot, World } from '@/types';
 
 /** The Equipment Settings entry's Bodies: the list, the layout editor, and what deleting a Body resets. */
 
@@ -70,7 +70,8 @@ describe('the Bodies section', () => {
   it('names the first Body as the Default and marks only its card', () => {
     renderBodiesSection(WORLD, 'simple');
     const bodies = section('Bodies');
-    expect(bodies.textContent).toContain('Humanoid is the Default, for entities set to Default');
+    fireEvent.click(screen.getByRole('button', { name: 'More about Bodies' }));
+    expect(screen.getByText('The first Body is the Default, for entities set to Default and entities the AI adds')).toBeInTheDocument();
     expect(within(bodies).getAllByText(/^Default · /).map((meta) => meta.textContent)).toEqual(['Default · Hand ×2, Ring']);  });
 
   it('adds a Body with no entries, renames it, and adds a slot to it with a capacity', () => {
@@ -365,20 +366,25 @@ describe('the Bodies section', () => {
     expect(ctx().entities.filter((e) => e.body)).toEqual([]);
   });
 
-  it('counts the trait Body rows that pick a Body, world and entity traits both, then blanks them', () => {
+  it('counts the Body rows that pick a Body, on traits, entity traits, items and Effects, then blanks them', () => {
     const imp = { kind: 'body' as const, id: 'imp' };
+    const bodyRow = (id: string, pick: BodyPick) => ({ id, kind: 'body' as const, pick });
     const world = panelWorld({
-      items: ITEMS, slots: SLOTS, bodies: BODIES, placements: PLACEMENTS,
-      traits: [{ id: 'curse', name: 'Imp Curse', statChanges: [], body: { pick: imp } }, { id: 'calm', name: 'Calm', statChanges: [], body: { pick: { kind: 'body', id: 'humanoid' } } }],
-      entities: [{ ...ENTITIES[0], body: undefined, traits: [{ id: 'own', name: 'Own Form', statChanges: [], body: { pick: imp } }] }],
+      items: [...ITEMS, { id: 'pelt', name: 'Imp Pelt', modifiers: [{ ...bodyRow('p1', imp), when: 'equipped' }], equipRequires: [] }],
+      slots: SLOTS, bodies: BODIES, placements: PLACEMENTS,
+      effects: [{ id: 'hex', name: 'Hex', description: '', duration: { kind: 'permanent' }, modifiers: [{ id: 'h1', kind: 'body', pick: imp }] }],
+      traits: [{ id: 'curse', name: 'Imp Curse', modifiers: [bodyRow('c1', imp)] }, { id: 'calm', name: 'Calm', modifiers: [bodyRow('c2', { kind: 'body', id: 'humanoid' })] }],
+      entities: [{ ...ENTITIES[0], body: undefined, traits: [{ id: 'own', name: 'Own Form', modifiers: [bodyRow('o1', imp)] }] }],
     } as Partial<World>);
     const { ctx } = renderBodiesSection(world, 'simple');
     fireEvent.click(screen.getByRole('button', { name: 'Delete Imp' }));
     const dialog = screen.getByRole('alertdialog');
-    expect(dialog.textContent).toContain('This also clears 2 trait Body rows.');
+    expect(dialog.textContent).toContain('This also clears 4 Body rows.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    expect(ctx().traits.map((t) => t.body)).toEqual([{}, { pick: { kind: 'body', id: 'humanoid' } }]);
-    expect(ctx().entities[0].traits?.[0].body).toEqual({});
+    expect(ctx().traits.map((t) => t.modifiers)).toEqual([[{ id: 'c1', kind: 'body' }], [bodyRow('c2', { kind: 'body', id: 'humanoid' })]]);
+    expect(ctx().entities[0].traits?.[0].modifiers).toEqual([{ id: 'o1', kind: 'body' }]);
+    expect(ctx().items.find((i) => i.id === 'pelt')?.modifiers).toEqual([{ id: 'p1', kind: 'body', when: 'equipped' }]);
+    expect(ctx().effects[0].modifiers).toEqual([{ id: 'h1', kind: 'body' }]);
   });
 
   it('deletes a Body no entity picks at once', () => {

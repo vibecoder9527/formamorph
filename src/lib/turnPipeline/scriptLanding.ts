@@ -1,0 +1,782 @@
+/**
+ * The Script Landing (ADR-0020): builds what one Script Chain run reads from one playthrough read, runs it and
+ * lands what it leaves through the view's effects port.
+ */
+import { randomUUID } from '@/lib/uuid';
+import { applyInventoryOps, bodyPicksInPlay, equipRequirement, settleInventory, type InventoryOp, type InventoryWorld } from '@/lib/inventory';
+import type { InventorySettleWorld } from '@/lib/inventory/settle';
+import {
+  changedAnyStat, overlayStatCodeResult, runStatCodeTurn, splitOwnerTurns, stateInventory, withoutBodies, withoutInventory, withPinWrites,
+  type ActionTotals, type ChainedItems, type ReplayedTrigger, type InventoryStep, type SandboxState, type ScriptTrigger, type StatCodeTraitResult, type StatCodeTurn,
+  type StatCodeTurnResult,
+} from '@/lib/statCodeTurn';
+import { entityCodeTurns, withOwnerCodeResults, type statOwnerEntities } from '@/lib/entityStats';
+import { readsTurnStart, type RunTiming } from '@/lib/statCodeTiming';
+import { savedTraits } from '@/lib/statCodeTraits';
+import { gateStatsOf, traitGateInput, type TraitRuntimeState, type TraitWorld } from '@/lib/traitRuntime';
+import { activeStatEnabled, refreshChosenTraits, refreshSavedStats } from '@/lib/traitEffects';
+import { appliedStatDeltas, applyRegen, sumDeltas } from '@/lib/statChanges';
+import { starvationLoss } from '@/lib/starvation';
+import { resolveStatNames, resolveStatText } from '@/lib/resolveWorldNames';
+import { sandboxMediaOf } from '@/lib/sandboxMedia';
+import { personaEntityId, withMediaWrites } from '@/lib/mediaOverrides';
+import { withLoreWrites } from '@/lib/loreToggles';
+import { allowedWeatherKinds } from '@/lib/weather';
+import { FLAT_HOURS_PER_TURN } from '@/lib/gameClock';
+import type { PinSet } from '@/lib/ownedTraitsInPlay';
+import { runRowKeys } from '@/lib/worldScripts';
+import { baseWritesOf, withoutEffects } from '@/lib/worldWrites';
+import { effectLog, type EffectCodeWrite, type EffectEvent } from '@/lib/modifierSettle';
+import { withOptionWrites } from '@/lib/worldOptions';
+import type { GateStats } from '@/lib/traitGates';
+import { silentPrompts, type ScriptPromptHost } from '@/lib/scriptPrompts';
+import { replayOutputRun } from '@/lib/outputRun';
+import type { StatClock, WorldWrites } from '@/lib/statCodeExecutor';
+import type { LiveSnapshot } from '@/lib/globalSaveFields';
+import type { TurnStatGates } from '@/lib/statGates';
+import type {
+  BodyPick, BodyRuntime, CodePins, Connection, Effect, Entity, EntityStatValues, GameLocation, Item, ItemEffectLedger, ItemInstance,
+  ModifierLedger, OwnedTraitStates, PersonaRef, PlayerStat, Trait, WeatherKind, WorldOptionValues,
+} from '@/types';
+
+/** The pre-turn state a run reads its pins, lore, media and traits from, in place of the live ones. */
+export type PreTurnCodeState = Pick<
+  LiveSnapshot, 'codePins' | 'loreToggles' | 'mediaOverrides' | 'globalTraits' | 'disabledTraitIds' | 'appliedTraitValues' | 'cascadeOffTraitIds' | 'ownedTraits'
+  | 'entityStats'
+>;
+
+/** What one stat-code run left, in the shapes state holds. */
+export type TurnCodeState = Pick<LiveSnapshot, 'globalStats'> & PreTurnCodeState;
+
+/** The Item Instances, effects and Bodies a run reads. */
+export interface HeldItems {
+  instances: readonly ItemInstance[];
+  effects: ItemEffectLedger;
+  /** The Modifier copies each holder holds. */
+  modifierCopies: ModifierLedger;
+  bodies: BodyRuntime;
+}
+
+/** `instances`, the effect `ledger`, the Modifier copies and `bodies` of a state or a settle, as the run reads them. */
+export const heldItemsOf = ({ instances, ledger, modifiers, bodies }: {
+  instances: readonly ItemInstance[]; ledger: ItemEffectLedger; modifiers?: ModifierLedger; bodies: BodyRuntime;
+}): HeldItems => ({ instances, effects: ledger, modifierCopies: modifiers ?? {}, bodies });
+
+/** Where a playthrough read comes from: the live playthrough, a pre-turn state, or live state passed as the base. */
+export type ReadSource = 'live' | 'preTurn' | 'liveBase';
+
+/** What a run reads in place of the live values; an absent one reads live. */
+export interface RunReads {
+  /** Names the read's source. Absent ⇒ `live`. */
+  source?: ReadSource;
+  /** A quiet replay's Item Instances, effects and Bodies. */
+  items?: HeldItems;
+  /** The turn's Stat Enabled gates (Q36). */
+  gates?: TurnStatGates;
+  /** The World Option values the turn was sent with, for a replayed run (Q44). */
+  optionValues?: WorldOptionValues;
+  /** The Option values the run's pins and stat rows read, when the live run had no code state under it and read the latest. */
+  latestOptions?: WorldOptionValues;
+  /** The place a replayed run's pins read. */
+  pinsAt?: string;
+}
+
+/** What a quiet replay's run reads in place of the live state, which already holds the turn it replays. */
+export interface QuietReplay {
+  items: HeldItems;
+  base: TurnCodeState | null;
+  optionValues?: WorldOptionValues;
+}
+
+/** `world` with its gates reading the `items` and Option values a replay holds. */
+export const worldHolding = (world: TraitWorld, items: HeldItems | undefined, optionValues?: WorldOptionValues): TraitWorld => (
+  items || optionValues ? { ...world, ...(items && { itemInstances: items.instances }), ...(optionValues && { optionValues }) } : world
+);
+
+/** `traits` in the shape a code run hands on, with the pins and lore of `pins`. */
+export const codeStateOf = (traits: TraitRuntimeState, pins: Pick<PreTurnCodeState, 'codePins' | 'loreToggles' | 'mediaOverrides'>): TurnCodeState => ({
+  codePins: pins.codePins, loreToggles: pins.loreToggles, mediaOverrides: pins.mediaOverrides,
+  globalStats: traits.stats, globalTraits: traits.traits, disabledTraitIds: traits.disabledTraitIds,
+  appliedTraitValues: traits.appliedValues, cascadeOffTraitIds: traits.cascadeOffTraitIds,
+  ownedTraits: traits.ownedTraits, entityStats: traits.entityStats,
+});
+
+/** `base`'s fields over `live`; `traits` are the world's, which chosen traits refresh from. */
+export function codeStateOver(base: TurnCodeState | null, live: TraitRuntimeState, traits: Trait[]): TraitRuntimeState {
+  if (!base) return live;
+  return {
+    stats: base.globalStats ?? live.stats,
+    traits: base.globalTraits ? refreshChosenTraits(base.globalTraits, traits) : live.traits,
+    disabledTraitIds: base.disabledTraitIds ?? live.disabledTraitIds,
+    appliedValues: base.appliedTraitValues ?? live.appliedValues,
+    cascadeOffTraitIds: base.cascadeOffTraitIds ?? live.cascadeOffTraitIds,
+    ownedTraits: base.ownedTraits ?? live.ownedTraits,
+    entityStats: base.entityStats ?? live.entityStats,
+  };
+}
+
+/** The live pin and trait state, as the view's ref holds it. */
+export interface LiveCodeState {
+  codePins: CodePins;
+  loreToggles: NonNullable<LiveSnapshot['loreToggles']>;
+  mediaOverrides: NonNullable<LiveSnapshot['mediaOverrides']>;
+  /** The resolved world pins. */
+  pins: Record<string, string>;
+  chosenTraits: Trait[];
+  disabledTraitIds: string[];
+  appliedTraitValues: NonNullable<LiveSnapshot['appliedTraitValues']>;
+  cascadeOffTraitIds: NonNullable<LiveSnapshot['cascadeOffTraitIds']>;
+  ownedTraits: OwnedTraitStates;
+  statTraits: Trait[];
+}
+
+/** The pin-carrying state `pinsFor` reads in place of the live one. */
+export interface PinOver {
+  traits?: Trait[];
+  disabledTraitIds?: string[];
+  ownedTraits?: OwnedTraitStates;
+  stats?: PlayerStat[];
+  entityStats?: Readonly<Record<string, readonly PlayerStat[]>>;
+  locationId?: string;
+  optionValues?: WorldOptionValues;
+}
+
+/** What a script's inventory operations read: a render's world and, at the call, the live state. */
+export interface InventoryOpsReads {
+  /** The authored slice inventory operations read. */
+  world: InventoryWorld;
+  items: readonly Item[];
+  effects: readonly Effect[] | undefined;
+  persona: PersonaRef | undefined;
+  gameTime: number;
+  gatedWorld: () => TraitWorld;
+  settleWorldOf: (world: TraitWorld) => InventorySettleWorld;
+  liveTraits: () => TraitRuntimeState;
+  liveItems: () => HeldItems;
+}
+
+/** What the inventory step reads at each write: the latest render's world and the live state then. */
+export interface InventoryReads extends InventoryOpsReads {
+  /** The world's traits, which chosen traits refresh from. */
+  traits: Trait[];
+  /** The story time an Effect application starts at, when set. */
+  effectTime: () => number | null;
+}
+
+/**
+ * One playthrough read: every value a run's assembly reads. Live-only reads have no pre-turn form and read
+ * the live playthrough whatever the source. The read-point table in the spec names each field's read point.
+ */
+export interface PlaythroughRead extends RunReads {
+  source: ReadSource;
+  /** What the run before left, or the pre-turn state. Present ⇒ the run's pins, lore, media and traits read it. */
+  base?: PreTurnCodeState;
+  /** The world the run's traits hold under, when its render has not committed yet. Absent ⇒ `gatedWorld()`. */
+  worldOverride?: TraitWorld;
+  /** The live stat Enabled map. */
+  statEnabled: Record<string, boolean>;
+  /** The live entity stats, which a run with no base reads as `previous`. */
+  entityStats: EntityStatValues;
+  /** The live pin and trait state, which a run with no base reads. */
+  code: LiveCodeState;
+  /** Unread when `items` is set. */
+  liveItems: HeldItems;
+  /** Live-only: the live trait state the Body picks read. */
+  traitState: TraitRuntimeState;
+  /** Live-only: where the running turn stands, else the live location. */
+  location: GameLocation | null;
+  /** Live-only: the weather now, else a replay's turn-start weather (Q14). */
+  weather: WeatherKind;
+  /** Live-only: who the run reads as in scene. */
+  inSceneIds: string[];
+  /** Live-only: who the player has met. */
+  metIds: string[];
+  /** Live-only: the turn's memory list, else the live one. */
+  memories: SandboxState['memories'];
+  /** Live-only (Q16): the player's Notes. */
+  notes: SandboxState['notes'];
+  /** Live-only: the turn in progress, else the between-turns read. */
+  turn: SandboxState['turn'];
+  /** Live-only: the playthrough's opening. */
+  opening: SandboxState['opening'];
+  /** Live-only: the places the run reads. */
+  places: Pick<SandboxState, 'positions' | 'genericPositions' | 'followers' | 'waiting' | 'routineNow'>;
+  /** Live-only: the generic states the media read. */
+  generics: Parameters<typeof sandboxMediaOf>[0]['generics'];
+  /** Live-only: the story time the Effects read. */
+  effectNow: number;
+  /** The runtime characters in play; a replay's are those the turn started with (Q15). */
+  discovered: Entity[];
+  /** Live-only: the render's World Option values, which decide whether text reads the render's pins. */
+  worldOptionValues: WorldOptionValues;
+  /** Set by a replay (Q28): text resolves under the pins the run starts with, not the render's. A live run with a base does so unset (Q35). */
+  textAtBase?: true;
+  /** Live-only: who the player is. */
+  persona: PersonaRef | undefined;
+  /** The Option values a run with none passed reads. */
+  optionsNow: () => WorldOptionValues;
+  /** Live-only: the world the live traits hold under, which entity in-force reads (Turn Landing Q40, Q47). */
+  gatedWorld: () => TraitWorld;
+  // The render's functions below read the values they are passed; the text resolvers are live-only.
+  pinsFor: (codePins: CodePins, over?: PinOver) => PinSet;
+  inForceOn: (
+    held: Pick<TraitRuntimeState, 'ownedTraits'> & { acquired: readonly Trait[]; disabledTraitIds: readonly string[] },
+    entityStats?: EntityStatValues, optionValues?: WorldOptionValues,
+  ) => Trait[];
+  entityInForceUnder: (owned: OwnedTraitStates, world?: TraitWorld) => (ownerId: string) => Trait[];
+  entityOwnersOf: (values: EntityStatValues, world?: TraitWorld) => Parameters<typeof entityCodeTurns>[0];
+  libraryIn: (world: TraitWorld) => readonly Entity[];
+  resolvePH: (text: string) => string;
+  resolveFor: (pins: Record<string, string>, text: string) => string;
+  resolveEntityText: (entity: Entity, text: string) => string;
+  resolveEntityFor: (pins: PinSet, entity: Entity, text: string) => string;
+  resolveTraitText: (trait: Trait, text: string) => string;
+  prompts: (timing: RunTiming) => ScriptPromptHost;
+  /** Read at each inventory write. Null ⇒ the step with no settle. */
+  inventoryAt: () => InventoryReads | null;
+}
+
+/** The authored data a run reads, apart from the runtime read. */
+export interface AuthoredData {
+  traits: Trait[];
+  stats: Parameters<typeof refreshSavedStats>[1];
+  statEntities: ReturnType<typeof statOwnerEntities>;
+  entities: { world: Entity[]; library: Entity[] };
+  scripts: StatCodeTurn['worldScripts'];
+  scriptTab: Parameters<typeof runRowKeys>[0];
+  placeholders: NonNullable<SandboxState['placeholders']>;
+  locations: GameLocation[];
+  connections: Connection[];
+  mediaList: Parameters<typeof sandboxMediaOf>[0]['list'];
+  music: unknown;
+  weather: Parameters<typeof allowedWeatherKinds>[0];
+  items: Item[];
+  slots: SandboxState['slots'];
+  effects: Effect[] | undefined;
+  currencies: NonNullable<SandboxState['money']>['currencies'];
+  placements: NonNullable<SandboxState['money']>['placements'];
+  inventoryWorld: InventoryWorld;
+}
+
+/** One run's turn input: the stats before and after the asks, the asks and the clock. */
+export interface ScriptRunInput {
+  before: PlayerStat[];
+  afterAsks: PlayerStat[];
+  asks: StatCodeTurn['asks'];
+  clock: StatClock;
+  timing: RunTiming;
+  /** World Tool calls that run ahead of the timing's scripts. */
+  triggers?: readonly ScriptTrigger[];
+  /** The entities' values after this turn's AI asks, and the asks, by owner. */
+  entityTurn?: { values: EntityStatValues; asks: Record<string, StatCodeTurn['asks']> };
+  /** The pre-turn stats the regen tick's starvation check reads. Absent ⇒ no penalty lands beside the run. */
+  thresholdStats?: readonly PlayerStat[];
+}
+
+/** What one run's assembly built: the run's turn, what it left, and the reads the landing closures share. */
+export interface ScriptAssembly {
+  turn: StatCodeTurn;
+  /** What the run left, in the shapes state holds, with nothing landed; null when it changed nothing. */
+  writtenBy: (result: StatCodeTurnResult) => TurnCodeState | null;
+  stats: PlayerStat[];
+  held: ReturnType<typeof savedTraits>;
+  inForce: Trait[];
+  basePins: CodePins;
+  baseLore: NonNullable<LiveSnapshot['loreToggles']>;
+  baseMedia: NonNullable<LiveSnapshot['mediaOverrides']>;
+  entityBase: EntityStatValues;
+  entityPrevious: EntityStatValues;
+  world: TraitWorld;
+  ownersUnder: (owned: OwnedTraitStates) => (ownerId: string) => Trait[];
+  /** The world's traits, which chosen traits refresh from. */
+  traits: Trait[];
+  /** Resolves a name as the player reads it. */
+  resolvePH: (text: string) => string;
+  timing: RunTiming;
+}
+
+/** Script inventory writes through the Inventory module, checked against `over`, else the live state, and the
+ *  Bodies in force under it with `baseWrites` on top (Q41, Q58). The render's Bodies can be behind a write. */
+export function applyScriptOps(
+  at: InventoryOpsReads, instances: readonly ItemInstance[], ops: readonly InventoryOp[], over: TraitRuntimeState = at.liveTraits(),
+  replay?: Pick<QuietReplay, 'items' | 'optionValues'>, baseWrites?: Record<string, BodyPick>,
+) {
+  const { effects, modifierCopies: copies, bodies: heldBodies } = replay?.items ?? at.liveItems();
+  const gateWorld = worldHolding(at.gatedWorld(), replay?.items, replay?.optionValues);
+  return applyInventoryOps(instances, ops, {
+    world: {
+      ...at.world, modifierPicks: bodyPicksInPlay(heldBodies, over, gateWorld, { items: at.items, effects: at.effects }),
+      basePicks: { ...heldBodies.base, ...baseWrites },
+    },
+    source: 'script', newId: randomUUID, persona: at.persona,
+    requirement: equipRequirement({ traits: over, ledger: effects, modifiers: copies, now: at.gameTime }, at.settleWorldOf(gateWorld)),
+  });
+}
+
+/** A run's inventory step over the Item Instances it started `from`; `written` reads what the run has left so far. */
+export function scriptInventoryStep(
+  at: InventoryReads, from: readonly ItemInstance[], written: (so: StatCodeTurnResult) => TurnCodeState | null, replay?: QuietReplay,
+): Pick<InventoryStep, 'apply' | 'settle'> {
+  const chainTraits = (so: StatCodeTurnResult) => codeStateOver(written(so) ?? replay?.base ?? null, at.liveTraits(), at.traits);
+  const held = () => replay?.items ?? at.liveItems();
+  return {
+    apply: (instances, ops, so) => applyScriptOps(at, instances, ops, so && chainTraits(so), replay, so && baseWritesOf(so.worldWrites)),
+    // Each write's automatic unequips fire one level below it, settled over what the runs so far left. The
+    // chain's Body writes count, and the commit writes their log line.
+    settle: (instances, itemUses, so) => {
+      const { bodies: heldBodies, effects, modifierCopies: copies } = held();
+      return settleInventory({
+        instances, previous: from, traits: chainTraits(so), ledger: effects, modifiers: copies, itemUses, now: at.effectTime() ?? at.gameTime,
+        bodies: { ...heldBodies, base: { ...heldBodies.base, ...baseWritesOf(so.worldWrites) } },
+      }, at.settleWorldOf(worldHolding(at.gatedWorld(), replay?.items, replay?.optionValues)));
+    },
+  };
+}
+
+/** Builds one run's sandbox state, turn and inventory step from `read`. Builds nothing that lands. */
+export function assembleScriptRun(world: AuthoredData, read: PlaythroughRead, input: ScriptRunInput): ScriptAssembly {
+  const { before, afterAsks, asks, clock, timing, triggers, entityTurn, thresholdStats } = input;
+  const { base: preTurn, worldOverride: traitWorld, items, gates, optionValues, latestOptions = optionValues, pinsAt } = read;
+  const enabled = gates ? activeStatEnabled(afterAsks, gates.player) : read.statEnabled;
+  // The start scripts, the Before the AI runs and the output scripts run at the turn's start, so there is no regen
+  // yet to fold in.
+  const tick = readsTurnStart(timing) ? null
+    : applyRegen(afterAsks, clock.deltaHours ?? FLAT_HOURS_PER_TURN, enabled);
+  const regenApplied = tick?.applied ?? {};
+  // A save runs the world's current stat code, not the copy frozen in the save. Descriptions resolve
+  // for the run; names do not — code reaches a stat by its code name, which the turn derives from the
+  // authored name, so a chip in a name reads the same in every playthrough.
+  const regenStats = tick ? [...tick.stats] : afterAsks;
+  // Every entity in the playthrough runs beside the player, over the same tick, each over its own asks.
+  const entityPrevious = preTurn ? preTurn.entityStats ?? {} : read.entityStats;
+  const entityBase = entityTurn?.values ?? entityPrevious;
+  const heldWorld = worldHolding(traitWorld ?? read.gatedWorld(), items, optionValues);
+  const runWorld = { ...heldWorld, ...(gates && { statGatesOff: gates.sent }) };
+  const itemsNow = items ?? read.liveItems;
+  // The same slice the player's checkbox switches, so a code switch is that switch.
+  const live = read.code;
+  const held = preTurn ? savedTraits(preTurn, world.traits)
+    : {
+      acquired: live.chosenTraits, disabledTraitIds: live.disabledTraitIds, appliedValues: live.appliedTraitValues,
+      cascadeOffTraitIds: live.cascadeOffTraitIds, ownedTraits: live.ownedTraits,
+    };
+  const inForce = preTurn ? read.inForceOn(held, entityBase, latestOptions) : live.statTraits;
+  const basePins = preTurn ? preTurn.codePins ?? {} : live.codePins;
+  const baseLore = preTurn ? preTurn.loreToggles ?? {} : live.loreToggles;
+  const baseMedia = preTurn ? preTurn.mediaOverrides ?? {} : live.mediaOverrides;
+  // The run's stat text resolves under the pins its `placeholders` read, so the two agree.
+  const runPins = preTurn ? read.pinsFor(basePins, { locationId: pinsAt, optionValues: latestOptions }).world : live.pins;
+  const sentOptions = optionValues ?? read.optionsNow();
+  const ownersUnder = (owned: OwnedTraitStates) => read.entityInForceUnder(owned, worldHolding(read.gatedWorld(), undefined, optionValues));
+  const resolveRun = (text: string) => read.resolveFor(runPins, text);
+  const stats = resolveStatText(refreshSavedStats(regenStats, world.stats), resolveRun);
+  // `previous` reads its bands under the pins the turn started with: its own stats' bands, traits and code pins.
+  const startSet = read.pinsFor(basePins, {
+    traits: [...held.acquired], disabledTraitIds: [...held.disabledTraitIds], ownedTraits: held.ownedTraits, stats: before,
+    entityStats: entityBase, locationId: pinsAt, optionValues,
+  });
+  const startPins = startSet.world;
+  // Text reads the render's own pins, as `resolvePH` does, under the run's Options. A replay's, and a live run's with a
+  // base, read the start pins: the render can lag what the turn's earlier runs left (Q34, Q35).
+  const textPins = read.textAtBase || (read.source === 'live' && read.base) ? startSet
+    : sentOptions === read.worldOptionValues ? null : read.pinsFor(live.codePins, { optionValues: sentOptions });
+  const resolveStart = (text: string) => read.resolveFor(startPins, text);
+  const ownerRows = entityCodeTurns(
+    read.entityOwnersOf(entityBase, runWorld), readsTurnStart(timing) ? null : clock.deltaHours ?? FLAT_HOURS_PER_TURN,
+    (ownerId, ticked) => resolveStatText(
+      refreshSavedStats(ticked, world.statEntities.find((e) => e.id === ownerId)?.stats ?? []), resolveRun,
+    ),
+    // An owner with no turn-start stats reads its base as `previous`, as entityCodeTurns does.
+    {
+      previous: Object.fromEntries(Object.entries({ ...entityBase, ...entityPrevious })
+        .map(([ownerId, ownerStats]) => [ownerId, resolveStatText(ownerStats, resolveStart)])),
+      asks: entityTurn?.asks,
+    },
+  );
+  // The starvation penalty the regen tick lands beside this run, so the run's stat snapshot holds it.
+  const healthLoss = tick && thresholdStats ? starvationLoss(thresholdStats, enabled, clock.deltaHours ?? FLAT_HOURS_PER_TURN) : null;
+  const health = healthLoss === null ? undefined : stats.find((s) => s.name === "Health");
+  const here = read.location;
+  const { owners, ownerTurns } = splitOwnerTurns(ownerRows);
+  const scriptWeather = { current: read.weather, allowed: allowedWeatherKinds(world.weather) };
+  const state: SandboxState = {
+    stats, enabled, clock,
+    gateStats: gateStatsOf({
+      traits: held.acquired, disabledTraitIds: held.disabledTraitIds, ownedTraits: held.ownedTraits, stats, entityStats: entityBase,
+    }, runWorld),
+    ownerTraits: {
+      ...held, world: runWorld, entities: world.entities.world, library: read.libraryIn(runWorld), discovered: read.discovered,
+      inSceneIds: read.inSceneIds,
+      metIds: read.metIds,
+    },
+    placeholders: {
+      ...world.placeholders,
+      pins: runPins,
+      // The stored shape too, so an Object pinned to a list reads that list back rather than its join.
+      codePins: basePins,
+      // A During AI Output run reads the pins its earlier sentences left.
+      pinsAfter: (after) => read.pinsFor(after.codePins, {
+        traits: [...after.acquired], disabledTraitIds: [...after.disabledTraitIds], ownedTraits: after.ownedTraits, stats: [...after.stats],
+        entityStats: { ...entityBase, ...after.entityStats }, locationId: pinsAt, optionValues,
+      }).world,
+    },
+    owners,
+    places: { locations: world.locations, location: here && { id: here.id, name: here.name }, connections: world.connections },
+    ...read.places,
+    resolveText: textPins
+      ? (text, owner) => (owner ? read.resolveEntityFor(textPins, owner, text) : read.resolveFor(textPins.world, text))
+      : (text, owner) => (owner ? read.resolveEntityText(owner, text) : read.resolvePH(text)),
+    memories: read.memories,
+    notes: read.notes,
+    turn: read.turn,
+    opening: read.opening,
+    loreToggles: baseLore,
+    media: sandboxMediaOf({
+      list: world.mediaList, overrides: baseMedia, entities: world.entities.world,
+      personaId: personaEntityId(read.persona),
+      locations: world.locations, items: world.items ?? [], itemInstances: itemsNow.instances, music: world.music,
+      generics: read.generics,
+      gate: () => traitGateInput(
+        { traits: [...held.acquired], disabledTraitIds: [...held.disabledTraitIds], ownedTraits: held.ownedTraits, stats, entityStats: entityBase },
+        { ...runWorld, itemInstances: itemsNow.instances },
+      ),
+    }),
+    itemInstances: itemsNow.instances, items: world.items, slots: world.slots,
+    weather: scriptWeather,
+    ...(world.currencies.length ? { money: { currencies: world.currencies, placements: world.placements } } : {}),
+    ...(world.effects?.length ? { effects: { authored: world.effects, ledger: itemsNow.modifierCopies, now: read.effectNow } } : {}),
+    bodies: {
+      world: {
+        ...world.inventoryWorld, modifierPicks: bodyPicksInPlay(itemsNow.bodies, read.traitState, runWorld, { items: world.items, effects: world.effects }),
+        basePicks: itemsNow.bodies.base,
+      },
+      persona: read.persona,
+    },
+  };
+  const writtenBy =(result: StatCodeTurnResult): TurnCodeState | null => {
+    const nextPins = withPinWrites(basePins, result.pinWrites);
+    const nextLore = withLoreWrites(baseLore, result.loreWrites);
+    const nextMedia = withMediaWrites(baseMedia, result.mediaWrites);
+    const ownersInForce = ownersUnder(result.traits?.ownedTraits ?? held.ownedTraits ?? {});
+    const nextEntityStats = withOwnerCodeResults(entityBase, result.owners, ownersInForce);
+    if (!result.traits && !changedAnyStat(result)
+      && nextPins === basePins && nextLore === baseLore && nextMedia === baseMedia && nextEntityStats === entityPrevious) return null;
+    return {
+      globalStats: overlayStatCodeResult(afterAsks, result, inForce),
+      codePins: nextPins,
+      loreToggles: nextLore,
+      mediaOverrides: nextMedia,
+      globalTraits: [...(result.traits?.acquired ?? held.acquired)],
+      disabledTraitIds: [...(result.traits?.disabledTraitIds ?? held.disabledTraitIds)],
+      appliedTraitValues: result.traits?.appliedValues ?? held.appliedValues,
+      cascadeOffTraitIds: result.traits?.cascadeOffTraitIds ?? held.cascadeOffTraitIds,
+      ownedTraits: result.traits?.ownedTraits ?? held.ownedTraits,
+      entityStats: nextEntityStats,
+    };
+  };
+  /** Read at each write, since the settle reads the live state. */
+  const inventorySteps = (): Pick<InventoryStep, 'apply' | 'settle'> => {
+    const at = read.inventoryAt();
+    return at ? scriptInventoryStep(
+      at, state.itemInstances ?? [], writtenBy,
+      items && { items, optionValues, base: preTurn ? { ...preTurn, globalStats: before } : null },
+    ) : stateInventory(state);
+  };
+  const turn: StatCodeTurn = {
+    state,
+    timing,
+    prompts: read.prompts(timing),
+    previous: resolveStatText(before, resolveStart), asks, regenApplied, ownerTurns,
+    ...(health && healthLoss !== null ? { penalties: { [health.id]: healthLoss } } : {}),
+    statNameOf: (stat) => read.resolvePH(stat.name),
+    traitNameOf: (trait) => read.resolveTraitText(trait, trait.name),
+    worldScripts: world.scripts, rowOrder: runRowKeys(world.scriptTab, timing), switchRowOrder: runRowKeys(world.scriptTab, 'switch'),
+    inventory: {
+      items: world.items, itemNameOf: (item) => read.resolvePH(item.name),
+      apply: (...args) => inventorySteps().apply(...args),
+      settle: (...args) => inventorySteps().settle?.(...args) ?? { instances: args[0], events: [], log: [] },
+    },
+    ...(triggers?.length ? { triggers } : {}),
+  };
+  return {
+    turn, writtenBy, stats, held, inForce, basePins, baseLore, baseMedia, entityBase, entityPrevious, world: runWorld, ownersUnder,
+    traits: world.traits, resolvePH: read.resolvePH, timing,
+  };
+}
+
+/** How a run lands: the live turn's runs, a re-roll's replay of them, or a switch, item or Effect run between turns. */
+export type ScriptLandingMode = 'live' | 'replay' | 'betweenTurns';
+
+/** What one form of a run does. */
+export interface ScriptModeSteps {
+  /** The run's writes commit through the port. */
+  commits: boolean;
+  /** The play signal, the mounted check and a re-roll's signal stop the run. */
+  stopInputs: boolean;
+  /** Item, Effect and Body writes settle through the port's land helpers, over the live state. */
+  portSettle: boolean;
+  /** `player` calls reach the prompt host the run was given. */
+  asksPlayer: boolean;
+  /** The run executes as assembled, never with a replay's run inputs. */
+  assembledOnly: boolean;
+  /** The run lands all it left; else only what it changed, onto the state play reached meanwhile. */
+  landsWhole: boolean;
+  /** The run reads the action of the turn in progress. */
+  readsAction: boolean;
+  /** The run's weather, memory and pin writes land on the latest turn. */
+  writesLatestTurn: boolean;
+}
+
+const TURN_RUN = { landsWhole: true, readsAction: true, writesLatestTurn: false } as const;
+
+/** Each difference between the modes (Q4, Q26). */
+export const SCRIPT_MODE_STEPS: Record<ScriptLandingMode | 'quietReplay', ScriptModeSteps> = {
+  live: { commits: true, stopInputs: true, portSettle: true, asksPlayer: true, assembledOnly: true, ...TURN_RUN },
+  replay: {
+    commits: true, stopInputs: true, portSettle: true, asksPlayer: true, ...TURN_RUN,
+    // A replayed On Call or output run takes the saved answers and writes; a replayed before box runs as assembled.
+    assembledOnly: false,
+  },
+  betweenTurns: {
+    commits: true, stopInputs: true, portSettle: true, asksPlayer: true, assembledOnly: true,
+    // Play can move while the run executes, so a write lands only where the run changed something.
+    landsWhole: false,
+    // No action caused the run, even while a turn runs.
+    readsAction: false,
+    // No turn takes the run's held writes, so the latest turn does.
+    writesLatestTurn: true,
+  },
+  quietReplay: {
+    // Nothing lands; the run hands back what it left.
+    commits: false,
+    // The caller checks the re-roll signal once the run returns.
+    stopInputs: false,
+    // The writes settle over the Item Instances the replay holds, so the next run reads them.
+    portSettle: false,
+    // Every `player` call answers silent (Script Run Order Q20).
+    asksPlayer: false,
+    assembledOnly: false,
+    ...TURN_RUN,
+  },
+};
+
+/** The values a replay's caller sets for its runs, which replace the read's own (Q26). */
+export type ReplayView = Partial<Pick<PlaythroughRead, 'location' | 'weather' | 'inSceneIds' | 'metIds' | 'memories' | 'turn' | 'places' | 'generics' | 'effectNow' | 'textAtBase' | 'discovered'>>;
+
+/** The live records of the characters discovered by the turn's start (Q15): a later edit stays, a later deletion leaves. */
+export const castAtStart = (live: readonly Entity[], startIds: readonly string[]): Entity[] => {
+  const atStart = new Set(startIds);
+  return live.filter((entity) => atStart.has(entity.id));
+};
+
+/** `read` with the fields `view` sets. */
+export const withReplayView = (read: PlaythroughRead, view: ReplayView | undefined): PlaythroughRead => (view ? { ...read, ...view } : read);
+
+/** The run inputs a replay passes in place of the live run's. */
+export interface ReplayRunInput {
+  /** Replayed answers in place of the play prompt host. A quiet replay answers silent instead. */
+  prompts?: ScriptPromptHost;
+  /** On Call writes replayed as saved. */
+  replayed?: StatCodeTurn['replayed'];
+  /** Only the World Tool triggers run, not the timing's scripts. */
+  triggersOnly?: boolean;
+  /** Only the choices the scripts leave count. */
+  choicesOnly?: boolean;
+  /** A saved During AI Output run's writes, replayed in place of the output scripts. */
+  outputWrites?: readonly ReplayedTrigger[];
+}
+
+/** Executes `run` with a replay's run inputs. Lands nothing; throws as the run does. */
+export function executeReplayRun(run: ScriptAssembly, input: ReplayRunInput = {}): Promise<StatCodeTurnResult> {
+  const { prompts, replayed, triggersOnly, choicesOnly, outputWrites } = input;
+  const turn: StatCodeTurn = {
+    ...run.turn, ...(prompts && { prompts }), ...(replayed && { replayed }), ...(triggersOnly && { triggersOnly }), ...(choicesOnly && { choicesOnly }),
+  };
+  return outputWrites ? replayOutputRun(turn, outputWrites) : runStatCodeTurn(turn);
+}
+
+/** What a quiet replay's run reads to settle its writes. */
+export interface QuietReplayInput extends Omit<ReplayRunInput, 'prompts'> {
+  /** The state the run read over; the settle starts from it when the run left no code state. */
+  over: TurnCodeState;
+  /** What the run's writes settle over. Absent ⇒ nothing settles. */
+  held?: QuietHeld;
+}
+
+/** The Item Instances, effects and Bodies a quiet replay's runs chain from, and what their settle reads. */
+export interface QuietHeld {
+  items: HeldItems;
+  /** The world the settle gates under, over the Item Instances the run left. */
+  settleWorld: (items: HeldItems) => InventorySettleWorld;
+  /** The story time the settle reads. */
+  now: number;
+}
+
+/** What a quiet replay's run left. */
+export interface QuietReplayRun {
+  result: StatCodeTurnResult;
+  /** What the run left with its writes settled; null when it changed nothing. */
+  left: TurnCodeState | null;
+  /** The Item Instances, effects and Bodies the next run chains from. */
+  items?: HeldItems;
+}
+
+/** Runs `run` in the quiet replay, its writes settled over the held items. Null when the run failed; a failed
+ *  settle leaves `left` null and the items as they were. */
+export async function replayQuietly(
+  port: Pick<ScriptLandingPort, 'readTraitState'>, run: ScriptAssembly, input: QuietReplayInput,
+): Promise<QuietReplayRun | null> {
+  const { over, held, ...runInput } = input;
+  const steps = SCRIPT_MODE_STEPS.quietReplay;
+  let result: StatCodeTurnResult;
+  let left: TurnCodeState | null;
+  try {
+    result = await executeReplayRun(run, { ...runInput, ...(!steps.asksPlayer && { prompts: silentPrompts }) });
+    left = run.writtenBy(result);
+  } catch (error) {
+    console.error("Error processing stat code:", error);
+    return null;
+  }
+  try {
+    const baseWrites = baseWritesOf(result.worldWrites);
+    const effectWrites = result.worldWrites?.effects;
+    if (!held || (!result.items && !baseWrites && !effectWrites)) return { result, left, ...(held && { items: held.items }) };
+    const { items, settleWorld, now } = held;
+    const base = left ?? over;
+    const instances = result.items?.instances ?? items.instances;
+    const settled = settleInventory({
+      instances, previous: result.items?.from ?? items.instances, traits: codeStateOver(base, port.readTraitState(), run.traits),
+      ledger: items.effects, modifiers: items.modifierCopies, itemUses: result.items?.itemUses ?? [], now, bodies: items.bodies,
+      ...(baseWrites && { baseWrites }), ...(effectWrites && { effectWrites }),
+    }, settleWorld({ ...items, instances }));
+    return { result, left: codeStateOf(settled.traits, base), items: heldItemsOf(settled) };
+  } catch (error) {
+    console.error("Error processing stat code:", error);
+    return { result, left: null, ...(held && { items: held.items }) };
+  }
+}
+
+type Update<T> = (update: (prev: T) => T) => void;
+
+/**
+ * The trusted callbacks a run's landing commits through (ADR-0020). An updater commit lands onto the latest
+ * value, since play can move it while a run waits. The module decides when each runs.
+ */
+export interface ScriptLandingPort {
+  /** The trait state play stands at now. */
+  readTraitState: () => TraitRuntimeState;
+  /** The totals of a run that is its own action. */
+  startTotals: () => ActionTotals;
+  log: (line: string) => void;
+  callouts: (events: readonly EffectEvent[]) => void;
+  // The between-turns land helpers; each settles and commits at once.
+  landInventory: (ops: readonly InventoryOp[], items: ChainedItems, totals: ActionTotals, over?: TraitRuntimeState, baseWrites?: Record<string, BodyPick>) => void;
+  landEffects: (writes: readonly EffectCodeWrite[], totals: ActionTotals, over?: TraitRuntimeState) => void;
+  settleBodies: (totals: ActionTotals, baseWrites?: Record<string, BodyPick>) => void;
+  loreToggles: Update<NonNullable<LiveSnapshot['loreToggles']>>;
+  mediaOverrides: Update<NonNullable<LiveSnapshot['mediaOverrides']>>;
+  optionValues: Update<WorldOptionValues>;
+  entityStats: Update<EntityStatValues>;
+  codePins: Update<CodePins>;
+  traits: (traits: StatCodeTraitResult) => void;
+  stats: Update<PlayerStat[]>;
+  barDeltas: (changes: Record<string, number>) => void;
+  /** The share of the runs before the AI, which the commit lays over the bars again. */
+  beforeBoxShare: Update<Record<string, number>>;
+  // Stop inputs: a run that ends after one fired lands nothing.
+  mounted: () => boolean;
+  playSignal: () => { readonly aborted: boolean };
+}
+
+/** What a landed run left, for the caller's next step. */
+export interface LandedScriptRun {
+  written: TurnCodeState | null;
+  gateStats: GateStats;
+  world?: WorldWrites;
+  optionWrites?: StatCodeTurnResult['optionWrites'];
+  /** `written` with what its item, Effect and Body writes settled; absent when they moved no trait or stat. */
+  settled?: TurnCodeState;
+  /** The choices an After the AI batch's scripts left; absent when none changed them. */
+  choices?: readonly string[];
+}
+
+/** The log lines and callouts of a run's stat events. */
+export function landStatEvents(port: Pick<ScriptLandingPort, 'log' | 'callouts'>, events: readonly EffectEvent[] | undefined, resolvePH: (text: string) => string): void {
+  for (const line of effectLog({ events: events ?? [], playerDiagnostics: [] }, resolvePH)) port.log(line);
+  port.callouts(events ?? []);
+}
+
+/** Lands what `run`'s chain left through `port`, in the one order a run's writes land. */
+export function landScriptRun(
+  port: ScriptLandingPort, run: ScriptAssembly, ran: StatCodeTurnResult,
+  { totals = port.startTotals() }: { mode: ScriptLandingMode; totals?: ActionTotals },
+): LandedScriptRun {
+  const { writtenBy, stats, held, inForce, basePins, baseLore, baseMedia, ownersUnder, traits, resolvePH } = run;
+  let result = ran;
+  landStatEvents(port, result.statEvents, resolvePH);
+  const baseWrites = baseWritesOf(result.worldWrites);
+  const traitsBefore = port.readTraitState();
+  // A script's inventory writes apply here, once; the turn's other world writes ride on.
+  const inventory = result.worldWrites?.inventory;
+  if (inventory?.length && result.items) {
+    // The stats and traits apply below, and the settle reads them already.
+    port.landInventory(inventory, result.items, totals, codeStateOver(writtenBy(result), port.readTraitState(), traits), baseWrites);
+    result = { ...result, worldWrites: withoutInventory(result.worldWrites) };
+  }
+  // A script's Effect writes land here, once, through the Effect settle.
+  const effectWrites = result.worldWrites?.effects;
+  if (effectWrites?.length) {
+    port.landEffects(effectWrites, totals, codeStateOver(writtenBy(result), port.readTraitState(), traits));
+    result = { ...result, worldWrites: withoutEffects(result.worldWrites) };
+  }
+  // A script's Body writes apply here, once, and settle at once (Q56). They apply after the inventory writes the
+  // chain checked under them, or this settle would fire the chain's unequips again.
+  if (baseWrites) {
+    port.settleBodies(totals, baseWrites);
+    result = { ...result, worldWrites: withoutBodies(result.worldWrites) };
+  }
+  const traitsSettled = port.readTraitState();
+  const settled = traitsSettled === traitsBefore ? undefined
+    : codeStateOf(traitsSettled, { codePins: basePins, loreToggles: baseLore, mediaOverrides: baseMedia });
+  const { loreWrites, mediaWrites, optionWrites, owners, pinWrites } = result;
+  port.loreToggles((prev) => withLoreWrites(prev, loreWrites));
+  port.mediaOverrides((prev) => withMediaWrites(prev, mediaWrites));
+  port.optionValues((prev) => withOptionWrites(prev, optionWrites));
+  // Onto the latest values, as the player's stats below: the regen tick can apply while the run awaits.
+  const ownersInForce = ownersUnder(result.traits?.ownedTraits ?? held.ownedTraits ?? {});
+  port.entityStats((prev) => withOwnerCodeResults(prev, owners, ownersInForce));
+  port.codePins((prev) => withPinWrites(prev, pinWrites));
+  if (result.traits) {
+    port.traits(result.traits);
+    for (const line of result.traits.log) port.log(line);
+  }
+  const landed = { written: writtenBy(result), gateStats: result.gateStats, world: result.worldWrites, choices: result.choices, settled, optionWrites };
+  if (!result.traits && !changedAnyStat(result)) return landed;
+  // The bars are keyed by the name the player reads, so the run's stats resolve theirs here.
+  const codeChanges = appliedStatDeltas(stats, resolveStatNames(result.stats, resolvePH));
+  // Onto the LATEST stats: the run read the pre-`await` baseline, and anything applied meanwhile must survive.
+  const final = result;
+  port.stats((prev) => overlayStatCodeResult(prev, final, inForce));
+  // Into the live delta feedback, so a code stat's bar animates as the history view's diff shows it.
+  port.barDeltas(codeChanges);
+  // The commit resets the bar deltas mid-turn, so the share of the runs before the AI is laid over that again.
+  // The start scripts, the before box and the output scripts can move one stat, so their shares add.
+  if (readsTurnStart(run.timing)) port.beforeBoxShare((prev) => sumDeltas(prev, codeChanges));
+  return landed;
+}
+
+/** How a run executes and lands. `signal` is a re-roll's; a replay also takes its run inputs. */
+export type ScriptRunOptions = { signal?: { readonly aborted: boolean } } & ({ mode: 'live' } | { mode: 'replay'; input?: ReplayRunInput });
+
+/** Runs `run`'s chain and lands it; null when the run failed or a stop input fired while it ran. */
+export async function runScriptRun(port: ScriptLandingPort, run: ScriptAssembly, how: ScriptRunOptions): Promise<LandedScriptRun | null> {
+  const { mode, signal } = how;
+  const play = port.playSignal();
+  try {
+    const result = await (SCRIPT_MODE_STEPS[mode].assembledOnly || how.mode !== 'replay' ? runStatCodeTurn(run.turn) : executeReplayRun(run, how.input));
+    return !port.mounted() || play.aborted || signal?.aborted ? null : landScriptRun(port, run, result, { mode });
+  } catch (error) {
+    console.error("Error processing stat code:", error);
+    return null;
+  }
+}

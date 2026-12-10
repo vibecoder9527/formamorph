@@ -2,12 +2,11 @@ import { resolveSound, type SoundValue } from '@/lib/mediaSounds';
 import { randomUUID } from "@/lib/uuid";
 import { idLog, openingFold, openingPersonaOf, standaloneStateOf } from '@/lib/openingState';
 import {
-  applyInventoryOps, applyInventoryPass, passOwners, equipRequirement, settleInventory, settleTraitsWithItems, statEffectItems, traitPicksInPlay, timedEffectViews, type ItemUse, type InventoryOp, type ItemScriptEvent,
+  applyInventoryPass, passOwners, equipRequirement, settleInventory, settleTraitsWithItems, statEffectItems, bodyPicksInPlay, type ItemUse, type InventoryOp, type ItemScriptEvent,
 } from '@/lib/inventory';
-import { hasCode, isItemTiming } from '@/lib/scripts';
 import { inPlayWorldData, playedEntityIdOf, startLocationIdsOpen, startRoutinePick } from '@/lib/inPlayWorld';
+import { useStatGatesOffAt, useViewedStatGatesOff } from '@/lib/useInPlayWorld';
 import { gatePick } from '@/lib/inPlayGates';
-import { runRowKeys } from '@/lib/worldScripts';
 import { playedEntityIds, scoped } from '@/lib/scope';
 import type { InventoryPanelSettle, PanelActionList } from '@/components/game/useInventoryPanel';
 import { ActionListTray } from '@/components/game/ActionListTray';
@@ -16,7 +15,7 @@ import { useNarrationLayout } from '@/lib/useNarrationLayout';
 import { activeOwnedTraitIds, ownerPins, inPlayOwners, laterDiscovered, libraryUnder } from '@/lib/ownedTraitsInPlay';
 import { personaKey, samePersonaRef } from '@/lib/personaPick';
 import { mapReach, mapRoster } from '@/lib/mapRoster';
-import { usePresence } from '@/lib/usePresence';
+import { useInSceneBeforeTurn, usePresence } from '@/lib/usePresence';
 import {
   IN_SCENE_TURNS, hasStrangerFace, introducedIds, labelsInPlay, metCheck, strangersInPlay, sceneAfterMove, strangerAliasesFromCast, withMet,
 } from '@/lib/presence';
@@ -24,32 +23,45 @@ import { libraryBooksInPlay } from '@/lib/dictionarySelection';
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo, useSyncExternalStore, lazy, Suspense } from "react";
 import { useGameData } from "../contexts/GameDataContext";
 import { useSettings } from "@/contexts/SettingsContext";
-import { useSettingsOpenRequest } from "@/lib/useSettingsOpenRequest";
 import { scriptsChangeChoices } from "@/lib/scriptedChoices";
-import { landsOnPage, settingsLanding, useSurfaceNav, useSurfaceOpenRequest } from "@/lib/surface/useSurfaceOpenRequest";
-import { stepTab, targetRoute, type SurfaceSteps } from "@/lib/surface/surfaceRoute";
+import { landsOnPage, useSurfaceNav } from "@/lib/surface/useSurfaceOpenRequest";
+import { useDialogHost, useDialogHostState, useSettingsExtras, useViewRequests } from "@/contexts/DialogHostContext";
+import { resolveSurface, stepTab, targetRoute, type SurfaceSteps } from "@/lib/surface/surfaceRoute";
+import {
+  CANT_FIT_TURN_TOAST_ID, cantFitLanding, cantFitSurface, DEV_CANT_FIT, DEV_CANT_FIT_ROUTES, type CantFitLanding, type CantFitTurn,
+} from "@/lib/hostedAi/cantFitTurn";
 import { targetAttribute } from "@/lib/surface/surfaceTargets";
 import { EXIT_TO_MENU_PROMPT } from "@/lib/leavePrompts";
 import { useGameplay } from "@/contexts/GameplayContext";
-import { useAccountDeletion } from "@/contexts/AccountDeletionContext";
-import { EMPTY_REPLY, type SandboxMemory, type SandboxOpening, type SandboxTurn, type StatClock, type WorldWrites } from "@/lib/statCodeExecutor";
-import { advancedClock, baseWritesOf, mergeWorldWrites } from "@/lib/worldWrites";
-import { addScriptPins, pruneScriptPins, withScriptPins } from "@/lib/scriptPins";
+import { EMPTY_REPLY, type MemoryWrite, type SandboxMemory, type SandboxOpening, type SandboxTurn, type StatClock, type WorldWrites } from "@/lib/statCodeExecutor";
+import { advancedClock, mergeWorldWrites } from "@/lib/worldWrites";
+import type { EffectCodeWrite } from "@/lib/modifierSettle";
+import { addScriptPins, isScriptPinOf, pruneScriptPins, withScriptPins } from "@/lib/scriptPins";
+import { remadeNames, remadePins, remadeVerbs, withLaterMemory, withoutScriptMemory, withTurnMemoryBack, type PlayerChanges } from "@/lib/scriptMemory";
 import { addNamedWrites, pruneNamedMemories, withNamedWrites } from "@/lib/namedMemories";
 import { notesAfter, pinsAfter, textEditsAfter } from "@/lib/memoryWrites";
+import { fieldsWith, memoryRow, notesWith, pinsWith, stoppedRows, textEditsWith, withLeftRows, withRowChanges, writeMemory, type MemoryFields, type RerollMemory, type RowState } from "@/lib/memoryUndo";
 import { deletedMemoryIds } from "@/lib/turnTextEdits";
 import { buildDiaries, readEntryCount } from "@/lib/diaryView";
 import {
-  actionTotals, type ActionTotals, changedAnyStat, overlayStatCodeResult, playthroughPlaceholderSet, runItemScripts, runStatCodeTurn, runSwitchScripts, splitOwnerTurns, stateInventory, withoutInventory, withPinWrites, withoutBodies,
-  type ChainedItems, type InventoryStep, type SandboxState, type ScriptTrigger, type StatCodeTurn, type StatCodeTurnResult,
+  actionTotals, type ActionTotals, playthroughPlaceholderSet,
+  type ScriptTrigger, type StatCodeTurn, type StatCodeTurnResult,
 } from "@/lib/statCodeTurn";
-import { landSwitchRun } from "@/lib/switchRunLanding";
+import {
+  fireSwitchRuns, landEffectWrites, landInventoryWrites, runCommittedEvents, runPanelCommit, runTurnSettleRuns,
+  sameInstances, settleBodyWrites, type BetweenTurnsPort, type ItemCommit, type SwitchRunPort,
+} from "@/lib/turnPipeline/scriptLandingBetweenTurns";
+import {
+  applyScriptOps as applyScriptInventoryOps, assembleScriptRun, codeStateOf, codeStateOver, executeReplayRun, heldItemsOf, landScriptRun, replayQuietly,
+  castAtStart, runScriptRun, withReplayView, worldHolding,
+  type HeldItems, type LandedScriptRun, type QuietReplayInput, type QuietReplayRun, type ReplayRunInput, type ReplayView, type ScriptLandingMode, type ScriptLandingPort, type InventoryReads, type PlaythroughRead, type PreTurnCodeState, type QuietReplay, type RunReads, type AuthoredData, type ScriptAssembly, type TurnCodeState,
+} from "@/lib/turnPipeline/scriptLanding";
 import { openOutputRun, type OutputRun } from "@/lib/outputRun";
 import {
-  applyEntityStatResponse, entityCodeTurns, entityStatOwners, personaEntities, personaStatOwners, statOwnerEntities,
-  statRequestOwners, withEntityRegen, withOwnerCodeResults,
+  entityStatOwners, personaEntities, personaStatOwners, statOwnerEntities,
+  statRequestOwners, withEntityRegen,
 } from "@/lib/entityStats";
-import { readsTurnStart, type RunTiming } from "@/lib/statCodeTiming";
+import type { RunTiming } from "@/lib/statCodeTiming";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -79,7 +91,9 @@ import { Tip } from "@/components/ui/tooltip";
 import { Meta } from "@/components/ui/typography";
 import { toast } from "react-toastify";
 import { toastError } from "@/lib/linkToast";
-import { cancelOpenPrompts, isNotice, scriptPrompts, silentPrompts, type ScriptPromptHost } from "@/lib/scriptPrompts";
+import { offerNewerContentUpdate } from "@/lib/needsVersion";
+import { LoadFailureBoundary } from "@/components/LoadFailureBoundary";
+import { cancelOpenPrompts, isNotice, scriptPrompts, stoppableHost, type ScriptPromptHost } from "@/lib/scriptPrompts";
 import { isScriptPromptSample, SCRIPT_PROMPT_SAMPLES } from "@/lib/devScriptPromptSamples";
 import { addTell, latestTurnId, NO_SHOWS, pruneTells, REROLLED_TIMINGS, setTurnTells, tellHost, turnTells, withoutTimings, type ScriptImageTell } from "@/lib/scriptTells";
 import { newestTurnNarration, pruneByNarration, turnMentionReading, turnNarration } from "@/lib/coref/mentionReadings";
@@ -99,8 +113,6 @@ import { useTurnMentionReadings } from "@/lib/coref/useTurnMentionReadings";
 import { createStreamingQuoteReader, type LiveQuotes, type ReadQuotes } from "@/lib/coref/streamingQuotes";
 import { MentionReadingDevDialog } from "@/components/dev/MentionReadingDevDialog";
 import { useScriptPromptListener } from "@/lib/useScriptPromptListener";
-import { ThemedToastContainer } from "@/components/ThemedToastContainer";
-import "react-toastify/dist/ReactToastify.css";
 import type { TTSModalHandle, TTSProgress } from "../components/game/TTSModal";
 // Loaded on first TTS open: the Kokoro client and its phoneme step stay out of the startup chunk.
 const TTSModal = lazy(() => import("../components/game/TTSModal"));
@@ -113,6 +125,7 @@ import { usePlayOpening } from "@/lib/usePlayOpening";
 import { customPersonaEntity } from "@/lib/blueprints";
 import { bodyPickEntities } from "@/lib/bodies";
 import { avatarLookTraits } from "@/lib/avatarLook";
+import { traitSourcesOn } from "@/lib/bodySources";
 import { statsInTreeOrder } from "@/lib/statGroupTree";
 import { playedNames, worldEntitiesOf, type PersonaPick } from "@/lib/persona";
 import { resolveWorldPrompt, appliedWorldPrompt, worldPromptChipValues, useWorldPromptOptOut } from "@/lib/worldPrompt";
@@ -122,10 +135,7 @@ import { groupPromptPreset, loadTabOrganization } from "@/lib/libraryOrganizatio
 import { EntityModal } from "../components/modals/EntityModal";
 import { StrangerModal } from "../components/modals/StrangerModal";
 import { LocationModal } from "../components/modals/LocationModal";
-import { SettingsModal } from "../components/modals/SettingsModal";
-import { asSettingsTab, type SettingsTabId } from "../components/modals/settingsTabs";
-import { FeedbackDialog } from "@/components/menu/FeedbackDialog";
-import { toastFeedbackNotify } from "@/lib/feedbackToast";
+import { openFeedback } from "@/lib/feedbackOpener";
 import { COMMUNITY_ENABLED } from "@/lib/featureFlags";
 import AuthService from "@/services/AuthService";
 import { registerDevHook, useDevRoute } from "../lib/devRouter";
@@ -134,9 +144,8 @@ import { loadDevFixture, speakerQuotesPassage } from "../lib/devFixtures";
 import { putSaveRecord } from "../components/modals/dbUtils";
 import WorldStorageService from "../services/WorldStorageService";
 import { MenuModal } from "../components/modals/MenuModal";
-import LlmSetupGuide from "../components/modals/LlmSetupGuide";
 import WorldEditor, { type EditorExit } from "./WorldEditor";
-import type { CharacterData, ChatMessage, ChatRole, ImageAttachment, AIRequestType, AITurnResult, GameLocation, Dictionary, DictionaryEntry, Entity, EntityStatValues, GameState, SaveRecord, World, PlayerStat, Trait, PersonaRef, OwnedTraitPicks, OwnedTraitStates, InventoryOwner, InventoryPassOp, ItemInstance, ItemEffectLedger, RuntimeItem, BodyRuntime, BodyPick, ValuedWorldOption, WorldOptionValueOf, WorldOptionValues, WeatherKind } from "@/types";
+import type { CharacterData, ChatMessage, ChatRole, ImageAttachment, AIRequestType, AITurnResult, GameLocation, Dictionary, DictionaryEntry, Entity, EntityStatValues, GameState, SaveRecord, World, PlayerStat, Trait, PersonaRef, OwnedTraitPicks, OwnedTraitStates, InventoryOwner, InventoryPassOp, ItemInstance, RuntimeItem, BodyPick, ValuedWorldOption, WorldOptionValueOf, WorldOptionValues, WeatherKind } from "@/types";
 import { UnsavedChangesDialog } from "../components/UnsavedChangesDialog";
 import { estimateHistoryChars, estimateTokens } from "../lib/memoryUtils";
 import { narrationOf, storyText, stripReasoningLive, extractReasoning, extractReasoningLive } from "../lib/aiResponse";
@@ -155,18 +164,18 @@ import { selectRelevantDiary } from "../lib/semanticDiary";
 import { findEntityByCharacterName, materializeDiscoveredEntity, discoveredAsEntities, cleanDiscoveredDescription, pruneDiscoveredToHistory, pickedAtStart, INITIAL_SOURCE_TURN_ID } from "../lib/runtimeCharacters";
 import { positionedCast, presentEntityIds, presentInState, type Standings } from "../lib/entityPresence";
 import { castCourses, withoutRoutinePlace } from "../lib/entityKind";
-import { placeAll, positionWorld, reseatForOpening, scriptPlaces, withPlayerAt, type PositionWorld } from "../lib/positionPlay";
+import { placeAll, positionWorld, scriptPlaces, type PositionWorld } from "../lib/positionPlay";
 import { EMPTY_BOOK } from "../lib/positionEngine";
 import { openingPlacesOf, placementOf } from "../lib/openingPlacement";
 import { selectRegenSource, buildRegenContext } from "../lib/discoveredRegen";
 import { outputReserve } from "../lib/outputLength";
 import { outputCaps, type AiEndpointTarget, type AiSettingsSnapshot } from "../lib/aiRequest/aiRequestSpec";
-import { DEFAULT_REASONING_THROTTLE_MS } from "../lib/aiRequest/aiStream";
+import { DEFAULT_REASONING_THROTTLE_MS, isCantFit } from "../lib/aiRequest/aiStream";
 import { useAiSettingsSnapshot } from "../lib/aiRequest/useAiSettingsSnapshot";
 import { surfaceRejectedEndpointOverride } from "../lib/aiRequest/rejectedOverrideNotice";
 import { transportRequest, type TransportContext, type TransportRequest, type TransportSink } from "../lib/aiRequest/requestTransport";
 import { hostedSession } from "../lib/hostedAi/hostedSession";
-import { showHostedNotices } from "../components/modals/hostedNotices";
+import { showCantFitNotice, showHostedNotices } from "../components/modals/hostedNotices";
 import { toastAiRequestFailure } from "../lib/aiRequest/aiRequestFailureToast";
 import { schemaAccepted, toolsSupported } from "../lib/reasoningEffort";
 import { completeSentenceCount, completeSentencePrefix, narrationStream, type NarrationListener } from "../lib/aiRequest/narrationStream";
@@ -176,7 +185,7 @@ import { fanOut } from "../lib/aiRequest/fanOut";
 import { rewriteSentences } from "../lib/aiRequest/narrationRewrite";
 import { pageOneLocationId, pageOneNarration, parseTurnContent, pruneTurnMap, survivingTurnIds, recentParticipants, collectCharacterDiary, parsedTurnById, turnDiaries, turnMemory } from "../lib/turnDigest";
 import { farDestinationNames, walkableDestinationEntries } from "../lib/locationContext";
-import { chipValues, entityStatsField } from "../lib/chipValues/chipValues";
+import { chipValues, entityStatsField, playerEffectLines } from "../lib/chipValues/chipValues";
 import { inventoryOwnersIn, sceneRosterValues, useLiveChipScene, type SceneWrites } from "../lib/chipValues/liveScene";
 import { buildToolSnapshot, type ToolScriptSource, type ToolMemorySource } from "../lib/tools/toolSnapshot";
 import { toolCallStatus } from "../lib/tools/toolCallStatus";
@@ -226,14 +235,24 @@ import { BackgroundPassStatus } from "../components/game/BackgroundPassStatus";
 import { RequestStatusRow } from "../components/game/RequestStatusRow";
 import { TOOL_GLYPH, WAITING_FOR_ANSWER_STATUS, requestLabel, requestStatus } from "../components/game/statusGlyphs/glyphMap";
 import { buildNarrationPrompt, type DictionaryDebug } from "../lib/turnPipeline/narrationPrompt";
-import { buildPlannerBand } from "../lib/turnPipeline/plannerBand";
-import { readNarration, selectVisitorAdditions, presentSceneEntities, splitParticipants } from "../lib/turnPipeline/narrationReading";
+import { buildPlannerBand, plannerBandFit, type PlannerBandInput } from "../lib/turnPipeline/plannerBand";
+import { budgetFit } from "@/lib/hostedAi/hostedFit";
+import { readNarration, presentSceneEntities, splitParticipants } from "../lib/turnPipeline/narrationReading";
+import { aiChoicesOf, choicesPatch, startedTurn, turnReply } from "../lib/turnPipeline/storedTurn";
+import { scriptBookDifference, snapshotBook, withScriptBook } from "../lib/turnPipeline/scriptBook";
+import { landTurn, statRerollInput, type ScriptBook, type TurnLandingPort } from "../lib/turnPipeline/turnLanding";
+import { askedOver, turnScripts, type LiveOutputSource, type ReplayedOutputSource, type TurnScripts } from "../lib/turnPipeline/scriptLandingTurn";
 import { planTurn, planHasPass } from "../lib/turnPipeline/planTurn";
 import { runTurn, type TurnAdvance, type TurnRequestAdapter } from "../lib/turnPipeline/turnRunner";
 import { createPendingRequests } from "../lib/turnPipeline/pendingRequests";
+import { effectLog, settleModifiers } from "@/lib/modifierSettle";
+import { regenUnitOf } from "@/lib/regenUnits";
+import { ModifierCalloutsProvider, useModifierCalloutHost } from "@/components/game/modifierCallouts";
+import { GLOBAL_STATS_HOLDER, withoutTraitCopies } from "@/lib/traitCopies";
 import {
-  commitEntityMoves, computeTurnCommit, entityMovesOf, withCodeLines, withCodeWrites, type TurnCommit, type TurnCommitContext,
+  computeTurnCommit, entityMovesOf, withCodeLines, type TurnCommit, type TurnCommitContext,
 } from "../lib/turnPipeline/computeTurnCommit";
+import type { TurnEffectStep } from "../lib/turnPipeline/turnEffects";
 import {
   entityMoveRequests, hasEntityOffer, joinEntityMoves, moveWithPlayer,
   NO_ENTITY_MOVES, NO_ENTITY_OFFER, runtimePositions,
@@ -242,15 +261,14 @@ import {
 import { positionsIn } from "../lib/entityPlaces";
 import { classifyTurnError, type TurnErrorKind } from "../lib/turnPipeline/turnErrors";
 import { emptyTurnMaterial, type TurnMaterial, type TurnPassSubject, type TurnPlan, type TurnPlanInput, type TurnPrompts, type TurnSettings, type TurnWeatherInput } from "../lib/turnPipeline/turnPlan";
-import { parseTurns, buildVerbatimHistory, buildBandedHistory, extractKeywords, type BandCounts } from "../lib/turnBanding";
+import { parseTurns, buildVerbatimHistory, buildBandedHistory, extractKeywords, historyReserve, type BandCounts } from "../lib/turnBanding";
 import { anatomyRegions, toAnatomyBlocks, type AnatomyRun } from "../lib/requestAnatomy";
-import type { PromptJumpTarget } from "../lib/promptJump";
 import {
   markFindHits, markFraction, parseFindTerms, planFindHits, type FindMarked,
 } from "@/lib/findMarks";
 import { buildStamper, daypartAt, hoursByPosition, FLAT_HOURS_PER_TURN, storyMinute } from "../lib/gameClock";
 import { agedMilestoneCandidates, resolveMilestoneDrop } from "../lib/milestoneMemory";
-import { applyMemoryOverrides, activeNotes } from "../lib/memoryOverrides";
+import { applyMemoryOverrides, activeNotes, type MemoryNote } from "../lib/memoryOverrides";
 import { buildMemoryLedger, closedTurns, scriptMemories } from "../lib/memoryView";
 import { buildRelevanceScores, EMBED_BATCH_BOUND_MS, EMBED_BOUND_MS, vectorKey } from "../lib/memoryRelevance";
 import { entryVectorKey, entryEmbedText } from "../lib/semanticDictionary";
@@ -266,16 +284,16 @@ import { useSmoothedReveal } from "../lib/useSmoothedReveal";
 import { revealActive } from "../lib/narrationRevealConfig";
 import { CHOICES_TEST_ACTION, CHOICES_TEST_CHOICES, CHOICES_TEST_NARRATION, REVEAL_TEST_NARRATION, REVEAL_TEST_PROFILES, TURN_TEST_ACTION, TURN_TEST_CHOICES, TURN_TEST_NARRATION, type RevealArrivalEvent } from "../lib/revealTestScripts";
 import { scriptedFetch } from "../lib/scriptedFetch";
-import { TURN_CHROME_ENTER_MS } from "../lib/turnChrome";
+import { turnChromeEnterMs } from "../lib/turnChrome";
 import { MARKDOWN_SAMPLE } from "../lib/markdownSample";
 import { parseSlashCommand } from "../lib/slashCommands";
 import { appliedStatDeltas, applyRegen, sumDeltas } from "../lib/statChanges";
 import { currenciesSettle } from "../lib/currency";
 import type { OwnerId } from "../lib/scope";
 
-import { applyStatResponse, createStatRequest, keyedScene, readStatResponse, replayedStatResponse, savedStatAsks, statResponseChanges, type StatRequestSnapshot, type StatResponse } from "../lib/statRequest";
-import { resolveDictionaryEntryNames, resolveEntityTexts, resolveStatGroupTexts, resolveStatNames, resolveStatText } from "../lib/resolveWorldNames";
-import { loreEntries, withLoreToggles, withLoreWrites } from "../lib/loreToggles";
+import { createStatRequest, keyedScene, readStatResponse, replayedStatResponse, type StatRequestSnapshot } from "../lib/statRequest";
+import { resolveDictionaryEntryNames, resolveEntityTexts, resolveStatGroupTexts, resolveStatNames } from "../lib/resolveWorldNames";
+import { loreEntries, withLoreToggles } from "../lib/loreToggles";
 import { AiContextRequestCard, type AiContextCardSection, type AiContextTextSlot } from "@/components/aiContext/AiContextRequestCard";
 import { AiContextExportButton } from "@/components/aiContext/AiContextExportButton";
 import { playBlock } from "@/lib/supporterCopy";
@@ -293,24 +311,25 @@ import { downloadBlob } from "../lib/downloadBlob";
 import { rollbackState, regenerateState, canRegenerate, lastTurnAction, markRegeneratedTurn, markPrunedTurns, snapshotPageIndex, placeSnapshot, sliceHistoryToPage, pageAssistantIndex } from "../lib/turnHistory";
 import { useDeferredSnapshot } from "../lib/useDeferredSnapshot";
 import {
-  inAuthoredOrder, refreshChosenTraits, refreshSavedStats, activeStatEnabled, enabledStats,
+  inAuthoredOrder, refreshChosenTraits, activeStatEnabled, enabledStats, statsOffFor,
 } from "../lib/traitEffects";
 import { usePlaceholderSession } from "../contexts/PlaceholderSessionContext";
 import {
-  activeTraits as traitsInForce, causedSwitches, entityStatTraitsInForce, heldGlobalTraits, globalRowTraits, startingTraitLog,
-  gateStatsOf, statTraitsInForce, switchPersonaStats, switchPlayerTrait, traitForceScope, traitGateInput, traitNameIn, traitSwitchEvents,
+  activeTraits as traitsInForce, entityStatTraitsInForce, heldGlobalTraits, startingTraitLog,
+  statTraitsInForce, switchPersonaStats, switchPlayerTrait, traitForceScope, traitNameIn,
   type CausedSwitch, type GatedTraitResult, type TraitRuntimeState, type TraitWorld,
 } from "../lib/traitRuntime";
-import { mediaOverrideReader, personaEntityId, soundWithOverride, withMediaWrites } from "../lib/mediaOverrides";
-import { sandboxMediaOf } from "../lib/sandboxMedia";
-import type { GateStats } from "../lib/traitGates";
+import { mediaOverrideReader, personaEntityId, soundWithOverride } from "../lib/mediaOverrides";
 import { starvationLoss } from "../lib/starvation";
 import { useSettleOnSaveLoad } from "../lib/useSettleOnSaveLoad";
 import { useTurnSettle } from "../lib/useTurnSettle";
+import { useLandedWrites } from "../lib/useLandedWrites";
 import type { TraitCascade } from "../components/game/SetupTraitList";
+import { cascadeReason, type CascadeReason } from "@/lib/cascadeReason";
 import { savedTraits } from "../lib/statCodeTraits";
+import type { TurnStatGates } from "../lib/statGates";
 import { liveSnapshotOf, type LiveSnapshot } from "../lib/globalSaveFields";
-import { NO_WORLD_OPTION_VALUES, optionStatTraits, optionValue, optionValueRef, withOptionWrites } from "../lib/worldOptions";
+import { NO_WORLD_OPTION_VALUES, optionValue, optionValueRef, withOptionWrites } from "../lib/worldOptions";
 import { parseKeywords, locateMatches, type EntryActivation, type MatchHit, type MatchRule } from "../lib/dictionaryUtils";
 import { highlightSegments, HIGHLIGHT_PALETTE, type HighlightRule, type HighlightSegment } from "../lib/highlightUtils";
 import { useIsMobile } from "../lib/useIsMobile";
@@ -332,10 +351,9 @@ import { WeatherForeground } from "../components/game/WeatherForeground";
 import { DevWeatherBar, loadDevBackdrops } from "../components/dev/DevWeatherBar";
 import { weatherView } from "@/lib/weatherView";
 import { isLayeredPicture } from "@/lib/layeredImages";
-import { afterNightfall, allowedWeatherKinds, hasWeather, isDaylight, landedWeatherChange, offeredWeatherKinds, savedWeather, weatherChanges, type WeatherChange } from "@/lib/weather";
+import { afterNightfall, hasWeather, isDaylight, landedWeatherChange, offeredWeatherKinds, savedWeather, weatherChanges, type WeatherChange } from "@/lib/weather";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MusicOffIcon } from "../components/game/MusicOffIcon";
-import { AiSetupGate } from "../components/AiSetupGate";
 import { DemoAIBadge, DemoAIEntryLine, DemoAINotice, type DemoAINoticeHandle } from "../components/game/DemoAINotice";
 import { useDemoAIEntryLine } from "../components/game/demoAISeen";
 import { ENGINE_CARD_COPY, StoryCard } from "../components/road/StoryCard";
@@ -346,8 +364,11 @@ import { LikePrompt } from "../components/game/LikePrompt";
 import { useLikePrompt } from "../components/game/useLikePrompt";
 import { useNarrationRescan } from "../components/game/useNarrationRescan";
 import { nextEntryDialog } from "@/lib/entryDialogOrder";
-import { useAiReachable } from "../lib/useAiReachable";
 import { useLoopingAudio } from "@/hooks/useLoopingAudio";
+import { formatList, formatNumber } from '@/i18n/formatLocale';
+import { i18n } from '@/i18n/instance';
+import { Trans, useTranslation } from 'react-i18next';
+import { fixedEnglish } from '@/lib/fixedEnglish';
 
 interface GameViewerProps {
   initialTraits?: string[];
@@ -420,89 +441,37 @@ const withLatestTurnPatched = (history: readonly ChatMessage[], patch: Partial<A
   return updated;
 };
 
-/** The page and choices `turn` reads from a stored turn. */
-const turnReply = (stored: AITurnResult | null): Pick<SandboxTurn, "narration" | "choices"> => ({
-  narration: stored?.narration ?? "", choices: stored?.choices ?? [],
-});
-
 /** `turn` as a run reads it now: no choices while the player has them off (Q24). */
 const underChoicesSetting = (turn: SandboxTurn, choicesOn: boolean): SandboxTurn => (choicesOn ? turn : { ...turn, choices: [], choicesOff: true });
 
-/** The turn's choices as the AI gave them, before any script edit (Q18). */
-const aiChoicesOf = (stored: AITurnResult): string[] => stored.aiChoices ?? stored.choices ?? [];
-
-/** The patch that stores the choices an After the AI batch left: the shown list, with the AI's kept beside it
- *  when a script changed it. */
-const choicesPatch = (aiChoices: readonly string[], scripted: readonly string[] | undefined): Pick<AITurnResult, "choices" | "aiChoices"> =>
-  (scripted ? { choices: [...scripted], aiChoices: [...aiChoices] } : { choices: [...aiChoices], aiChoices: undefined });
-
-/** The book a running turn's scripts read, and the story minute it was placed at. */
-interface ScriptBook {
-  book: FollowerState;
-  now: number;
+/** What a re-roll's replay runs read in place of the turn refs (Q26). Each value is also written to its ref,
+ *  which the runs outside the replay read. */
+interface ReplayFrame {
+  location?: GameLocation | null;
+  scene?: string[];
+  book?: ScriptBook;
+  turn?: SandboxTurn;
+  memories?: SandboxMemory[];
+  met?: readonly string[];
+  effectTime?: number;
+  /** The turn's start weather; no ref holds it, so later runs read the landed one (Q14). */
+  weather?: WeatherKind;
+  /** The discovered characters' ids at the turn's start. */
+  discoveredIds?: readonly string[];
 }
 
 /** What a Regenerate Choices rerun of the After the AI batch answers: not started, no change, or the scripts' list. */
 type ChoicesRerun = { ran: false } | { ran: true; changed: false } | { ran: true; changed: true; choices: readonly string[] };
 
-/** The pre-turn state a stat re-roll hands stat code, so code reads and switches as the turn it replaces did. */
-type PreTurnCodeState = Pick<
-  LiveSnapshot, 'codePins' | 'loreToggles' | 'mediaOverrides' | 'globalTraits' | 'disabledTraitIds' | 'appliedTraitValues' | 'cascadeOffTraitIds' | 'ownedTraits'
-  | 'entityStats'
->;
-
-/** What one stat-code run left, in the shapes state holds. The before box hands this to the turn's own
- *  passes, which run before React re-renders with it. */
-type TurnCodeState = Pick<LiveSnapshot, 'globalStats'> & PreTurnCodeState;
-
-/** The Item Instances, effects and Bodies a run reads. */
-interface HeldItems {
-  instances: readonly ItemInstance[];
-  effects: ItemEffectLedger;
-  bodies: BodyRuntime;
-}
-
-/** `instances`, the effect `ledger` and `bodies` of a state or a settle, as the run reads them. */
-const heldItemsOf = ({ instances, ledger, bodies }: { instances: readonly ItemInstance[]; ledger: ItemEffectLedger; bodies: BodyRuntime }): HeldItems =>
-  ({ instances, effects: ledger, bodies });
-
 /** What an Inventory pass applies over. */
 type InventoryPassFrom = HeldItems & { runtimeItems: readonly RuntimeItem[] };
 
-/** What a quiet replay's run reads in place of the live state, which already holds the turn it replays. */
-interface QuietReplay {
-  items: HeldItems;
-  base: TurnCodeState | null;
-}
-
-/** `world` with its item gates reading `items`, when a quiet replay holds its own. */
-const worldHolding = (world: TraitWorld, items: HeldItems | undefined): TraitWorld =>
-  (items ? { ...world, itemInstances: items.instances } : world);
-
-/** `traits` in the shape a code run hands on, with the pins and lore of `pins`. */
-const codeStateOf = (traits: TraitRuntimeState, pins: Pick<PreTurnCodeState, 'codePins' | 'loreToggles' | 'mediaOverrides'>): TurnCodeState => ({
-  codePins: pins.codePins, loreToggles: pins.loreToggles, mediaOverrides: pins.mediaOverrides,
-  globalStats: traits.stats, globalTraits: traits.traits, disabledTraitIds: traits.disabledTraitIds,
-  appliedTraitValues: traits.appliedValues, cascadeOffTraitIds: traits.cascadeOffTraitIds,
-  ownedTraits: traits.ownedTraits, entityStats: traits.entityStats,
-});
-
-/** `base`'s fields over `live`; `traits` are the world's, which chosen traits refresh from. */
-function codeStateOver(base: TurnCodeState | null, live: TraitRuntimeState, traits: Trait[]): TraitRuntimeState {
-  if (!base) return live;
-  return {
-    stats: base.globalStats ?? live.stats,
-    traits: base.globalTraits ? refreshChosenTraits(base.globalTraits, traits) : live.traits,
-    disabledTraitIds: base.disabledTraitIds ?? live.disabledTraitIds,
-    appliedValues: base.appliedTraitValues ?? live.appliedValues,
-    cascadeOffTraitIds: base.cascadeOffTraitIds ?? live.cascadeOffTraitIds,
-    ownedTraits: base.ownedTraits ?? live.ownedTraits,
-    entityStats: base.entityStats ?? live.entityStats,
-  };
-}
+/** The World Option values a re-roll's scripts and gates read: those the turn was sent with. Undefined reads live, for a
+ *  turn saved before the script memory record: its Options stay as they are (Q17, Q44). */
+const turnOptionValues = (prev: AITurnResult, preTurnState: GameState): WorldOptionValues | undefined =>
+  (prev.scriptMemory ? preTurnState.worldOptionValues ?? NO_WORLD_OPTION_VALUES : undefined);
 
 /** Whether two lists hold the same Item Instances. A commit stores an instance of the list, so identity can't say. */
-const sameInstances = (a: readonly ItemInstance[], b: readonly ItemInstance[]) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 /** A running turn's view of the history. Each absent field reads live state. */
 interface HistoryTurnView {
@@ -514,39 +483,60 @@ interface HistoryTurnView {
   picks?: HistoryPicks;
   /** The lore the turn's code left in play. */
   dictionary?: DictionaryEntry[];
+  /** The most tokens the history may hold, when a fit rebuilds it for the Formamorph AI window. */
+  budgetCap?: number;
 }
 
 /** A stat-code run set up but not yet executed: its turn, and the step that lays the result onto live state. */
 interface PreparedStatCode {
   turn: StatCodeTurn;
+  assembly: ScriptAssembly;
   /** `totals` are those of the action this run is a pass of; absent = the run is its own action. */
-  finish: (result: StatCodeTurnResult, totals?: ActionTotals) => {
-    written: TurnCodeState | null; gateStats: GateStats; world?: WorldWrites;
-    /** The choices an After the AI batch's scripts left; absent when none changed them. */
-    choices?: readonly string[];
-  };
+  finish: (result: StatCodeTurnResult, totals?: ActionTotals) => LandedScriptRun;
   /** What the run left, with nothing landed: `finish`'s `written`. */
   writtenBy: (result: StatCodeTurnResult) => TurnCodeState | null;
+  /** Runs the turn and lands it; null when the run failed or a replay's `signal` or the play's stop fired while it ran. */
+  runAndLand: (signal?: AbortSignal) => Promise<LandedScriptRun | null>;
+  /** Executes the turn with a replay's run inputs, landing nothing. */
+  executeReplay: (input: ReplayRunInput) => Promise<StatCodeTurnResult>;
+  /** Runs the turn in the quiet replay; null when it failed. */
+  quiet: (input: QuietReplayInput) => Promise<QuietReplayRun | null>;
 }
 
-/** The traits in force on one slice of saved trait state, and the stats live under them. The live pair is
- *  derived in two steps because `statEnabled` is read on its own; a paged-back turn and a turn's own
+/** What a run reads in place of the live values, and how it lands. */
+type StatCodeReads = RunReads & {
+  /** Present ⇒ the run is a replay, reading these values in place of the turn refs (Q26). */
+  replayView?: ReplayView;
+};
+
+/** How the Turn Landing's script runs read. A stat re-roll's runs land nothing once `signal` aborts. */
+interface TurnScriptReads {
+  signal?: AbortSignal;
+  /** The After the AI batch's `latestOptions` over a base. */
+  latestOptions?: (base: TurnCodeState | null) => WorldOptionValues | undefined;
+  /** The script runs' read source. Absent ⇒ `live`. */
+  source?: RunReads["source"];
+  /** A stat re-roll's After the AI batch: its replay fields, read as it starts. */
+  replayView?: () => ReplayView;
+}
+
+/** The traits in force on one slice of saved trait state, and the stats live under the stat gates. The live
+ *  pair is derived in two steps because `statEnabled` is read on its own; a paged-back turn and a turn's own
  *  before-box pass both want the pair in one go. */
 const activeUnderTraits = (
   stats: PlayerStat[],
   acquired: readonly Trait[],
   disabledTraitIds: readonly string[],
   traitOrder: Parameters<typeof inAuthoredOrder>[1],
-  /** The entities' global-row traits in force on that slice, which switch stats with the rest. */
-  globalRows: readonly Trait[] = [],
-  /** The Option values' stat sources, whose toggles the traits' override. */
-  optionRows: readonly Trait[] = [],
-): Required<Pick<SceneWrites, 'activeStats' | 'activeTraits'>> => {
-  const inForce = inAuthoredOrder(traitsInForce(acquired, disabledTraitIds), traitOrder);
-  return { activeTraits: inForce, activeStats: enabledStats(stats, activeStatEnabled(stats, [...optionRows, ...inForce, ...globalRows])) };
-};
+  /** The global stats whose Enabled gate fails. */
+  off: ReadonlySet<string>,
+): Required<Pick<SceneWrites, 'activeStats' | 'activeTraits'>> => ({
+  activeTraits: inAuthoredOrder(traitsInForce(acquired, disabledTraitIds), traitOrder),
+  activeStats: enabledStats(stats, activeStatEnabled(stats, off)),
+});
 
 // The lore chip, whose blocks play fills per turn instead of from the scene.
+// eslint-disable-next-line no-restricted-syntax -- a prompt token id, not text
 const DICTIONARY_VARIABLE = variableForToken('<DICTIONARY>')!;
 
 // A stable empty array for turns with no scene image, so the panel's prop identity doesn't churn.
@@ -554,9 +544,9 @@ const EMPTY_IMAGES: string[] = [];
 
 // The mobile game view's three panels, left to right.
 const MOBILE_PANEL_TABS = [
-  { value: "character", icon: NotebookText, label: "Story" },
-  { value: "game", icon: Gamepad2, label: "Game" },
-  { value: "status", icon: HeartPulse, label: "Status" },
+  { value: "character", icon: NotebookText, get label() { return i18n.t(($) => $.play.gameView.mobileTabs.story); } },
+  { value: "game", icon: Gamepad2, get label() { return i18n.t(($) => $.play.gameView.mobileTabs.game); } },
+  { value: "status", icon: HeartPulse, get label() { return i18n.t(($) => $.play.gameView.mobileTabs.status); } },
 ] as const;
 type MobilePanel = (typeof MOBILE_PANEL_TABS)[number]["value"];
 
@@ -568,14 +558,18 @@ const NO_CARD_ROWS: ReadonlyMap<string, PlayerViewEntity> = new Map();
 const NO_PICK_IDS: ReadonlySet<string> = new Set();
 
 // What each named turn failure tells the player. `connection` and `emptyNarration` speak for themselves at
-// the call site, so they get their own text there rather than a row here.
-const TURN_ERROR_MESSAGES: Partial<Record<TurnErrorKind, string>> = {
-  notFound: "Request failed (404). The endpoint URL or the model name is wrong. Check “Endpoint URL” and “Model Name” in Settings.",
-  badRequest: "Request failed (400). The model name is wrong, or the prompt is longer than the model accepts. Check “Model Name” and “Context Window” in Settings.",
-  parse: "The AI didn't return valid JSON. Try a different model.",
+// the call site, so they get their own text there rather than a case here.
+const turnErrorMessage = (kind: TurnErrorKind): string => {
+  switch (kind) {
+    case "notFound": return i18n.t(($) => $.play.gameView.turnError.notFound);
+    case "badRequest": return i18n.t(($) => $.play.gameView.turnError.badRequest);
+    case "parse": return i18n.t(($) => $.play.gameView.turnError.parse);
+    case "connection":
+    case "emptyNarration":
+    case "unknown":
+      return i18n.t(($) => $.play.gameView.turnError.other);
+  }
 };
-const turnErrorMessage = (kind: TurnErrorKind): string =>
-  TURN_ERROR_MESSAGES[kind] ?? "The action failed. Try again.";
 
 // Cap on older turns rehydrated to full text per turn — rehydration is a targeted aid, not bulk restore.
 const DIGEST_MAX_REHYDRATIONS = 3;
@@ -600,6 +594,7 @@ interface TurnScript {
 }
 
 /** The passes a scripted turn runs; every other one would ask a real endpoint. */
+// eslint-disable-next-line no-restricted-syntax -- pass ids, not text
 const SCRIPTED_PASSES = new Set(['narration', 'choices']);
 
 const isQuestionOpen = () => scriptPrompts.pending().some(({ request }) => !isNotice(request));
@@ -625,6 +620,12 @@ const GameViewer = ({
 }: GameViewerProps) => {
   // AbortController reference for canceling AI requests
   const abortControllerRef = useRef<AbortController | null>(null);
+  // The live turn whose landing runs. A Stop leaves it running and the game busy until it ends.
+  const landingControllerRef = useRef<AbortController | null>(null);
+  // Aborts when a loaded save replaces the play. A run captures `playSignal()` at its start and lands nothing after that.
+  const playControllerRef = useRef<AbortController | null>(null);
+  const playSignal = useCallback(() => (playControllerRef.current ??= new AbortController()).signal, []);
+  const { t } = useTranslation(['play', 'shared']);
   // Names are read through `useResolvedWorld()` below — that is what keeps one name from resolving
   // differently per use site. The two `authored*` collections are the exception, and only for *seeding
   // state*: a resolved name stored in state stops being resolvable, so it would freeze the pins that
@@ -647,6 +648,7 @@ const GameViewer = ({
     bodies: worldBodies,
     placements: worldPlacements,
     currencies: worldCurrencies,
+    effects: worldEffects,
     options: worldOptions,
     worldOverview,
     worldId,
@@ -694,7 +696,7 @@ const GameViewer = ({
     return () => endSessionPreset();
     // Re-runs only when the world or its folder's preset changes; `worldPreset`/`setWorldPreset` and the
     // preset list are recreated every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per world and folder preset only
   }, [worldId, groupPreset, beginSessionPreset, endSessionPreset]);
   const {
     bgmEnabled,
@@ -705,10 +707,8 @@ const GameViewer = ({
     // Applied at every seam that sends narration history.
     stripLinksAndImages: stripMedia,
     streamNarrationAudio,
-    // Active endpoint settings: the user's values when "Use Custom Endpoint" is on, built-in defaults otherwise.
-    activeEndpointUrl: endpointUrl,
     // Per-prompt endpoint routing: every AI call resolves its own target, so a prompt pinned to another
-    // preset sends there. An unpinned prompt resolves to the active endpoint, i.e. the values above.
+    // preset sends there. An unpinned prompt resolves to the active endpoint.
     resolveEndpointForKind,
     disableEndpointOverride,
     systemPrompt: presetSystemPrompt,
@@ -762,6 +762,7 @@ const GameViewer = ({
     narrationUserPrompt,
     oocDirectivePrompt,
     actionListPrompt,
+    effectsPrompt,
     recapUserPrompt,
     rehydrateUserPrompt,
     choicesUserPrompt,
@@ -829,6 +830,7 @@ const GameViewer = ({
     setOwnedTraits,
     entityStats,
     setEntityStats,
+    entityStatBaseline,
     setEntityStatBaseline,
     resetEntityStats,
     entityPositions,
@@ -858,6 +860,8 @@ const GameViewer = ({
     setItemInstances,
     itemEffects,
     setItemEffects,
+    modifiers: modifierCopies,
+    setModifiers: setModifierCopies,
     bodies,
     setBodies,
     runtimeItems,
@@ -880,6 +884,7 @@ const GameViewer = ({
     setOpeningPlacement,
     calendar,
     logsEndRef,
+    choices,
     setChoices,
     isGameStarted,
     setIsGameStarted,
@@ -901,7 +906,6 @@ const GameViewer = ({
     viewDisabledTraitIds,
     viewOwnedTraits,
     viewEntityStats,
-    viewWorldOptionValues,
     viewBodies,
     viewLocationId,
     gameStates,
@@ -1022,10 +1026,13 @@ const GameViewer = ({
   // values above stay untouched for roll priming, which has to see the chips it is rolling for.
   const {
     entities, locations, connections, stats, traits, traitGroups, dictionary, globalStats, viewStats,
-    currentLocation, traitOrder, pins, pinsFor, resolvePH, resolveFor, resolveWith, resolveOpening, resolveTraitText,
+    currentLocation, traitOrder, pins, pinsFor: resolvedPinsFor, resolvePH, resolveFor, resolveWith, resolveOpening, resolveTraitText,
     resolveTraitFor, resolveEntityText, resolveEntityFor, entitiesFor, playerNames, persona, traitEntities, traitLibrary, codeEntities,
     presentEntitiesUnder, worldPersonas, customPersona: resolvedCustomPersona, pinBlueprints, inPlay,
   } = useResolvedWorld();
+  // The refs are set further down; a callout reads them only after a commit.
+  const { announce: announceCallouts, lookup: calloutLookup } = useModifierCalloutHost(resolvePH, (holderId, statId) =>
+    regenUnitOf((holderId === GLOBAL_STATS_HOLDER ? globalStatsRef.current : entityStatsRef.current[holderId])?.find((stat) => stat.id === statId) ?? {}));
   const liveGate = useLiveGateInput();
   usePersonaNotice();
   // The authored slice inventory operations read, with every entity whose Body pick play reads.
@@ -1064,17 +1071,29 @@ const GameViewer = ({
   const daypart = daypartAt(gameTime, calendar);
   // Every turn commit's gates read the Drawn Opening from the save record (Q11).
   const playOpening = usePlayOpening();
+  /** A stat re-roll's Options, the ones its turn was sent with, and the `over` its render holds in their place. Runs that
+   *  close over that render read them, as the live turn's close over the send; a later render reads its own (Q44). */
+  const turnOptionsRef = useRef<{ over: WorldOptionValues; sent: WorldOptionValues } | null>(null);
+  const optionsRead = useCallback(
+    () => (turnOptionsRef.current?.over === worldOptionValues ? turnOptionsRef.current.sent : worldOptionValues),
+    [worldOptionValues],
+  );
+  const pinsFor = useCallback<typeof resolvedPinsFor>(
+    (codePins, over = {}) => resolvedPinsFor(codePins, { ...over, optionValues: over.optionValues ?? optionsRead() }),
+    [resolvedPinsFor, optionsRead],
+  );
   /** The authored world every owner's trait gates read: the traits, the groups, who the player is, each
    *  present owner's tree under that persona, and the story clock's daypart. */
   const gatedWorld = useCallback(
     (ref: PersonaRef | undefined = personaRef): TraitWorld => ({
       traits: authoredTraits, groups: traitGroups, persona: ref ?? { source: 'none' }, daypart, weather, opening: playOpening,
-      items: worldItems, itemInstances: heldItemInstances, options: worldOptions, optionValues: worldOptionValues,
+      items: worldItems, itemInstances: heldItemInstances, options: worldOptions, optionValues: optionsRead(),
+      statGatesOff: inPlay.offStats,
       // A persona change reads this before its render, so its entities and library are the ones under `ref`.
       entities: ref === personaRef ? worldEntitiesOf(entities, persona) : presentEntitiesUnder(ref),
       ...inPlayOwners(ownerWorld, ref, libraryUnder(traitLibrary, personaRef, ref)),
     }),
-    [authoredTraits, traitGroups, daypart, weather, playOpening, worldItems, heldItemInstances, worldOptions, worldOptionValues, entities, persona, personaRef, ownerWorld, traitLibrary, presentEntitiesUnder],
+    [authoredTraits, traitGroups, daypart, weather, playOpening, worldItems, heldItemInstances, worldOptions, optionsRead, inPlay.offStats, entities, persona, personaRef, ownerWorld, traitLibrary, presentEntitiesUnder],
   );
   /** The gameplay slice the trait runtime reads and rewrites. */
   const traitState = useMemo<TraitRuntimeState>(
@@ -1084,11 +1103,14 @@ const GameViewer = ({
     }),
     [globalStats, chosenTraits, disabledTraitIds, appliedTraitValues, cascadeOffTraitIds, ownedTraits, entityStats],
   );
-  // The equip check, the panel and the prompts read each owner's Body in force, trait Body rows included (Q13, Q54).
-  const traitBodyPicks = useMemo(() => traitPicksInPlay(bodies, traitState, gatedWorld()), [bodies, traitState, gatedWorld]);
+  // The equip check, the panel and the prompts read each owner's Body in force, Body Modifiers included (Q13, Q54).
+  const bodyPicks = useMemo(
+    () => bodyPicksInPlay(bodies, traitState, gatedWorld(), { items: worldItems, effects: worldEffects }),
+    [bodies, traitState, gatedWorld, worldItems, worldEffects],
+  );
   const inventoryWorldInForce = useMemo(
-    () => ({ ...inventoryWorld, traitPicks: traitBodyPicks, basePicks: bodies.base }),
-    [inventoryWorld, traitBodyPicks, bodies.base],
+    () => ({ ...inventoryWorld, modifierPicks: bodyPicks, basePicks: bodies.base }),
+    [inventoryWorld, bodyPicks, bodies.base],
   );
   const sceneEquipment = useMemo(() => ({ world: inventoryWorldInForce, persona: personaRef }), [inventoryWorldInForce, personaRef]);
   // A Custom Persona pick lies dormant under a world persona, so only the held picks are active.
@@ -1104,8 +1126,13 @@ const GameViewer = ({
   );
   /** The stat traits in force on a saved slice, under the current persona. */
   const inForceOn = useCallback(
-    (held: Pick<TraitRuntimeState, 'ownedTraits'> & { acquired: readonly Trait[]; disabledTraitIds: readonly string[] }, entityStats?: EntityStatValues) =>
-      statTraitsInForce({ traits: held.acquired, disabledTraitIds: held.disabledTraitIds, ownedTraits: held.ownedTraits, entityStats }, gatedWorld()),
+    (
+      held: Pick<TraitRuntimeState, 'ownedTraits'> & { acquired: readonly Trait[]; disabledTraitIds: readonly string[] }, entityStats?: EntityStatValues,
+      optionValues?: WorldOptionValues,
+    ) => statTraitsInForce(
+      { traits: held.acquired, disabledTraitIds: held.disabledTraitIds, ownedTraits: held.ownedTraits, entityStats },
+      worldHolding(gatedWorld(), undefined, optionValues),
+    ),
     [gatedWorld],
   );
 
@@ -1138,6 +1165,7 @@ const GameViewer = ({
   // The Map's live roster: every entity where it stands, named or unknown by what the player has heard.
   const presence = usePresence();
   const { byId: presenceById } = presence;
+  const inSceneBeforeTurn = useInSceneBeforeTurn();
   const mapReachSet = useMemo(
     () => mapReach(currentLocation?.id, locations, connections),
     [currentLocation?.id, locations, connections],
@@ -1191,11 +1219,14 @@ const GameViewer = ({
     (met: readonly string[]) => metCheck(met, persona?.entity ?? null, locations, new Set(discoveredInPlay.map((d) => d.entity.id))),
     [persona, locations, discoveredInPlay],
   );
+  /** Who a choices re-roll's scripts read as met, at the turn's start. Null outside one: the live list. */
+  const turnMetRef = useRef<readonly string[] | null>(null);
   /** The ids of everyone the player has met now: the met-in-play list plus the start rule. */
-  const metIdsNow = useCallback((): string[] => {
-    const isMet = metCheckFor(metEntitiesRef.current);
+  const metIdsOf = useCallback((met: readonly string[]): string[] => {
+    const isMet = metCheckFor(met);
     return allEntities.filter(isMet).map((entity) => entity.id);
   }, [allEntities, metCheckFor]);
+  const metIdsNow = useCallback((): string[] => metIdsOf(turnMetRef.current ?? metEntitiesRef.current), [metIdsOf]);
   // What each turn's Mention Reading adds: participants for In Scene and the diary passes, characters its
   // clusters qualify for the discover pass (Q73), and the bracketed narration the digest and diary passes read
   // (Q53). Undefined with the feature off.
@@ -1252,7 +1283,6 @@ const GameViewer = ({
   const [commandPreview, setCommandPreview] = useState(false);
   // The `/choices test` choices; null for a narration-only preview.
   const [commandChoices, setCommandChoices] = useState<CommandChoices | null>(null);
-  const [connectionGuideOpen, setConnectionGuideOpen] = useState(false); // AI-server connection guide (web-only)
   const commandTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Bumped per run, so a stopped run's pending drain can't commit into the next one.
   const commandRun = useRef(0);
@@ -1331,7 +1361,7 @@ const GameViewer = ({
     const isRender = profileName === undefined || profileName === 'render';
     const profile = isRender ? REVEAL_TEST_PROFILES.steady : REVEAL_TEST_PROFILES[profileName];
     if (!profile) {
-      toast.info(`Unknown profile. Try: render, ${Object.keys(REVEAL_TEST_PROFILES).join(', ')}`);
+      toast.info(i18n.t(($) => $.play.gameView.slashCommand.unknownProfileOrRender, { profiles: formatList(Object.keys(REVEAL_TEST_PROFILES), 'unit') }));
       return;
     }
     if (import.meta.env.DEV && variant === 'quotes') {
@@ -1352,10 +1382,11 @@ const GameViewer = ({
 
   // A scripted turn: one paragraph, then a choices reply streamed through the live turn's rules. Live
   // updates wait out a still-fading narration, and the full list commits once the reveal drains.
+  // eslint-disable-next-line no-restricted-syntax -- a profile id, not text
   const runChoicesTest = useCallback((profileName = 'steady') => {
     const profile = REVEAL_TEST_PROFILES[profileName];
     if (!profile) {
-      toast.info(`Unknown profile. Try: ${Object.keys(REVEAL_TEST_PROFILES).join(', ')}`);
+      toast.info(i18n.t(($) => $.play.gameView.slashCommand.unknownProfile, { profiles: formatList(Object.keys(REVEAL_TEST_PROFILES), 'unit') }));
       return;
     }
     startCommandPreview({ list: [], settled: false });
@@ -1405,7 +1436,7 @@ const GameViewer = ({
       runTurnTestRef.current(parsed.args[1]);
       return true;
     }
-    toast.info(`Unknown command: /${parsed.command}`);
+    toast.info(i18n.t(($) => $.play.gameView.slashCommand.unknownCommand, { command: parsed.command }));
     return true;
   }, [runMarkdownTest, runChoicesTest]);
 
@@ -1424,6 +1455,12 @@ const GameViewer = ({
   useEffect(() => {
     if (isTTSModalOpen) setTtsRequested(true);
   }, [isTTSModalOpen]);
+  // Unlatches too, so the next open mounts a fresh boundary and tries again.
+  const onTtsLoadFailure = useCallback((error: unknown) => {
+    toastError(error, { headline: i18n.t(($) => $.play.gameView.ttsOpenFailed) });
+    setIsTTSModalOpen(false);
+    setTtsRequested(false);
+  }, []);
   const [ttsLoaded, setTtsLoaded] = useState(false);
   const [ttsGenerating, setTtsGenerating] = useState(false);
   const [ttsProgress, setTtsProgress] = useState<TTSProgress | null>(null);
@@ -1445,11 +1482,15 @@ const GameViewer = ({
     turnId: string; list: ListedAction<ActionSnapshot>[]; sent: SentActionMap<ActionSnapshot>;
     box: { text: string; images: ImageAttachment[] } | null;
   } | null>(null);
+  // The running stat re-roll, which a run it starts captures at that start: once its signal aborts, the run lands nothing.
+  const rerollRef = useRef<{ signal: AbortSignal; abandon: () => void; restore: () => void; changes?: PlayerChanges; memory: RerollMemory } | null>(null);
+  // The running choices re-roll. It moves no state a script run depends on, so unlike `rerollRef` its Stop drops no run.
+  const choicesRerollRef = useRef<{ abandon: () => void; restore: () => void } | null>(null);
   // The prompt host of one run: its tells keep the run's timing (Q54), a toast shows at once, asks go to the line.
-  const playPrompts = useCallback((timing: RunTiming | 'call'): ScriptPromptHost => tellHost(scriptPrompts, timing, (tell) => {
+  const playPrompts = useCallback((timing: RunTiming | 'call'): ScriptPromptHost => stoppableHost(playSignal(), stoppableHost(rerollRef.current?.signal, tellHost(scriptPrompts, timing, (tell) => {
     const turnId = tellTurnRef.current ?? latestTurnId(fullMessageHistoryRef.current);
     if (turnId) setScriptTells((prev) => addTell(prev, turnId, tell));
-  }, (text) => { toast.info(text); }), [setScriptTells]);
+  }, (text) => { toast.info(text); }))), [setScriptTells, playSignal]);
   // This turn's dictionary activation, computed at narration-assembly time and consumed by the narration
   // request's AI-context capture (reset per turn so a turn without one never reuses a stale report).
   const pendingDictionaryDebugRef = useRef<DictionaryDebug | null>(null);
@@ -1495,41 +1536,18 @@ const GameViewer = ({
   const [isEntityModalOpen, setIsEntityModalOpen] = useState(false);
   const [selectedStranger, setSelectedStranger] = useState<{ entityId: string; label: string } | null>(null);
   const [ambientSound, setAmbientSound] = useState<SoundValue>(null);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  // Settings, the AI setup gate and the LLM setup guide live in the dialog host.
+  const { openSettings, requestGate, openLlmGuide } = useDialogHost();
+  const { settingsOpen: isSettingsOpen, gateOpen: aiGateOpen, ai: { reachable: aiReachable } } = useDialogHostState();
   // Filing needs an account, so the in-game entry point is only offered to someone signed in.
-  const [showBugReport, setShowBugReport] = useState(false);
   const canReportBug = COMMUNITY_ENABLED && Boolean(AuthService.token);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
-
-  // Lend that composer to the account-deletion flow, which stands above this screen and tells a
-  // suspended account to ask the team here. The Privacy Policy prompt can raise the flow mid-game, so
-  // without this the step names Feedback on a screen with no way to reach it.
-  const { setFeedbackOpener } = useAccountDeletion();
-  useEffect(() => {
-    setFeedbackOpener(() => setShowBugReport(true));
-
-    return () => setFeedbackOpener(null);
-  }, [setFeedbackOpener]);
-  const [settingsTab, setSettingsTab] = useState<SettingsTabId | undefined>(undefined);
-  const [settingsEndpointTab, setSettingsEndpointTab] = useState<string | undefined>(undefined);
-  // Where a click on a highlighted run in the AI-context viewer sends Settings: the prompt that owns the
-  // text, its editor, and — for the stacked narration lines — which field.
-  const [settingsPrompt, setSettingsPrompt] = useState<PromptJumpTarget | undefined>(undefined);
-  useSettingsOpenRequest((tab, endpointTab) => {
-    setSettingsTab(tab);
-    setSettingsEndpointTab(endpointTab);
-    setIsSettingsOpen(true);
-  });
 
   // --- AI setup gate -------------------------------------------------------------------------------
   // Warn on entering a world whose configured AI doesn't answer, rather than blocking the launch from the
   // menu — the player can still read, explore, and fix Settings; only the turn itself would fail. Raised at
   // most once per visit so dismissing it sticks.
-  const { reachable: aiReachable, mode: aiMode, blocker: aiBlocker, recheck: aiRecheck } = useAiReachable();
-  const [aiGateOpen, setAiGateOpen] = useState(false);
   const [aiGateShown, setAiGateShown] = useState(false);
-  // The gate's Continue action after setup finished.
-  const handleAiGateReady = useCallback(() => setAiGateOpen(false), []);
 
   // --- Entry dialogs ---------------------------------------------------------------------------------
   // nextEntryDialog picks one at a time; a lower one waits until the one above it closes.
@@ -1542,14 +1560,14 @@ const GameViewer = ({
   useEffect(() => {
     if (nextEntry === 'aiGate') {
       setAiGateShown(true);
-      setAiGateOpen(true);
+      requestGate('play');
     } else if (nextEntry === 'readme') {
       // A request to open Settings holds the readme too, from the request on.
       if (aiGateOpen || isSettingsOpen || settingsRequestPending) return;
       setReadmePending(false);
       setShowReadmeModal(true);
     }
-  }, [nextEntry, aiGateOpen, isSettingsOpen, settingsRequestPending]);
+  }, [nextEntry, aiGateOpen, isSettingsOpen, settingsRequestPending, requestGate]);
 
   const cardTurns = useCardTurnCounts();
   const turnSettled = totalPages > 0 && !isWaitingForAI && !isRevealingNarration && !isViewingPast;
@@ -1564,7 +1582,6 @@ const GameViewer = ({
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     switch (devRoute?.modal) {
-      case 'settings': setIsSettingsOpen(true); break;
       case 'export': setIsExportModalOpen(true); break;
       case 'location': setIsLocationModalOpen(true); break;
       case 'aiContext': setIsDebugOpen(true); break;
@@ -1601,9 +1618,9 @@ const GameViewer = ({
       // Seed the fixture as an id-keyed record and load it by that id.
       const id = randomUUID();
       await putSaveRecord({ ...(fx.save as unknown as Record<string, unknown>), id, name: fx.saveName } as unknown as SaveRecord);
-      await loadGame(id, authoredLocations, stats, authoredEntities, worldOverview.vrmStore, worldItems, undefined, authoredConnections, inPlay.isEntityOn);
+      await loadGame(id, authoredLocations, stats, authoredEntities, worldOverview.vrmStore, worldItems, undefined, authoredConnections, inPlay.isEntityOn, worldEffects ?? []);
     })();
-  }, [devRoute?.fixture, authoredLocations, stats, authoredEntities, loadGame, worldOverview.vrmStore, worldItems, authoredConnections, inPlay]);
+  }, [devRoute?.fixture, authoredLocations, stats, authoredEntities, loadGame, worldOverview.vrmStore, worldItems, worldEffects, authoredConnections, inPlay]);
   const imageAttachments = useImageAttachments();
   const mounted = useMountedRef();
   // DEV: the weather bar's backdrop art, cycled past the location's own; null shows the location's.
@@ -1838,6 +1855,7 @@ const GameViewer = ({
   const openMemories = useCallback((target: { diary?: string } = {}) => {
     setMemoriesRequest({ key: randomUUID(), ...target });
     if (isMobile) setMobilePanel('character');
+    // eslint-disable-next-line i18next/no-literal-string -- a panel tab id, not text
     else if (leftCollapsed) openDrawer('left', 'memory');
   }, [isMobile, leftCollapsed, openDrawer]);
   // Read only while a character popup is open, so a turn does not rebuild every diary.
@@ -1850,7 +1868,7 @@ const GameViewer = ({
     if (!import.meta.env.DEV || devRoute?.modal !== 'memoryManager') return;
     openMemories({ diary: devRoute.diary });
     // The route asks once per hash, not on each layout change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per route hash
   }, [devRoute?.modal, devRoute?.diary]);
   // The mobile panel strip's place while it moves; the tab pill follows it.
   const [mobileSwipe] = useState(createSwipeProgress);
@@ -1907,7 +1925,7 @@ const GameViewer = ({
     // A turn that froze no notes (empty at finalize, or a stopped turn) falls back to the snapshot's
     // scratchpad — same resolution the paged view uses (viewNotes).
     setPlayerNotes(parseTurnContent(fullMessageHistory[pageAssistantIndex(page, messagesPerPage)]?.content ?? '')?.notes ?? targetState.playerNotes ?? '');
-    addSystemLogEntry(`Rewound to turn ${page}`);
+    addSystemLogEntry(i18n.t(($) => $.play.gameView.log.rewoundToTurn, { turn: page }));
     // Mark the AI-context entries for the turns this rollback discarded (those after the page we
     // rolled back to). States after the current page are kept, allowing future "redo" functionality.
     setDebugTurns((prev) => markPrunedTurns(prev, page));
@@ -1925,10 +1943,10 @@ const GameViewer = ({
   const editorExit = useRef<EditorExit | null>(null);
   // Taken as the prompt opens: an autosave wrote the world during this visit.
   const [editorPromptAutoSaved, setEditorPromptAutoSaved] = useState(false);
-  // A request for the main menu, waiting on the leave prompt. Leaving keeps it pending for the menu.
-  const [leaveForSurface, setLeaveForSurface] = useState<{ clear: () => void } | null>(null);
+  // A request to leave for the main menu, waiting on the leave prompt: what runs once the game left, or on a refusal.
+  const [leaveForMenu, setLeaveForMenu] = useState<{ then: () => void; cancel: () => void } | null>(null);
   // Set by the leave prompt's Confirm, so the close that follows it is not read as a refusal.
-  const leavingForSurface = useRef(false);
+  const leavingForMenu = useRef(false);
   /** Closes the in-game editor, after its unsaved prompt when it holds edits, then runs `then`. */
   const askEditorLeave = (then: () => void, cancel: () => void) => {
     if (!isEditingWorld) { then(); return; }
@@ -1979,15 +1997,6 @@ const GameViewer = ({
         else if (isMobile && targetRoute(steps)) setMobilePanel('game');
         else if (!isMobile) landSideTab(stepTab(steps, 'gameViewer'));
         break;
-      case 'settings': {
-        const landing = settingsLanding(steps);
-        if (landing.tab) setSettingsTab(landing.tab);
-        if (landing.endpointTab) setSettingsEndpointTab(landing.endpointTab);
-        // The request replaces an earlier prompt jump, which would otherwise win once the landing clears.
-        setSettingsPrompt(undefined);
-        setIsSettingsOpen(true);
-        break;
-      }
       case 'worldEditor': setIsEditingWorld(true); break;
       case 'export': setIsExportModalOpen(true); break;
       case 'location': setIsLocationModalOpen(true); break;
@@ -1995,16 +2004,39 @@ const GameViewer = ({
       case 'demoAI': demoAINoticeRef.current?.open(); break;
     }
   };
-  useSurfaceOpenRequest((steps, clear) => {
-    // Leaving asks first, so a refusal leaves an open editor and its edits as they are.
-    if (steps.view === 'mainMenu') {
-      setLeaveForSurface({ clear });
-      return;
-    }
-    clear();
+  // The lens location the can't-fit toast's World Editor request carries. It clears once that landing does.
+  const [cantFitBenchLocation, setCantFitBenchLocation] = useState<string | null>(null);
+  useEffect(() => { if (!surfaceNav.key) setCantFitBenchLocation(null); }, [surfaceNav.key]);
+  /** A game pass's can't-fit form, read as the pass sends: the opening turn, or a turn at the player's location. */
+  const cantFitTurnNow = (): CantFitTurn => cantFitTurnFor(cantFitLanding(fullMessageHistory.length, currentLocation, authoredLocations));
+  const cantFitTurnFor = (landing: CantFitLanding): CantFitTurn => ({
+    subject: landing.subject,
+    openEditor: () => {
+      const steps = resolveSurface(cantFitSurface(landing));
+      if (!steps || !mounted.current) return;
+      setCantFitBenchLocation(landing.locationId);
+      openSurfaceHere(steps);
+    },
+  });
+  // The toast's World Editor button belongs to this game.
+  useEffect(() => () => { toast.dismiss(CANT_FIT_TURN_TOAST_ID); }, []);
+  // DEV dev-router: the can't-fit turn forms (devRoutes.ts), once the world has a place to name.
+  const devCantFit = import.meta.env.DEV && devRoute?.modal ? DEV_CANT_FIT_ROUTES[devRoute.modal] : undefined;
+  const devCantFitShown = useRef(false);
+  useEffect(() => {
+    if (!devCantFit || devCantFitShown.current || !currentLocation) return;
+    devCantFitShown.current = true;
+    const landing = cantFitLanding(devCantFit.opening ? 0 : 1, currentLocation, authoredLocations);
+    showCantFitNotice({ ...DEV_CANT_FIT, largerTier: devCantFit.largerTier }, cantFitTurnFor(landing));
+  });
+  useViewRequests('gameViewer', {
     // Settings and the World Editor open over the editor; a surface the page lands closes it.
-    if (landsOnPage(steps)) leaveEditorThen(() => openSurfaceHere(steps), () => {});
-    else openSurfaceHere(steps);
+    open: (steps) => {
+      if (landsOnPage(steps)) leaveEditorThen(() => openSurfaceHere(steps), () => {});
+      else openSurfaceHere(steps);
+    },
+    // Leaving asks first, so a refusal leaves an open editor and its edits as they are.
+    leave: (then, cancel) => setLeaveForMenu({ then, cancel }),
   });
   const exportStory = (format: 'txt' | 'md') => {
     const story = storyText(fullMessageHistory);
@@ -2084,6 +2116,9 @@ const GameViewer = ({
   const newPlaythroughRef = useRef(false);
   useEffect(() => {
     if (saveLoads > 0) newPlaythroughRef.current = false;
+    // A loaded save replaces the turn under a running re-roll, so nothing of it lands or goes back.
+    rerollRef.current?.abandon();
+    choicesRerollRef.current?.abandon();
   }, [saveLoads]);
   // A completed turn dispatches several state updates together (finalized message, applied stat changes,
   // advanced time). Saving the snapshot synchronously alongside them captures a stale, half-applied state
@@ -2109,7 +2144,7 @@ const GameViewer = ({
     if (turnCommitNonce === 0 || !autosaveEnabled) return;
     void autosaveGame(worldOverview.name, worldId ? String(worldId) : undefined, totalPages, autosaveSlots);
     // Only re-fire on a new committed turn — reading the latest setting/world at fire time is intentional.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fires per committed turn only
   }, [turnCommitNonce]);
 
   // Ask once, after enough turns, whether this downloaded world is worth a like. On the same committed
@@ -2173,6 +2208,7 @@ const GameViewer = ({
     commitTraitState(traitState);
     setItemInstances(state.itemInstances ?? []);
     setItemEffects(itemEffects.ledger);
+    setModifierCopies(itemEffects.modifiers);
     setBodies(openedBodies);
     resetEntityStats(openedStats);
   };
@@ -2262,90 +2298,281 @@ const GameViewer = ({
   };
 
   // Shared busy/abort wrapper for a partial regenerate (one aux request against the existing narration).
-  const runPartialRegen = async (run: (signal: AbortSignal) => Promise<void>) => {
+  const runPartialRegen = async (run: (controller: AbortController) => Promise<void>) => {
     const controller = new AbortController();
     abortControllerRef.current = controller;
     setIsWaitingForAI(true);
     try {
-      await run(controller.signal);
+      await run(controller);
     } catch (error) {
       addSystemLogEntry((error as Error).message);
     } finally {
-      // A stats re-roll holds its turn's reading; whatever ended the run, the next run reads between turns.
-      turnReadRef.current = null;
-      setIsWaitingForAI(false);
-      setAiRequestType(null);
-      if (abortControllerRef.current === controller) abortControllerRef.current = null;
+      // A run the player stopped ends late, and a newer turn can hold these by then.
+      if (abortControllerRef.current === null || abortControllerRef.current === controller) {
+        // A stats re-roll holds its turn's reading; whatever ended the run, the next run reads between turns.
+        clearRerollReads();
+        setIsWaitingForAI(false);
+        setAiRequestType(null);
+        abortControllerRef.current = null;
+      }
     }
+  };
+
+  /** Clears what a re-roll's scripts read. A stopped one clears at the press, ahead of a turn sent before its run unwinds. */
+  const clearRerollReads = () => {
+    effectTimeRef.current = null;
+    turnOptionsRef.current = null;
+    turnReadRef.current = null;
+    clearScriptView();
+    turnMemoriesRef.current = null;
+  };
+
+  /** The scripts read the live place, cast and scene again. */
+  /** Clears what the running turn's scripts read. */
+  const clearTurnReads = () => {
+    effectTimeRef.current = null;
+    clearScriptView();
+    turnClockRef.current = null;
+    turnMemoriesRef.current = null;
+    turnReadRef.current = null;
+  };
+  const clearScriptView = () => {
+    scriptLocationRef.current = null;
+    scriptBookRef.current = null;
+    scriptSceneRef.current = null;
+    turnMetRef.current = null;
+  };
+
+  /** Sets `patch` on a replay's frame, and on the refs the runs outside the replay read. Met ids stay the caller's. */
+  const setReplayFrame = (frame: ReplayFrame, patch: Omit<ReplayFrame, 'met' | 'weather'>) => {
+    Object.assign(frame, patch);
+    if ('location' in patch) scriptLocationRef.current = patch.location ?? null;
+    if ('scene' in patch) scriptSceneRef.current = patch.scene ?? null;
+    if ('book' in patch) scriptBookRef.current = patch.book ?? null;
+    if ('turn' in patch) turnReadRef.current = patch.turn ?? null;
+    if ('memories' in patch) turnMemoriesRef.current = patch.memories ?? null;
+    if ('effectTime' in patch) effectTimeRef.current = patch.effectTime ?? null;
+  };
+  /** The read fields `frame` sets, less those `landingWrites` names: the Turn Landing writes them to the refs. Text
+   *  resolves at the run's base. */
+  const replayViewOf = (frame: ReplayFrame, landingWrites: { book?: boolean; effectTime?: boolean } = {}): ReplayView => ({
+    textAtBase: true,
+    ...(frame.location !== undefined && { location: frame.location ?? currentLocation }),
+    ...(frame.weather && { weather: frame.weather }),
+    ...(frame.scene && { inSceneIds: frame.scene }),
+    ...(frame.book && !landingWrites.book && {
+      places: scriptPlaces(frame.book.book, positionWorldAt(frame.book.now, undefined)), generics: frame.book.book.generics,
+    }),
+    ...(frame.turn && { turn: underChoicesSetting(frame.turn, choicesEnabledRef.current) }),
+    ...(frame.memories && { memories: frame.memories }),
+    ...(frame.met && { metIds: metIdsOf(frame.met) }),
+    ...(frame.effectTime !== undefined && !landingWrites.effectTime && { effectNow: frame.effectTime }),
+    ...(frame.discoveredIds && { discovered: castAtStart(laterDiscovered(discoveredInPlay), frame.discoveredIds) }),
+  });
+
+  /** The cast the latest turn's After the AI batch and item scripts read (Q13), and that cast as the stored turn keeps
+   *  it once a re-roll's snapshot of the live game, with any Go since, replaces the page's. */
+  const turnCast = (prev: AITurnResult, page: number) => {
+    const liveBook = snapshotBook(saveCurrentGameState(), prev.turnId);
+    const landed = gameStates[page - 1];
+    const book = withScriptBook(landed ? snapshotBook(landed, prev.turnId) : liveBook, prev.scriptBook);
+    return { book, bookDifference: scriptBookDifference(book, liveBook) };
+  };
+
+  /** Where the latest turn's scripts stood and the cast they read (Q13): at its start, and from its Inventory pass on. */
+  const turnScriptView = (prev: AITurnResult, page: number, preTurnState: GameState, turnHours: number) => {
+    const startId = prev.startLocationId ?? prev.locationId ?? currentLocation?.id;
+    const startNow = storyMinute(gameTime - turnHours, calendar);
+    const preTurnBook = snapshotBook(preTurnState);
+    const placeOf = (id: string | undefined) => locations.find((loc) => loc.id === id) ?? null;
+    return {
+      startLocation: placeOf(startId),
+      // A Go since the page before moved the player and whoever followed.
+      startBook: preTurnState.locationId === startId ? preTurnBook : placeAll(preTurnBook, positionWorldAt(startNow, startId)),
+      startNow,
+      location: placeOf(prev.scriptLocationId ?? prev.locationId),
+      ...turnCast(prev, page),
+    };
   };
 
   /**
    * A turn replayed up to its After the AI batch, for the stats re-roll and the choices rerun: the start scripts on
    * a fresh game's first page, the before box, then the turn's On Call writes. `land` applies each run to the game.
+   * `quiet` replays the turn's During AI Output writes too, which `land` leaves to the Turn Landing.
    * `quiet` answers every `player` call silent (Q20) and writes nothing to the game, its runs chaining from `quietItems`. The batch
-   * then reads the turn's own page and `afterChoices`. `onWrote` hears what the runs have left after each stage, so a caller can undo it when
-   * `signal` stops the replay (null then).
+   * then reads the turn's own page and `afterChoices`. `signal` stops the replay (null then). Each run reads `frame`, which
+   * the replay moves on as the live turn moved its refs.
    */
   const replayToAfter = async (
     landing: "land" | "quiet",
-    { prev, action, page, preTurn, turnHours, afterChoices, signal, onWrote, quietItems }: {
-      prev: AITurnResult; action: string; page: number; preTurn: LiveSnapshot; turnHours: number;
-      afterChoices: readonly string[]; signal?: AbortSignal; onWrote?: (written: TurnCodeState | null) => void; quietItems?: HeldItems;
+    { prev, action, page, preTurnState, preTurn, view, turnHours, afterChoices, signal, quietItems, frame }: {
+      prev: AITurnResult; action: string; page: number; preTurnState: GameState; preTurn: LiveSnapshot; view: ReturnType<typeof turnScriptView>;
+      turnHours: number; afterChoices: readonly string[]; signal?: AbortSignal; quietItems?: HeldItems; frame: ReplayFrame;
     },
-  ): Promise<{ written: TurnCodeState | null; base: TurnCodeState; afterTriggers: ReturnType<typeof replayedToolEffects>["afterTriggers"]; items?: HeldItems } | null> => {
+  ): Promise<{
+    base: TurnCodeState; afterTriggers: ReturnType<typeof replayedToolEffects>["afterTriggers"];
+    /** What the During AI Output writes land over. */
+    outputBase: TurnCodeState;
+    /** The Stat Enabled gates the turn's results landed under (Q36). */
+    gates: TurnStatGates; items?: HeldItems;
+    /** The World Option values the replay left. */
+    optionValues: WorldOptionValues;
+    /** The World Option values its During AI Output writes land under. */
+    outputOptions: WorldOptionValues;
+    /** An On Call or During AI Output run left code state, which the live batch started from in place of the live state. */
+    overCode: boolean;
+    /** What the runs before the AI wrote to the world; absent in a `quiet` replay. */
+    world?: WorldWrites;
+  } | null> => {
     let items = quietItems;
-    /** What a prepared run over `over` leaves with nothing written to the game and every `player` call silent; null when it changed
-     *  nothing or failed. Its item and Body writes settle as a written run's do, so the next stage reads them. */
-    const quietly = async (prepared: PreparedStatCode | null, over: TurnCodeState, mode: Partial<StatCodeTurn> = {}): Promise<TurnCodeState | null> => {
-      if (!prepared) return null;
-      try {
-        const result = await runStatCodeTurn({ ...prepared.turn, prompts: silentPrompts, ...mode });
-        const left = prepared.writtenBy(result);
-        const baseWrites = baseWritesOf(result.worldWrites);
-        if (!items || (!result.items && !baseWrites)) return left;
-        const base = left ?? over;
-        const instances = result.items?.instances ?? items.instances;
-        const settled = settleInventory({
-          instances, previous: result.items?.from ?? items.instances, traits: codeStateOver(base, liveTraitStateRef.current, traits),
-          ledger: items.effects, itemUses: result.items?.itemUses ?? [], now: gameTime, bodies: items.bodies, ...(baseWrites && { baseWrites }),
-        }, settleWorldOf(worldHolding(gatedWorld(), { ...items, instances })));
-        items = heldItemsOf(settled);
-        return codeStateOf(settled.traits, base);
-      } catch (error) {
-        console.error("Error processing stat code:", error);
-        return null;
-      }
+    // How far a quiet replay's runs advanced the clock.
+    let quietMinutes = 0;
+    // Every run reads the Options the turn was sent with, as the live runs did; the gates count the runs' writes too (Q44).
+    const sentOptions = preTurnState.worldOptionValues ?? NO_WORLD_OPTION_VALUES;
+    let optionValues = sentOptions;
+    let overCode = false;
+    // The live output runs read the sent values and the On Call writes.
+    let outputOptions = sentOptions;
+    // eslint-disable-next-line i18next/no-literal-string -- a weather id, not text
+    const startWeather = preTurnState.weather ?? "clear";
+    const offAt = (over: LiveSnapshot | TurnCodeState, instances: readonly ItemInstance[]) => statGatesOffAt({
+      traits: over.globalTraits ?? [], disabledTraitIds: over.disabledTraitIds ?? [], ownedTraits: over.ownedTraits ?? {},
+      stats: over.globalStats ?? preTurn.globalStats, entityStats: over.entityStats ?? {},
+      daypart: daypartAt(preTurnState.gameTime, preTurnState.startHour != null ? { startHour: preTurnState.startHour } : undefined),
+      weather: startWeather, itemInstances: instances, optionValues,
+    });
+    // The runs up to the After batch read the weather the turn started with, as its gates do (Q14).
+    frame.weather = startWeather;
+    const sent = offAt(preTurn, preTurnState.itemInstances ?? []);
+    const sentGates: TurnStatGates = { player: sent.global, sent };
+    /** The gates over what the replay's runs left. */
+    const gatesOver = (over: TurnCodeState): TurnStatGates => ({ player: offAt(over, (items ?? liveItemsRef.current).instances).global, sent });
+    /** What the last landed run settled, which its `written` leaves out. */
+    let settled: TurnCodeState | undefined;
+    /** What a prepared run over `over` leaves in the quiet replay; null when it changed nothing or failed. Its item
+     *  and Body writes settle over the replay's items, so the next stage reads them. */
+    const quietly = async (
+      prepared: PreparedStatCode | null, over: TurnCodeState, input: Omit<QuietReplayInput, 'over' | 'held'> = {},
+      onWrites?: (writes: StatCodeTurnResult["optionWrites"]) => void,
+    ): Promise<TurnCodeState | null> => {
+      const ran = prepared && await prepared.quiet({
+        ...input, over,
+        ...(items && {
+          held: { items, now: frame.effectTime ?? gameTime, settleWorld: (held: HeldItems) => settleWorldOf(worldHolding(gatedWorld(), held, sentOptions)) },
+        }),
+      });
+      if (!ran) return null;
+      optionValues = withOptionWrites(optionValues, ran.result.optionWrites);
+      onWrites?.(ran.result.optionWrites);
+      quietMinutes += ran.result.worldWrites?.minutes ?? 0;
+      items = ran.items;
+      return ran.left;
     };
+    const { startLocation } = view;
+    const pinsAt = startLocation?.id;
     const rerolledId = latestTurnId(fullMessageHistoryRef.current);
-    turnReadRef.current = { action: rerolledAction(action), number: closedTurns(fullMessageHistoryRef.current), ...(rerolledId && { id: rerolledId }), ...EMPTY_REPLY };
+    setReplayFrame(frame, {
+      location: startLocation,
+      book: { book: view.startBook, now: view.startNow },
+      // Every run of the live turn read who was in scene as the turn was sent.
+      scene: inSceneBeforeTurn(pinsAt, view.startBook),
+      turn: { action: rerolledAction(action), number: closedTurns(fullMessageHistoryRef.current), ...(rerolledId && { id: rerolledId }), ...EMPTY_REPLY },
+      // Every run before the discoveries step read the cast the turn started with (Q15).
+      discoveredIds: (preTurnState.discoveredEntities ?? []).map((d) => d.entity.id),
+    });
     const clock = { deltaHours: 0, elapsedHours: gameTime - turnHours, calendar };
     const stats = preTurn.globalStats ?? [];
     const opening = page === 1 && newPlaythroughRef.current;
+    const prepareSent = (over: TurnCodeState, sentStats: PlayerStat[], timing: RunTiming) => prepareStatCode(
+      sentStats, sentStats, [], clock, over, timing,
+      { source: 'preTurn', replayView: replayViewOf(frame), items, pinsAt, gates: sentGates, optionValues: sentOptions },
+    );
     let written: TurnCodeState | null;
+    let world: WorldWrites | undefined;
     if (landing === "land") {
-      ({ written } = await runBeforeAI(stats, clock, preTurn, opening));
+      const ran = await runBeforeAI(stats, clock, preTurn, opening, {
+        source: 'preTurn', replayView: replayViewOf(frame), signal, pinsAt, gates: sentGates, optionValues: sentOptions,
+      });
+      if (signal?.aborted) return null;
+      ({ written, world, settled } = ran);
+      optionValues = withOptionWrites(optionValues, ran.optionWrites);
     } else {
-      const started = opening ? await quietly(prepareStatCode(stats, stats, [], clock, preTurn, "start", { items }), preTurn) : null;
+      const started = opening ? await quietly(prepareSent(preTurn, stats, "start"), preTurn) : null;
+      if (signal?.aborted) return null;
       const boxStats = started?.globalStats ?? stats;
-      written = await quietly(prepareStatCode(boxStats, boxStats, [], clock, started ?? preTurn, "before", { items }), started ?? preTurn) ?? started;
+      written = await quietly(prepareSent(started ?? preTurn, boxStats, "before"), started ?? preTurn) ?? started;
+      // A turn sent after the Stop can hold the turn read by now.
+      if (signal?.aborted) return null;
     }
-    onWrote?.(written);
     // Past the before box, the batch reads the turn's own page and the choices it is given.
-    if (turnReadRef.current) turnReadRef.current = { ...turnReadRef.current, ...turnReply(prev), choices: [...afterChoices] };
-    if (signal?.aborted) return null;
+    // A Stop clears the ref; the replay then stops at its next signal check.
+    if (frame.turn && turnReadRef.current) setReplayFrame(frame, { turn: { ...frame.turn, ...turnReply(prev), choices: [...afterChoices] } });
     const { onCallWrites, afterTriggers } = replayedToolEffects(worldTools, prev.toolCalls ?? []);
-    if (onCallWrites.length) {
-      const replay = { replayed: onCallWrites, triggersOnly: true };
-      const onCalled = prepareTurnStartCode(written ?? preTurn, 'before', items);
-      if (landing === "land") {
-        if (onCalled) written = onCalled.finish(await runStatCodeTurn({ ...onCalled.turn, prompts: replayedCallPrompts, ...replay })).written ?? written;
-      } else {
-        written = await quietly(onCalled, written ?? preTurn, replay) ?? written;
+    const wroteBefore = written;
+    /** The live state that a landed run starts from when no run before it wrote one. */
+    const liveState = (): TurnCodeState | null => (landing === "quiet" ? null
+      : { ...codeStateOf(liveTraitStateRef.current, liveCodeStateRef.current), globalStats: rawGlobalStatsRef.current });
+    // A settle reads the live state, so a landed run waits until it holds what the reset and the runs so far queued.
+    const awaitLive = () => (landing === "quiet" ? Promise.resolve() : awaitLandedWrites());
+    // Each call lands on its own, as it did live, so a later call's saved value lands over an earlier call's Effect.
+    let onCalled: TurnCodeState | null = null;
+    for (const write of onCallWrites) {
+      await awaitLive();
+      if (signal?.aborted) return null;
+      const over: TurnCodeState = onCalled ?? wroteBefore ?? liveState() ?? preTurn;
+      const replay = { replayed: [write], triggersOnly: true };
+      const call = prepareTurnStartCode(over, 'before', {
+        source: 'preTurn', replayView: replayViewOf(frame), items, pinsAt, gates: gatesOver(settled ?? over), optionValues: outputOptions,
+      });
+      if (landing === "quiet") {
+        onCalled = await quietly(call, over, replay, (writes) => {
+          outputOptions = withOptionWrites(outputOptions, writes);
+        }) ?? onCalled;
+        continue;
       }
-      onWrote?.(written);
+      const ran = call && await call.executeReplay({ prompts: replayedCallPrompts, ...replay });
+      if (signal?.aborted) return null;
+      if (!call || !ran) continue;
+      const called = call.finish(ran);
+      settled = called.settled ?? (called.written ? undefined : settled);
+      onCalled = called.written ?? onCalled;
+      optionValues = withOptionWrites(optionValues, ran.optionWrites);
+      outputOptions = withOptionWrites(outputOptions, ran.optionWrites);
     }
+    overCode = onCalled !== null;
+    await awaitLive();
     if (signal?.aborted) return null;
-    return { written, base: written ?? preTurn, afterTriggers, ...(items ? { items } : {}) };
+    // The output run opened over what the runs wrote, ahead of their settles.
+    const outputBase: TurnCodeState = onCalled ?? wroteBefore ?? preTurn;
+    // The turn's results started from what the calls wrote, else from the live state, Effects included.
+    const base: TurnCodeState = onCalled ?? liveState() ?? outputBase;
+    setReplayFrame(frame, { location: view.location });
+    // The gates the turn landed under leave its During AI Output writes out (Q36).
+    const gates = gatesOver(settled ?? outputBase);
+    const { outputWrites } = prev;
+    if (landing === "quiet" && outputWrites?.length) {
+      // Their Effects start at the turn's first end, as they did live; the stat re-roll's land inside the landing.
+      setReplayFrame(frame, { effectTime: gameTime + ((prev.timeDeltaBeforeCode ?? turnHours) - turnHours) });
+      const outputs = prepareTurnStartCode(
+        outputBase, 'output', { source: 'preTurn', replayView: replayViewOf(frame), items, gates, optionValues: outputOptions },
+        clock.elapsedHours + quietMinutes / 60,
+      );
+      const left = await quietly(outputs, outputBase, { outputWrites });
+      overCode ||= left !== null;
+      if (signal?.aborted) return null;
+      return { base: left ?? outputBase, outputBase, afterTriggers, gates, optionValues, outputOptions, overCode, ...(items ? { items } : {}) };
+    }
+    return { base, outputBase, afterTriggers, gates, optionValues, outputOptions, overCode, ...(items ? { items } : {}), ...(world ? { world } : {}) };
+  };
+
+  /** The pre-turn stats a re-roll's starvation check reads, with names resolved under the pre-turn pins at `locationId`. */
+  const thresholdStatsOf = (preTurn: LiveSnapshot, locationId: string | undefined, optionValues: WorldOptionValues | undefined): PlayerStat[] => {
+    const prePins = pinsFor(preTurn.codePins ?? {}, {
+      optionValues,
+      traits: preTurn.globalTraits, disabledTraitIds: preTurn.disabledTraitIds ?? [], ownedTraits: preTurn.ownedTraits ?? {},
+      stats: preTurn.globalStats, entityStats: preTurn.entityStats ?? {}, locationId,
+    }).world;
+    return resolveStatNames(preTurn.globalStats, (text) => resolveFor(prePins, text));
   };
 
   /**
@@ -2354,37 +2581,71 @@ const GameViewer = ({
    * the rerun cannot start, else whether the scripts changed the choices.
    */
   const rerunChoiceScripts = async (
-    prev: AITurnResult, action: string, drawn: readonly string[], page: number,
+    prev: AITurnResult, action: string, drawn: readonly string[], page: number, signal: AbortSignal,
   ): Promise<ChoicesRerun> => {
     const preTurnState = preTurnStateOf(page);
     if (!preTurnState?.globalStats) return { ran: false };
     const preTurn = liveSnapshotOf(preTurnState);
     const turnHours = prev.timeDelta ?? FLAT_HOURS_PER_TURN;
-    const preTurnItems = heldItemsOf({ instances: preTurnState.itemInstances ?? [], ledger: preTurnState.itemEffects ?? {}, bodies: preTurnState.bodies ?? {} });
-    const replay = await replayToAfter("quiet", { prev, action, page, preTurn, turnHours, afterChoices: drawn, quietItems: preTurnItems });
+    // The batch is charged what the live one was, before its own clock writes.
+    const codeHours = prev.timeDeltaBeforeCode ?? turnHours;
+    const preTurnItems = heldItemsOf({ instances: preTurnState.itemInstances ?? [], ledger: preTurnState.itemEffects ?? {}, modifiers: withoutTraitCopies(preTurnState.modifiers), bodies: preTurnState.bodies ?? {} });
+    const frame: ReplayFrame = {};
+    // Effects read the turn's start through the replay, then its first end, as in the live turn.
+    setReplayFrame(frame, { effectTime: gameTime - turnHours });
+    const view = turnScriptView(prev, page, preTurnState, turnHours);
+    // A turn saved before the record reads the live memory.
+    const start = turnMemoryStart(prev);
+    if (start) {
+      turnMetRef.current = start.met;
+      frame.met = start.met;
+      setReplayFrame(frame, { memories: start.memories });
+    }
+    const replay = await replayToAfter("quiet", {
+      prev, action, page, preTurnState, preTurn, view, turnHours, afterChoices: drawn, quietItems: preTurnItems, signal, frame,
+    });
     if (!replay) return { ran: false };
+    const codeEnd = gameTime + (codeHours - turnHours);
+    setReplayFrame(frame, {
+      effectTime: codeEnd, book: { book: view.book, now: view.startLocation ? storyMinute(codeEnd, calendar) : view.startNow },
+    });
+    const { afterTriggers, gates } = replay;
+    const optionValues = turnOptionValues(prev, preTurnState);
     const replayed = replay.items ?? preTurnItems;
     const pass = inventoryPassOver(
       prev.inventoryOps ?? [], locations.find((loc) => loc.id === prev.inventoryLocationId) ?? null, prev.inventoryOwners ?? [], replay.base,
-      { ...replayed, runtimeItems: preTurnState.runtimeItems ?? [] }, worldHolding(gatedWorld(), replayed),
+      { ...replayed, runtimeItems: preTurnState.runtimeItems ?? [] }, worldHolding(gatedWorld(), replayed, optionValues), [], gates,
     )?.moved;
     const base = pass?.state ?? replay.base;
     const items = pass ? heldItemsOf(pass.settled) : replayed;
     const baseStats = base.globalStats ?? [];
     const response = replayedStatResponse(prev, resolveStatNames(baseStats, resolvePH));
-    const { applied, asks, entityTurn } = askedOver(response, baseStats, base.entityStats ?? {}, base.ownedTraits ?? {});
+    const { applied, asks, entityTurn } = askedOver(response, baseStats, base.entityStats ?? {}, gates);
     const prepared = prepareStatCode(
-      baseStats, applied.stats, asks, { deltaHours: turnHours, elapsedHours: gameTime, calendar }, base, "after",
-      { entityTurn, thresholdStats: baseStats, items },
+      baseStats, applied.stats, asks, { deltaHours: codeHours, elapsedHours: codeEnd, calendar }, base, "after",
+      {
+        source: 'preTurn', replayView: replayViewOf(frame), entityTurn, thresholdStats: thresholdStatsOf(preTurn, view.startLocation?.id, optionValues),
+        gates, items, optionValues, triggers: afterTriggers, ...(optionValues && !replay.overCode && !pass && { latestOptions: replay.optionValues }),
+      },
     );
-    if (!prepared) return { ran: false };
-    try {
-      const result = await runStatCodeTurn({ ...prepared.turn, prompts: silentPrompts, choicesOnly: true });
-      return result.choices ? { ran: true, changed: true, choices: result.choices } : { ran: true, changed: false };
-    } catch (error) {
-      console.error("Error processing stat code:", error);
-      return { ran: false };
-    }
+    const ran = prepared && await prepared.quiet({ over: base, choicesOnly: true });
+    if (!ran) return { ran: false };
+    return ran.result.choices ? { ran: true, changed: true, choices: ran.result.choices } : { ran: true, changed: false };
+  };
+
+  /** The latest turn's memory without what its scripts wrote, and what the player changed of it. `memories` and `met` are
+   *  what its scripts read at its start. Null for a turn saved before the record, which keeps its memory (Q17). */
+  const turnMemoryStart = (prev: AITurnResult) => {
+    const turnId = latestTurnId(fullMessageHistoryRef.current);
+    const start = turnId === undefined ? null : withoutScriptMemory(heldMemory(), turnId, prev);
+    if (turnId === undefined || !start) return null;
+    // A pin the player changed stays, and the turn's start had none.
+    const read = { ...start.fields, notes: start.fields.notes.filter((note) => !isScriptPinOf(note.id, turnId)) };
+    const scriptMet = new Set(prev.scriptMemory?.meets);
+    return {
+      ...start, met: metEntities.filter((id) => !scriptMet.has(id)),
+      memories: scriptMemoriesOf(fullMessageHistory.slice(0, -messagesPerPage), read),
+    };
   };
 
   // Re-roll only the choices for the latest turn, keeping its narration and stats. A world whose scripts change
@@ -2395,13 +2656,33 @@ const GameViewer = ({
     const { prev, action } = target;
     const scripted = worldScriptsChangeChoices && choicesEnabledRef.current;
     const page = currentPage;
+    const { bookDifference } = turnCast(prev, page);
     // The new list streams in from empty; replacing the old one row by row would show it at once.
     setChoices([]);
     if (scripted) {
       choicesHeldRef.current = true;
       heldChoicesRef.current = null;
     }
-    void runPartialRegen(async (signal) => {
+    void runPartialRegen(async (controller) => {
+      const { signal } = controller;
+      const end = () => {
+        choicesRerollRef.current = null;
+        if (!scripted) return;
+        choicesHeldRef.current = false;
+        heldChoicesRef.current = null;
+      };
+      const reroll = {
+        abandon: () => {
+          controller.abort();
+          end();
+        },
+        restore: () => {
+          reroll.abandon();
+          setChoices(prev.choices ?? []);
+          clearRerollReads();
+        },
+      };
+      choicesRerollRef.current = reroll;
       const presentNames = new Set([
         ...(prev.entities ?? []),
         ...recentParticipants(fullMessageHistory, IN_SCENE_TURNS - 1),
@@ -2418,27 +2699,27 @@ const GameViewer = ({
         );
         if (signal.aborted || !response) return;
         const drawn = parseChoices(response);
-        const rerun: ChoicesRerun = scripted ? await rerunChoiceScripts(prev, action, drawn, page) : { ran: true, changed: false };
+        const rerun: ChoicesRerun = scripted ? await rerunChoiceScripts(prev, action, drawn, page, signal) : { ran: true, changed: false };
         if (signal.aborted || !rerun.ran) return;
         // The new draw is the AI's own list now.
         shown = choicesPatch(drawn, rerun.changed ? rerun.choices : undefined);
       } finally {
-        if (scripted) {
-          choicesHeldRef.current = false;
-          heldChoicesRef.current = null;
+        // A Stop restored at the press, and can have a newer turn after it by now.
+        if (choicesRerollRef.current === reroll) {
+          if (shown) {
+            end();
+            setChoices(shown.choices);
+          } else reroll.restore();
         }
-        // A stopped or failed re-roll puts the turn's own choices back.
-        setChoices(shown ? shown.choices : prev.choices ?? []);
       }
       if (!shown) return;
-      patchLatestTurn(shown);
+      patchLatestTurn({ ...shown, scriptBook: bookDifference });
       armTurnSnapshot();
     });
   };
 
   // Re-roll only the stat changes for the latest turn. Deltas are applied onto the pre-turn baseline
   // (not the current, already-changed stats), so repeated re-rolls don't stack.
-  // Named Turn Landing skip: a stat re-roll leaves the World Weather and reports no Weather Change.
   const handleRegenerateStats = (page = currentPage) => {
     const target = partialRegenTarget(page);
     if (!target || !statUpdatesEnabled || requestStatCount === 0) return;
@@ -2446,110 +2727,229 @@ const GameViewer = ({
     if (!preTurnState?.globalStats) return;
     const preTurn = liveSnapshotOf(preTurnState);
     const { prev, action } = target;
-    void runPartialRegen(async (signal) => {
-      // Mirror the live turn's stat commit: reset the per-turn bar deltas, apply max-cap + value deltas onto
-      // the pre-turn baseline, then re-run the regen/starvation tick (thresholded on that baseline) WITHOUT
-      // re-advancing game time. Not awaited, so regen stacks before stat code — the same order the live turn
-      // uses. Without this the re-roll dropped the turn's regen and left stale held deltas on the bar.
-      holdStatDeltas(null, {});
-      // The turn's own measured duration, so a re-roll reproduces the regen and stat code the turn actually
-      // charged rather than a flat hour (unmeasured turns store nothing and fall back to that hour anyway).
-      // `gameTime` already includes this turn — only the latest turn is ever re-rolled — so it is the
-      // end-of-turn elapsed the live pass used, and code re-derives the same value instead of drifting.
+    void runPartialRegen(async (controller) => {
+      const { signal } = controller;
+      // The turn's own duration (unmeasured turns store nothing and fall back to the flat hour). `gameTime`
+      // already includes this turn, since only the latest is ever re-rolled, so this gives the turn's start.
       const turnHours = prev.timeDelta ?? FLAT_HOURS_PER_TURN;
-      // The turn's code writes go back to the pre-turn Code Pins and traits, so stat code re-makes them once.
-      // Entity stats too: no ask resets them, so without this the replayed regen and code would stack.
-      const toPreTurn = () => {
-        resetEntityStats(preTurn.entityStats ?? {});
-        setCodePins(preTurn.codePins ?? {});
-        setLoreToggles(preTurn.loreToggles ?? {});
-        setMediaOverrides(preTurn.mediaOverrides ?? {});
-        setGlobalTraits(preTurn.globalTraits);
-        setDisabledTraitIds(preTurn.disabledTraitIds ?? []);
-        setAppliedTraitValues(preTurn.appliedTraitValues ?? {});
-        setCascadeOffTraitIds(preTurn.cascadeOffTraitIds ?? {});
-        setOwnedTraits(preTurn.ownedTraits ?? {});
-        // The turn's item changes go back too; the replay below makes them again, its script writes included.
-        liveItemsRef.current = heldItemsOf({ instances: preTurnItems.instances, ledger: preTurnItems.ledger ?? {}, bodies: preTurnItems.bodies ?? {} });
-        setItemInstances(preTurnItems.instances);
-        setItemEffects(preTurnItems.ledger ?? {});
-        setBodies(preTurnItems.bodies ?? {});
-        setRuntimeItems(preTurnItems.runtimeItems);
+      const turnId = latestTurnId(fullMessageHistoryRef.current);
+      // What the turn's scripts wrote to memory goes, and the replay makes it again.
+      const remade = turnMemoryStart(prev);
+      const turn = captureTurn(turnId, prev, remade?.fields.notes);
+      const memoryThen = heldMemory();
+      const undone = (remade?.rows ?? []).map(({ id, row }) => ({ id, before: memoryRow(memoryThen, id), after: row }));
+      const memory: RerollMemory = { then: memoryThen, left: withLeftRows({}, undone, memoryThen) };
+      const reroll = {
+        signal, memory,
+        ...(remade && { changes: remade.changes }),
+        abandon: () => {
+          controller.abort();
+          rerollRef.current = null;
+        },
+        restore: () => {
+          reroll.abandon();
+          restoreTurn(turn, reroll.memory);
+        },
       };
-      const preTurnItems = {
-        instances: preTurnState.itemInstances ?? [], ledger: preTurnState.itemEffects, bodies: preTurnState.bodies,
-        runtimeItems: preTurnState.runtimeItems ?? [],
-      };
-      toPreTurn();
-      // A re-roll replays the whole turn, so the before box runs again first, on the clock as it read at
-      // turn start. Its writes are the baseline the asks then land on, and the request reads them.
-      beforeBoxDeltasRef.current = {};
-      // The replay tells again, so its timings' tells give way to the new ones (Q54); an abandoned re-roll puts them back.
-      const tellTurn = latestTurnId(fullMessageHistoryRef.current);
-      const priorTells = turnTells(scriptTells, tellTurn);
-      if (tellTurn) setScriptTells((now) => withoutTimings(now, tellTurn, REROLLED_TIMINGS));
-      // The box has written by the time the request can be stopped, so every exit that abandons the
-      // re-roll puts the pre-turn state back rather than leaving those writes over a turn with no asks.
-      let boxed = false;
-      let committed = false;
+      rerollRef.current = reroll;
+      let landed = false;
       try {
+        const frame: ReplayFrame = {};
+        // The turn's code writes go back to the pre-turn Code Pins and traits, so stat code re-makes them once.
+        // Entity stats too: no ask resets them, so without this the replayed regen and code would stack.
+        // The turn's item changes go back too; the replay below makes them again, its script writes included.
+        const preTurnItems = heldItemsOf({
+          instances: preTurnState.itemInstances ?? [], ledger: preTurnState.itemEffects ?? {}, modifiers: withoutTraitCopies(preTurnState.modifiers), bodies: preTurnState.bodies ?? {},
+        });
+        const preTurnRuntimeItems = preTurnState.runtimeItems ?? [];
+        layCodeState(preTurn);
+        // The player's stats too, since the replay's settles commit the live state.
+        setGlobalStats(preTurn.globalStats);
+        resetEntityStats(preTurn.entityStats ?? {});
+        layItems(preTurnItems, preTurnRuntimeItems);
+        // The replay's writes land over the Options the turn was sent with, so a toggle ends where the turn's did.
+        const optionValues = turnOptionValues(prev, preTurnState);
+        if (optionValues) {
+          turnOptionsRef.current = { over: worldOptionValues, sent: optionValues };
+          setWorldOptionValues(optionValues);
+        }
+        // The replay re-fills the bar deltas from empty.
+        holdStatDeltas(null, {});
+        // A re-roll replays the whole turn, so the before box runs again first, on the clock as it read at
+        // turn start. Its writes are the baseline the asks then land on, and the request reads them.
+        beforeBoxDeltasRef.current = {};
+        // The replay tells again, so its timings' tells give way to the new ones (Q54).
+        if (turnId) setScriptTells((now) => withoutTimings(now, turnId, REROLLED_TIMINGS));
+        if (remade) {
+          setMemoryNotes(remade.fields.notes);
+          layMemoryRows(remade.rows);
+          holdMemory(remade.fields);
+          setMetEntities(remade.met);
+          // The replayed scripts read the memories and the met characters of the turn's start, ahead of the render.
+          metEntitiesRef.current = remade.met;
+          frame.met = remade.met;
+          setReplayFrame(frame, { memories: remade.memories });
+        }
         // Page one of a fresh game restores the pre-start state, so the start scripts run again first.
-        // A stat re-roll keeps the turn's location, clock and cast, so the replay's world writes drop.
+        // A stat re-roll keeps the turn's location, clock and cast, so only the memory of the replay's world writes lands.
         // The replay reads the turn's own page and the AI's own choices (Q18), and replays the turn's Tool
         // effects (Q39): its On Call writes land as saved, with no script run (Q41), its After calls fire again.
+        // The before box's Effect applications start at the turn's start, as they did live; the rest at its end (R31).
+        setReplayFrame(frame, { effectTime: gameTime - turnHours });
+        const view = turnScriptView(prev, page, preTurnState, turnHours);
         const replay = await replayToAfter("land", {
-          prev, action, page, preTurn, turnHours, afterChoices: aiChoicesOf(prev), signal, onWrote: (w) => { boxed = !!w; },
+          prev, action, page, preTurnState, preTurn, view, turnHours, afterChoices: aiChoicesOf(prev), signal, frame,
         });
         if (!replay) return;
-        const { written, afterTriggers } = replay;
-        // The turn's Inventory pass replays as saved, at the place and presence it landed at (Q53, Q62).
-        const turnLocation = locations.find((loc) => loc.id === prev.inventoryLocationId) ?? null;
-        const commitTotals = startActionTotals();
-        // The saved operations already left out what the turn's Listed Actions did.
-        const { landed } = landInventoryPass(prev.inventoryOps ?? [], turnLocation, prev.inventoryOwners ?? [], replay.base, {
-          ...liveItemsRef.current, runtimeItems: preTurnItems.runtimeItems,
-        }, commitTotals);
-        const base = landed?.state ?? replay.base;
-        const snapshot = statRequestFor(enabledStats(
-          written ? resolveStatNames(written.globalStats ?? [], resolvePH) : globalStatsRef.current,
-          statEnabledRef.current,
-        ), presentEntitiesOf(splitParticipants(prev.entities ?? [], liveScene(null, turnCodeView(written)).entities, []).diary), base.entityStats ?? {});
-        // A turn with nothing to ask about replays its regen and code over no asks, as the live turn did.
-        const parsed: StatResponse = statRequestReady(snapshot)
-          ? readStatResponse(await requestStats(
-            contextValues(null, turnCodeView(written), snapshot), snapshot, action, prev.narration ?? "", signal,
-          ), snapshot)
-          : { requestId: snapshot.id, updates: [], diagnostics: [] };
-        if (signal.aborted) return;
-        const statChanges = statResponseChanges(parsed);
-        const statCode = applyStatChanges(parsed, {
-          deltaHours: turnHours,
-          elapsedHours: gameTime,
-          calendar,
-        }, base, base.globalStats, afterTriggers);
-        applyRegenTick(turnHours, base.globalStats);
-        patchLatestTurn({ stat_changes: statChanges, statAsks: savedStatAsks(parsed) });
-        committed = true;
-        // Code writes land after the sandbox settles; the settle and the snapshot wait for them.
-        const run = await statCode;
-        // The replay's scripted choices, else the AI's own, replace a scripted list (Q18). With choices off, no script wrote.
-        if (choicesEnabledRef.current && (run?.choices || prev.aiChoices)) {
-          const patch = choicesPatch(aiChoicesOf(prev), run?.choices);
-          setChoices(patch.choices);
-          patchLatestTurn(patch);
-        }
-        await settleTurn(run?.gateStats ?? null, commitTotals);
-        await runItemEvents(landed?.events ?? [], commitTotals);
-        armTurnSnapshot();
+        const { afterTriggers, gates } = replay;
+        // The state the output writes left, once they landed.
+        let outputLeft: TurnCodeState | null = null;
+        // What their settle left, when the writes themselves moved no stat or trait.
+        let outputSettled: TurnCodeState | null = null;
+        const port = turnLandingPort(() => afterTriggers, preTurnRuntimeItems, signal);
+        const scripts = turnScriptsOf({
+          signal, source: 'preTurn', replayView: () => replayViewOf(frame, { book: true, effectTime: true }),
+          // An output run or an Inventory pass that moved anything leaves another base.
+          ...(optionValues && !replay.overCode && { latestOptions: (base) => (base === replay.base ? replay.optionValues : undefined) }),
+        }, {
+          replayed: {
+            awaitLandedWrites,
+            assembleOutput: () => {
+              const start = gameTime - turnHours;
+              return prepareTurnStartCode(replay.outputBase, 'output', {
+                source: 'preTurn', replayView: replayViewOf(frame, { effectTime: true }), gates, optionValues: replay.outputOptions,
+              }, advancedClock(start, replay.world) ?? start)?.assembly ?? null;
+            },
+            prompts: replayedCallPrompts,
+            // The memory part is on the turn's record, and a re-roll keeps the scene.
+            landed: (finished, base) => {
+              outputLeft = finished.written ?? base;
+              outputSettled = finished.written ? null : finished.settled ?? null;
+            },
+          },
+        });
+        landed = await landTurn(statRerollInput(prev, {
+          signal, gameTime, calendar, thresholdStats: thresholdStatsOf(preTurn, view.startLocation?.id, optionValues), startLocationId: view.startLocation?.id,
+          // The turn's Inventory pass replays as saved, at the place and presence it landed at (Q53, Q62).
+          location: locations.find((loc) => loc.id === prev.inventoryLocationId) ?? null,
+          saved: {
+            base: replay.base, owners: prev.inventoryOwners ?? [], gates, book: view.book, bookDifference: view.bookDifference,
+            ...(remade && { playerChanges: remade.changes }),
+          },
+          diaryNames, replayedWorld: replay.world,
+        }), {
+          ...port,
+          // The pass commits its base whole, so it starts from the settle too, as the live pass reads the live state.
+          landInventoryPass: (ops, location, owners, base, totals, told, turnGates) =>
+            port.landInventoryPass(ops, location, owners, (base === outputLeft && outputSettled) || base, totals, told, turnGates),
+          requestStats: async (base) => {
+            // The request reads the state ahead of the output writes and the runs' settles, as the turn's own did (Q42).
+            const asked = replay.outputBase;
+            const codeView = turnCodeView(asked, undefined, optionValues && replay.optionValues);
+            const askPins = optionValues && pinsFor(codePins, { optionValues: replay.optionValues }).world;
+            const resolve = askPins ? (text: string) => resolveFor(askPins, text) : resolvePH;
+            const askedStats = resolveStatNames(asked.globalStats ?? [], resolve);
+            const askedOwners = base === outputLeft || base === replay.base ? asked.entityStats : base?.entityStats;
+            const snapshot = statRequestFor(
+              enabledStats(askedStats, activeStatEnabled(askedStats, gates.player)),
+              presentEntitiesOf(splitParticipants(prev.entities ?? [], liveScene(null, codeView).entities, []).diary),
+              askedOwners ?? {}, gates.sent, resolve,
+            );
+            // A turn with nothing to ask about replays its regen and code over no asks, as the live turn did.
+            return statRequestReady(snapshot)
+              ? readStatResponse(await requestStats(
+                contextValues(null, codeView, snapshot), snapshot, action, prev.narration ?? "", signal,
+              ), snapshot)
+              : { requestId: snapshot.id, updates: [], diagnostics: [] };
+          },
+          writeStoredTurn: patchLatestTurn,
+          // The turn's earlier writes went above, so the replay's join what the player kept.
+          landScriptPins: (id, pins) => {
+            const anchor = fullMessageHistoryRef.current.length;
+            memoryNotesRef.current = addScriptPins(memoryNotesRef.current, id, pins, anchor);
+            setMemoryNotes((now) => addScriptPins(now, id, pins, anchor));
+          },
+          landNamedWrites: (id, writes) => setMemoryNotes((now) =>
+            addNamedWrites(now, deletedIdsRef.current, id, writes, fullMessageHistoryRef.current.length)),
+        }, scripts) !== null;
       } finally {
-        if (!committed && boxed) {
-          beforeBoxDeltasRef.current = {};
-          setGlobalStats(preTurn.globalStats ?? []);
-          toPreTurn();
-        }
-        if (!committed && tellTurn) setScriptTells((now) => setTurnTells(now, tellTurn, priorTells));
+        // A Stop restored at the press, and can have a newer turn after it by now.
+        if (!landed && rerollRef.current === reroll) reroll.restore();
+        if (rerollRef.current === reroll) rerollRef.current = null;
       }
     });
+  };
+
+  /** Lays a state's player traits, pins, lore and media onto the live game. Player and entity stats are the caller's. */
+  const layCodeState = (state: PreTurnCodeState) => {
+    setCodePins(state.codePins ?? {});
+    setLoreToggles(state.loreToggles ?? {});
+    setMediaOverrides(state.mediaOverrides ?? {});
+    setGlobalTraits(state.globalTraits ?? []);
+    setDisabledTraitIds(state.disabledTraitIds ?? []);
+    setAppliedTraitValues(state.appliedTraitValues ?? {});
+    setCascadeOffTraitIds(state.cascadeOffTraitIds ?? {});
+    setOwnedTraits(state.ownedTraits ?? {});
+  };
+  const layItems = (items: HeldItems, runtime: readonly RuntimeItem[]) => {
+    liveItemsRef.current = items;
+    setItemInstances(items.instances);
+    setItemEffects(items.effects);
+    setModifierCopies(items.modifierCopies);
+    setBodies(items.bodies);
+    setRuntimeItems(runtime);
+  };
+
+  /** Everything a stat re-roll can move on the latest turn, as it stands now. */
+  const captureTurn = (turnId: string | undefined, stored: AITurnResult, resetNotes?: MemoryNote[]) => ({
+    stats: rawGlobalStats,
+    code: { codePins, loreToggles, mediaOverrides, globalTraits, disabledTraitIds, appliedTraitValues, cascadeOffTraitIds, ownedTraits },
+    ownerStats: entityStats,
+    ownerBaseline: entityStatBaseline,
+    optionValues: worldOptionValues,
+    items: liveItemsRef.current,
+    runtime: runtimeItems,
+    tells: turnTells(scriptTells, turnId),
+    bars: statDeltas.capture(),
+    boxBars: beforeBoxDeltasRef.current,
+    shownChoices: choices,
+    cascade: traitCascade,
+    heldWrites: heldWritesRef.current,
+    met: metEntities,
+    notes: resetNotes && { then: memoryNotes, reset: resetNotes },
+    turnId,
+    // Only what the re-roll writes, so a background pass that added to the turn meanwhile keeps its part.
+    stored: {
+      stat_changes: stored.stat_changes, statAsks: stored.statAsks, choices: stored.choices, aiChoices: stored.aiChoices,
+      codeMemory: stored.codeMemory, codeDiaries: stored.codeDiaries, scriptMemory: stored.scriptMemory, scriptBook: stored.scriptBook,
+    },
+  });
+  const restoreTurn = (turn: ReturnType<typeof captureTurn>, memory: RerollMemory) => {
+    const {
+      stats: globalStatsThen, code, ownerStats, ownerBaseline, optionValues, items, runtime, tells, bars, boxBars, shownChoices, cascade,
+      heldWrites, met, notes, turnId, stored, ...missed
+    } = turn;
+    // A field the capture gains must be put back below.
+    missed satisfies Record<string, never>;
+    setGlobalStats(globalStatsThen);
+    layCodeState(code);
+    setEntityStats(ownerStats);
+    setEntityStatBaseline(ownerBaseline);
+    setWorldOptionValues(optionValues);
+    layItems(items, runtime);
+    if (turnId) setScriptTells((now) => setTurnTells(now, turnId, tells));
+    statDeltas.restore(bars);
+    beforeBoxDeltasRef.current = boxBars;
+    setChoices(shownChoices);
+    setTraitCascade(cascade);
+    heldWritesRef.current = heldWrites;
+    heldChangesRef.current = undefined;
+    setMetEntities(met);
+    // The rows first, so a note the re-roll rewrote reads as its reset left it.
+    layMemoryRows(stoppedRows(heldMemory(), memory.then, memory.left));
+    if (notes && turnId) setMemoryNotes((now) => withTurnMemoryBack(now, notes.then, notes.reset, turnId));
+    patchLatestTurn(stored);
+    clearRerollReads();
   };
 
   const addMessageToHistory = useCallback((role: ChatRole, content: string) => {
@@ -2584,8 +2984,23 @@ const GameViewer = ({
   const deletedIds = useMemo(() => deletedMemoryIds(turnTextEdits), [turnTextEdits]);
   const deletedIdsRef = useRef(deletedIds);
   deletedIdsRef.current = deletedIds;
+  // The notes of this render, with any script pins added since.
+  const memoryNotesRef = useRef(memoryNotes);
+  memoryNotesRef.current = memoryNotes;
   const turnTextEditsRef = useRef(turnTextEdits);
   turnTextEditsRef.current = turnTextEdits;
+  const memoryPinsRef = useRef(memoryPins);
+  memoryPinsRef.current = memoryPins;
+  /** The memory fields a script's verbs land on, ahead of the render that commits them. */
+  const heldMemory = useCallback(
+    (): MemoryFields => ({ pins: memoryPinsRef.current, textEdits: turnTextEditsRef.current, notes: memoryNotesRef.current }), [],
+  );
+  const holdMemory = useCallback(({ pins, textEdits, notes }: MemoryFields) => {
+    memoryPinsRef.current = pins;
+    turnTextEditsRef.current = textEdits;
+    memoryNotesRef.current = notes;
+    deletedIdsRef.current = deletedMemoryIds(textEdits);
+  }, []);
   const parseEffectiveTurns = useCallback(
     (history: ChatMessage[]) => applyMemoryOverrides(parseTurns(history), memoryOverrides),
     [memoryOverrides],
@@ -2623,12 +3038,12 @@ const GameViewer = ({
   // The reserve holds the answer plus the prompt's own budget; the length guidance reads the answer alone.
   const narrationCaps = outputCaps(snapshotFor(narrationEndpoint), { requestType: 'narration' });
   const narrationAnswerCap = narrationCaps.answerCap;
-  const reserveTokens = outputReserve(narrationCaps.reserve);
+  const { maxTokens: reserveTokens, margin: historyMargin } = historyReserve(narrationEndpoint.hosted === true, outputReserve(narrationCaps.reserve));
 
   const getTrimmedMessageHistory = useCallback((
     promptTokens = 0, action = "", relevanceScores: Map<string, number> | null = null, actionVec: Float32Array | null = null, liveRecall = false,
     turnView: HistoryTurnView = {},
-  ): { messages: ChatMessage[]; runs: AnatomyRun[][]; picks?: HistoryPicks } => {
+  ): { messages: ChatMessage[]; runs: AnatomyRun[][]; tokens: number; picks?: HistoryPicks } => {
     const turns = parseEffectiveTurns(fullMessageHistory);
     if (memoryDigests) {
       const keywords = extractKeywords(action, turnView.dictionary ?? dictionary);
@@ -2663,7 +3078,7 @@ const GameViewer = ({
       // Assembled from the same context values every other prompt uses: each chip carries its own wording
       // in its affixes and disappears with its value, so any combination still reads as a sentence.
       const nowLine = currentLocation ? renderPromptTemplate(nowLinePrompt, turnView.values ?? contextValuesRef.current()) : undefined;
-      const { messages, runs, counts, bandTurnIds, rehydratedTurnIds } = buildBandedHistory({
+      const { messages, runs, tokens, counts, bandTurnIds, rehydratedTurnIds } = buildBandedHistory({
         turns,
         contextWindow,
         promptTokens,
@@ -2684,7 +3099,11 @@ const GameViewer = ({
         notes: effectiveNotes,
         stamp,
         stripMedia,
+        margin: historyMargin,
+        budgetCap: turnView.budgetCap,
       });
+      // A fit's trial builds may never be sent, so they leave the meter and the Memory panel alone.
+      if (turnView.budgetCap !== undefined) return { messages, runs, tokens, picks };
       lastBandCountsRef.current = counts;
       // `liveRecall` is the real turn's call — the AI-context preview builds the same band with it off, so
       // gating here keeps the Memory panel reporting what was actually sent rather than what a preview drew.
@@ -2694,12 +3113,14 @@ const GameViewer = ({
         setContextMemoryIds(bandTurnIds);
         setRehydratedMemoryIds(rehydratedTurnIds);
       }
-      return { messages, runs, picks };
+      return { messages, runs, tokens, picks };
     }
     lastBandCountsRef.current = null;
     // Digests off: no band to anchor into, so the player's own memories lead as a standing block.
-    return buildVerbatimHistory(turns, contextWindow, promptTokens, reserveTokens, effectiveNotes, recapUserPrompt, stripMedia);
-  }, [stripMedia, fullMessageHistory, contextWindow, reserveTokens, memoryDigests, semanticMemory, semanticRehydration, semanticBandCap, dictionary, allEntities, narrationVerbatimTurns, getMilestoneDrop, recapUserPrompt, rehydrateUserPrompt, currentLocation, parseEffectiveTurns, effectiveNotes, timeContext, gameTime, calendar, nowLinePrompt, setContextMemoryIds, setRehydratedMemoryIds]);
+    return buildVerbatimHistory(turns, contextWindow, promptTokens, reserveTokens, effectiveNotes, recapUserPrompt, stripMedia, {
+      margin: historyMargin, budgetCap: turnView.budgetCap,
+    });
+  }, [stripMedia, fullMessageHistory, contextWindow, reserveTokens, historyMargin, memoryDigests, semanticMemory, semanticRehydration, semanticBandCap, dictionary, allEntities, narrationVerbatimTurns, getMilestoneDrop, recapUserPrompt, rehydrateUserPrompt, currentLocation, parseEffectiveTurns, effectiveNotes, timeContext, gameTime, calendar, nowLinePrompt, setContextMemoryIds, setRehydratedMemoryIds]);
 
   // The action's embedding, shared by every semantic consumer this turn (band relevance + lore
   // activation) so the action is embedded once. Null when no semantic feature is on, the model is
@@ -2736,12 +3157,14 @@ const GameViewer = ({
   // their own inputs and must not re-create every time a trait switches something on or off.
   const statEnabledRef = useRef<Record<string, boolean>>({});
 
-  // A stat is live unless its author started it off or an active trait switched it off. Disabled stats keep
-  // their value in `globalStats` — they are filtered out of everything that reads or moves them instead, so
-  // switching the trait back on resumes exactly where the stat left off.
-  const statEnabled = useMemo(() => activeStatEnabled(globalStats, statTraits), [globalStats, statTraits]);
+  // A stat is live while its Enabled gate holds. An off stat keeps its value in `globalStats`; everything that
+  // reads or moves stats leaves it out, so it resumes where it left off when its gate holds again.
+  const statEnabled = useMemo(() => activeStatEnabled(globalStats, statsOffFor(inPlay.offStats, null)), [globalStats, inPlay.offStats]);
   const activeStats = useMemo(() => enabledStats(globalStats, statEnabled), [globalStats, statEnabled]);
   statEnabledRef.current = statEnabled;
+  const statsOffRef = useRef(inPlay.offStats);
+  statsOffRef.current = inPlay.offStats;
+  const statGatesOffAt = useStatGatesOffAt();
   // The right rail's dots: changes to what the player's tabs show, made while that tab is out of sight.
   const statusSigns = useMemo(() => {
     const played = personaRef ? playedEntityIds(personaRef, traitEntities) : [];
@@ -2762,6 +3185,11 @@ const GameViewer = ({
     (owned: OwnedTraitStates, world: TraitWorld = gatedWorld()) => (ownerId: string) => entityStatTraitsInForce(owned, world, ownerId),
     [gatedWorld],
   );
+  /** Each entity's stats whose Enabled gate fails in `world`. */
+  const entityStatsOffIn = useCallback(
+    (world: TraitWorld = gatedWorld()) => (ownerId: string) => statsOffFor(world.statGatesOff, ownerId),
+    [gatedWorld],
+  );
   /** A loading save's entity stat traits in force, which its orphan drop re-derives bounds under. */
   const savedOwnerTraits = useCallback(
     (state: GameState, persona?: PersonaRef) => entityInForceUnder(state.ownedTraits ?? {}, gatedWorld(persona)),
@@ -2774,15 +3202,14 @@ const GameViewer = ({
     [codeEntities, personaRef],
   );
   /** The entity owners whose regen and code run over `values`: everyone in the playthrough, present or not.
-   *  `owned` is the owned trait state their toggles read, the live one by default; `world` is the one they
-   *  hold under, the live one by default. */
+   *  `world` is the one they hold under, the live one by default. */
   const entityOwnersOf = useCallback(
-    (values: EntityStatValues, owned: OwnedTraitStates = ownedTraits, world: TraitWorld = gatedWorld()) => {
+    (values: EntityStatValues, world: TraitWorld = gatedWorld()) => {
       const library = libraryIn(world);
       const entities = library === codeEntities.library ? statEntities : statOwnerEntities({ world: codeEntities.world, library });
-      return entityStatOwners(values, entities, world.persona, entityInForceUnder(owned, world));
+      return entityStatOwners(values, entities, world.persona, entityStatsOffIn(world));
     },
-    [statEntities, ownedTraits, gatedWorld, libraryIn, codeEntities, entityInForceUnder],
+    [statEntities, gatedWorld, libraryIn, codeEntities, entityStatsOffIn],
   );
   // The latest committed entity stats, which the turn callbacks read as they read `rawGlobalStatsRef`.
   const entityStatsRef = useRef(entityStats);
@@ -2795,28 +3222,26 @@ const GameViewer = ({
   const requestStatCount = useMemo(
     () => activeStats.length
       + [
-        ...personaStatOwners(playedEntities, entityStats, (owned) => owned, entityInForceUnder(ownedTraits), (groups) => groups),
-        ...statRequestOwners(statEntities, entityStats, personaRef, (owned) => owned, entityInForceUnder(ownedTraits), (groups) => groups),
+        ...personaStatOwners(playedEntities, entityStats, (owned) => owned, entityStatsOffIn(), (groups) => groups),
+        ...statRequestOwners(statEntities, entityStats, personaRef, (owned) => owned, entityStatsOffIn(), (groups) => groups),
       ].reduce((n, owner) => n + owner.stats.length, 0),
-    [activeStats, playedEntities, statEntities, entityStats, personaRef, entityInForceUnder, ownedTraits],
+    [activeStats, playedEntities, statEntities, entityStats, personaRef, entityStatsOffIn],
   );
 
+  // The turn on screen's stat gates: a past page reads its own.
+  const viewedStatsOff = useViewedStatGatesOff(inPlay.offStats);
   // The same derivation for a paged-back turn, so history shows the stats that were live on that turn.
   const viewChosenTraits = useMemo(() => refreshChosenTraits(viewTraits, traits), [viewTraits, traits]);
   const viewActiveStats = useMemo(
-    () => activeUnderTraits(
-      viewStats, viewChosenTraits, viewDisabledTraitIds, traitOrder,
-      globalRowTraits({ ownedTraits: viewOwnedTraits, entityStats: viewEntityStats }, gatedWorld()),
-      optionStatTraits({ options: worldOptions, optionValues: viewWorldOptionValues }),
-    ).activeStats,
-    [viewStats, viewChosenTraits, viewDisabledTraitIds, viewOwnedTraits, viewEntityStats, traitOrder, gatedWorld, worldOptions, viewWorldOptionValues],
+    () => activeUnderTraits(viewStats, viewChosenTraits, viewDisabledTraitIds, traitOrder, statsOffFor(viewedStatsOff, null)).activeStats,
+    [viewStats, viewChosenTraits, viewDisabledTraitIds, traitOrder, viewedStatsOff],
   );
   // Each Avatar's active traits on the turn on screen, in the switch-on order that turn kept.
   const viewLookTraits = useMemo(() => {
     const scope = traitForceScope({
       traits: viewChosenTraits, disabledTraitIds: viewDisabledTraitIds, ownedTraits: viewOwnedTraits, entityStats: viewEntityStats,
     }, gatedWorld());
-    return avatarLookTraits({ ...scope, global: inAuthoredOrder(scope.global, traitOrder) }, viewBodies.traitsOn ?? []);
+    return avatarLookTraits({ ...scope, global: inAuthoredOrder(scope.global, traitOrder) }, traitSourcesOn(viewBodies.sourcesOn ?? []));
   }, [viewChosenTraits, viewDisabledTraitIds, viewOwnedTraits, viewEntityStats, viewBodies, traitOrder, gatedWorld]);
 
   // Tree order, which orders color blends.
@@ -2831,11 +3256,9 @@ const GameViewer = ({
   useEffect(() => { setViewEntityLookTraits(viewLookTraits.owners); }, [viewLookTraits, setViewEntityLookTraits]);
 
   useEffect(() => {
-    // The viewed turn's Option values switch its stats, as they do for the global stats above.
-    const inForce = entityInForceUnder(viewOwnedTraits, { ...gatedWorld(), optionValues: viewWorldOptionValues });
     setViewEntityStatEnabled(Object.fromEntries(Object.entries(viewEntityStats)
-      .map(([id, held]) => [id, activeStatEnabled(held, inForce(id))])));
-  }, [viewEntityStats, viewOwnedTraits, viewWorldOptionValues, gatedWorld, entityInForceUnder, setViewEntityStatEnabled]);
+      .map(([id, held]) => [id, activeStatEnabled(held, statsOffFor(viewedStatsOff, id))])));
+  }, [viewEntityStats, viewedStatsOff, setViewEntityStatEnabled]);
 
   // Ambient audio follows the viewed location (the paged turn's when browsing history, the live one
   // otherwise). Centralizing it here also fixes the load/rollback gap where `loadGameState` set the
@@ -2848,9 +3271,9 @@ const GameViewer = ({
   // Regen + starvation for `hours`, WITHOUT advancing game time. Split out from handleTimePassed so a stat
   // re-roll can re-apply the same tick (a re-roll must not lose the turn's regen, but must not re-advance
   // time either). `thresholdStats` is the pre-turn stats the starvation check reads, so a re-roll thresholds
-  // on the same pre-turn Hunger the original turn did rather than the re-rolled value.
+  // on the same pre-turn Hunger the original turn did rather than the re-rolled value. `gates` are the turn's (Q36).
   const applyRegenTick = useCallback(
-    (hours: number, thresholdStats: PlayerStat[]) => {
+    (hours: number, thresholdStats: readonly PlayerStat[], gates: TurnStatGates) => {
       // New turn's changes are landing — make sure any pending text fade-out flag is cleared so this
       // turn's delta text shows normally (covers a response that beat the submit-time fade timer).
       settleStatDeltas();
@@ -2860,7 +3283,7 @@ const GameViewer = ({
 
       // The same tick runStatCode folds into the pipeline it hands stat code, so both read one regen.
       setGlobalStats((prevStats) => {
-        const tick = applyRegen(prevStats, hours, statEnabledRef.current);
+        const tick = applyRegen(prevStats, hours, activeStatEnabled(prevStats, gates.player));
         const stats = [...tick.stats];
         const { applied } = tick;
         for (const stat of stats) {
@@ -2868,7 +3291,7 @@ const GameViewer = ({
         }
         return stats;
       });
-      setEntityStats((prev) => withEntityRegen(prev, entityOwnersOf(prev), hours));
+      setEntityStats((prev) => withEntityRegen(prev, entityOwnersOf(prev, { ...gatedWorld(), statGatesOff: gates.sent }), hours));
 
       // Add the regen to the chips and bands. Read when the update applies, after the stats updater filled it.
       addStatDeltas(null, regenChanges);
@@ -2876,28 +3299,25 @@ const GameViewer = ({
       // This turn's AI changes and the regen above are both still queued, so the penalty subtracts via an
       // updater, which lands on the regenerated Health rather than overwriting it. The threshold reads the
       // pre-turn Hunger (thresholdStats), which the caller passes explicitly.
-      const healthLoss = starvationLoss(thresholdStats, statEnabledRef.current, hours);
+      const healthLoss = starvationLoss(thresholdStats, activeStatEnabled(thresholdStats, gates.player), hours);
       if (healthLoss !== null) {
-        adjustStatByName("Health", -healthLoss);
+        adjustStatByName(fixedEnglish("Health"), -healthLoss);
         // The loss scales by the turn's measured hours, so it's usually fractional — the log reads to a
         // tenth rather than printing the raw float. The stat still takes the exact amount.
-        addLogEntry(`You're starving and lost ${Math.round(healthLoss * 10) / 10} Health.`);
+        addLogEntry(i18n.t(($) => $.play.gameView.log.starving, { amount: Math.round(healthLoss * 10) / 10 }));
         addStatDeltas(null, { health: -healthLoss });
       }
     },
-    [adjustStatByName, addLogEntry, setGlobalStats, setEntityStats, entityOwnersOf, addStatDeltas, settleStatDeltas],
+    [adjustStatByName, addLogEntry, setGlobalStats, setEntityStats, entityOwnersOf, gatedWorld, addStatDeltas, settleStatDeltas],
   );
 
   const handleTimePassed = useCallback(
-    (hours: number) => {
+    (hours: number, thresholdStats: readonly PlayerStat[], gates: TurnStatGates) => {
       setGameTime((prevTime) => prevTime + hours);
-      // Threshold on the pre-turn stats (globalStats here is still this render's pre-commit snapshot).
-      applyRegenTick(hours, globalStats);
+      applyRegenTick(hours, thresholdStats, gates);
     },
-    [applyRegenTick, setGameTime, globalStats],
+    [applyRegenTick, setGameTime],
   );
-
-  const getEndpointUrl = () => endpointUrl;
 
   // The world as this turn's passes read it, over what its code wrote and React has not rendered yet, at the
   // time its clock advances reached. Null when code moved nothing, which leaves every pass on the memoized reads.
@@ -2907,9 +3327,10 @@ const GameViewer = ({
     new Set(discoveredInPlay.map((d) => d.entity.id)), strangerAliases,
   ), [discoveredInPlay, metEntities, persona, locations, strangerAliases]);
 
-  const turnCodeView = useCallback((over: TurnCodeState | null, elapsed?: number): SceneWrites | null => {
+  const turnCodeView = useCallback((over: TurnCodeState | null, elapsed?: number, optionValues?: WorldOptionValues): SceneWrites | null => {
     if (!over) return elapsed === undefined ? null : { elapsed };
     const overPins = pinsFor(over.codePins ?? {}, {
+      optionValues,
       traits: over.globalTraits, disabledTraitIds: over.disabledTraitIds, ownedTraits: over.ownedTraits, stats: over.globalStats,
       entityStats: over.entityStats,
     });
@@ -2918,8 +3339,7 @@ const GameViewer = ({
     const boxCast = entitiesFor(overPins);
     return {
       ...activeUnderTraits(
-        resolveStatNames(over.globalStats, resolve), held.acquired, held.disabledTraitIds, traitOrder,
-        globalRowTraits({ ...held, entityStats: over.entityStats }, gatedWorld()), optionStatTraits(gatedWorld()),
+        resolveStatNames(over.globalStats, resolve), held.acquired, held.disabledTraitIds, traitOrder, statsOffFor(inPlay.offStats, null),
       ),
       ownedTraits: over.ownedTraits ?? {},
       entityStats: over.entityStats,
@@ -2930,7 +3350,7 @@ const GameViewer = ({
       strangerLabels: strangerLabelsOf(boxCast),
       ...(elapsed === undefined ? {} : { elapsed }),
     };
-  }, [pinsFor, resolveFor, resolveTraitFor, resolveEntityFor, entitiesFor, strangerLabelsOf, traits, traitOrder, gatedWorld]);
+  }, [pinsFor, resolveFor, resolveTraitFor, resolveEntityFor, entitiesFor, strangerLabelsOf, traits, traitOrder, inPlay.offStats]);
 
   // The lore a running turn's prompts read under its code's lore writes; the live entries when they changed none.
   const turnLore = useCallback((over: TurnCodeState | null, view: SceneWrites | null): DictionaryEntry[] => {
@@ -2998,8 +3418,7 @@ const GameViewer = ({
     global: sceneTrees.global,
     owners: sceneTrees.owners,
     entityStats,
-    options: worldOptions,
-    optionValues: worldOptionValues,
+    statGatesOff: inPlay.offStats,
     playedEntities,
     resolve: resolvePH,
     resolveTrait: resolveTraitText,
@@ -3020,6 +3439,9 @@ const GameViewer = ({
     items: worldItems,
     itemInstances,
     runtimeItems,
+    effects: worldEffects,
+    modifierLedger: modifierCopies,
+    gameTime,
     currencies: worldCurrencies,
     placements: worldPlacements,
     strangerLabels,
@@ -3100,6 +3522,7 @@ const GameViewer = ({
     () => buildToolSnapshot(liveScene(), withLoreToggles(playthroughDictionaries, loreToggles), toolMemorySource(), betweenTurnsScript()),
     [liveScene, playthroughDictionaries, loreToggles, toolMemorySource, betweenTurnsScript],
   );
+  useSettingsExtras({ previewValues: promptPreviewValues, toolWorld });
   // The authored world minus what the gates turn off, for every in-play reader of `getWorldData`.
   const getInPlayWorldData = useCallback(() => inPlayWorldData(getWorldData(), inPlay), [getWorldData, inPlay]);
   /** The Player View of the current snapshot, with its chain of the turns up to it. */
@@ -3108,9 +3531,9 @@ const GameViewer = ({
     const chain = [...gameStates.slice(0, closedTurns(fullMessageHistory)), current];
     const view = buildPlayerView({
       world: getInPlayWorldData(), chain, history: fullMessageHistory, persona: persona?.entity ?? null, resolve: resolvePH, isEntityOn: inPlay.isEntityOn,
-      ...(gate && { gate }), media: worldOverview.mediaList,
+      ...(gate && { gate }), media: worldOverview.mediaList, statsOff: inPlay.offStats,
     });
-    return { view, current };
+    return { view, current, statsOff: inPlay.offStats };
   }, [saveCurrentGameState, gameStates, fullMessageHistory, getInPlayWorldData, persona, resolvePH, inPlay, worldOverview.mediaList]);
   // A Formaquestion Tool and the code test read the Player View while the game shows (Q20).
   const helpToolWorld = useCallback((fired?: readonly DictionaryEntry[]) => {
@@ -3126,9 +3549,11 @@ const GameViewer = ({
   // The game lean reads the Player View, the story so far as the narration builds it, and the narration's lore (Q9, Q15).
   const helpGameWorld = useCallback((): GameWorldInput => {
     const turns = parseEffectiveTurns(fullMessageHistory);
+    const storyWithin = (budget?: number) => storySoFar({ turns, memoryDigests, verbatimFloor: narrationVerbatimTurns, milestoneDrop: getMilestoneDrop(turns), stripMedia, budget });
     return {
       view: playerViewReach().view,
-      story: storySoFar({ turns, memoryDigests, verbatimFloor: narrationVerbatimTurns, milestoneDrop: getMilestoneDrop(turns), stripMedia }),
+      story: storyWithin(),
+      storyWithin,
       lore: dictionary,
       loreVectors: semanticLore ? embedVectorsRef.current : null,
       resolve: resolvePH,
@@ -3154,6 +3579,7 @@ const GameViewer = ({
     narrationUser: narrationUserPrompt,
     oocDirective: oocDirectivePrompt,
     actionList: actionListPrompt,
+    effects: effectsPrompt,
     // This session's opening, resolved: an old save's history holds the sentinel rather than the text.
     openingCue: resolveDrawn(openingCue()),
     choices: resolvedChoicesPrompt,
@@ -3295,8 +3721,8 @@ const GameViewer = ({
     // never set and is left alone. Silence here would be indistinguishable from a dead submit button.
     if (kind === "emptyNarration") {
       discardUnpairedUserTurn();
-      addSystemLogEntry("The AI returned an empty narration, so the turn didn't advance.");
-      toast.error("The AI returned an empty response. Try again, or switch models if it keeps happening.", {
+      addSystemLogEntry(i18n.t(($) => $.play.gameView.log.emptyNarration));
+      toast.error(i18n.t(($) => $.play.gameView.turnError.emptyResponse), {
         position: "top-right",
         autoClose: 5000,
       });
@@ -3310,7 +3736,7 @@ const GameViewer = ({
     // A foreground request's connection failure already surfaced its own guide toast — don't stack a
     // second on top of it.
     if (kind === "connection" && spokeForItself) {
-      addSystemLogEntry("Couldn't reach the AI server. See the connection guide.");
+      addSystemLogEntry(i18n.t(($) => $.play.gameView.log.unreachable));
       return;
     }
     const errorMessage = turnErrorMessage(kind);
@@ -3331,17 +3757,182 @@ const GameViewer = ({
   };
 
   // A script's verdicts, edits and removals land on the fields the Memory Manager writes, so a rewind keeps them (Q18).
-  const landMemoryWrites = useCallback((writes: WorldWrites | undefined | null) => {
-    const verbs = writes?.memoryWrites;
+  // The latest turn records the rows they change, for its stat re-roll (Q35).
+  const landMemoryWrites = useCallback((verbs: readonly MemoryWrite[] | undefined) => {
     if (!verbs?.length) return;
+    const { fields, changes } = writeMemory(heldMemory(), verbs);
+    holdMemory(fields);
     setMemoryPins((prev) => pinsAfter(prev, verbs));
     setTurnTextEdits((prev) => textEditsAfter(prev, verbs));
     setMemoryNotes((prev) => notesAfter(prev, verbs));
-  }, [setMemoryPins, setTurnTextEdits, setMemoryNotes]);
+    if (!changes.length) return;
+    const reroll = rerollRef.current;
+    if (reroll) reroll.memory.left = withLeftRows(reroll.memory.left, changes, reroll.memory.then);
+    setFullMessageHistory((prev) => {
+      const at = prev.findLastIndex((message) => message.role === "assistant");
+      const turn = at < 0 ? null : parseTurnContent(prev[at].content);
+      if (!turn?.scriptMemory) return prev;
+      const next = [...prev];
+      const landed: AITurnResult = { ...turn, scriptMemory: { ...turn.scriptMemory, edits: withRowChanges(turn.scriptMemory.edits, changes) } };
+      next[at] = { role: "assistant", content: JSON.stringify(landed) };
+      return next;
+    });
+  }, [heldMemory, holdMemory, setMemoryPins, setTurnTextEdits, setMemoryNotes, setFullMessageHistory]);
+  const layMemoryRows = useCallback((rows: readonly RowState[]) => {
+    if (!rows.length) return;
+    holdMemory(fieldsWith(heldMemory(), rows));
+    setMemoryPins((prev) => pinsWith(prev, rows));
+    setTurnTextEdits((prev) => textEditsWith(prev, rows));
+    setMemoryNotes((prev) => notesWith(prev, rows));
+  }, [heldMemory, holdMemory, setMemoryPins, setTurnTextEdits, setMemoryNotes]);
+
+  /** The Script Landing for the Turn Landing to call, over this render's reads. */
+  const turnScriptsOf = (
+    { signal, latestOptions, source, replayView }: TurnScriptReads,
+    /** The live turn's held output run, or a stat re-roll's replay of the saved one. */
+    output: { live: LiveOutputSource } | { replayed: ReplayedOutputSource },
+  ): TurnScripts<TurnCodeState> => turnScripts({
+    port: {
+      ...scriptLandingPort,
+      readStats: () => rawGlobalStatsRef.current,
+      readEntityStats: () => entityStatsRef.current,
+      statDiagnostics: (requestId, diagnostics) => setDebugTurns((turns) => turns.map((turn) => ({ ...turn, requests: turn.requests.map((request) =>
+        request.statRequestId === requestId ? { ...request, statDiagnostics: [...diagnostics] } : request,
+      ) }))),
+      // The chips show the changes for 10 s; the bands take them over the per-turn reset, so AI changes and regen
+      // combine into one turn delta.
+      showStatDeltas: (changes) => showStatDeltas(null, changes),
+    },
+    betweenTurns: betweenTurnsPort,
+    // The starvation check reads the same stats as the regen tick's, so the run's stat snapshot holds the penalty.
+    assemblerOver: (base) => {
+      const reads = { source, replayView: replayView?.(), latestOptions: latestOptions?.(base) };
+      return ({ before, afterAsks, asks, clock, timing, entityTurn, thresholdStats, gates, triggers }) => prepareStatCode(
+        before, afterAsks, asks, clock, base ?? undefined, timing, { ...reads, entityTurn, thresholdStats, gates, triggers },
+      )?.assembly ?? null;
+    },
+    signal,
+    resolvePH,
+    ...('live' in output ? { mode: 'live', live: output.live } : { mode: 'replay', replayed: output.replayed }),
+  });
+
+  /** The live turn's During AI Output run, whose writes land once, ahead of the After batch. */
+  const liveOutputSource: LiveOutputSource = {
+    takeOutputRun: () => {
+      const held = outputRunRef.current;
+      outputRunRef.current = null;
+      // The reply landed, so its images join the turn's saved list.
+      const shows = held?.run.shows() ?? [];
+      const turnId = currentTurnIdRef.current;
+      if (shows.length) setScriptTells((prev) => shows.reduce((map, show) => addTell(map, turnId, show), prev));
+      setLiveShows(NO_SHOWS);
+      return held && { landing: () => held.run.landing(), assembly: held.prepared.assembly };
+    },
+    readOnCallState: () => onCallStateRef.current,
+    assembleOutput: (base) => prepareTurnStartCode(base, 'output')?.assembly ?? null,
+    holdBeforeBoxUndo: () => { if (!beforeBoxUndoRef.current) beforeBoxUndoRef.current = turnPreBoxRef.current; },
+  };
+
+  /** The effects port: this render's domain operations, for the Turn Landing to call in its order. */
+  const turnLandingPort = (
+    afterTriggers: () => readonly ScriptTrigger[], runtimeItemsBefore: typeof runtimeItems,
+    /** A stat re-roll's, whose settle stops once it aborts. */
+    signal?: AbortSignal,
+    play = playSignal(),
+  ): TurnLandingPort<TurnCodeState> => ({
+    setEffectTime: (at) => { effectTimeRef.current = at; },
+    readEffects: () => ({
+      authored: worldEffects ?? [], items: worldItems, ledger: liveItemsRef.current.modifierCopies,
+      entityStats: liveTraitStateRef.current.entityStats ?? {}, traitsOf: entityInForceUnder(liveTraitStateRef.current.ownedTraits ?? {}),
+    }),
+    readEffectCopies: () => liveItemsRef.current.modifierCopies,
+    choicesHeldForScripts: () => choicesScriptedRef.current,
+    readTurnSeq: () => turnSeqRef.current,
+    showChoices: setChoices,
+    patchTurnRead: (patch) => { if (turnReadRef.current) turnReadRef.current = { ...turnReadRef.current, ...patch }; },
+    // Null reads downstream as the shipped DEFAULT_START_HOUR.
+    seedOpeningHour: (hour) => setStartHour(hour),
+    readAfterTriggers: afterTriggers,
+    positionWorldAt,
+    inventoryOwnersAt,
+    setScriptBook: (book) => { scriptBookRef.current = book; },
+    startActionTotals,
+    landInventoryPass: (ops, location, owners, base, totals, told, gates) =>
+      landInventoryPass(ops, location, owners, base, { ...liveItemsRef.current, runtimeItems: runtimeItemsBefore }, totals, told, gates),
+    resetBarDeltas: () => holdStatDeltas(null, beforeBoxDeltasRef.current),
+    // The player's stats read the latest render, and entity stats the one the turn was sent from (Q36).
+    readStatGates: () => ({ player: statsOffFor(statsOffRef.current, null), sent: inPlay.offStats }),
+    passTime: handleTimePassed,
+    tickRegen: applyRegenTick,
+    choicesEnabled: () => choicesEnabledRef.current,
+    moveClock: (hours) => setGameTime((prev) => prev + hours),
+    releaseHeldChoices: (shown, ready) => {
+      choicesHeldRef.current = false;
+      heldChoicesRef.current = null;
+      setChoices(shown);
+      if (ready) setChoicesReady(true);
+    },
+    clearMoveOffer: () => setSuggestedLocation(null),
+    setEffectCopies: (copies) => {
+      liveItemsRef.current = { ...liveItemsRef.current, modifierCopies: copies };
+      setModifierCopies(copies);
+    },
+    moveByCode: (target) => {
+      // The landing reports this move's Weather Change with the turn's weather.
+      changeLocation(target, { reportWeather: false });
+      addLogEntry(i18n.t(($) => $.play.gameView.log.movedTo, { location: target.name }));
+    },
+    takeEarlyGo: () => {
+      const to = earlyGoRef.current.to;
+      earlyGoRef.current = { pending: false };
+      return to;
+    },
+    readWeather: () => weatherRef.current,
+    landWeather: (change, landed) => {
+      reportWeather(change);
+      weatherRef.current = landed;
+      setWeather(landed);
+    },
+    readMet: () => metEntitiesRef.current,
+    landMeets: (ids) => setMetEntities((met) => withMet(met, ids)),
+    offerEntityMoves: (offer) => { entityOfferRef.current = offer; },
+    placeFollowers: applyFollowerState,
+    writeStoredTurn: (storedTurn) => setFullMessageHistory((prev) => {
+      const updatedHistory = [...prev];
+      if (updatedHistory.length > 0 && updatedHistory[updatedHistory.length - 1].role === "assistant") {
+        updatedHistory[updatedHistory.length - 1] = { role: "assistant", content: JSON.stringify(storedTurn) };
+      }
+      return updatedHistory;
+    }),
+    landScriptPins: (turnId, pins) => {
+      const anchor = fullMessageHistoryRef.current.length;
+      memoryNotesRef.current = withScriptPins(memoryNotesRef.current, turnId, pins, anchor);
+      setMemoryNotes((prev) => withScriptPins(prev, turnId, pins, anchor));
+    },
+    landNamedWrites: (turnId, writes) => {
+      const anchor = fullMessageHistoryRef.current.length;
+      setMemoryNotes((prev) => withNamedWrites(prev, deletedIdsRef.current, turnId, writes, anchor));
+    },
+    landMemoryWrites,
+    // Guarded against a double-add (variant-aware name match) by a visitor added moments ago.
+    landDiscoveries: (discoveries) => setDiscoveredEntities((prev) => {
+      const additions = discoveries.filter((d) => !prev.some((p) => sameCharacterName(p.entity.name, d.entity.name)));
+      return additions.length ? [...prev, ...additions] : prev;
+    }),
+    landEffectExpiry,
+    awaitLandedWrites,
+    settle: (gateStats, totals) => settleTurn(gateStats, totals, signal ?? play),
+    armSnapshot: armTurnSnapshot,
+    clearBeforeBoxUndo: () => {
+      beforeBoxUndoRef.current = null;
+      turnStartItemsRef.current = null;
+    },
+    hasLeft: () => !mounted.current || play.aborted,
+  });
 
   /**
-   * Apply one Turn Commit: thin setters, in the order the turn's presentation depends on. The turn's own
-   * locals ride in `turn` — everything else here is component state.
+   * Apply one Turn Commit: the move offer and the reveal hold, then the Turn Landing, then the turn count and
+   * the scene image. The turn's own locals ride in `turn`.
    */
   const applyTurnCommit = async (
     commit: TurnCommit,
@@ -3360,6 +3951,8 @@ const GameViewer = ({
       prose: string;
       /** The shown Listed Actions the turn was sent with, which the Inventory pass must not repeat (Q7). */
       told: readonly ToldAction[];
+      /** What the turn's On Call runs wrote. */
+      onCallWorld?: WorldWrites;
     },
   ) => {
     const { signal } = turn;
@@ -3384,193 +3977,20 @@ const GameViewer = ({
     // Stop pressed while the reveal was still draining — bail before committing choices/stats/snapshot.
     // abortGeneration already kept the narration.
     if (signal.aborted) return;
-
-    const holdForScripts = choicesScriptedRef.current;
-    const turnSeq = turnSeqRef.current;
-    if (!holdForScripts) setChoices(commit.turn.choices);
-    // The After the AI batch and later runs of the turn read the finished page and its choices.
-    if (turnReadRef.current) turnReadRef.current = { ...turnReadRef.current, ...turnReply(commit.turn) };
-
-    // Seed the story's opening hour. Only ever written on the opening turn; null reads downstream as the
-    // shipped DEFAULT_START_HOUR, so an unreadable answer plays exactly as before this pass existed.
-    // An authored hour was set when the opening was drawn, and the pass that would answer it did not run.
-    if (commit.isOpeningTurn && commit.openingHour !== null) setStartHour(commit.openingHour);
-
-    // What the narration's During AI Output scripts wrote lands now, so the After batch starts from it. Its
-    // bar share joins the before box's.
-    // The On Call runs' state is already live, and the output run's lands over it.
-    const { written: outputWritten, world: outputWorld } = await landOutputRun();
-    const afterTriggers = toolCalls?.armed("after") ?? [];
-    // The story's item changes land before the stat deltas, which then read their effects (Q53).
-    const discovered = commit.discoveries.map((d) => ({ id: d.entity.id, name: d.entity.name }));
-    const { start: moveStart, from: moveFrom, applied: moveApplied } = turn.entityMove;
-    /** The engine's view at the turn's end, `hours` after it began. */
-    const endWorld = (hours: number) => positionWorldAt(storyMinute(turn.context.gameTime + hours, commit.clock.calendar), moveFrom);
-    /** The book the turn's moves start from: on the opening turn, placed again for the hour it measured. */
-    const startBook = (book: FollowerState, hours: number) => (commit.isOpeningTurn ? reseatForOpening(book, endWorld(hours)) : book);
-    /** `book` with the characters the prose names called over to `location`. */
-    const calledOver = (book: FollowerState, location: GameLocation | null | undefined, world: PositionWorld) =>
-      (location && turn.prose ? selectVisitorAdditions({ prose: turn.prose, entities, allEntities, location, book, world }) : book);
-    /** Where everyone stands for the pass: after the turn's moves, with the characters the prose calls over (Q100). */
-    const ownerPositions = () => {
-      const world = endWorld(commit.turnHours);
-      const moved = moveFrom
-        ? commitEntityMoves(startBook(moveStart, commit.turnHours), commit, { from: moveFrom, to: turn.location?.id }, world).state
-        : undefined;
-      // Without a move the pass reads where everyone stood this turn, so only a pull changes it.
-      const book = moved ?? moveApplied;
-      const pulled = calledOver(book, turn.location, world);
-      return moved || pulled !== book ? pulled : undefined;
-    };
-    const passBook = ownerPositions();
-    const inventoryOwners = commit.inventoryOps.length ? inventoryOwnersAt(turn.location, discovered, passBook) : [];
-    // The After batch and item scripts read the Inventory pass's cast at the minute it was placed for (Q218, Q227, Q234).
-    scriptBookRef.current = { book: passBook ?? moveApplied, now: endWorld(moveFrom ? commit.turnHours : 0).scene.now };
-    const commitTotals = startActionTotals();
-    const { kept: inventoryKept, landed: inventory } = landInventoryPass(
-      commit.inventoryOps, turn.location, inventoryOwners, outputWritten,
-      { ...liveItemsRef.current, runtimeItems }, commitTotals, turn.told,
-    );
-    // What the pass landed and validated against, which the turn keeps for its re-roll.
-    const inventoryRecord: Pick<AITurnResult, 'inventoryOps' | 'inventoryOwners' | 'inventoryLocationId'> = commit.inventoryOps.length ? {
-      inventoryOps: inventoryKept,
-      inventoryOwners,
-      ...(turn.location ? { inventoryLocationId: turn.location.id } : {}),
-    } : {};
-    const outputBase = inventory?.state ?? outputWritten;
-
-    // Reset the persistent bar deltas for this turn, then let stat changes + regen below re-fill them. The
-    // before box already moved before the narration, so its share is laid straight back over the reset.
-    holdStatDeltas(null, beforeBoxDeltasRef.current);
-
-    // Apply stat changes. Stat code runs inside; it is awaited below, before the snapshot arms, so the
-    // snapshot holds its writes even when the sandbox first loads on this turn.
-    // A turn with no stat response still runs code, over zero asks: the request off, the request failed,
-    // or the opening turn.
-    // The starvation check below reads the same pre-turn stats, so the run's stat snapshot holds the penalty.
-    const statCode = commit.statResponse
-      ? applyStatChanges(commit.statResponse, commit.clock, outputBase, globalStats, afterTriggers)
-      : runStatCode(
-        outputBase?.globalStats ?? rawGlobalStatsRef.current, outputBase?.globalStats ?? rawGlobalStatsRef.current, [], commit.clock,
-        outputBase ?? undefined, 'after', { thresholdStats: globalStats, triggers: afterTriggers },
-      );
-
-    // Advance the clock by what this turn actually took (the flat hour when unmeasured).
-    handleTimePassed(commit.turnHours);
-
-    // Snapshot this turn once the updates above commit (deferred so the snapshot captures the finalized
-    // message, applied stat changes, code writes, and advanced time rather than a stale mid-batch read).
-    // The per-turn settle runs first, against the run's one stat snapshot (Q9, Q19).
-    const run = await statCode;
-
-    // The output and After the AI code writes beat the passes too, so the stored turn waits for them.
-    const final = withCodeWrites(commit, mergeWorldWrites(outputWorld, run?.world), turn.context);
-    // The scripts' list replaces the AI's once the batch lands, and the turn keeps both (Q7, Q18). A Stop during
-    // a held batch keeps the AI's own list (Q30).
-    const scriptedChoices = holdForScripts && signal.aborted ? undefined : run?.choices;
-    if (scriptedChoices && turnReadRef.current) turnReadRef.current = { ...turnReadRef.current, choices: scriptedChoices };
-    if (turnSeqRef.current === turnSeq) {
-      // Held choices show once, with the input box unlocking behind them.
-      if (holdForScripts) {
-        choicesHeldRef.current = false;
-        heldChoicesRef.current = null;
-        setChoices([...(scriptedChoices ?? commit.turn.choices)]);
-        if (!signal.aborted) setChoicesReady(true);
-      } else if (scriptedChoices) setChoices([...scriptedChoices]);
-    }
-    const storedTurn: AITurnResult = { ...final.turn, ...choicesPatch(final.turn.choices, scriptedChoices), ...inventoryRecord };
-    if (commit.suggestedLocation && !final.suggestedLocation) setSuggestedLocation(null);
-    // Regen already ticked at the commit's hours: a longer code duration ticks the extra, a shorter one moves the clock alone.
-    const extraHours = final.turnHours - commit.turnHours;
-    if (extraHours > 0) handleTimePassed(extraHours);
-    else if (extraHours < 0) setGameTime((prev) => prev + extraHours);
-    const codeTarget = final.codeMove && final.codeMove !== turn.location?.id ? locations.find((loc) => loc.id === final.codeMove) : undefined;
-    if (codeTarget) {
-      // The landing reports this move's Weather Change with the turn's weather below.
-      changeLocation(codeTarget, { reportWeather: false });
-      addLogEntry(`Moved to location: ${codeTarget.name}`);
-    }
-    // A Go taken before this point is the turn's move, so "come along" joins it below.
-    const earlyGo = earlyGoRef.current.to;
-    earlyGoRef.current = { pending: false };
-    const location = codeTarget ?? earlyGo ?? turn.location;
-    // The World Weather the turn leaves, after the pass and the nightfall rule. The move up to
-    // here already reported its own change, so this one compares from where the code move started.
-    if (final.weather !== null) {
-      reportWeather(landedWeatherChange({
-        before: weatherRef.current, after: final.weather, from: earlyGo ?? turn.location, to: location,
-        isOpeningTurn: commit.isOpeningTurn, nightfall: final.nightfall,
-      }));
-      weatherRef.current = final.weather;
-      setWeather(final.weather);
-    }
-    const meets = final.codeWrites?.entities?.flatMap((write) => (write.kind === 'meet' ? [write.entity] : []));
-    if (meets?.length) setMetEntities((met) => withMet(met, meets));
-    // Every Unique entity is placed for the turn's end, after the replies and the code moved who they name.
-    const world = endWorld(final.turnHours);
-    let afterMoves: FollowerState;
-    if (moveFrom) {
-      const moves = commitEntityMoves(startBook(moveStart, final.turnHours), final, { from: moveFrom, to: location?.id }, world);
-      afterMoves = moves.state;
-      entityOfferRef.current = moves.offer;
-    } else afterMoves = placeAll(startBook(moveApplied, final.turnHours), withPlayerAt(world, location?.id));
-    // The characters the prose names join the place where the player ends the turn, after every move.
-    afterMoves = calledOver(afterMoves, location, world);
-    applyFollowerState(afterMoves);
-
-    setFullMessageHistory((prev) => {
-      const updatedHistory = [...prev];
-      if (
-        updatedHistory.length > 0 &&
-        updatedHistory[updatedHistory.length - 1].role === "assistant"
-      ) {
-        updatedHistory[updatedHistory.length - 1] = {
-          role: "assistant",
-          content: JSON.stringify(storedTurn),
-        };
-      }
-      return updatedHistory;
-    });
-    // Pins become notes anchored after this turn, so they leave with it.
-    const committedTurnId = final.turn.turnId;
-    const pins = final.codeWrites?.pins;
-    if (committedTurnId && pins?.length) {
-      const anchor = fullMessageHistoryRef.current.length;
-      setMemoryNotes((prev) => withScriptPins(prev, committedTurnId, pins, anchor));
-    }
-    const namedWrites = final.codeWrites?.namedWrites;
-    if (committedTurnId && namedWrites?.length) {
-      const anchor = fullMessageHistoryRef.current.length;
-      setMemoryNotes((prev) => withNamedWrites(prev, deletedIdsRef.current, committedTurnId, namedWrites, anchor));
-    }
-    landMemoryWrites(final.codeWrites);
-
-    // Persist any characters this turn discovered, anchored to its location + turn so they roll back with
-    // it. Guarded against a double-add (variant-aware name match) by a visitor added moments ago.
-    if (final.discoveries.length > 0) {
-      setDiscoveredEntities((prev) => {
-        const additions = final.discoveries.filter(
-          (d) => !prev.some((p) => sameCharacterName(p.entity.name, d.entity.name)),
-        );
-        return additions.length ? [...prev, ...additions] : prev;
-      });
-    }
-
-    await settleTurn(run?.gateStats ?? null, commitTotals);
-    // The pass's item scripts run over the committed turn, and the snapshot holds their writes.
-    await runItemEvents(inventory?.events ?? [], commitTotals);
-    // The end-of-turn placement is live for every later run.
-    scriptBookRef.current = null;
-    armTurnSnapshot();
+    landingControllerRef.current = abortControllerRef.current;
+    const landed = await landTurn({
+      mode: 'live', commit, signal, location: turn.location, thresholdStats: globalStats, context: turn.context, entityMove: turn.entityMove,
+      prose: turn.prose, told: turn.told, onCallWorld: turn.onCallWorld, entities, allEntities, locations,
+    }, turnLandingPort(() => toolCalls?.armed("after") ?? [], runtimeItems), turnScriptsOf({}, { live: liveOutputSource }));
+    if (landingControllerRef.current?.signal === signal) landingControllerRef.current = null;
+    if (!landed) return;
+    const { final, location } = landed;
     cardTurns.countTurn({
       narrationIsDemoAI: settings.narrationIsDemoAI,
       narrationIsBuiltInEngine: settings.narrationIsBuiltInEngine,
       isOpeningTurn: commit.isOpeningTurn,
       isNewTurn: turn.isNewTurn,
     });
-    // The turn committed, so the before box's writes stand.
-    beforeBoxUndoRef.current = null;
-    turnStartItemsRef.current = null;
 
     // Only set game as started after a successful opening turn
     if (commit.isOpeningTurn) {
@@ -3650,6 +4070,7 @@ const GameViewer = ({
       writtenNarration,
       attachments: resentAttachments ?? attachments,
       toldActions: told,
+      // eslint-disable-next-line i18next/no-literal-string -- a setting value, not text
       settings: script ? { ...turnSettings(), thinkingMode: "off" as const, choicesEnabled: true } : turnSettings(),
       prompts: turnPrompts(),
     };
@@ -3669,6 +4090,7 @@ const GameViewer = ({
     const controller = new AbortController();
     abortControllerRef.current = controller;
     const { signal } = controller;
+    const play = playSignal();
     setIsWaitingForAI(true);
     // Not revealing yet — the narration stream flips this on. Until then the reveal view shows the
     // committed narration, never the stale last-turn text (which would otherwise animate all at once
@@ -3691,6 +4113,8 @@ const GameViewer = ({
     let turnLocation = currentLocation;
     // What the runs before the AI and the On Call runs wrote to the location, the clock and the cast.
     let turnWorldWrites: WorldWrites | undefined;
+    // The On Call runs' share of those, which a stat re-roll does not run again.
+    let onCallWorld: WorldWrites | undefined;
     let actionVec: Float32Array | null = null;
     let priorNarration = "";
     // Who the player has met as the turn starts: the plan's backstop hides each unmet stranger's name.
@@ -3786,14 +4210,16 @@ const GameViewer = ({
       };
       turnStartItemsRef.current = { ...liveItemsRef.current, instances: [...liveItemsRef.current.instances] };
       // The At Game Start scripts shape the opening: once per new playthrough, ahead of the before box.
+      clearScriptView();
       scriptLocationRef.current = turnLocation;
-      scriptBookRef.current = null;
       turnMemoriesRef.current = scriptMemoriesRef.current;
       turnReadRef.current = { action: scriptActionFor(planInput), number: closedTurns(fullMessageHistory) + 1, id: turnId, ...EMPTY_REPLY };
       if (isOpeningTurn) setOpeningTurnAction(turnReadRef.current.action);
       const { written: beforeBox, world: beforeWorld } = await runBeforeAI(
         rawGlobalStatsRef.current, { deltaHours: 0, elapsedHours: gameTime, calendar }, undefined, isOpeningTurn && newPlaythroughRef.current,
       );
+      // A loaded save took the turn's place.
+      if (play.aborted) return;
       turnWorldWrites = beforeWorld;
       // A move before the AI lands before routing, so the narration is written where code put the turn.
       const beforeTarget = beforeWorld?.location === undefined ? undefined : locations.find((loc) => loc.id === beforeWorld.location);
@@ -3827,7 +4253,8 @@ const GameViewer = ({
 
       /**
        * The narration's context values, system prompt and trimmed history, under the turn's code view and
-       * clock. `picks` re-renders with the memories the first trim chose.
+       * clock. `picks` re-renders with the memories the first trim chose. `refit` rebuilds the same history
+       * within a smaller budget.
        */
       const renderNarration = (picks?: HistoryPicks) => {
         // The shared context base (incl. all three Stats-chip variants), scoped to this turn's location;
@@ -3852,14 +4279,22 @@ const GameViewer = ({
         pendingDictionaryDebugRef.current = dictionaryDebug;
         // Get trimmed history before adding new action (history fills the window left by the prompt).
         // Pass the action so banding can rehydrate older turns it references.
-        const history = getTrimmedMessageHistory(
-          estimateTokens(prompt.length), effectiveAction, relevanceScores, actionVec, !picks,
-          // A turn its code left alone keeps the live now-line, byte for byte.
-          { nowHours: codeView?.elapsed, values: codeView ? ctx : undefined, picks, ...(lore !== dictionary && { dictionary: lore }) },
-        );
+        const promptTokens = estimateTokens(prompt.length);
+        // A turn its code left alone keeps the live now-line, byte for byte.
+        const turnView: HistoryTurnView = { nowHours: codeView?.elapsed, values: codeView ? ctx : undefined, ...(lore !== dictionary && { dictionary: lore }) };
+        const history = getTrimmedMessageHistory(promptTokens, effectiveAction, relevanceScores, actionVec, !picks, { ...turnView, picks });
         // Track the assembled system-prompt size for the memory-usage breakdown
         setLastPromptChars(prompt.length);
-        return { ctx, prompt, runs, history };
+        const fit = budgetFit(
+          (budgetCap) => getTrimmedMessageHistory(promptTokens, effectiveAction, relevanceScores, actionVec, false, { ...turnView, picks: picks ?? historyPicks, budgetCap }),
+          (built) => built.tokens,
+          history,
+        );
+        const refit: TurnMaterial['refitHistory'] = (over) => {
+          const smaller = fit(over);
+          return smaller && { trimmedHistory: smaller.messages, historyRuns: smaller.runs };
+        };
+        return { ctx, prompt, runs, history, refit, playerEffects: playerEffectLines(liveScene(turnLocation, sceneBox())) };
       };
 
       /**
@@ -3877,7 +4312,7 @@ const GameViewer = ({
         relevanceScores = computeRelevanceScores(actionVec);
         lastRelevanceScoresRef.current = relevanceScores;
         lastActionVecRef.current = actionVec;
-        const { ctx, prompt, runs, history } = renderNarration();
+        const { ctx, prompt, runs, history, refit, playerEffects } = renderNarration();
         const { messages: trimmedHistory, runs: historyRuns } = history;
         historyPicks = history.picks;
         narrationBuilt = true;
@@ -3897,32 +4332,37 @@ const GameViewer = ({
         // Banded turns ride as condensed pairs, so the last assistant message is the real last narration.
         const lastStory = [...trimmedHistory].reverse().find((m) => m.role === "assistant")?.content || "";
         const plannerTurns = thinkingMode === "precall" && memoryDigests ? parseEffectiveTurns(fullMessageHistory) : null;
-        const band = plannerTurns
-          ? buildPlannerBand({
-              turns: plannerTurns,
-              template: thinkingPrompt,
-              ctx,
-              contextWindow: resolveEndpointForKind('thinking').contextWindow,
-              verbatimFloor: thinkingVerbatimTurns,
-              milestoneDrop: getMilestoneDrop(plannerTurns),
-              recapPrompt: recapUserPrompt,
-              relevanceScores,
-              bandCap: semanticMemory ? semanticBandCap : 0,
-              stickyIds: lastBandIdsRef.current,
-              notes: effectiveNotes,
-              fallbackLastStory: lastStory,
-              stripMedia,
-            })
-          : null;
+        const plannerEndpoint = resolveEndpointForKind('thinking');
+        const plannerInput: PlannerBandInput | null = plannerTurns && {
+          turns: plannerTurns,
+          template: thinkingPrompt,
+          ctx,
+          contextWindow: plannerEndpoint.contextWindow,
+          verbatimFloor: thinkingVerbatimTurns,
+          milestoneDrop: getMilestoneDrop(plannerTurns),
+          recapPrompt: recapUserPrompt,
+          relevanceScores,
+          bandCap: semanticMemory ? semanticBandCap : 0,
+          stickyIds: lastBandIdsRef.current,
+          notes: effectiveNotes,
+          fallbackLastStory: lastStory,
+          stripMedia,
+          hosted: plannerEndpoint.hosted === true,
+        };
+        const band = plannerInput && buildPlannerBand(plannerInput);
+        const refitPlanner = plannerInput && band ? plannerBandFit(plannerInput, band) : undefined;
 
         return {
           ctx,
           narrationSystemPrompt: prompt,
           narrationSystemPromptRuns: runs,
+          playerEffects,
           trimmedHistory,
           historyRuns,
+          refitHistory: refit,
           lastStory: band?.lastStory ?? lastStory,
           plannerRecap: band?.recap ?? "",
+          refitPlanner,
           activeCharacterGuidance: activeCharacterGuidance(limitActiveCharacters, activeCharacterLimit),
         };
       };
@@ -3988,7 +4428,7 @@ const GameViewer = ({
         }
         if (turnLocation && turnLocation.id !== currentLocation?.id) {
           changeLocation(turnLocation);
-          addLogEntry(`Moved to location: ${turnLocation.name}`);
+          addLogEntry(i18n.t(($) => $.play.gameView.log.movedTo, { location: turnLocation.name }));
         }
         meetNamed(turnNarration, turnLocation ?? currentLocation);
         const sceneEntities = presentSceneEntities(
@@ -4026,10 +4466,12 @@ const GameViewer = ({
           // Its tells keep the On Call timing, so a re-roll, which lays its writes on with no run, keeps them (Q33).
           turn: { ...prepared.turn, prompts: playPrompts('call') },
           land: (result) => {
+            if (play.aborted) return;
             const { written, world } = prepared.finish(result);
             outputRunRef.current?.run.onCallLanded(result);
             // Scene writes join the before box's (Q44): a move sets where later prompts and Tool calls stand.
             turnWorldWrites = mergeWorldWrites(turnWorldWrites, world);
+            onCallWorld = mergeWorldWrites(onCallWorld, world);
             const target = world?.location === undefined ? undefined : locations.find((loc) => loc.id === world.location);
             if (target) {
               turnLocation = target;
@@ -4076,7 +4518,7 @@ const GameViewer = ({
           // so the page renders it through the normal path and Stop keeps it like any narration.
           setFullMessageHistory((prev) => [...prev, {
             role: "assistant",
-            content: JSON.stringify({ narration: event.narration, choices: [], stat_changes: [], turnId: currentTurnIdRef.current }),
+            content: JSON.stringify(startedTurn(event.narration, currentTurnIdRef.current)),
           }]);
           // No reveal runs here, so page one sets the live text that Text to Speech and saves read.
           setGameplayText(event.narration);
@@ -4105,13 +4547,15 @@ const GameViewer = ({
             if (!ctxStale) return;
             ctxStale = false;
             // A Planning On Call write landed after the prompt was built, so the narration reads it (Q44, Q52).
-            const { ctx, prompt, runs, history } = renderNarration(historyPicks);
+            const { ctx, prompt, runs, history, refit, playerEffects } = renderNarration(historyPicks);
             return {
               ctx,
               narrationSystemPrompt: prompt,
               narrationSystemPromptRuns: runs,
+              playerEffects,
               trimmedHistory: history.messages,
               historyRuns: history.runs,
+              refitHistory: refit,
             };
           }
           if (event.stage === "narratedMove") {
@@ -4321,25 +4765,26 @@ const GameViewer = ({
         entityMove: { start: moveStart, from: moveFrom, applied: turnJoin ?? moveStart },
         prose: turnProse,
         told,
+        onCallWorld,
       });
       // The allowance notice comes after the commit, never while the stream runs.
       showHostedNotices(settings.switchBackFromHostedAi);
     } catch (error) {
       // The pipeline's own failures come back as a typed result above; what lands here is a derivation
       // throwing — context assembly, the read-aloud pass, or applying the commit.
-      reportFailure(error);
+      if (!play.aborted) reportFailure(error);
     } finally {
-      setIsWaitingForAI(false);
-      setIsRevealingNarration(false);
-      // A turn that ended without landing (stopped, failed) still opens its row and lets choices through.
-      setNarrationSettled(true);
-      releaseChoices();
-      setAiRequestType(null);
-      scriptLocationRef.current = null;
-      scriptBookRef.current = null;
-      turnClockRef.current = null;
-      turnMemoriesRef.current = null;
-      turnReadRef.current = null;
+      if (landingControllerRef.current === controller) landingControllerRef.current = null;
+      // A turn the player stopped or loaded over ends late, and a newer turn can hold these by then.
+      if (abortControllerRef.current === null || abortControllerRef.current === controller) {
+        clearTurnReads();
+        setIsWaitingForAI(false);
+        setIsRevealingNarration(false);
+        // A turn that ended without landing (stopped, failed) still opens its row and lets choices through.
+        setNarrationSettled(true);
+        releaseChoices();
+        setAiRequestType(null);
+      }
       // Release the turn's controller (unless a newer turn already replaced it).
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
@@ -4364,7 +4809,7 @@ const GameViewer = ({
     pendingTurnRef.current = null;
     if (pending !== null) sendGameAction(pending.action, { writtenNarration: pending.writtenNarration, resentAttachments: pending.resentAttachments, resentList: pending.resentList, regenerate: pending.regenerate });
     // sendGameAction is deliberately not a dependency — we want this render's (post-restore) closure.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- needs this render's closure
   }, [pendingTurnNonce]);
 
   const handlePageChange = (page: number) => {
@@ -4394,18 +4839,36 @@ const GameViewer = ({
   liveTraitStateRef.current = traitState;
   // The Item Instances, item effects and Body state play stands at, which a run reads and an item landing builds on.
   // A landing writes them at once, so the next landing before a render builds on it.
-  const liveItemsRef = useRef(heldItemsOf({ instances: itemInstances, ledger: itemEffects, bodies }));
-  liveItemsRef.current = heldItemsOf({ instances: itemInstances, ledger: itemEffects, bodies });
-  // The landing of a script's inventory writes, which needs the settle defined further down.
-  const landScriptInventoryRef = useRef<((ops: readonly InventoryOp[], items: ChainedItems, totals: ActionTotals, over?: TraitRuntimeState, baseWrites?: Record<string, BodyPick>) => void) | null>(null);
-  /** A run's inventory step: `written` reads what the run has left so far. */
-  const scriptInventoryRef = useRef<((from: readonly ItemInstance[], written: (so: StatCodeTurnResult) => TurnCodeState | null, replay?: QuietReplay) => Pick<InventoryStep, 'apply' | 'settle'>) | null>(null);
-  // The settle of the live traits and Item Instances, with the base Bodies a script wrote. Defined further down.
-  const settleLiveRef = useRef<((totals: ActionTotals, baseWrites?: Record<string, BodyPick>) => void) | null>(null);
+  const liveItemsRef = useRef(heldItemsOf({ instances: itemInstances, ledger: itemEffects, modifiers: modifierCopies, bodies }));
+  liveItemsRef.current = heldItemsOf({ instances: itemInstances, ledger: itemEffects, modifiers: modifierCopies, bodies });
+  const awaitLandedWrites = useLandedWrites();
+  // The world the latest render gates traits under, its Options included, which the Each Turn scripts read.
+  const gatedWorldRef = useRef(gatedWorld);
+  gatedWorldRef.current = gatedWorld;
+  // The story time an Effect application starts at: the turn's end once its narration is in, else the clock (R31).
+  const effectTimeRef = useRef<number | null>(null);
+  /** The copies the Effect step's expiry ended, ended on the live ledger and stats, each reversing what it moved. */
+  const landEffectExpiry = (expiry: TurnEffectStep['expiry'], now: number) => {
+    if (!expiry?.ended.length) return;
+    const ledger = liveItemsRef.current.modifierCopies;
+    const end = expiry.ended.map((copy) => copy.copyId);
+    const traitsOf = entityInForceUnder(liveTraitStateRef.current.ownedTraits ?? {});
+    const run = (entityStats: EntityStatValues) => settleModifiers({ ledger, entityStats, now, end }, { effects: worldEffects, items: worldItems }, traitsOf);
+    const landed = run(liveTraitStateRef.current.entityStats ?? {});
+    liveItemsRef.current = { ...liveItemsRef.current, modifierCopies: landed.ledger };
+    setModifierCopies(landed.ledger);
+    // The stats run again in the updater, over the regen and code writes still queued.
+    setEntityStats((prev) => run(prev).entityStats);
+    for (const line of effectLog(landed, resolvePH)) addLogEntry(line);
+  };
+  /** What a run's inventory step reads at each write: the latest render's. Set further down. */
+  const inventoryReadsRef = useRef<InventoryReads | null>(null);
+  // The latest render's between-turns port, whose commits are defined further down: the land helpers and a commit's item events go through it.
+  const betweenTurnsPortRef = useRef<BetweenTurnsPort | null>(null);
   // The totals of one between-turn action. Its root makes them and hands them to every pass it starts; nothing keeps them.
   const startActionTotals = useCallback(() => actionTotals(addLogEntry), [addLogEntry]);
   // The Item Instances and item effects a turn started with, which a discarded turn puts back. Null between turns.
-  const turnStartItemsRef = useRef<{ instances: ItemInstance[]; effects: ItemEffectLedger; bodies: BodyRuntime } | null>(null);
+  const turnStartItemsRef = useRef<(HeldItems & { instances: ItemInstance[] }) | null>(null);
   // Bumped when a turn is discarded, so item runs it started land nothing.
   const itemRunGenerationRef = useRef(0);
   const commitTraitState = useCallback(
@@ -4443,18 +4906,24 @@ const GameViewer = ({
   // move settles (Q220), then the moves and pulls for the After batch (Q218), each with the story minute it was placed
   // at. Null outside a turn: the live book, now.
   const scriptBookRef = useRef<ScriptBook | null>(null);
+  // Who a replayed turn's scripts read as in scene. Null outside a replay: the live scene.
+  const scriptSceneRef = useRef<string[] | null>(null);
   /** The places a script reads now. */
   const scriptPlacesNow = useCallback(() => {
     const turnBook = scriptBookRef.current;
     return scriptPlaces(turnBook?.book ?? currentBook(), positionWorldAt(turnBook?.now ?? storyNow, undefined));
   }, [currentBook, positionWorldAt, storyNow]);
   // The Memory panel's rows as a script's `memories` reads them, from the ledger the panel builds.
-  const scriptMemoryList = useMemo(() => scriptMemories(buildMemoryLedger({
-    history: fullMessageHistory, overrides: memoryOverrides, pins: memoryPins, selection: milestoneSelection,
+  const scriptMemoriesOf = useCallback((history: ChatMessage[], { pins, textEdits, notes }: MemoryFields) => scriptMemories(buildMemoryLedger({
+    history, overrides: { textEdits, notes }, pins, selection: milestoneSelection,
     verbatimFloor: narrationVerbatimTurns, context: { bandIds: contextMemoryIds, rehydratedIds: rehydratedMemoryIds },
-  }), fullMessageHistory, calendar), [
-    fullMessageHistory, memoryOverrides, memoryPins, milestoneSelection, narrationVerbatimTurns, contextMemoryIds, rehydratedMemoryIds, calendar,
+  }), history, calendar), [
+    milestoneSelection, narrationVerbatimTurns, contextMemoryIds, rehydratedMemoryIds, calendar,
   ]);
+  const scriptMemoryList = useMemo(
+    () => scriptMemoriesOf(fullMessageHistory, { pins: memoryPins, textEdits: turnTextEdits, notes: memoryNotes }),
+    [scriptMemoriesOf, fullMessageHistory, memoryPins, turnTextEdits, memoryNotes],
+  );
   const scriptMemoriesRef = useRef(scriptMemoryList);
   scriptMemoriesRef.current = scriptMemoryList;
   // The list every run of a turn reads, taken once as the turn starts (Q40). Null between turns, where the live list stands.
@@ -4468,6 +4937,38 @@ const GameViewer = ({
     placeholders: worldPlaceholders, owners: placeholderOwners, dictionaries, libraryDictionaries, runtimeDictionaries, rolls: sessionRolls,
   }), [worldPlaceholders, placeholderOwners, dictionaries, libraryDictionaries, runtimeDictionaries, sessionRolls]);
 
+  // What a script run's landing commits through, this render's.
+  const scriptLandingPort = useMemo<ScriptLandingPort>(() => {
+    const helpers = () => betweenTurnsPortRef.current;
+    return {
+      readTraitState: () => liveTraitStateRef.current,
+      startTotals: startActionTotals,
+      log: addLogEntry,
+      callouts: announceCallouts,
+      landInventory: (...args) => { const at = helpers(); if (at) landInventoryWrites(at, ...args); },
+      landEffects: (...args) => { const at = helpers(); if (at) landEffectWrites(at, ...args); },
+      settleBodies: (...args) => { const at = helpers(); if (at) settleBodyWrites(at, ...args); },
+      loreToggles: setLoreToggles,
+      mediaOverrides: setMediaOverrides,
+      optionValues: setWorldOptionValues,
+      entityStats: setEntityStats,
+      codePins: setCodePins,
+      traits: (next) => {
+        setGlobalTraits(next.acquired);
+        setDisabledTraitIds(next.disabledTraitIds);
+        setAppliedTraitValues(next.appliedValues);
+        setCascadeOffTraitIds(next.cascadeOffTraitIds);
+        setOwnedTraits(next.ownedTraits);
+      },
+      stats: setGlobalStats,
+      barDeltas: (changes) => addStatDeltas(null, changes),
+      beforeBoxShare: (update) => { beforeBoxDeltasRef.current = update(beforeBoxDeltasRef.current); },
+      mounted: () => mounted.current,
+      playSignal,
+    };
+  }, [startActionTotals, addLogEntry, announceCallouts, setLoreToggles, setMediaOverrides, setWorldOptionValues, setEntityStats, setCodePins,
+    setGlobalTraits, setDisabledTraitIds, setAppliedTraitValues, setCascadeOffTraitIds, setOwnedTraits, setGlobalStats, addStatDeltas, mounted, playSignal]);
+
   // Set up one timing's scripts over this turn, regen included: the run's turn, and `finish`, which folds the
   // result into live state and the delta feedback. A re-roll passes the pre-turn state, so code reads
   // placeholders and traits as the turn it replaces did. `finish` hands back what the run left, for the before
@@ -4478,8 +4979,9 @@ const GameViewer = ({
     (
       before: PlayerStat[], afterAsks: PlayerStat[], asks: StatCodeTurn["asks"], clock: StatClock,
       preTurn?: PreTurnCodeState,
+      // eslint-disable-next-line no-restricted-syntax -- a timing id, not text
       timing: RunTiming = 'after',
-      { entityTurn, thresholdStats, traitWorld, triggers, items }: {
+      { source, entityTurn, thresholdStats, gates, traitWorld, triggers, items, optionValues, latestOptions = optionValues, pinsAt, replayView }: StatCodeReads & {
         /** World Tool calls that run ahead of the timing's scripts. */
         triggers?: readonly ScriptTrigger[];
         /** The entities' values after this turn's AI asks, and the asks, by owner. */
@@ -4488,271 +4990,69 @@ const GameViewer = ({
         thresholdStats?: readonly PlayerStat[];
         /** The world the run's traits hold under, when its render has not committed yet. Absent ⇒ the live one. */
         traitWorld?: TraitWorld;
-        /** A quiet replay's Item Instances, effects and Bodies. Absent ⇒ the live ones. */
-        items?: HeldItems;
+        /** A stat re-roll's. Aborted while the run executes, the run lands nothing. */
+        signal?: AbortSignal;
       } = {},
     ): PreparedStatCode | null => {
       try {
-        const enabled = statEnabledRef.current;
-        // The before box, the start scripts and the output scripts run at the turn's start, so there is no regen
-        // yet to fold in.
-        const tick = readsTurnStart(timing) ? null
-          : applyRegen(afterAsks, clock.deltaHours ?? FLAT_HOURS_PER_TURN, enabled);
-        const regenApplied = tick?.applied ?? {};
-        // A save runs the world's current stat code, not the copy frozen in the save. Descriptions resolve
-        // for the run; names do not — code reaches a stat by its code name, which the turn derives from the
-        // authored name, so a chip in a name reads the same in every playthrough.
-        const regenStats = tick ? [...tick.stats] : afterAsks;
-        // Every entity in the playthrough runs beside the player, over the same tick, each over its own asks.
-        const entityPrevious = preTurn ? preTurn.entityStats ?? {} : entityStatsRef.current;
-        const entityBase = entityTurn?.values ?? entityPrevious;
-        const world = worldHolding(traitWorld ?? gatedWorld(), items);
-        const itemsNow = items ?? liveItemsRef.current;
-        // The same slice the player's checkbox switches, so a code switch is that switch.
-        const live = liveCodeStateRef.current;
-        const held = preTurn ? savedTraits(preTurn, traits)
-          : {
-            acquired: live.chosenTraits, disabledTraitIds: live.disabledTraitIds, appliedValues: live.appliedTraitValues,
-            cascadeOffTraitIds: live.cascadeOffTraitIds, ownedTraits: live.ownedTraits,
-          };
-        const inForce = preTurn ? inForceOn(held, entityBase) : live.statTraits;
-        const basePins = preTurn ? preTurn.codePins ?? {} : live.codePins;
-        const baseLore = preTurn ? preTurn.loreToggles ?? {} : live.loreToggles;
-        const baseMedia = preTurn ? preTurn.mediaOverrides ?? {} : live.mediaOverrides;
-        // The run's stat text resolves under the pins its `placeholders` read, so the two agree.
-        const runPins = preTurn ? pinsFor(basePins).world : live.pins;
-        const resolveRun = (text: string) => resolveFor(runPins, text);
-        const stats = resolveStatText(refreshSavedStats(regenStats, authoredStats), resolveRun);
-        // `previous` reads its bands under the pins the turn started with: its own stats' bands, traits and code pins.
-        const startPins = pinsFor(basePins, {
-          traits: [...held.acquired], disabledTraitIds: [...held.disabledTraitIds], ownedTraits: held.ownedTraits, stats: before,
-          entityStats: entityBase,
-        }).world;
-        const resolveStart = (text: string) => resolveFor(startPins, text);
-        const ownerRows = entityCodeTurns(
-          entityOwnersOf(entityBase, preTurn ? preTurn.ownedTraits ?? {} : undefined, world), readsTurnStart(timing) ? null : clock.deltaHours ?? FLAT_HOURS_PER_TURN,
-          (ownerId, ticked) => resolveStatText(
-            refreshSavedStats(ticked, statEntities.find((e) => e.id === ownerId)?.stats ?? []), resolveRun,
-          ),
-          // An owner with no turn-start stats reads its base as `previous`, as entityCodeTurns does.
-          {
-            previous: Object.fromEntries(Object.entries({ ...entityBase, ...entityPrevious })
-              .map(([ownerId, ownerStats]) => [ownerId, resolveStatText(ownerStats, resolveStart)])),
-            asks: entityTurn?.asks,
-          },
-        );
-        // The starvation penalty the regen tick lands beside this run, so the run's stat snapshot holds it.
-        const healthLoss = tick && thresholdStats ? starvationLoss(thresholdStats, enabled, clock.deltaHours ?? FLAT_HOURS_PER_TURN) : null;
-        const health = healthLoss === null ? undefined : stats.find((s) => s.name === "Health");
-        const here = scriptLocationRef.current ?? currentLocation;
-        const { owners, ownerTurns } = splitOwnerTurns(ownerRows);
-        const scriptWeather = { current: weatherRef.current, allowed: allowedWeatherKinds(worldOverview.weather) };
-        const state: SandboxState = {
-          stats, enabled, clock,
-          gateStats: gateStatsOf({
-            traits: held.acquired, disabledTraitIds: held.disabledTraitIds, ownedTraits: held.ownedTraits, stats, entityStats: entityBase,
-          }, world),
-          ownerTraits: {
-            ...held, world, entities: codeEntities.world, library: libraryIn(world), discovered: laterDiscovered(discoveredInPlay),
-            inSceneIds: presence.inScene.map(({ entity }) => entity.id),
-            metIds: metIdsNow(),
-          },
-          placeholders: {
-            ...statCodePlaceholders,
-            pins: runPins,
-            // The stored shape too, so an Object pinned to a list reads that list back rather than its join.
-            codePins: basePins,
-            // A During AI Output run reads the pins its earlier sentences left.
-            pinsAfter: (after) => pinsFor(after.codePins, {
-              traits: [...after.acquired], disabledTraitIds: [...after.disabledTraitIds], ownedTraits: after.ownedTraits, stats: [...after.stats],
-              entityStats: { ...entityBase, ...after.entityStats },
-            }).world,
-          },
-          owners,
-          places: { locations, location: here && { id: here.id, name: here.name }, connections },
-          ...scriptPlacesNow(),
-          resolveText: (text, owner) => (owner ? resolveEntityText(owner, text) : resolvePH(text)),
-          memories: turnMemoriesRef.current ?? scriptMemoriesRef.current,
-          notes: liveScene().notes,
-          turn: currentTurnRead(),
-          opening: scriptOpeningRef.current(),
-          loreToggles: baseLore,
-          media: sandboxMediaOf({
-            list: worldOverview?.mediaList, overrides: baseMedia, entities: codeEntities.world,
-            personaId: personaEntityId(personaRef),
-            locations, items: worldItems ?? [], itemInstances: itemsNow.instances, music: worldOverview?.bgm,
-            generics: (scriptBookRef.current?.book ?? currentBook()).generics,
-            gate: () => traitGateInput(
-              { traits: [...held.acquired], disabledTraitIds: [...held.disabledTraitIds], ownedTraits: held.ownedTraits, stats, entityStats: entityBase },
-              { ...world, itemInstances: itemsNow.instances },
-            ),
-          }),
-          itemInstances: itemsNow.instances, items: worldItems, slots: worldSlots,
-          weather: scriptWeather,
-          ...(worldCurrencies.length ? { money: { currencies: worldCurrencies, placements: worldPlacements } } : {}),
-          bodies: {
-            world: {
-              ...inventoryWorld, traitPicks: traitPicksInPlay(itemsNow.bodies, liveTraitStateRef.current, world),
-              basePicks: itemsNow.bodies.base,
-            },
-            persona: personaRef,
-          },
+        // Every value the run reads, taken now: a ref as it stands, a render value as this render holds it.
+        const read: PlaythroughRead = withReplayView({
+          source: source ?? 'live', ...(preTurn && { base: preTurn }), ...(traitWorld && { worldOverride: traitWorld }),
+          items, gates, optionValues, latestOptions, pinsAt,
+          statEnabled: statEnabledRef.current, entityStats: entityStatsRef.current, code: liveCodeStateRef.current,
+          liveItems: liveItemsRef.current, traitState: liveTraitStateRef.current,
+          location: scriptLocationRef.current ?? currentLocation, weather: weatherRef.current,
+          inSceneIds: scriptSceneRef.current ?? presence.inScene.map(({ entity }) => entity.id), metIds: metIdsNow(),
+          memories: turnMemoriesRef.current ?? scriptMemoriesRef.current, notes: liveScene().notes, turn: currentTurnRead(),
+          opening: scriptOpeningRef.current(), places: scriptPlacesNow(),
+          generics: (scriptBookRef.current?.book ?? currentBook()).generics, effectNow: effectTimeRef.current ?? gameTime,
+          discovered: laterDiscovered(discoveredInPlay), worldOptionValues, persona: personaRef,
+          optionsNow: optionsRead, gatedWorld, pinsFor, inForceOn, entityInForceUnder, entityOwnersOf, libraryIn,
+          resolvePH, resolveFor, resolveEntityText, resolveEntityFor, resolveTraitText, prompts: playPrompts,
+          inventoryAt: () => inventoryReadsRef.current,
+        }, replayView);
+        const mode: ScriptLandingMode = replayView ? 'replay' : 'live';
+        const authoredData: AuthoredData = {
+          traits, stats: authoredStats, statEntities, entities: codeEntities, scripts: worldScripts, scriptTab: scriptTabWorld,
+          placeholders: statCodePlaceholders, locations, connections, mediaList: worldOverview?.mediaList, music: worldOverview?.bgm,
+          weather: worldOverview.weather, items: worldItems, slots: worldSlots, effects: worldEffects,
+          currencies: worldCurrencies, placements: worldPlacements, inventoryWorld,
         };
-        const turn: StatCodeTurn = {
-          state,
-          timing,
-          prompts: playPrompts(timing),
-          previous: resolveStatText(before, resolveStart), asks, regenApplied, ownerTurns,
-          ...(health && healthLoss !== null ? { penalties: { [health.id]: healthLoss } } : {}),
-          statNameOf: (stat) => resolvePH(stat.name),
-          traitNameOf: (trait) => resolveTraitText(trait, trait.name),
-          worldScripts, rowOrder: runRowKeys(scriptTabWorld, timing), switchRowOrder: runRowKeys(scriptTabWorld, 'switch'),
-          inventory: {
-            items: worldItems, itemNameOf: (item) => resolvePH(item.name),
-            apply: (...args) => inventorySteps().apply(...args),
-            settle: (...args) => inventorySteps().settle?.(...args) ?? { instances: args[0], events: [], log: [] },
-          },
-          ...(triggers?.length ? { triggers } : {}),
-        };
-        /** Read at each write, since the settle reads the live state. */
-        const inventorySteps = (): Pick<InventoryStep, 'apply' | 'settle'> =>
-          scriptInventoryRef.current?.(state.itemInstances ?? [], (so) => writtenBy(so), items && { items, base: preTurn ? { ...preTurn, globalStats: before } : null }) ?? stateInventory(state);
-        /** What the run left, in the shapes state holds, with nothing landed; null when it changed nothing. */
-        const writtenBy = (result: StatCodeTurnResult): TurnCodeState | null => {
-          const nextPins = withPinWrites(basePins, result.pinWrites);
-          const nextLore = withLoreWrites(baseLore, result.loreWrites);
-          const nextMedia = withMediaWrites(baseMedia, result.mediaWrites);
-          const ownersInForce = entityInForceUnder(result.traits?.ownedTraits ?? held.ownedTraits ?? {});
-          const nextEntityStats = withOwnerCodeResults(entityBase, result.owners, ownersInForce);
-          if (!result.traits && !changedAnyStat(result)
-            && nextPins === basePins && nextLore === baseLore && nextMedia === baseMedia && nextEntityStats === entityPrevious) return null;
-          return {
-            globalStats: overlayStatCodeResult(afterAsks, result, inForce),
-            codePins: nextPins,
-            loreToggles: nextLore,
-            mediaOverrides: nextMedia,
-            globalTraits: [...(result.traits?.acquired ?? held.acquired)],
-            disabledTraitIds: [...(result.traits?.disabledTraitIds ?? held.disabledTraitIds)],
-            appliedTraitValues: result.traits?.appliedValues ?? held.appliedValues,
-            cascadeOffTraitIds: result.traits?.cascadeOffTraitIds ?? held.cascadeOffTraitIds,
-            ownedTraits: result.traits?.ownedTraits ?? held.ownedTraits,
-            entityStats: nextEntityStats,
-          };
-        };
+        const assembly = assembleScriptRun(authoredData, read, { before, afterAsks, asks, clock, timing, triggers, entityTurn, thresholdStats });
+        const { turn, writtenBy } = assembly;
         /** Lays the run's result onto live state and hands back what it left. */
-        const finish = (result: StatCodeTurnResult, totals: ActionTotals = startActionTotals()) => {
-          if (timing === 'switch' || isItemTiming(timing)) return landSwitch(result, totals);
-          const baseWrites = baseWritesOf(result.worldWrites);
-          // A script's inventory writes apply here, once; the turn's other world writes ride on.
-          const inventory = result.worldWrites?.inventory;
-          if (inventory?.length && result.items) {
-            // The stats and traits apply below, and the settle reads them already.
-            landScriptInventoryRef.current?.(inventory, result.items, totals, codeStateOver(writtenBy(result), liveTraitStateRef.current, traits), baseWrites);
-            result = { ...result, worldWrites: withoutInventory(result.worldWrites) };
-          }
-          // A script's Body writes apply here, once, and settle at once (Q56). They apply after the inventory writes the
-          // chain checked under them, or this settle would fire the chain's unequips again.
-          if (baseWrites) {
-            settleLiveRef.current?.(totals, baseWrites);
-            result = { ...result, worldWrites: withoutBodies(result.worldWrites) };
-          }
-          setLoreToggles((prev) => withLoreWrites(prev, result.loreWrites));
-          setMediaOverrides((prev) => withMediaWrites(prev, result.mediaWrites));
-          setWorldOptionValues((prev) => withOptionWrites(prev, result.optionWrites));
-          // Onto the latest values, as the player's stats below: the regen tick can apply while the run awaits.
-          const ownersInForce = entityInForceUnder(result.traits?.ownedTraits ?? held.ownedTraits ?? {});
-          setEntityStats((prev) => withOwnerCodeResults(prev, result.owners, ownersInForce));
-          setCodePins((prev) => withPinWrites(prev, result.pinWrites));
-          if (result.traits) {
-            setGlobalTraits(result.traits.acquired);
-            setDisabledTraitIds(result.traits.disabledTraitIds);
-            setAppliedTraitValues(result.traits.appliedValues);
-            setCascadeOffTraitIds(result.traits.cascadeOffTraitIds);
-            setOwnedTraits(result.traits.ownedTraits);
-            for (const line of result.traits.log) addLogEntry(line);
-          }
-          const { worldWrites: world, choices } = result;
-          if (!result.traits && !changedAnyStat(result)) {
-            return { written: writtenBy(result), gateStats: result.gateStats, world, choices };
-          }
-          // The bars are keyed by the name the player reads, so the run's stats resolve theirs here.
-          const codeChanges = appliedStatDeltas(stats, resolveStatNames(result.stats, resolvePH));
-          // Onto the LATEST stats, not a blanket `setGlobalStats(result.stats)`: the run read the pre-`await`
-          // baseline, and anything applied in the meantime (starvation, a regenerate) must survive.
-          setGlobalStats((prev) => overlayStatCodeResult(prev, result, inForce));
-          // Fold the code-derived movement into the live delta feedback, so a code stat's bar/text animates
-          // live — matching the history view (pageStatDeltas diffs the final, post-code snapshot).
-          addStatDeltas(null, codeChanges);
-          // The commit resets the bar deltas mid-turn, so the share of the runs before the AI is re-laid over that.
-          // The start scripts, the before box and the output scripts can move one stat, so their shares add.
-          if (readsTurnStart(timing)) beforeBoxDeltasRef.current = sumDeltas(beforeBoxDeltasRef.current, codeChanges);
-          return { written: writtenBy(result), gateStats: result.gateStats, world, choices };
+        const finish = (result: StatCodeTurnResult, totals: ActionTotals = startActionTotals()) => landScriptRun(scriptLandingPort, assembly, result, { mode, totals });
+        return {
+          turn, assembly, finish, writtenBy,
+          runAndLand: (signal) => runScriptRun(scriptLandingPort, assembly, { mode, signal }),
+          executeReplay: (input) => executeReplayRun(assembly, input),
+          quiet: (input) => replayQuietly(scriptLandingPort, assembly, input),
         };
-        /** A switch run's landing: only what the run changed lands on the state play reached meanwhile. */
-        const landSwitch = (result: StatCodeTurnResult, totals: ActionTotals) => {
-          const latest = liveTraitStateRef.current;
-          const start: TraitRuntimeState = {
-            stats, traits: [...held.acquired], disabledTraitIds: [...held.disabledTraitIds], appliedValues: held.appliedValues,
-            cascadeOffTraitIds: held.cascadeOffTraitIds, ownedTraits: held.ownedTraits, entityStats: entityPrevious,
-          };
-          const ranTraits = result.traits;
-          const ran: TraitRuntimeState = {
-            stats: [...result.stats],
-            traits: ranTraits?.acquired ?? start.traits, disabledTraitIds: ranTraits?.disabledTraitIds ?? start.disabledTraitIds,
-            appliedValues: ranTraits?.appliedValues ?? start.appliedValues,
-            cascadeOffTraitIds: ranTraits?.cascadeOffTraitIds ?? start.cascadeOffTraitIds, ownedTraits: ranTraits?.ownedTraits ?? start.ownedTraits,
-            entityStats: { ...entityPrevious, ...Object.fromEntries(Object.entries(result.owners ?? {}).map(([id, run]) => [id, [...run.stats]])) },
-          };
-          const { state: landed, dropped } = landSwitchRun(start, ran, latest, world);
-          commitTraitState(landed);
-          // An item run hands its inventory writes back apart, so only a switch run still holds any.
-          const inventory = result.worldWrites?.inventory;
-          const baseWrites = baseWritesOf(result.worldWrites);
-          if (inventory?.length && result.items) landScriptInventoryRef.current?.(inventory, result.items, totals, undefined, baseWrites);
-          setCodePins((prev) => withPinWrites(prev, result.pinWrites));
-          setLoreToggles((prev) => withLoreWrites(prev, result.loreWrites));
-          setMediaOverrides((prev) => withMediaWrites(prev, result.mediaWrites));
-          setWorldOptionValues((prev) => withOptionWrites(prev, result.optionWrites));
-          ranTraits?.log.forEach((line, i) => {
-            const trait = ranTraits.logTraits?.[i];
-            if (!trait || !dropped.has(trait)) addLogEntry(line);
-          });
-          addStatDeltas(null, appliedStatDeltas(resolveStatNames(latest.stats, resolvePH), resolveStatNames(landed.stats, resolvePH)));
-          // A trait or Body change settles at once between turns, as a Traits tab toggle does (Q56). A running turn settles at its commit.
-          if (baseWrites || (landed !== latest && !abortControllerRef.current)) settleLiveRef.current?.(totals, baseWrites);
-          return { written: null, gateStats: result.gateStats, world: withoutBodies(withoutInventory(result.worldWrites)) };
-        };
-        return { turn, finish, writtenBy };
       } catch (error) {
         console.error("Error processing stat code:", error);
         return null;
       }
     },
-    [setGlobalStats, setEntityStats, entityOwnersOf, entityInForceUnder, addStatDeltas, setCodePins, setLoreToggles, setMediaOverrides, worldOverview?.mediaList, worldOverview?.bgm, currentBook, resolvePH, resolveFor, statCodePlaceholders, pinsFor, traits, authoredStats, worldScripts, scriptTabWorld, resolveTraitText, gatedWorld, codeEntities, statEntities, inForceOn, liveScene, presence, libraryIn, locations, currentLocation, discoveredEntities,
-      scriptPlacesNow, resolveEntityText, setGlobalTraits, setDisabledTraitIds, setAppliedTraitValues, setCascadeOffTraitIds, setOwnedTraits, addLogEntry, playPrompts, commitTraitState,
-      worldItems, worldSlots, inventoryWorld, personaRef, startActionTotals],
+    [entityOwnersOf, entityInForceUnder, worldOverview?.mediaList, worldOverview?.bgm, currentBook, resolvePH, resolveFor, statCodePlaceholders, pinsFor, traits, authoredStats, worldScripts, scriptTabWorld, resolveTraitText, gatedWorld, codeEntities, statEntities, inForceOn, optionsRead, worldOptionValues, liveScene, presence, libraryIn, locations, currentLocation, discoveredEntities,
+      scriptPlacesNow, resolveEntityText, resolveEntityFor, playPrompts, commitTraitState,
+      worldItems, worldSlots, inventoryWorld, personaRef, startActionTotals, worldEffects, gameTime, scriptLandingPort],
   );
 
   // Runs one timing's scripts over this turn and lays the result: a turn with no stat response runs it directly.
   // Null when the run failed.
-  const runStatCode = useCallback(
-    async (...args: Parameters<typeof prepareStatCode>): Promise<ReturnType<PreparedStatCode["finish"]> | null> => {
-      const prepared = prepareStatCode(...args);
-      if (!prepared) return null;
-      try {
-        return prepared.finish(await runStatCodeTurn(prepared.turn));
-      } catch (error) {
-        console.error("Error processing stat code:", error);
-        return null;
-      }
+  const runStatCode = useCallback<(...args: Parameters<typeof prepareStatCode>) => Promise<ReturnType<PreparedStatCode["finish"]> | null>>(
+    async (before, afterAsks, asks, clock, preTurn, timing, reads) => {
+      const prepared = prepareStatCode(before, afterAsks, asks, clock, preTurn, timing, reads);
+      return prepared ? prepared.runAndLand(reads?.signal) : null;
     },
     [prepareStatCode],
   );
 
   // A run outside a turn lands its memory and diary lines on the latest turn, and its pins anchored after it (Q6).
-  const landOnLatestTurn = useCallback((writes: WorldWrites | undefined) => {
+  // After a re-roll, what the player `changed` of the turn's script memory is left alone.
+  const landOnLatestTurn = useCallback((writes: WorldWrites | undefined, changed?: PlayerChanges) => {
     // A verdict needs no turn: a Custom line can stand before the first one.
-    landMemoryWrites(writes);
+    landMemoryWrites(writes?.memoryWrites);
     const history = fullMessageHistoryRef.current;
     const turnId = latestTurnId(history);
     if (!writes || !turnId) return;
@@ -4771,63 +5071,76 @@ const GameViewer = ({
         return at < 0 ? prev : placeSnapshot(prev, at, { ...prev[at], weather: savedWeather(landedWeather) });
       });
     }
+    const notes = memoryNotesRef.current;
+    const remade = changed && remadePins(writes.pins ?? [], changed, true);
+    const pins = remade?.map(({ text }) => text) ?? writes.pins ?? [];
+    memoryNotesRef.current = addScriptPins(notes, turnId, pins, history.length);
     setFullMessageHistory((prev) => {
       const at = prev.findLastIndex((message) => message.role === "assistant");
       const turn = at < 0 ? null : parseTurnContent(prev[at].content);
-      const landed = turn?.turnId === turnId ? withCodeLines(turn, writes, diaryNames) : turn;
+      const landed = turn?.turnId === turnId ? withCodeLines(withLaterMemory(turn, writes, notes, turnId, remade), writes, diaryNames) : turn;
       if (!turn || landed === turn) return prev;
       const next = [...prev];
       next[at] = { role: "assistant", content: JSON.stringify(landed) };
       return next;
     });
-    if (writes.pins?.length) setMemoryNotes((prev) => addScriptPins(prev, turnId, writes.pins ?? [], history.length));
-    const namedWrites = writes.namedWrites;
+    if (pins.length) setMemoryNotes((prev) => addScriptPins(prev, turnId, pins, history.length));
+    const namedWrites = changed ? remadeNames(writes.namedWrites ?? [], changed) : writes.namedWrites;
     if (namedWrites?.length) setMemoryNotes((prev) => addNamedWrites(prev, deletedIdsRef.current, turnId, namedWrites, history.length));
   }, [setFullMessageHistory, setMemoryNotes, setGameStates, setWeather, diaryNames, landMemoryWrites, reportWeather]);
   // The writes of runs that ended while a turn ran: the turn's stream and commit rewrite its message.
   const heldWritesRef = useRef<WorldWrites | undefined>(undefined);
-  const landBetweenTurns = useCallback((writes: WorldWrites | undefined) => {
-    if (abortControllerRef.current) heldWritesRef.current = mergeWorldWrites(heldWritesRef.current, writes);
-    else landOnLatestTurn(writes);
+  // What the player changed under the re-roll that held writes came from.
+  const heldChangesRef = useRef<PlayerChanges | undefined>(undefined);
+  /** `reroll` is the stat re-roll the run started in, if one ran. */
+  const landBetweenTurns = useCallback((ran: WorldWrites | undefined, reroll: { changes?: PlayerChanges } | null) => {
+    const writes = reroll ? remadeVerbs(ran, reroll.changes) : ran;
+    if (abortControllerRef.current) {
+      heldWritesRef.current = mergeWorldWrites(heldWritesRef.current, writes);
+      heldChangesRef.current = reroll?.changes ?? heldChangesRef.current;
+    } else landOnLatestTurn(writes, reroll?.changes);
   }, [landOnLatestTurn]);
   useEffect(() => {
     if (isWaitingForAI || abortControllerRef.current || !heldWritesRef.current) return;
     const held = heldWritesRef.current;
     heldWritesRef.current = undefined;
-    landOnLatestTurn(held);
+    const changed = heldChangesRef.current;
+    heldChangesRef.current = undefined;
+    landOnLatestTurn(held, changed);
   }, [isWaitingForAI, fullMessageHistory, landOnLatestTurn]);
 
-  // The When a Trait Switches runs of every trait an in-play action switched, over the state the action left;
-  // their writes land at once (Q12, Q47). A run's own switches fire inside the run.
+  // What a switch run between turns reads and commits through, this render's.
+  const switchRunPort = useMemo<SwitchRunPort>(() => ({
+    readTraitState: () => liveTraitStateRef.current,
+    readCode: () => liveCodeStateRef.current,
+    clock: () => ({ elapsedHours: gameTime, calendar }),
+    turnRead: currentTurnRead,
+    assemble: (stats, base, timing, clock, world) => prepareStatCode(
+      stats, stats, [], clock, base, timing, { source: 'liveBase', ...(world && { traitWorld: world }) },
+    )?.assembly ?? null,
+    commitTraitState,
+    log: addLogEntry,
+    callouts: announceCallouts,
+    codePins: setCodePins,
+    loreToggles: setLoreToggles,
+    mediaOverrides: setMediaOverrides,
+    optionValues: setWorldOptionValues,
+    barDeltas: (changes) => addStatDeltas(null, changes),
+    turnRunning: () => !!abortControllerRef.current,
+    reroll: () => rerollRef.current,
+    landOnLatestTurn: landBetweenTurns,
+    mounted: () => mounted.current,
+    playSignal,
+    latest: () => betweenTurnsPortRef.current,
+  }), [
+    gameTime, calendar, currentTurnRead, prepareStatCode, commitTraitState, addLogEntry, announceCallouts, setCodePins, setLoreToggles, setMediaOverrides,
+    setWorldOptionValues, addStatDeltas, landBetweenTurns, mounted, playSignal,
+  ]);
+  // The When a Trait Switches runs of every trait an in-play action switched, through the between-turns mode.
   const fireSwitchScripts = useCallback(
-    /** `world` is the one `to` holds under; a persona change passes the one `from` held under as `fromWorld`.
-     *  `toggled` is the trait the player switched, which reads `'player'`. */
-    async (
-      from: TraitRuntimeState, to: TraitRuntimeState, world: TraitWorld, totals: ActionTotals,
-      { fromWorld = world, toggled }: { fromWorld?: TraitWorld; toggled?: CausedSwitch } = {},
-    ) => {
-      const events = causedSwitches(traitSwitchEvents(from, to, world, fromWorld), 'player', toggled ? [toggled] : []);
-      if (!events.length) return;
-      const prepared = prepareStatCode(to.stats, to.stats, [], { deltaHours: 0, elapsedHours: gameTime, calendar }, {
-        codePins: liveCodeStateRef.current.codePins, loreToggles: liveCodeStateRef.current.loreToggles, mediaOverrides: liveCodeStateRef.current.mediaOverrides,
-        globalTraits: to.traits, disabledTraitIds: to.disabledTraitIds,
-        appliedTraitValues: to.appliedValues, cascadeOffTraitIds: to.cascadeOffTraitIds ?? {}, ownedTraits: to.ownedTraits ?? {},
-        entityStats: to.entityStats ?? {},
-        // The render that committed `to` has not run yet, so the run reads `world` rather than the live one.
-      }, 'switch', { traitWorld: world });
-      if (!prepared) return;
-      try {
-        // No action caused a player's switch, so it reads none, even while a turn runs.
-        const read = { ...currentTurnRead(), action: "" };
-        const played = { ...prepared.turn, state: { ...prepared.turn.state, turn: read } };
-        const turn = fromWorld === world ? played : { ...played, switchedFrom: fromWorld };
-        const result = await runSwitchScripts(turn, events, totals);
-        if (result && mounted.current) landBetweenTurns(prepared.finish(result, totals).world);
-      } catch (error) {
-        console.error("Error processing stat code:", error);
-      }
-    },
-    [prepareStatCode, gameTime, calendar, mounted, landBetweenTurns],
+    (from: TraitRuntimeState, to: TraitRuntimeState, world: TraitWorld, totals: ActionTotals, switched?: { fromWorld?: TraitWorld; toggled?: CausedSwitch }) =>
+      fireSwitchRuns(switchRunPort, from, to, world, totals, switched),
+    [switchRunPort],
   );
 
   // The runs before the AI, over a turn's starting stats: on an opening that runs the start scripts, the start
@@ -4836,73 +5149,21 @@ const GameViewer = ({
   // every redo, so each redo passes `opening`.
   const runBeforeAI = async (
     stats: PlayerStat[], clock: StatClock, preTurn: PreTurnCodeState | undefined, opening: boolean,
-  ): Promise<{ written: TurnCodeState | null; world?: WorldWrites }> => {
-    const start = opening ? await runStatCode(stats, stats, [], clock, preTurn, 'start') : null;
+    replay: StatCodeReads & { signal?: AbortSignal } = {},
+  ): Promise<{
+    written: TurnCodeState | null; world?: WorldWrites; optionWrites?: StatCodeTurnResult["optionWrites"]; settled?: TurnCodeState;
+  }> => {
+    const start = opening ? await runStatCode(stats, stats, [], clock, preTurn, 'start', replay) : null;
+    if (replay.signal?.aborted) return { written: null };
     const started = start?.written ?? null;
     const base = started?.globalStats ?? stats;
-    const before = await runStatCode(base, base, [], clock, started ?? preTurn, 'before');
-    return { written: before?.written ?? started, world: mergeWorldWrites(start?.world, before?.world) };
+    const before = await runStatCode(base, base, [], clock, started ?? preTurn, 'before', replay);
+    return {
+      written: before?.written ?? started, world: mergeWorldWrites(start?.world, before?.world),
+      optionWrites: [...start?.optionWrites ?? [], ...before?.optionWrites ?? []],
+      settled: before?.settled ?? (before?.written ? undefined : start?.settled),
+    };
   };
-
-  // A stat response laid over a turn's stats and its entities' stats, with the asks the After batch reads, by owner.
-  const askedOver = useCallback(
-    (response: StatResponse, baseStats: PlayerStat[], entityBase: EntityStatValues, owned: OwnedTraitStates) => {
-      const live = new Set(enabledStats(rawGlobalStatsRef.current, statEnabledRef.current).map((s) => s.id));
-      const applied = applyStatResponse(baseStats, response, live, null);
-      const entityApplied = applyEntityStatResponse(entityBase, response, entityInForceUnder(owned));
-      const asksOf = (ownerId: OwnerId) => response.updates.filter((update) => update.ownerId === ownerId);
-      const entityTurn = {
-        values: entityApplied.values,
-        asks: Object.fromEntries(Object.keys(entityApplied.values).map((id) => [id, asksOf(id)])),
-      };
-      return { applied, entityApplied, asks: asksOf(null), entityTurn };
-    },
-    [entityInForceUnder],
-  );
-
-  // Apply request identities to authored state; resolved names are only for code and display feedback.
-  const applyStatChanges = useCallback(
-    // `base` is the pre-turn snapshot a stat regeneration starts from (defaults to the live state), so
-    // repeated re-rolls don't stack on already-applied changes or Code Pins.
-    async (
-      response: StatResponse,
-      clock: StatClock = {},
-      base: TurnCodeState | null = null,
-      // The pre-turn stats the regen tick's starvation check reads.
-      thresholdStats?: readonly PlayerStat[],
-      // The turn's armed After the AI World Tool calls; a re-roll passes the saved ones (Q39).
-      triggers: readonly ScriptTrigger[] = [],
-    ) => {
-      const baseStats = base?.globalStats ?? rawGlobalStatsRef.current;
-      const entityBase = base ? base.entityStats ?? {} : entityStatsRef.current;
-      const { applied, entityApplied, asks, entityTurn } = askedOver(response, baseStats, entityBase, base ? base.ownedTraits ?? {} : ownedTraits);
-      const directApplied = applied.stats;
-      const diagnostics = [...applied.diagnostics, ...entityApplied.diagnostics];
-      setDebugTurns((turns) => turns.map((turn) => ({ ...turn, requests: turn.requests.map((request) =>
-        request.statRequestId === response.requestId ? { ...request, statDiagnostics: diagnostics } : request,
-      ) })));
-      // Onto the latest values, owner by owner: regen and code land on these the same way.
-      if (entityApplied.values !== entityBase) {
-        setEntityStats((prev) => ({ ...prev, ...Object.fromEntries(
-          Object.entries(entityApplied.values).filter(([id, stats]) => stats !== entityBase[id] && prev[id]),
-        ) }));
-      }
-
-      // Show the *actual* applied change (clamped to min/max and honoring noIncrease/noDecrease), not the
-      // raw request — so a stat pinned at its cap shows no delta, and the live bar/text match the history
-      // view's value-diff deltas (`pageStatDeltas`) instead of diverging from them.
-      const resolvedApplied = resolveStatNames(directApplied, resolvePH);
-      const actualChanges = appliedStatDeltas(resolveStatNames(baseStats, resolvePH), resolvedApplied);
-
-      // The chips show the changes for 10 s; the bands take them over the caller's per-turn reset, so AI
-      // changes and regen combine into one turn delta.
-      showStatDeltas(null, actualChanges);
-
-      setGlobalStats(directApplied);
-      return runStatCode(baseStats, directApplied, asks, clock, base ?? undefined, 'after', { entityTurn, thresholdStats, triggers });
-    },
-    [runStatCode, setGlobalStats, setEntityStats, showStatDeltas, resolvePH, askedOver, ownedTraits],
-  );
 
   // Discard a turn's dangling, unpaired user message. The failure exits (empty narration, request error)
   // and user-initiated Stop can all leave the user message with no assistant reply; left in place it
@@ -4936,6 +5197,7 @@ const GameViewer = ({
       liveItemsRef.current = items;
       setItemInstances(items.instances);
       setItemEffects(items.effects);
+      setModifierCopies(items.modifierCopies);
       setBodies(items.bodies);
     }
     setFullMessageHistory((prev) =>
@@ -4958,19 +5220,34 @@ const GameViewer = ({
 
   // Function to abort ongoing AI generation
   const abortGeneration = () => {
-    if (!abortControllerRef.current) return;
-    abortControllerRef.current.abort();
+    const controller = abortControllerRef.current;
+    if (!controller) return;
+    const stopped = controller.signal.aborted;
+    controller.abort();
     // A script waiting on the player fails as canceled, so the stopped turn's run ends.
     cancelOpenPrompts(scriptPrompts);
+    // A second press cancels only the questions the landing asked since the first.
+    if (stopped) return;
     tellTurnRef.current = null;
     setLiveTurnId(undefined);
-    abortControllerRef.current = null;
     // A scene-image click queued behind this turn dies with it — Stop means stop, not "draw later".
     pendingSceneImageRef.current = null;
 
-    setIsWaitingForAI(false);
+    // A landing that started still lands whole (Q30), so the next turn waits for it.
+    if (landingControllerRef.current !== controller) {
+      abortControllerRef.current = null;
+      setIsWaitingForAI(false);
+    }
     setAiRequestType(null);
     setChoicesReady(false);
+
+    // The turn under a re-roll landed before it, so its page snapshot stands and only its state goes back.
+    const reroll = rerollRef.current ?? choicesRerollRef.current;
+    if (reroll) {
+      reroll.restore();
+      addSystemLogEntry(i18n.t(($) => $.play.gameView.log.stoppedAi));
+      return;
+    }
 
     const last = fullMessageHistory[fullMessageHistory.length - 1];
     if (userTurnAddedRef.current && last?.role === "assistant") {
@@ -5003,7 +5280,7 @@ const GameViewer = ({
       discardUnpairedUserTurn();
     }
 
-    addSystemLogEntry("You stopped the AI.");
+    addSystemLogEntry(i18n.t(($) => $.play.gameView.log.stoppedAi));
   };
 
   // Abort any in-flight AI request when GameViewer unmounts (e.g. exiting to the menu mid-turn), so the SSE
@@ -5050,12 +5327,12 @@ const GameViewer = ({
     }
   };
 
-  /** Shows what a failure needs: the rejected override's notice, or the one failure toast. */
-  const failureSink: TransportSink = (event) => {
+  /** Shows what a failure needs: the rejected override's notice, or the one failure toast, naming `turn`. */
+  const failureSinkFor = (turn: CantFitTurn): TransportSink => (event) => {
     if (event.type !== "failure") return;
     const { failure } = event;
     if (failure.kind === "rejectedOverride") surfaceRejectedEndpointOverride(failure, disableEndpointOverride);
-    else toastAiRequestFailure(failure.error, () => setConnectionGuideOpen(true));
+    else toastAiRequestFailure(failure.error, openLlmGuide, turn);
   };
 
   /** From a round's Tool calls until the next round's first token, the request waits on those Tools. */
@@ -5106,7 +5383,7 @@ const GameViewer = ({
       return new Promise<void>((resolve) => setTimeout(() => {
         if (turnSeqRef.current === turn && !choicesScriptedRef.current) releaseChoices();
         resolve();
-      }, TURN_CHROME_ENTER_MS));
+      }, turnChromeEnterMs()));
     });
     landingRef.current = { turn, landed };
     return landed;
@@ -5210,7 +5487,7 @@ const GameViewer = ({
     if (event.type === "partial") {
       const message = {
         role: "assistant" as const,
-        content: JSON.stringify({ narration: event.text, choices: [], stat_changes: [], turnId: currentTurnIdRef.current }),
+        content: JSON.stringify(startedTurn(event.text, currentTurnIdRef.current)),
       };
       setFullMessageHistory((prev) => (prev.at(-1)?.role === "assistant" ? [...prev.slice(0, -1), message] : [...prev, message]));
     } else if (event.type === "retract" && event.hadPartial) {
@@ -5235,35 +5512,13 @@ const GameViewer = ({
     return run;
   };
 
-  /**
-   * Lays the output run's writes onto live state, once, ahead of the After batch. Answers the state it left,
-   * which the After batch then starts from, null when the run wrote nothing or never ran, and its world writes,
-   * which the commit lays on.
-   */
-  const landOutputRun = async (): Promise<{ written: TurnCodeState | null; world?: WorldWrites }> => {
-    const held = outputRunRef.current;
-    outputRunRef.current = null;
-    // The reply landed, so its images join the turn's saved list.
-    const shows = held?.run.shows() ?? [];
-    const turnId = currentTurnIdRef.current;
-    if (shows.length) setScriptTells((prev) => shows.reduce((map, show) => addTell(map, turnId, show), prev));
-    setLiveShows(NO_SHOWS);
-    const result = await held?.run.landing();
-    // The On Call runs landed after the run opened, so the run's writes go on over theirs.
-    const onCalled = onCallStateRef.current;
-    if (!held || !result) return { written: onCalled };
-    const landing = onCalled ? prepareTurnStartCode(onCalled, 'output') : held.prepared;
-    if (!landing) return { written: onCalled };
-    const { written, world } = landing.finish(result);
-    // A turn that never commits puts the writes back with the before box's.
-    if (written && !beforeBoxUndoRef.current) beforeBoxUndoRef.current = turnPreBoxRef.current;
-    return { written: written ?? onCalled, world };
-  };
-
   /** A run over the turn's start as code has left it: `base`, else the live state; no asks, no regen. */
-  const prepareTurnStartCode = (base: TurnCodeState | null, timing: RunTiming = 'before', items?: HeldItems) => {
+  const prepareTurnStartCode = (
+    // eslint-disable-next-line no-restricted-syntax -- a timing id, not text
+    base: TurnCodeState | null, timing: RunTiming = 'before', reads: StatCodeReads = {}, elapsedHours = turnClockRef.current ?? gameTime,
+  ) => {
     const stats = base?.globalStats ?? rawGlobalStatsRef.current;
-    return prepareStatCode(stats, stats, [], { deltaHours: 0, elapsedHours: turnClockRef.current ?? gameTime, calendar }, base ?? undefined, timing, { items });
+    return prepareStatCode(stats, stats, [], { deltaHours: 0, elapsedHours, calendar }, base ?? undefined, timing, reads);
   };
   toolScriptSourceRef.current = (base) => {
     const world = getInPlayWorldData();
@@ -5297,7 +5552,7 @@ const GameViewer = ({
     const { type: requestType, silent = false, quiet = false } = args;
     if (!silent && !quiet) setAiRequestType(requestType);
     const lookups = lookupSink();
-    const sinks = [captureSink(requestType), failureSink, lookups.sink];
+    const sinks = [captureSink(requestType), failureSinkFor(cantFitTurnNow()), lookups.sink];
     const narration = requestType === "narration" ? narrationSink() : null;
     if (narration) sinks.push(narration.sink);
     if (requestType === "choices") sinks.push(choicesSink);
@@ -5377,8 +5632,10 @@ const GameViewer = ({
       const cleaned = scrub ? scrub(tags) : tags;
       derivedTagsRef.current.set(subject.id, cleaned);
       return cleaned;
-    } catch {
-      return ""; // a failed derivation just leaves the subject untagged for this turn
+    } catch (error) {
+      // A background pass: a can't-fit says so once a session, and any failure leaves the subject untagged.
+      if (isCantFit(error) && hostedSession.claimCantFitNotice("imageTags")) showCantFitNotice(error.cantFit, cantFitTurnNow());
+      return "";
     }
   };
 
@@ -5482,7 +5739,7 @@ const GameViewer = ({
         prompt: line,
         width: imageLandscapeWidth,
         height: imageLandscapeHeight,
-        file: { world: worldOverview.name, subject: turn ? `turn-${turn}-scene` : "scene", turn },
+        file: { world: worldOverview.name, subject: turn ? `turn-${turn}-scene` : fixedEnglish("scene"), turn },
       });
       const dataUrl = await generateImage(provider, params, {
         ...opts,
@@ -5497,9 +5754,9 @@ const GameViewer = ({
       setSceneImages((prev) => addSceneImage(prev, turnId, dataUrl));
     } catch (error) {
       if ((error as Error).name === "AbortError") return;
-      if (args.tagsOnly) toastError(error, "Couldn't write tags for this scene.");
-      else toastImageFailure(error, "Couldn't draw this scene.");
-      addSystemLogEntry(args.tagsOnly ? "Scene tags failed" : "Scene image failed");
+      if (args.tagsOnly) toastError(error, i18n.t(($) => $.play.gameView.scene.tagsFailed));
+      else toastImageFailure(error, i18n.t(($) => $.play.gameView.scene.drawFailed));
+      addSystemLogEntry(args.tagsOnly ? i18n.t(($) => $.play.gameView.log.sceneTagsFailed) : i18n.t(($) => $.play.gameView.log.sceneImageFailed));
     } finally {
       setSceneImageJob(null);
       setSceneImageProgress(null);
@@ -5518,12 +5775,12 @@ const GameViewer = ({
     const index = pageAssistantIndex(page, messagesPerPage);
     const turn = parseTurnContent(fullMessageHistory[index]?.content ?? "");
     if (!turn?.turnId) {
-      toast.info("There's no scene here yet.");
+      toast.info(i18n.t(($) => $.play.gameView.scene.noScene));
       return;
     }
     if (isWaitingForAI) {
       pendingSceneImageRef.current = { turnId: turn.turnId, ...opts };
-      toast.info(opts?.tagsOnly ? "Writing tags once the turn finishes." : "Drawing this scene once the turn finishes.");
+      toast.info(opts?.tagsOnly ? i18n.t(($) => $.play.gameView.scene.tagsQueued) : i18n.t(($) => $.play.gameView.scene.drawQueued));
       return;
     }
     const controller = new AbortController();
@@ -5619,20 +5876,21 @@ const GameViewer = ({
 
   /** A stat request snapshot over the player's live `stats`, the played entities' live stats and the live stats
    *  of the `present` entities in `values`, marked for the text pass when its endpoint has refused the schema. */
-  const statRequestFor = (stats: readonly PlayerStat[], present: readonly Entity[], values: EntityStatValues): StatRequestSnapshot => {
+  const statRequestFor = (stats: readonly PlayerStat[], present: readonly Entity[], values: EntityStatValues, statsOff = inPlay.offStats, resolve = resolvePH): StatRequestSnapshot => {
+    const offOf = (ownerId: string) => statsOffFor(statsOff, ownerId);
     const playedOwners = personaStatOwners(
-      playedEntities, values, (owned) => resolveStatNames(owned, resolvePH), entityInForceUnder(ownedTraits),
-      (groups) => resolveStatGroupTexts(groups, resolvePH),
+      playedEntities, values, (owned) => resolveStatNames(owned, resolve), offOf,
+      (groups) => resolveStatGroupTexts(groups, resolve),
     );
     return createStatRequest(stats, {
       textPass: !schemaAccepted(resolveEndpointForKind("statUpdates").reasoning),
-      placement: { groups: resolveStatGroupTexts(authoredStatGroups, resolvePH), authored: authoredStats },
+      placement: { groups: resolveStatGroupTexts(authoredStatGroups, resolve), authored: authoredStats },
       // Every played entity's stats are the Player Character's.
       persona: playedOwners.find((owner) => owner.id === persona?.entity.id),
       played: playedOwners.filter((owner) => owner.id !== persona?.entity.id),
       entities: statRequestOwners(
-        present, values, personaRef, (owned) => resolveStatNames(owned, resolvePH), entityInForceUnder(ownedTraits),
-        (groups) => resolveStatGroupTexts(groups, resolvePH),
+        present, values, personaRef, (owned) => resolveStatNames(owned, resolve), offOf,
+        (groups) => resolveStatGroupTexts(groups, resolve),
       ),
       inSceneIds: present.map((entity) => entity.id),
       omit: statPassOmits(standalonePassInput(), worldCurrencies),
@@ -5648,10 +5906,11 @@ const GameViewer = ({
   // A real turn whose narration and choices stream from canned text: the turn's end runs as in play, so its
   // reveal, action row and choices can be watched without an endpoint. The narration is short enough that
   // the choices stream in view.
+  // eslint-disable-next-line no-restricted-syntax -- a profile id, not text
   runTurnTestRef.current = (profileName = 'steady') => {
     const profile = REVEAL_TEST_PROFILES[profileName];
     if (!profile) {
-      toast.info(`Unknown profile. Try: ${Object.keys(REVEAL_TEST_PROFILES).join(', ')}`);
+      toast.info(i18n.t(($) => $.play.gameView.slashCommand.unknownProfile, { profiles: formatList(Object.keys(REVEAL_TEST_PROFILES), 'unit') }));
       return;
     }
     void sendGameAction(TURN_TEST_ACTION, {
@@ -5981,42 +6240,43 @@ const GameViewer = ({
   const settleWorldOf = useCallback(
     // Every world entity, so a `you` owner finds the Custom Persona, which is never in the cast.
     (world: TraitWorld, nameOf: (trait: Trait) => string = traitName, previousPersona?: PersonaRef) => ({
-      items: worldItems, traits: world, entities: traitEntities, nameOf, resolve: resolvePH, bodies: inventoryWorld,
+      items: worldItems, effects: worldEffects, traits: world, entities: traitEntities, nameOf, resolve: resolvePH, bodies: inventoryWorld,
       ...(previousPersona && { previousPersona }),
     }),
-    [worldItems, traitEntities, traitName, resolvePH, inventoryWorld],
+    [worldItems, worldEffects, traitEntities, traitName, resolvePH, inventoryWorld],
   );
   // The turn's settle runs after the clock advances, so this is where timed effects end (Q40).
   const settleWithItems = useCallback((state: TraitRuntimeState, world: TraitWorld, nameOf: (trait: Trait) => string, previousPersona?: PersonaRef): GatedTraitResult => (
-    settleTraitsWithItems(state, { instances: itemInstances, ledger: itemEffects, now: gameTime, bodies }, settleWorldOf(world, nameOf, previousPersona))
-  ), [itemInstances, itemEffects, gameTime, bodies, settleWorldOf]);
+    settleTraitsWithItems(state, { instances: itemInstances, ledger: itemEffects, modifiers: modifierCopies, now: effectTimeRef.current ?? gameTime, bodies }, settleWorldOf(world, nameOf, previousPersona))
+  ), [itemInstances, itemEffects, modifierCopies, gameTime, bodies, settleWorldOf]);
   const commitSettledItems = useCallback((result: GatedTraitResult) => {
     if (!result.items) return;
     liveItemsRef.current = heldItemsOf(result.items);
     if (result.items.instances !== itemInstances) setItemInstances([...result.items.instances]);
     setItemEffects(result.items.ledger);
+    setModifierCopies(result.items.modifiers);
     setBodies(result.items.bodies);
-  }, [itemInstances, setItemInstances, setItemEffects, setBodies]);
-  const runItemEventsRef = useRef<((events: readonly ItemScriptEvent[], totals: ActionTotals) => Promise<void>) | null>(null);
-  /** Hands back the item script runs the settle started, if any. */
+  }, [itemInstances, setItemInstances, setItemEffects, setModifierCopies, setBodies]);
+  /** Commits a trait and item settle with its banner; hands back the item events it settled, which the caller fires. */
   const commitGatedTraits = useCallback(
-    (result: GatedTraitResult, because: string, totals: ActionTotals): Promise<void> | undefined => {
+    (result: GatedTraitResult, because: CascadeReason): readonly ItemScriptEvent[] => {
       if (result.state !== traitState) commitTraitState(result.state);
       commitSettledItems(result);
       for (const line of [...result.log, ...(result.items?.bodyLog ?? [])]) addLogEntry(line);
+      announceCallouts(result.items?.changes ?? []);
       setTraitCascade(result.cascadeNames.length ? { off: result.cascadeNames, because } : null);
-      return result.items?.events.length ? runItemEventsRef.current?.(result.items.events, totals) : undefined;
+      return result.items?.events ?? [];
     },
-    [traitState, commitTraitState, commitSettledItems, addLogEntry],
+    [traitState, commitTraitState, commitSettledItems, addLogEntry, announceCallouts],
   );
   // The load settle fires no item script and writes no Body line; what Bodies took off is one diagnostic (Q42).
   const commitLoadSettle = useCallback(
     (result: GatedTraitResult) => {
       const n = result.items?.bodyUnequipped ?? 0;
-      commitGatedTraits(result.items ? { ...result, items: { ...result.items, bodyLog: [], events: [] } } : result, 'changes to the world', startActionTotals());
-      if (n) addSystemLogEntry(`Unequipped ${n} ${n === 1 ? 'item' : 'items'} that no longer ${n === 1 ? 'fits' : 'fit'}`);
+      commitGatedTraits(result.items ? { ...result, items: { ...result.items, bodyLog: [], events: [], changes: [] } } : result, { kind: 'worldChange' });
+      if (n) addSystemLogEntry(i18n.t(($) => $.play.gameView.log.unequippedNoFit, { count: n }));
     },
-    [commitGatedTraits, addSystemLogEntry, startActionTotals],
+    [commitGatedTraits, addSystemLogEntry],
   );
   const settleHistory = useMemo(() => ({ states: gameStates, commit: setGameStates }), [gameStates, setGameStates]);
   useSettleOnSaveLoad(saveLoads, !personaPending, traitState, gatedWorld, traitName, commitLoadSettle, settleHistory, settleWithItems);
@@ -6035,12 +6295,11 @@ const GameViewer = ({
       commitTraitState(result.state);
       commitSettledItems(result);
       for (const line of [...result.log, ...(result.items?.bodyLog ?? [])]) addLogEntry(line);
-      const events = result.items?.events ?? [];
+      announceCallouts(result.items?.changes ?? []);
       // The settle waits for these runs, so the turn's snapshot holds their writes.
-      return fireSwitchScripts(traitState, result.state, gatedWorld(), totals)
-        .then(() => (events.length ? runItemEventsRef.current?.(events, totals) : undefined));
+      return runTurnSettleRuns(switchRunPort, result.items?.events ?? [], traitState, result.state, gatedWorld(), totals);
     },
-    [commitTraitState, commitSettledItems, addLogEntry, fireSwitchScripts, traitState, gatedWorld],
+    [commitTraitState, commitSettledItems, addLogEntry, switchRunPort, traitState, gatedWorld, announceCallouts],
   );
   // After the stat pass and stat code, so a lost requirement unequips this turn (Q123).
   const settleTurn = useTurnSettle(traitState, gatedWorld, traitName, commitTurnSettle, settleWithItems);
@@ -6064,7 +6323,7 @@ const GameViewer = ({
     if (!loadGameState({ ...state, ...handWritten }, locations, { keepLiveHistory: true })) return;
     // Item script runs still in flight belong to the undone action.
     itemRunGenerationRef.current += 1;
-    liveItemsRef.current = heldItemsOf({ instances: state.itemInstances ?? [], ledger: state.itemEffects ?? {}, bodies: state.bodies ?? {} });
+    liveItemsRef.current = heldItemsOf({ instances: state.itemInstances ?? [], ledger: state.itemEffects ?? {}, modifiers: withoutTraitCopies(state.modifiers), bodies: state.bodies ?? {} });
     setTraitCascade(null);
     if (ref ? !(personaRef && samePersonaRef(ref, personaRef)) : personaRef) setPersonaRef(ref ?? undefined);
   }, [saveCurrentGameState, loadGameState, locations, personaRef, setPersonaRef]);
@@ -6116,12 +6375,12 @@ const GameViewer = ({
         cascadeNames: [...switched.cascadeNames, ...items.cascadeNames],
       };
       const totals = startActionTotals();
-      trackPanelRun(commitGatedTraits(result, name, totals));
+      trackPanelRun(runCommittedEvents(switchRunPort, commitGatedTraits(result, { kind: 'name', name }), totals));
       trackPanelRun(fireSwitchScripts(traitState, result.state, world, totals, { toggled: { traitId, enabled, ownerId } }));
       addListedAction(facts, snapshot);
     },
     [isWaitingForAI, listBusy, traitState, gatedWorld, traitName, commitGatedTraits, fireSwitchScripts, settleWithItems, startActionTotals,
-      reverseListedAction, takeActionSnapshot, trackPanelRun, addListedAction],
+      reverseListedAction, takeActionSnapshot, trackPanelRun, addListedAction, switchRunPort],
   );
 
   /** Set a mid-game World Option between turns. It applies at once and lists as a hidden action (Q41, Q42). */
@@ -6139,135 +6398,96 @@ const GameViewer = ({
     const world = { ...gatedWorld(), optionValues: values };
     const result = settleWithItems(traitState, world, traitName);
     const totals = startActionTotals();
-    trackPanelRun(commitGatedTraits(result, option.name, totals));
+    trackPanelRun(runCommittedEvents(switchRunPort, commitGatedTraits(result, { kind: 'name', name: option.name }), totals));
     trackPanelRun(fireSwitchScripts(traitState, result.state, world, totals));
     addListedAction(facts, snapshot);
   }, [
-    isWaitingForAI, listBusy, worldOptionValues, traitState, gatedWorld, traitName, settleWithItems, commitGatedTraits, fireSwitchScripts,
+    isWaitingForAI, listBusy, worldOptionValues, traitState, gatedWorld, traitName, settleWithItems, commitGatedTraits, fireSwitchScripts, switchRunPort,
     startActionTotals, trackPanelRun, addListedAction, takeActionSnapshot, setWorldOptionValues,
   ]);
 
-  /** Script inventory writes through the Inventory module, checked against `over`, else the live state, and the
-   *  Bodies in force under it with `baseWrites` on top (Q41, Q58). The render's Bodies can be behind a write. */
-  const applyScriptOps = useCallback((instances: readonly ItemInstance[], ops: readonly InventoryOp[], over: TraitRuntimeState = liveTraitStateRef.current, replay?: HeldItems, baseWrites?: Record<string, BodyPick>) => {
-    const { effects, bodies: heldBodies } = replay ?? liveItemsRef.current;
-    return applyInventoryOps(instances, ops, {
-      world: { ...inventoryWorld, traitPicks: traitPicksInPlay(heldBodies, over, gatedWorld()), basePicks: { ...heldBodies.base, ...baseWrites } },
-      source: 'script', newId: randomUUID, persona: personaRef,
-      requirement: equipRequirement({ traits: over, ledger: effects, now: gameTime }, settleWorldOf(worldHolding(gatedWorld(), replay))),
-    });
-  }, [inventoryWorld, personaRef, gameTime, settleWorldOf, gatedWorld]);
-  scriptInventoryRef.current = (from, written, replay) => {
-    const chainTraits = (so: StatCodeTurnResult) => codeStateOver(written(so) ?? replay?.base ?? null, liveTraitStateRef.current, traits);
-    const held = () => replay?.items ?? liveItemsRef.current;
-    return {
-      apply: (instances, ops, so) => applyScriptOps(instances, ops, so && chainTraits(so), replay?.items, so && baseWritesOf(so.worldWrites)),
-      // Each write's automatic unequips fire one level below it, settled over what the runs so far left. The
-      // chain's Body writes count, and the commit writes their log line.
-      settle: (instances, itemUses, so) => {
-        const { bodies: heldBodies, effects } = held();
-        return settleInventory({
-          instances, previous: from, traits: chainTraits(so), ledger: effects, itemUses, now: gameTime,
-          bodies: { ...heldBodies, base: { ...heldBodies.base, ...baseWritesOf(so.worldWrites) } },
-        }, settleWorldOf(worldHolding(gatedWorld(), replay?.items)));
-      },
-    };
+  const applyScriptOps = useCallback(
+    (instances: readonly ItemInstance[], ops: readonly InventoryOp[], over?: TraitRuntimeState, replay?: Pick<QuietReplay, "items" | "optionValues">, baseWrites?: Record<string, BodyPick>) =>
+      applyScriptInventoryOps({
+        world: inventoryWorld, items: worldItems, effects: worldEffects, persona: personaRef, gameTime, gatedWorld, settleWorldOf,
+        liveTraits: () => liveTraitStateRef.current, liveItems: () => liveItemsRef.current,
+      }, instances, ops, over, replay, baseWrites),
+    [inventoryWorld, personaRef, gameTime, settleWorldOf, gatedWorld, worldItems, worldEffects],
+  );
+  // A run's inventory step reads this at each write: the latest render's world.
+  inventoryReadsRef.current = {
+    traits, world: inventoryWorld, items: worldItems, effects: worldEffects, persona: personaRef, gameTime, gatedWorld, settleWorldOf,
+    liveTraits: () => liveTraitStateRef.current, liveItems: () => liveItemsRef.current, effectTime: () => effectTimeRef.current,
   };
 
-  /** `instances` settled over `live` and committed, `previous` naming the items whose grants leave; the
-   *  settle fires the switch scripts. Hands back the settle's auto-unequip events. */
+  /** `instances` settled over `live` and committed, `previous` naming the items whose grants leave. The between-turns
+   *  mode fires the switch scripts the commit settled. */
   const commitItemInstances = useCallback(
-    (instances: readonly ItemInstance[], previous: readonly ItemInstance[], lines: readonly string[], itemUses: readonly ItemUse[], totals: ActionTotals, live: TraitRuntimeState = liveTraitStateRef.current, baseWrites?: Record<string, BodyPick>, chainOff?: readonly ItemInstance[]): ItemScriptEvent[] => {
+    (instances: readonly ItemInstance[], previous: readonly ItemInstance[], lines: readonly string[], itemUses: readonly ItemUse[], live: TraitRuntimeState = liveTraitStateRef.current, baseWrites?: Record<string, BodyPick>, chainOff?: readonly ItemInstance[], effectWrites?: readonly EffectCodeWrite[]): ItemCommit => {
       const world = gatedWorld();
       const settled = settleInventory(
-        { instances, previous, traits: live, ledger: liveItemsRef.current.effects, itemUses, now: gameTime, bodies: liveItemsRef.current.bodies, ...(baseWrites && { baseWrites }), ...(chainOff && { chainOff }) },
+        {
+          instances, previous, traits: live, ledger: liveItemsRef.current.effects, modifiers: liveItemsRef.current.modifierCopies, itemUses, now: effectTimeRef.current ?? gameTime, bodies: liveItemsRef.current.bodies,
+          ...(baseWrites && { baseWrites }), ...(chainOff && { chainOff }), ...(effectWrites && { effectWrites }),
+        },
         settleWorldOf(world),
       );
       liveItemsRef.current = heldItemsOf(settled);
       if (settled.traits !== live) commitTraitState(settled.traits);
       setItemInstances([...settled.instances]);
       setItemEffects(settled.ledger);
+      setModifierCopies(settled.modifiers);
       setBodies(settled.bodies);
       for (const line of [...lines, ...settled.log, ...settled.bodyLog]) addLogEntry(line);
-      setTraitCascade(settled.cascadeNames.length ? { off: settled.cascadeNames, because: 'an item change' } : null);
-      void fireSwitchScripts(live, settled.traits, world, totals);
-      return settled.events;
+      announceCallouts(settled.changes);
+      setTraitCascade(settled.cascadeNames.length ? { off: settled.cascadeNames, because: { kind: 'itemChange' } } : null);
+      return { events: settled.events, from: live, to: settled.traits, world };
     },
-    [gatedWorld, gameTime, settleWorldOf, commitTraitState, setItemInstances, setItemEffects, setBodies, addLogEntry, fireSwitchScripts],
+    [gatedWorld, gameTime, settleWorldOf, commitTraitState, setItemInstances, setItemEffects, setModifierCopies, setBodies, addLogEntry, announceCallouts],
   );
 
-  /** The item scripts of `events`, fired at `depth`, over the committed state; their writes land at once (Q66). */
-  const runItemEvents = useCallback(async (events: readonly ItemScriptEvent[], totals: ActionTotals, depth = 1): Promise<void> => {
-    const scripted = new Set((worldItems ?? []).filter((item) => item.scripts?.some(hasCode)).map((item) => item.id));
-    if (!events.some((event) => scripted.has(event.itemId))) return;
-    const live = liveTraitStateRef.current;
-    const code = liveCodeStateRef.current;
-    const prepared = prepareStatCode(live.stats, live.stats, [], { deltaHours: 0, elapsedHours: gameTime, calendar }, {
-      codePins: code.codePins, loreToggles: code.loreToggles, mediaOverrides: code.mediaOverrides, globalTraits: live.traits, disabledTraitIds: live.disabledTraitIds,
-      appliedTraitValues: live.appliedValues, cascadeOffTraitIds: live.cascadeOffTraitIds ?? {}, ownedTraits: live.ownedTraits ?? {},
-      entityStats: live.entityStats ?? {},
-    }, events[0].timing);
-    if (!prepared) return;
-    try {
-      // No action caused the event, so it reads none, even while a turn runs.
-      const turn = { ...prepared.turn, state: { ...prepared.turn.state, turn: { ...currentTurnRead(), action: "" } } };
-      const start = turn.state.itemInstances ?? [];
-      const generation = itemRunGenerationRef.current;
-      const ran = await runItemScripts(turn, events, turn.inventory, { depth, totals });
-      // A discarded turn takes the runs it started with it.
-      if (!mounted.current || generation !== itemRunGenerationRef.current) return;
-      // Body writes apply with the runs' inventory writes, which the chain checked under them.
-      const moved = ran.instances !== start;
-      const baseWrites = moved ? baseWritesOf(ran.result?.worldWrites) : undefined;
-      if (ran.result) landBetweenTurns(prepared.finish(baseWrites ? { ...ran.result, worldWrites: withoutBodies(ran.result.worldWrites) } : ran.result, totals).world);
-      if (!moved) {
-        for (const line of ran.diagnostics) addLogEntry(line);
-        return;
-      }
-      // Item Instances that moved during the runs take their writes again, on top.
-      const liveInstances = liveItemsRef.current.instances;
-      const landed = sameInstances(liveInstances, start) ? ran : { ...ran, ...applyScriptOps(liveInstances, ran.ops, undefined, undefined, baseWrites) };
-      const unequips = commitItemInstances(landed.instances, liveInstances, landed.diagnostics, landed.itemUses, totals, undefined, baseWrites, ran.offByBody);
-      if (unequips.length) await runItemEvents(unequips, totals, depth + 1);
-    } catch (error) {
-      console.error("Error running item scripts:", error);
-    }
-  }, [worldItems, prepareStatCode, gameTime, calendar, currentTurnRead, applyScriptOps, mounted, landBetweenTurns, commitItemInstances, addLogEntry]);
-
-  /** What a run's inventory writes left, committed once. Its item events ran in the chain; Item Instances that moved during
-   *  the run take the writes again, on top. Only the commit's own settle can still fire one. */
-  const landScriptInventory = useCallback((ops: readonly InventoryOp[], items: ChainedItems, totals: ActionTotals, over?: TraitRuntimeState, baseWrites?: Record<string, BodyPick>) => {
-    const live = liveItemsRef.current.instances;
-    const landed = sameInstances(live, items.from) ? { instances: items.instances, diagnostics: items.log, itemUses: items.itemUses } : applyScriptOps(live, ops, over, undefined, baseWrites);
-    const unequips = commitItemInstances(landed.instances, live, landed.diagnostics, landed.itemUses, totals, over, baseWrites, items.offByBody);
-    if (unequips.length) void runItemEvents(unequips, totals);
-  }, [applyScriptOps, commitItemInstances, runItemEvents]);
-  landScriptInventoryRef.current = landScriptInventory;
-
-  /** The live Item Instances and traits settled at once, with the base Bodies a script wrote: a Body or trait change
-   *  unequips, fires When Unequipped and writes the Body line now, as a Traits tab toggle does (Q56). */
-  const settleLive = useCallback((totals: ActionTotals, baseWrites?: Record<string, BodyPick>) => {
+  /** The live Item Instances and traits settled with the base Bodies a script wrote; null when nothing moved. */
+  const settleLive = useCallback((baseWrites?: Record<string, BodyPick>) => {
     const live = liveTraitStateRef.current;
     const held = liveItemsRef.current;
     const world = gatedWorld();
     const settled = settleInventory(
-      { instances: held.instances, traits: live, ledger: held.effects, now: gameTime, bodies: held.bodies, ...(baseWrites && { baseWrites }) },
+      { instances: held.instances, traits: live, ledger: held.effects, modifiers: held.modifierCopies, now: effectTimeRef.current ?? gameTime, bodies: held.bodies, ...(baseWrites && { baseWrites }) },
       settleWorldOf(world),
     );
     const moved = settled.instances !== held.instances || JSON.stringify(settled.ledger) !== JSON.stringify(held.effects ?? {})
-      || JSON.stringify(settled.bodies) !== JSON.stringify(held.bodies) || settled.bodyLog.length > 0;
-    if (settled.traits === live && !moved) return;
-    commitGatedTraits({
+      || JSON.stringify(settled.modifiers) !== JSON.stringify(held.modifierCopies ?? {}) || JSON.stringify(settled.bodies) !== JSON.stringify(held.bodies) || settled.bodyLog.length > 0;
+    if (settled.traits === live && !moved) return null;
+    const result: GatedTraitResult = {
       state: settled.traits, log: settled.log, cascade: settled.cascade, cascadeNames: settled.cascadeNames,
       items: {
-        instances: settled.instances, ledger: settled.ledger, bodies: settled.bodies, bodyLog: settled.bodyLog,
-        bodyUnequipped: settled.bodyUnequipped, events: settled.events,
+        instances: settled.instances, ledger: settled.ledger, modifiers: settled.modifiers, bodies: settled.bodies, bodyLog: settled.bodyLog,
+        bodyUnequipped: settled.bodyUnequipped, events: settled.events, changes: settled.changes,
       },
-    }, 'a script', totals);
-    if (settled.traits !== live) void fireSwitchScripts(live, settled.traits, world, totals);
-  }, [gatedWorld, gameTime, settleWorldOf, commitGatedTraits, fireSwitchScripts]);
-  settleLiveRef.current = settleLive;
-  runItemEventsRef.current = runItemEvents;
+    };
+    return { result, from: live, world };
+  }, [gatedWorld, gameTime, settleWorldOf]);
+
+  // What item and Effect runs between turns read and commit through, this render's.
+  const betweenTurnsPort = useMemo<BetweenTurnsPort>(() => ({
+    ...switchRunPort,
+    readItems: () => liveItemsRef.current,
+    items: worldItems,
+    effects: worldEffects,
+    holderOf: (holderId) => {
+      const played = holderId === 'you' || (!!personaRef && playedEntityIds(personaRef, traitEntities).includes(holderId));
+      return played ? { kind: 'you' } : { kind: 'entity', id: holderId };
+    },
+    resolvePH,
+    latestGatedWorld: () => gatedWorldRef.current(),
+    itemRunGeneration: () => itemRunGenerationRef.current,
+    awaitLandedWrites,
+    applyScriptOps: (instances, ops, over, baseWrites) => applyScriptOps(instances, ops, over, undefined, baseWrites),
+    commitItemInstances,
+    commitGatedTraits,
+    settleLive,
+  }), [switchRunPort, worldItems, worldEffects, personaRef, traitEntities, resolvePH, awaitLandedWrites, applyScriptOps, commitItemInstances, commitGatedTraits, settleLive]);
+  betweenTurnsPortRef.current = betweenTurnsPort;
 
   /** A panel write's equip check and settle over the live state; the settle fires the switch scripts and the
    *  item scripts run against the committed state. */
@@ -6275,21 +6495,16 @@ const GameViewer = ({
     const world = gatedWorld();
     const settleWorld = settleWorldOf(world);
     return {
-      requirement: equipRequirement({ traits: traitState, ledger: itemEffects, now: gameTime }, settleWorld),
-      traitPicks: traitBodyPicks,
+      requirement: equipRequirement({ traits: traitState, ledger: itemEffects, modifiers: modifierCopies, now: gameTime }, settleWorld),
+      modifierPicks: bodyPicks,
       basePicks: bodies.base,
       actions: panelActions,
       commit: (instances, previous, lines, itemUses, events) => {
-        const totals = startActionTotals();
-        trackPanelRun(runItemEvents([...events, ...commitItemInstances(instances, previous, lines, itemUses, totals)], totals));
+        trackPanelRun(runPanelCommit(betweenTurnsPort, startActionTotals(), events, instances, previous, lines, itemUses));
       },
       busy: listBusy,
-      timed: personaRef ? timedEffectViews(itemEffects, worldItems, playedEntityIds(personaRef, traitEntities), gameTime, {
-        stat: (ownerId, statId) => traitState.entityStats?.[ownerId]?.find((s) => s.id === statId)?.name ?? statId,
-        trait: (ownerId, traitId) => traitNameIn(world, traitId, traitName, ownerId) ?? traitId,
-      }) : [],
     };
-  }, [gatedWorld, settleWorldOf, traitState, itemEffects, gameTime, personaRef, worldItems, traitEntities, traitName, commitItemInstances, runItemEvents, traitBodyPicks, startActionTotals, panelActions, listBusy, trackPanelRun]);
+  }, [gatedWorld, settleWorldOf, traitState, itemEffects, modifierCopies, gameTime, betweenTurnsPort, bodyPicks, startActionTotals, panelActions, listBusy, trackPanelRun]);
 
   /** The present items whose stat effects the game applies, which the stat request names (Q53). */
   const statItemNames = (location: GameLocation | null): string[] =>
@@ -6309,8 +6524,8 @@ const GameViewer = ({
 
   /**
    * The Inventory pass's operations through the validator and the inventory settle, with nothing committed. `owners`
-   * are the entities present (Q62); `from` holds what it applies over, under `world`'s gates. `moved` is what the pass
-   * left, null when nothing moved. Answers null with no operations.
+   * are the entities present (Q62); `from` holds what it applies over, under `world`'s gates. A re-roll's payments read
+   * the turn's Stat Enabled `gates` (Q40), and the live ones when absent. `moved` is what the pass left, null when nothing moved. Answers null with no operations.
    */
   const inventoryPassOver = (
     ops: readonly InventoryPassOp[],
@@ -6320,12 +6535,17 @@ const GameViewer = ({
     from: InventoryPassFrom,
     world: TraitWorld = gatedWorld(),
     told: readonly ToldAction[] = [],
+    gates?: TurnStatGates,
   ) => {
     if (!ops.length) return null;
     const traitsBefore = traitStateOver(base);
     const settleWorld = settleWorldOf(world);
     const entityStatsBefore = traitsBefore.entityStats ?? {};
-    const inForce = entityInForceUnder(traitsBefore.ownedTraits ?? {});
+    const entityStatsOff = gates ? (ownerId: string) => statsOffFor(gates.sent, ownerId) : entityStatsOffIn();
+    const enabledOf = (ownerId: string | null, stats: readonly PlayerStat[]) => {
+      if (ownerId !== null) return activeStatEnabled(stats, entityStatsOff(ownerId));
+      return gates ? activeStatEnabled(stats, gates.player) : statEnabledRef.current;
+    };
     const result = applyInventoryPass(from.instances, ops, {
       items: worldItems, runtimeItems: from.runtimeItems, playerNames: [...new Set([...playerNames, ...playedNames(playedEntities)])],
       // Rebuilt live from the ids, so a re-roll's stored owners match by Alias too (Q18).
@@ -6335,20 +6555,20 @@ const GameViewer = ({
         currencies: worldCurrencies, placements: worldPlacements,
         stats: { globalStats: traitsBefore.stats, entityStats: entityStatsBefore },
         playedIds: playedEntities.map((entity) => entity.id),
-        statsOn: (ownerId, stats) => enabledStats([...stats], ownerId === null ? statEnabledRef.current : activeStatEnabled([...stats], inForce(ownerId))),
+        statsOn: (ownerId, stats) => enabledStats([...stats], enabledOf(ownerId, stats)),
       },
     }, {
       // The Bodies it applies over: a script can have written one since the render.
-      world: { ...inventoryWorld, traitPicks: traitPicksInPlay(from.bodies, traitsBefore, world), basePicks: from.bodies.base },
+      world: { ...inventoryWorld, modifierPicks: bodyPicksInPlay(from.bodies, traitsBefore, world, { items: worldItems, effects: worldEffects }), basePicks: from.bodies.base },
       newId: randomUUID, persona: personaRef,
-      requirement: equipRequirement({ traits: traitsBefore, ledger: from.effects, now: gameTime }, settleWorld),
+      requirement: equipRequirement({ traits: traitsBefore, ledger: from.effects, modifiers: from.modifierCopies, now: gameTime }, settleWorld),
     });
     const paid = !!result.stats && (result.stats.globalStats !== traitsBefore.stats || result.stats.entityStats !== entityStatsBefore);
     if (!paid && sameInstances(result.instances, from.instances)) return { result, moved: null };
     const traitsPaid = paid && result.stats
       ? { ...traitsBefore, stats: [...result.stats.globalStats], entityStats: result.stats.entityStats } : traitsBefore;
     const settled = settleInventory(
-      { instances: result.instances, previous: from.instances, traits: traitsPaid, ledger: from.effects, itemUses: result.itemUses, now: gameTime, bodies: from.bodies },
+      { instances: result.instances, previous: from.instances, traits: traitsPaid, ledger: from.effects, modifiers: from.modifierCopies, itemUses: result.itemUses, now: effectTimeRef.current ?? gameTime, bodies: from.bodies },
       settleWorld,
     );
     return { result, moved: { traitsBefore, traitsPaid, settled, state: codeStateOf(settled.traits, base ?? liveCodeStateRef.current), world } };
@@ -6367,8 +6587,9 @@ const GameViewer = ({
     from: InventoryPassFrom,
     totals: ActionTotals,
     told: readonly ToldAction[] = [],
+    gates?: TurnStatGates,
   ): { kept: InventoryPassOp[]; landed: { state: TurnCodeState; events: ItemScriptEvent[] } | null } => {
-    const pass = inventoryPassOver(ops, location, owners, base, from, gatedWorld(), told);
+    const pass = inventoryPassOver(ops, location, owners, base, from, gatedWorld(), told, gates);
     if (!pass) return { kept: [], landed: null };
     const { result, moved } = pass;
     for (const line of result.diagnostics) addSystemLogEntry(line);
@@ -6384,8 +6605,10 @@ const GameViewer = ({
     liveItemsRef.current = heldItemsOf(settled);
     setItemInstances([...settled.instances]);
     setItemEffects(settled.ledger);
+    setModifierCopies(settled.modifiers);
     setBodies(settled.bodies);
     for (const line of [...settled.log, ...settled.bodyLog]) addLogEntry(line);
+    announceCallouts(settled.changes);
     void fireSwitchScripts(traitsBefore, settled.traits, world, totals);
     return { kept: result.ops, landed: { state, events: [...result.events, ...settled.events] } };
   };
@@ -6399,10 +6622,10 @@ const GameViewer = ({
       // The `you` Item Instances' effects and grants move onto the new played entity (Q107, Q117).
       const settled = settleWithItems(moved.state, to, traitName, from.persona);
       const totals = startActionTotals();
-      trackPanelRun(commitGatedTraits({ ...settled, log: [...moved.log, ...settled.log] }, name ?? 'the persona change', totals));
+      trackPanelRun(runCommittedEvents(switchRunPort, commitGatedTraits({ ...settled, log: [...moved.log, ...settled.log] }, cascadeReason(name, 'personaChange')), totals));
       trackPanelRun(fireSwitchScripts(traitState, settled.state, to, totals, { fromWorld: from }));
     },
-    [traitState, gatedWorld, traitName, commitGatedTraits, fireSwitchScripts, settleWithItems, startActionTotals, trackPanelRun],
+    [traitState, gatedWorld, traitName, commitGatedTraits, fireSwitchScripts, settleWithItems, startActionTotals, trackPanelRun, switchRunPort],
   );
   /** Runs after PersonaRow set the new reference, so the live state and `personaRef` still read the old persona.
    *  It cannot refuse, so PersonaRow's Change is the mid-turn block. */
@@ -6483,7 +6706,7 @@ const GameViewer = ({
       // Cold-load from the main menu: restore the save instead of starting a fresh game. Its world is
       // already in GameData (loaded before this view mounted), so `locations` here are the right ones.
       if (initialSaveId) {
-        void loadGame(initialSaveId, authoredLocations, authoredStats, authoredEntities, worldOverview.vrmStore, worldItems, savedOwnerTraits, authoredConnections, inPlay.isEntityOn)
+        void loadGame(initialSaveId, authoredLocations, authoredStats, authoredEntities, worldOverview.vrmStore, worldItems, savedOwnerTraits, authoredConnections, inPlay.isEntityOn, worldEffects ?? [])
           .then((loaded) => { if (loaded && mounted.current) rebaseRightDots(); });
         return;
       }
@@ -6508,6 +6731,7 @@ const GameViewer = ({
       commitTraitState(opening.traitState);
       setItemInstances(opening.state.itemInstances ?? []);
       setItemEffects(opening.itemEffects.ledger);
+      setModifierCopies(opening.itemEffects.modifiers);
       setBodies(opening.bodies);
       setRuntimeItems([]);
       for (const line of opening.itemEffects.log) addLogEntry(resolvePH(line));
@@ -6538,6 +6762,7 @@ const GameViewer = ({
         entityStats: opening.entityStats,
         blueprints: pinBlueprints,
         optionStats: { options: worldOptions, optionValues: initialOptionValues },
+        statGatesOff: opening.statsOff,
       }, {
         location: authoredLocation, stats: opening.traitState.stats, placeholders, rolls: sessionRolls,
       }).world;
@@ -6545,7 +6770,7 @@ const GameViewer = ({
         // A start fires no Weather Change.
         changeLocation(location, { reportWeather: false });
         // A log line is frozen the moment it is written.
-        addLogEntry(`Starting in location: ${resolveWith(openingPins, authoredLocation.name)}`);
+        addLogEntry(i18n.t(($) => $.play.gameView.log.startingIn, { location: resolveWith(openingPins, authoredLocation.name) }));
       }
 
       // Seed the per-playthrough dictionary set: the entry-step selection, or the world's authored books
@@ -6771,13 +6996,29 @@ const GameViewer = ({
         : usedPct >= 70
           ? "bg-warning"
           : "bg-success";
+    // The percent rounds as `toFixed(0)` does, then formats as a number.
+    const tokensText = (tokens: number, percent: number) =>
+      t(($) => $.play.gameView.contextWindow.tokens, { tokens, percent: Number(percent.toFixed(0)) });
     const row = (label: string, tokens: number) => (
-      <div className="flex justify-between"><span>{label}:</span><span>{tokens.toLocaleString()} tok ({pct(tokens).toFixed(0)}%)</span></div>
+      <div className="flex justify-between"><span>{label}</span><span>{tokensText(tokens, pct(tokens))}</span></div>
     );
+    const turnParts = bandCounts ? [
+      t(($) => $.play.gameView.contextWindow.turnsFull, { turns: bandCounts.turnsVerbatim }),
+      t(($) => $.play.gameView.contextWindow.turnsSummarized, { turns: bandCounts.turnsBanded }),
+      ...(bandCounts.turnsTotal - bandCounts.turnsVerbatim - bandCounts.turnsBanded > 0
+        ? [t(($) => $.play.gameView.contextWindow.turnsDropped, { turns: bandCounts.turnsTotal - bandCounts.turnsVerbatim - bandCounts.turnsBanded })]
+        : []),
+      ...(bandCounts.turnsRelevanceDropped > 0
+        ? [t(($) => $.play.gameView.contextWindow.turnsByRelevance, { turns: bandCounts.turnsRelevanceDropped })]
+        : []),
+      ...(bandCounts.turnsRehydrated > 0
+        ? [t(($) => $.play.gameView.contextWindow.turnsRecalled, { turns: bandCounts.turnsRehydrated })]
+        : []),
+    ] : [];
     return (
       <div className="flex items-center gap-2 mb-1">
         <Popover>
-          <Tip tip="Context Window">
+          <Tip tip={t(($) => $.play.gameView.contextWindow.tip)}>
             <PopoverTrigger asChild>
               <button className="text-muted-foreground hover:text-foreground">
                 <Database className="h-4 w-4" />
@@ -6785,35 +7026,31 @@ const GameViewer = ({
             </PopoverTrigger>
           </Tip>
           <PopoverContent align="start" className="w-64 text-meta space-y-1">
-            <div className="font-semibold">Context window: {windowTokens.toLocaleString()} tok</div>
-            {row("Prompt", promptTokens)}
-            {row("History", historyTokens)}
+            <div className="font-semibold">{t(($) => $.play.gameView.contextWindow.heading, { tokens: windowTokens })}</div>
+            {row(t(($) => $.play.gameView.contextWindow.prompt), promptTokens)}
+            {row(t(($) => $.play.gameView.contextWindow.history), historyTokens)}
             {bandCounts && (
               <div className="pl-3 text-muted-foreground space-y-0.5">
-                {row("Summaries", bandCounts.bandTokens)}
+                {row(t(($) => $.play.gameView.contextWindow.summaries), bandCounts.bandTokens)}
                 {/* TODO(rehydration): restore when rehydration is re-enabled — it is disabled in
                     turnBanding.ts (drove the charged-scene freeze), so this row is always 0. */}
                 {/* {row("Rehydrated", bandCounts.rehydratedTokens)} */}
               </div>
             )}
-            {row("Reserved output", outputTokens)}
-            <div className="flex justify-between font-medium"><span>Available:</span><span>{availableTokens.toLocaleString()} tok ({Math.max(0, 100 - usedPct).toFixed(0)}%)</span></div>
+            {row(t(($) => $.play.gameView.contextWindow.reservedOutput), outputTokens)}
+            <div className="flex justify-between font-medium"><span>{t(($) => $.play.gameView.contextWindow.available)}</span><span>{tokensText(availableTokens, Math.max(0, 100 - usedPct))}</span></div>
             {bandCounts ? (
               // Banding keeps every turn — verbatim or folded into the digest band — so frame it as
               // "full vs digested", not "kept vs lost". Dropped only shows if a turn truly fell off.
               <div className="flex justify-between">
-                <span>Turns:</span>
-                <span>
-                  {bandCounts.turnsTotal} ({bandCounts.turnsVerbatim} full, {bandCounts.turnsBanded} summarized
-                  {bandCounts.turnsTotal - bandCounts.turnsVerbatim - bandCounts.turnsBanded > 0
-                    ? `, ${bandCounts.turnsTotal - bandCounts.turnsVerbatim - bandCounts.turnsBanded} dropped`
-                    : ""}
-                  {bandCounts.turnsRelevanceDropped > 0 ? `, ${bandCounts.turnsRelevanceDropped} by relevance` : ""}
-                  {bandCounts.turnsRehydrated > 0 ? `, ${bandCounts.turnsRehydrated} recalled` : ""})
-                </span>
+                <span>{t(($) => $.play.gameView.contextWindow.turns)}</span>
+                <span>{t(($) => $.play.gameView.contextWindow.turnsBreakdown, { total: bandCounts.turnsTotal, parts: formatList(turnParts, 'unit') })}</span>
               </div>
             ) : (
-              <div className="flex justify-between"><span>Turns kept:</span><span>{Math.floor(trimmed.length / 2)} / {Math.floor(fullMessageHistory.length / 2)}</span></div>
+              <div className="flex justify-between">
+                <span>{t(($) => $.play.gameView.contextWindow.turnsKept)}</span>
+                <span>{t(($) => $.play.gameView.contextWindow.turnsKeptValue, { kept: Math.floor(trimmed.length / 2), total: Math.floor(fullMessageHistory.length / 2) })}</span>
+              </div>
             )}
           </PopoverContent>
         </Popover>
@@ -6846,7 +7083,7 @@ const GameViewer = ({
   const locationSuggestion = suggestedLocation ? (
     <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-30 flex items-center justify-center gap-2 whitespace-nowrap rounded-md border bg-background px-3 py-2 text-label shadow-lg">
       <span>
-        Move to <b>{suggestedLocation.name}</b>?
+        <Trans t={t} i18nKey={($) => $.play.gameView.locationOffer.moveTo} components={{ place: <b>{suggestedLocation.name}</b> }} />
       </span>
       <Button
         size="sm"
@@ -6857,7 +7094,7 @@ const GameViewer = ({
             return;
           }
           changeLocation(suggestedLocation);
-          addLogEntry(`Moved to location: ${suggestedLocation.name}`);
+          addLogEntry(i18n.t(($) => $.play.gameView.log.movedTo, { location: suggestedLocation.name }));
           if (earlyGoRef.current.pending) {
             // The turn still commits; it joins its replies to this move.
             earlyGoRef.current = { pending: true, to: suggestedLocation };
@@ -6872,7 +7109,7 @@ const GameViewer = ({
           setSuggestedLocation(null);
         }}
       >
-        Go
+        {t(($) => $.play.gameView.locationOffer.go)}
       </Button>
       <Button
         size="sm"
@@ -6882,21 +7119,21 @@ const GameViewer = ({
           setSuggestedLocation(null);
         }}
       >
-        Dismiss
+        {t(($) => $.play.gameView.locationOffer.dismiss)}
       </Button>
     </div>
   ) : null;
 
   // The left panel's top row; the rail draws its own labeled pair.
   const backButton = (
-    <Tip tip="Exit to Main Menu">
+    <Tip tip={t(($) => $.play.gameView.header.exitToMainMenu)}>
       <Button variant="ghost" size="icon" className="border-transparent" onClick={() => setShowExitConfirm(true)}>
         <ArrowLeft className="h-5 w-5" />
       </Button>
     </Tip>
   );
   const musicButton = (
-    <Tip tip={bgmEnabled ? "Turn Music Off" : "Turn Music On"}>
+    <Tip tip={bgmEnabled ? t(($) => $.play.gameView.header.musicOff) : t(($) => $.play.gameView.header.musicOn)}>
       <Button variant="ghost" size="icon" className="border-transparent" onClick={() => setBgmEnabled(!bgmEnabled)}>
         {bgmEnabled ? <Music className="h-5 w-5" /> : <MusicOffIcon className="h-5 w-5 text-muted-foreground" />}
       </Button>
@@ -7007,6 +7244,7 @@ const GameViewer = ({
 
   // DEV dev-router: the story card `modal=storyCard&tab=…` forces, whatever the counts say.
   const devStoryCard = import.meta.env.DEV && devRoute?.modal === 'storyCard'
+    // eslint-disable-next-line i18next/no-literal-string -- dev route tab ids, not text
     ? (devRoute.tab === 'engine' || devRoute.tab === 'mentions' || devRoute.tab === 'mentionsAsk' || devRoute.tab === 'mentionsPreview' ? devRoute.tab : 'demo')
     : null;
 
@@ -7085,6 +7323,7 @@ const GameViewer = ({
   );
 
   const rightPanelAt = (placement: PanelPlacement, asRail = false) => (
+    <ModifierCalloutsProvider value={calloutLookup}>
     <RightPanel
       placement={placement}
       // The panel draws its own rail: only it knows which tabs it shows.
@@ -7105,6 +7344,7 @@ const GameViewer = ({
       onRegenerateStats={handleRegenerateStats}
       sceneImageJob={sceneImageJob}
     />
+    </ModifierCalloutsProvider>
   );
   const rightPanel = rightPanelAt('docked');
 
@@ -7184,6 +7424,28 @@ const GameViewer = ({
     saveGame(name, worldOverview.name, worldId ? String(worldId) : undefined, opts?.overwriteId, {
       includeSceneImages: opts?.includeSceneImages,
     });
+  /** Ends everything still running from the play a loaded save replaced: nothing of it lands or goes back. */
+  const abandonPlay = () => {
+    playControllerRef.current?.abort();
+    playControllerRef.current = null;
+    rerollRef.current?.abandon();
+    choicesRerollRef.current?.abandon();
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    cancelOpenPrompts(scriptPrompts);
+    heldWritesRef.current = undefined;
+    heldChangesRef.current = undefined;
+    beforeBoxUndoRef.current = null;
+    turnStartItemsRef.current = null;
+    tellTurnRef.current = null;
+    pendingSceneImageRef.current = null;
+    clearTurnReads();
+    setLiveTurnId(undefined);
+    setLiveShows(NO_SHOWS);
+    setIsWaitingForAI(false);
+    setIsRevealingNarration(false);
+    setAiRequestType(null);
+  };
   const handleMenuLoad = async (id: string, targetWorldId?: string) => {
     clearWeatherChange();
     // A render or a background pass from the outgoing session must not finish into the loaded one.
@@ -7208,25 +7470,32 @@ const GameViewer = ({
           id, Array.isArray(migrated.locations) ? migrated.locations : [], Array.isArray(migrated.stats) ? migrated.stats : [],
           Array.isArray(migrated.entities) ? migrated.entities : [], migrated.worldOverview?.vrmStore,
           Array.isArray(migrated.items) ? migrated.items : [], undefined, Array.isArray(migrated.connections) ? migrated.connections : [],
+          undefined, migrated.effects ?? [],
         );
-        if (loaded && mounted.current) rebaseRightDots();
+        if (loaded && mounted.current) {
+          abandonPlay();
+          rebaseRightDots();
+        }
         return loaded;
       } catch (error) {
         console.error('Cross-world load failed:', error);
-        toastError(error, { headline: "Couldn't load that save's world." });
+        if (!offerNewerContentUpdate(error)) toastError(error, { headline: i18n.t(($) => $.play.gameView.saveWorldLoadFailed) });
         return false;
       }
     }
-    const loaded = await loadGame(id, authoredLocations, stats, authoredEntities, worldOverview.vrmStore, worldItems, savedOwnerTraits, authoredConnections, inPlay.isEntityOn);
+    const loaded = await loadGame(id, authoredLocations, stats, authoredEntities, worldOverview.vrmStore, worldItems, savedOwnerTraits, authoredConnections, inPlay.isEntityOn, worldEffects ?? []);
     // A loaded game starts with no dots, from its own state.
-    if (loaded && mounted.current) rebaseRightDots();
+    if (loaded && mounted.current) {
+      abandonPlay();
+      rebaseRightDots();
+    }
     return loaded;
   };
   const menuModal = (directActions: boolean) => (
     <MenuModal
       directActions={directActions}
-      onSettingsClick={() => setIsSettingsOpen(true)}
-      onReportBug={canReportBug ? () => setShowBugReport(true) : undefined}
+      onSettingsClick={() => openSettings()}
+      onReportBug={canReportBug ? () => openFeedback('bug', null) : undefined}
       onSave={handleMenuSave}
       onLoad={handleMenuLoad}
       worldOverview={worldOverview}
@@ -7271,12 +7540,11 @@ const GameViewer = ({
       )}
       {/* Above the location art, behind the panels and buttons. Windows desktop only. */}
       <div aria-hidden data-window-corner-gradient="" className="window-corner-gradient -z-[5] hidden [[data-window-overlay]_&]:block" />
-      <ThemedToastContainer />
 
       {!uiHidden && (isMobile ? (
         <Tabs value={mobilePanel} onValueChange={(next) => setMobilePanel(next as MobilePanel)} className="flex-grow min-h-0 flex flex-col">
           <div className="flex shrink-0 items-center gap-1 mb-1">
-            <CollapsingTabsList aria-label="Game Panels" value={mobilePanel} tabs={MOBILE_PANEL_TABS} follow={mobileSwipe} className="flex-1" />
+            <CollapsingTabsList aria-label={t(($) => $.play.gameView.mobileTabs.label)} value={mobilePanel} tabs={MOBILE_PANEL_TABS} follow={mobileSwipe} className="flex-1" />
             {/* The single menu joins the tab row on mobile. */}
             {menuModal(false)}
           </div>
@@ -7296,15 +7564,15 @@ const GameViewer = ({
             rail={(
               <PanelRail
                 side="left"
-                label="Story"
+                label={t(($) => $.play.gameView.header.railStory)}
                 tabs={LEFT_PANEL_TABS}
                 top={(
                   <>
-                    <RailAction icon={<ArrowLeft className="h-5 w-5" />} label="Exit" tip="Exit to Main Menu" onClick={() => setShowExitConfirm(true)} />
+                    <RailAction icon={<ArrowLeft className="h-5 w-5" />} label={t(($) => $.play.gameView.header.railExit)} tip={t(($) => $.play.gameView.header.exitToMainMenu)} onClick={() => setShowExitConfirm(true)} />
                     <RailAction
                       icon={bgmEnabled ? <Music className="h-5 w-5" /> : <MusicOffIcon className="h-5 w-5" />}
-                      label="Music"
-                      tip={bgmEnabled ? "Turn Music Off" : "Turn Music On"}
+                      label={t(($) => $.play.gameView.header.railMusic)}
+                      tip={bgmEnabled ? t(($) => $.play.gameView.header.musicOff) : t(($) => $.play.gameView.header.musicOn)}
                       onClick={() => setBgmEnabled(!bgmEnabled)}
                     />
                   </>
@@ -7333,7 +7601,7 @@ const GameViewer = ({
       {/* Hide-UI toggle: reveals the background image. While the UI is hidden the button fades out completely
           until hovered. Hidden on mobile — the panels already fill the screen there, so it isn't needed. */}
       {!isMobile && (
-      <Tip tip={uiHidden ? "Show UI" : "Hide UI"}>
+      <Tip tip={uiHidden ? t(($) => $.play.gameView.header.showUi) : t(($) => $.play.gameView.header.hideUi)}>
         <Button
           onClick={() => { setUiHidden((h) => !h); closeDrawer(); }}
           className={`absolute bottom-2 left-2 z-30 flex items-center justify-center rounded-full w-10 h-10 p-0 transition-opacity ${
@@ -7434,13 +7702,14 @@ const GameViewer = ({
         }}
       >
         <DialogContent surface="worldEditor" aria-describedby={undefined} className="max-w-[95vw] w-[95vw] h-[90dvh] p-0 overflow-hidden">
-          <DialogTitle className="sr-only">World Editor</DialogTitle>
+          <DialogTitle className="sr-only">{t(($) => $.play.gameView.worldEditorTitle)}</DialogTitle>
           <WorldEditor
             embedded
             inGame
             onClose={() => setIsEditingWorld(false)}
             initialTab={surfaceNav.tab('worldEditor')}
             initialBenchTab={surfaceNav.tab('worldEditorBench')}
+            initialBenchLocation={(surfaceNav.tab('worldEditorBench') && cantFitBenchLocation) || undefined}
             initialTarget={surfaceNav.target}
             requestKey={surfaceNav.key}
             exitRef={editorExit}
@@ -7473,20 +7742,20 @@ const GameViewer = ({
       />
       {/* A surface request for the main menu asks the in-game Exit's question, then the editor's. */}
       <ConfirmDialog
-        open={leaveForSurface !== null}
+        open={leaveForMenu !== null}
         onOpenChange={(open) => {
           if (open) return;
-          if (!leavingForSurface.current) leaveForSurface?.clear();
-          leavingForSurface.current = false;
-          setLeaveForSurface(null);
+          if (!leavingForMenu.current) leaveForMenu?.cancel();
+          leavingForMenu.current = false;
+          setLeaveForMenu(null);
         }}
         title={EXIT_TO_MENU_PROMPT.title}
         icon={<DoorOpen className="h-4 w-4" />}
         description={EXIT_TO_MENU_PROMPT.description}
         onConfirm={() => {
-          leavingForSurface.current = true;
-          const clear = leaveForSurface?.clear ?? (() => {});
-          leaveEditorThen(onExitToMenu, clear);
+          leavingForMenu.current = true;
+          const { then, cancel } = leaveForMenu ?? { then: () => {}, cancel: () => {} };
+          leaveEditorThen(() => { onExitToMenu(); then(); }, cancel);
         }}
       />
 
@@ -7510,7 +7779,7 @@ const GameViewer = ({
             const nameById = new Map<string, string>();
             dictionary.forEach((entry, i) => {
               colorMap[entry.id] = palette[i % palette.length];
-              nameById.set(entry.id, entry.name || parseKeywords(entry)[0] || "unnamed");
+              nameById.set(entry.id, entry.name || parseKeywords(entry)[0] || t(($) => $.play.gameView.aiContext.unnamed));
             });
             // Search marks the text where it stands and steps between the marks. It never rewrites what
             // is on screen, so the regions, the chat stagger, and the dictionary highlights all survive it.
@@ -7589,37 +7858,64 @@ const GameViewer = ({
             // Human labels for a scanned region + an entry's match rule, shown in the reason popover.
             // Scene regions are the prompt token that produced the block, so the label names the scope the
             // player actually sees in the prompt (here / sub-locations / nearby).
+            // Each label fills the region of the "Matched … in" sentence only.
             const regionLabel = (region: string): string => {
-              if (region === "action") return "the player action";
-              if (region === "notes") return "player notes";
-              if (region.startsWith("history:")) return "an earlier message";
+              if (region === "action") return t(($) => $.play.gameView.aiContext.matchedIn.action);
+              if (region === "notes") return t(($) => $.play.gameView.aiContext.matchedIn.notes);
+              if (region.startsWith("history:")) return t(($) => $.play.gameView.aiContext.matchedIn.history);
               if (region.startsWith("recursion:")) {
                 const src = nameById.get(region.slice("recursion:".length));
-                return src ? `the Value of "${src}"` : "another entry's Value";
+                return src ? t(($) => $.play.gameView.aiContext.matchedIn.valueOf, { name: src }) : t(($) => $.play.gameView.aiContext.matchedIn.anotherValue);
               }
               if (region.startsWith("<LOCATION") || region.startsWith("<ENTITIES")) {
-                const what = region.startsWith("<LOCATION") ? "location" : "entities";
-                const variant = tokenVariant(region) ?? "";
-                const scope = variant.includes("sublocations") ? "in the sub-locations"
-                  : variant.includes("reachable") ? "nearby"
-                  : variant.includes("destinations") ? "where you can go"
-                  : variant.includes("known") ? "known here"
-                  : "here";
-                return `${what} ${scope}${variant.includes("summary") ? " (summary)" : ""}`;
+                return sceneRegionLabel(region.startsWith("<LOCATION"), tokenVariant(region) ?? "");
               }
               return region;
             };
+            const sceneRegionLabel = (location: boolean, variant: string): string => {
+              const summary = variant.includes("summary");
+              if (variant.includes("sublocations")) {
+                if (location) return summary ? t(($) => $.play.gameView.aiContext.matchedIn.locationSublocationsSummary) : t(($) => $.play.gameView.aiContext.matchedIn.locationSublocations);
+                return summary ? t(($) => $.play.gameView.aiContext.matchedIn.entitiesSublocationsSummary) : t(($) => $.play.gameView.aiContext.matchedIn.entitiesSublocations);
+              }
+              if (variant.includes("reachable")) {
+                if (location) return summary ? t(($) => $.play.gameView.aiContext.matchedIn.locationNearbySummary) : t(($) => $.play.gameView.aiContext.matchedIn.locationNearby);
+                return summary ? t(($) => $.play.gameView.aiContext.matchedIn.entitiesNearbySummary) : t(($) => $.play.gameView.aiContext.matchedIn.entitiesNearby);
+              }
+              if (variant.includes("destinations")) {
+                if (location) return summary ? t(($) => $.play.gameView.aiContext.matchedIn.locationDestinationsSummary) : t(($) => $.play.gameView.aiContext.matchedIn.locationDestinations);
+                return summary ? t(($) => $.play.gameView.aiContext.matchedIn.entitiesDestinationsSummary) : t(($) => $.play.gameView.aiContext.matchedIn.entitiesDestinations);
+              }
+              if (variant.includes("known")) {
+                if (location) return summary ? t(($) => $.play.gameView.aiContext.matchedIn.locationKnownSummary) : t(($) => $.play.gameView.aiContext.matchedIn.locationKnown);
+                return summary ? t(($) => $.play.gameView.aiContext.matchedIn.entitiesKnownSummary) : t(($) => $.play.gameView.aiContext.matchedIn.entitiesKnown);
+              }
+              if (location) return summary ? t(($) => $.play.gameView.aiContext.matchedIn.locationHereSummary) : t(($) => $.play.gameView.aiContext.matchedIn.locationHere);
+              return summary ? t(($) => $.play.gameView.aiContext.matchedIn.entitiesHereSummary) : t(($) => $.play.gameView.aiContext.matchedIn.entitiesHere);
+            };
             const ruleLabel = (rule: MatchRule): string => {
-              const parts = [rule.regex ? "regex" : rule.wholeWord ? "whole word" : "substring"];
-              if (rule.regex && rule.wholeWord) parts.push("whole word");
-              if (rule.caseSensitive) parts.push("case-sensitive");
-              return parts.join(", ");
+              const parts = [rule.regex ? t(($) => $.play.gameView.aiContext.rule.regex)
+                : rule.wholeWord ? t(($) => $.play.gameView.aiContext.rule.wholeWord)
+                : t(($) => $.play.gameView.aiContext.rule.substring)];
+              if (rule.regex && rule.wholeWord) parts.push(t(($) => $.play.gameView.aiContext.rule.wholeWord));
+              if (rule.caseSensitive) parts.push(t(($) => $.play.gameView.aiContext.rule.caseSensitive));
+              return formatList(parts, 'unit');
             };
             const reasonBadge = (reason: EntryActivation["reason"]): string =>
-              reason === "constant" ? "always on"
-              : reason === "recursive" ? "recursively activated"
-              : reason === "semantic" ? "meaning match"
-              : "keyword match";
+              reason === "constant" ? t(($) => $.play.gameView.aiContext.reason.constant)
+              : reason === "recursive" ? t(($) => $.play.gameView.aiContext.reason.recursive)
+              : reason === "semantic" ? t(($) => $.play.gameView.aiContext.reason.semantic)
+              : t(($) => $.play.gameView.aiContext.reason.keyword);
+            const secondaryLine = (sec: NonNullable<EntryActivation["secondary"]>): string => {
+              const keywords = formatList(sec.keywords.map((keyword) => t(($) => $.play.gameView.aiContext.quotedKeyword, { keyword })), 'unit');
+              const s = { keywords };
+              if (sec.requireAll) {
+                if (sec.present) return sec.exclude ? t(($) => $.play.gameView.aiContext.secondary.allPresentInverted, s) : t(($) => $.play.gameView.aiContext.secondary.allPresent, s);
+                return sec.exclude ? t(($) => $.play.gameView.aiContext.secondary.allAbsentInverted, s) : t(($) => $.play.gameView.aiContext.secondary.allAbsent, s);
+              }
+              if (sec.present) return sec.exclude ? t(($) => $.play.gameView.aiContext.secondary.anyPresentInverted, s) : t(($) => $.play.gameView.aiContext.secondary.anyPresent, s);
+              return sec.exclude ? t(($) => $.play.gameView.aiContext.secondary.anyAbsentInverted, s) : t(($) => $.play.gameView.aiContext.secondary.anyAbsent, s);
+            };
             // The "why it fired" popover for one match-chip.
             const renderReason = (chip: DictChip) => {
               const { activation: act, hit } = chip;
@@ -7627,22 +7923,28 @@ const GameViewer = ({
               return (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold">{nameById.get(chip.entryId) ?? "unnamed"}</span>
+                    <span className="font-semibold">{nameById.get(chip.entryId) ?? t(($) => $.play.gameView.aiContext.unnamed)}</span>
                     <span className="rounded px-1 py-0.5 text-[10px]" style={{ backgroundColor: chip.color, color: "#000" }}>
                       {reasonBadge(act.reason)}
                     </span>
                   </div>
                   <div>
-                    Matched <span className="font-medium">“{hit.matchedText}”</span> in {regionLabel(hit.region)}
-                    {hit.keyword !== hit.matchedText ? <> (keyword <code>{hit.keyword}</code>)</> : null}.
+                    {hit.keyword !== hit.matchedText ? (
+                      <Trans
+                        t={t}
+                        i18nKey={($) => $.play.gameView.aiContext.matchedKeyword}
+                        components={{ match: <span className="font-medium" />, text: <>{hit.matchedText}</>, region: <>{regionLabel(hit.region)}</>, code: <code />, keyword: <>{hit.keyword}</> }}
+                      />
+                    ) : (
+                      <Trans
+                        t={t}
+                        i18nKey={($) => $.play.gameView.aiContext.matched}
+                        components={{ match: <span className="font-medium" />, text: <>{hit.matchedText}</>, region: <>{regionLabel(hit.region)}</> }}
+                      />
+                    )}
                   </div>
-                  <div className="text-muted-foreground">Match rule: {ruleLabel(act.rule)}.</div>
-                  {sec ? (
-                    <div className="text-muted-foreground">
-                      Secondary ({sec.requireAll ? "all" : "any"} of {sec.keywords.map((k) => `“${k}”`).join(", ")}):{" "}
-                      {sec.present ? "present" : "absent"}{sec.exclude ? " (inverted, so the entry activates when they're absent)" : ""}.
-                    </div>
-                  ) : null}
+                  <div className="text-muted-foreground">{t(($) => $.play.gameView.aiContext.matchRule, { rule: ruleLabel(act.rule) })}</div>
+                  {sec ? <div className="text-muted-foreground">{secondaryLine(sec)}</div> : null}
                 </div>
               );
             };
@@ -7777,7 +8079,7 @@ const GameViewer = ({
                 <div className={cn(dialogTitleRow, 'gap-2 flex-shrink-0')}>
                   <DialogTitle className="sr-only md:not-sr-only md:flex md:flex-shrink-0 md:items-center md:gap-1.5">
                     <ScrollText className="h-4 w-4" />
-                    AI Context
+                    {t(($) => $.play.gameView.aiContext.title)}
                   </DialogTitle>
                   {/* The find controls share the search field's frame, so the toolbar keeps its one row. */}
                   <div className="relative min-w-0 flex-grow">
@@ -7791,33 +8093,33 @@ const GameViewer = ({
                         e.preventDefault();
                         stepHit(e.shiftKey ? -1 : 1);
                       }}
-                      placeholder="Search terms, separated by spaces"
+                      placeholder={t(($) => $.play.gameView.aiContext.searchPlaceholder)}
                       className={`pl-8 ${debugSearch !== "" ? "pr-36" : ""}`}
                     />
                     {/* Any text shows the group. The X follows the counter, whose width changes with the count. */}
                     {debugSearch !== "" && (
                       <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
                         <Meta className="px-1 tabular-nums">
-                          {hitTotal > 0 ? `${currentHit + 1} of ${hitTotal}` : "0 of 0"}
+                          {t(($) => $.play.gameView.aiContext.hitCount, { current: hitTotal > 0 ? currentHit + 1 : 0, total: hitTotal })}
                         </Meta>
                         <ClearSearchButton size="sm" onClick={clearSearch} />
-                        <Tip tip="Previous match (Shift+Enter)">
+                        <Tip tip={t(($) => $.play.gameView.aiContext.previousMatchTip)}>
                           <button
                             type="button"
                             onClick={() => stepHit(-1)}
                             disabled={hitTotal === 0}
-                            aria-label="Previous match"
+                            aria-label={t(($) => $.play.gameView.aiContext.previousMatch)}
                             className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
                           >
                             <ChevronUp className="h-4 w-4" />
                           </button>
                         </Tip>
-                        <Tip tip="Next match (Enter)">
+                        <Tip tip={t(($) => $.play.gameView.aiContext.nextMatchTip)}>
                           <button
                             type="button"
                             onClick={() => stepHit(1)}
                             disabled={hitTotal === 0}
-                            aria-label="Next match"
+                            aria-label={t(($) => $.play.gameView.aiContext.nextMatch)}
                             className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
                           >
                             <ChevronDown className="h-4 w-4" />
@@ -7830,6 +8132,7 @@ const GameViewer = ({
                 <div className="flex flex-wrap items-center gap-2 flex-shrink-0 text-meta">
                   {/* Highlight-mode toggle: dictionary entries vs the per-turn rehydration signal. */}
                   <div className="inline-flex flex-shrink-0 overflow-hidden rounded border border-border">
+                    {/* eslint-disable-next-line i18next/no-literal-string -- highlight mode ids, not text */}
                     {(["dictionary", "hydrations"] as const).map((m) => (
                       <button
                         key={m}
@@ -7838,7 +8141,7 @@ const GameViewer = ({
                           debugHighlightMode === m ? "bg-muted font-medium" : "text-muted-foreground"
                         }`}
                       >
-                        {m === "dictionary" ? "Dictionary" : "Hydrations"}
+                        {m === "dictionary" ? t(($) => $.play.gameView.aiContext.dictionaryMode) : t(($) => $.play.gameView.aiContext.hydrationsMode)}
                       </button>
                     ))}
                   </div>
@@ -7852,10 +8155,10 @@ const GameViewer = ({
                         // Semantic activations have no text span to highlight, so the legend chip is
                         // their visible evidence: ≈ plus the similarity in the tooltip.
                         const semantic = activation?.reason === "semantic";
-                        const label = (semantic ? "≈ " : "") + (entry.name || parseKeywords(entry)[0] || "unnamed");
+                        const label = (semantic ? "≈ " : "") + (entry.name || parseKeywords(entry)[0] || t(($) => $.play.gameView.aiContext.unnamed));
                         if (!activated) {
                           return (
-                            <Tip key={entry.id} tip="Didn't activate this turn" labelsChild={false}>
+                            <Tip key={entry.id} tip={t(($) => $.play.gameView.aiContext.notActivated)} labelsChild={false}>
                               <span className="rounded border border-border px-1.5 py-0.5 opacity-40 text-muted-foreground">
                                 {label}
                               </span>
@@ -7869,8 +8172,8 @@ const GameViewer = ({
                             labelsChild={false}
                             tip={
                               semantic
-                                ? `Activated by meaning (similarity ${activation?.semanticSimilarity?.toFixed(2) ?? "?"}). No keyword match to highlight.`
-                                : disabled ? "Click to show highlights" : "Click to hide highlights"
+                                ? t(($) => $.play.gameView.aiContext.activatedByMeaning, { similarity: activation?.semanticSimilarity != null ? formatNumber(activation.semanticSimilarity, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "?" })
+                                : disabled ? t(($) => $.play.gameView.aiContext.showHighlights) : t(($) => $.play.gameView.aiContext.hideHighlights)
                             }
                           >
                             <button
@@ -7890,7 +8193,7 @@ const GameViewer = ({
                         );
                       })
                     ) : (
-                      <span className="text-muted-foreground">No dictionary entries.</span>
+                      <span className="text-muted-foreground">{t(($) => $.play.gameView.aiContext.noDictionaryEntries)}</span>
                     )
                   ) : hydrationTerms.length > 0 ? (
                     hydrationTerms.map((term) => {
@@ -7900,7 +8203,7 @@ const GameViewer = ({
                         <Tip
                           key={term}
                           labelsChild={false}
-                          tip={disabled ? "Click to enable highlight" : "Click to disable highlight"}
+                          tip={disabled ? t(($) => $.play.gameView.aiContext.enableHighlight) : t(($) => $.play.gameView.aiContext.disableHighlight)}
                         >
                           <button
                             onClick={() =>
@@ -7919,54 +8222,57 @@ const GameViewer = ({
                       );
                     })
                   ) : (
-                    <span className="text-muted-foreground">No hydration terms for this turn.</span>
+                    <span className="text-muted-foreground">{t(($) => $.play.gameView.aiContext.noHydrationTerms)}</span>
                   )}
                 </div>
                 {/* The turn line and the view controls share one row: the text truncates on the left,
-                    the buttons keep their size on the right. */}
+                    the buttons keep their size on the right and wrap among themselves when the row is short. */}
                 <div className="flex items-center gap-2 flex-shrink-0">
-                  <div className="min-w-0 flex-grow truncate text-meta text-muted-foreground">
+                  <div data-content-clamp={currentTurn?.action ? "" : undefined} className="min-w-0 flex-grow truncate text-meta text-muted-foreground">
                     {currentTurn && (
                       <>
                         <span className={currentTurn.regenerated || currentTurn.pruned ? "line-through" : ""}>
-                          Turn {pageIndex + 1} of {totalDebugPages}
-                          {currentTurn.action ? ` — "${currentTurn.action}"` : ""}
+                          {currentTurn.action
+                            ? t(($) => $.play.gameView.aiContext.turnOfAction, { turn: pageIndex + 1, total: totalDebugPages, action: currentTurn.action })
+                            : t(($) => $.play.gameView.aiContext.turnOf, { turn: pageIndex + 1, total: totalDebugPages })}
                         </span>
                         {currentTurn.regenerated ? (
-                          <span className="ml-2 font-medium text-warning">Regenerated</span>
+                          <span className="ml-2 font-medium text-warning">{t(($) => $.play.gameView.aiContext.regenerated)}</span>
                         ) : currentTurn.pruned ? (
-                          <span className="ml-2 font-medium text-warning">Pruned</span>
+                          <span className="ml-2 font-medium text-warning">{t(($) => $.play.gameView.aiContext.pruned)}</span>
                         ) : null}
                       </>
                     )}
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={toggleAll}
-                    disabled={currentRequests.length === 0}
-                    className="h-8 flex-shrink-0 gap-1"
-                  >
-                    {allCollapsed ? (
-                      <ChevronsUpDown className="h-4 w-4" />
-                    ) : (
-                      <ChevronsDownUp className="h-4 w-4" />
-                    )}
-                    {allCollapsed ? "Expand all" : "Collapse all"}
-                  </Button>
-                  <label className="flex flex-shrink-0 items-center gap-1.5 text-meta text-muted-foreground cursor-pointer select-none">
-                    <Checkbox
-                      checked={debugCurrentContextOnly}
-                      onCheckedChange={(checked) => setDebugCurrentContextOnly(checked === true)}
-                    />
-                    Current context only
-                  </label>
-                  {/* The full turn history, exactly the structure this viewer draws, for a bug report. */}
-                  <AiContextExportButton data={debugTurns} name={worldOverview?.name || "world"} tip="Download the full turn history as JSON" disabled={debugTurns.length === 0} blockedReason={playBlock(supporterCopy, carriedSupporterCopy, 'exportAiContext')} />
+                  <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={toggleAll}
+                      disabled={currentRequests.length === 0}
+                      className="h-8 flex-shrink-0 gap-1"
+                    >
+                      {allCollapsed ? (
+                        <ChevronsUpDown className="h-4 w-4" />
+                      ) : (
+                        <ChevronsDownUp className="h-4 w-4" />
+                      )}
+                      {allCollapsed ? t(($) => $.play.gameView.aiContext.expandAll) : t(($) => $.play.gameView.aiContext.collapseAll)}
+                    </Button>
+                    <label className="flex flex-shrink-0 items-center gap-1.5 text-meta text-muted-foreground cursor-pointer select-none">
+                      <Checkbox
+                        checked={debugCurrentContextOnly}
+                        onCheckedChange={(checked) => setDebugCurrentContextOnly(checked === true)}
+                      />
+                      {t(($) => $.play.gameView.aiContext.currentContextOnly)}
+                    </label>
+                    {/* The full turn history, exactly the structure this viewer draws, for a bug report. */}
+                    <AiContextExportButton data={debugTurns} name={worldOverview?.name || t(($) => $.play.gameView.aiContext.exportFallbackName)} tip={t(($) => $.play.gameView.aiContext.exportTip)} disabled={debugTurns.length === 0} blockedReason={playBlock(supporterCopy, carriedSupporterCopy, 'exportAiContext')} />
+                  </div>
                 </div>
                 {showSilentRequests && currentSummary && (
                   <div className="flex-shrink-0 rounded-md border border-border bg-muted/40 p-2 text-meta">
-                    <div className="mb-1 font-semibold text-muted-foreground">Memory summary</div>
+                    <div className="mb-1 font-semibold text-muted-foreground">{t(($) => $.play.gameView.aiContext.memorySummary)}</div>
                     <pre className="whitespace-pre-wrap break-words">{currentSummary}</pre>
                   </div>
                 )}
@@ -7981,7 +8287,7 @@ const GameViewer = ({
                       ? debugTicks.map((tick) => ({
                           fraction: tick.fraction,
                           current: tick.index === currentHit,
-                          label: `Match ${tick.index + 1} of ${hitTotal}`,
+                          label: t(($) => $.play.gameView.aiContext.matchMark, { index: tick.index + 1, total: hitTotal }),
                         }))
                       : undefined}
                     onMarkSelect={(k) => goToHit(debugTicks[k].index)}
@@ -7990,8 +8296,8 @@ const GameViewer = ({
                       {totalDebugPages === 0 ? (
                         <p className="text-muted-foreground">
                           {debugCurrentContextOnly && debugTurns.length > 0
-                            ? "Only regenerated, rolled-back, or aborted turns exist. Uncheck “Current context only” to see them."
-                            : "No AI context captured yet. Take an action first, then reopen this."}
+                            ? t(($) => $.play.gameView.aiContext.onlyHiddenTurns)
+                            : t(($) => $.play.gameView.aiContext.noContextYet)}
                         </p>
                       ) : (
                         currentRequests.map((req, i) => {
@@ -8007,10 +8313,12 @@ const GameViewer = ({
                             : section === "input" ? i
                             : section === "output" ? `out-${i}`
                             : `${section}-${i}`;
+                          /* eslint-disable i18next/no-literal-string -- search chunk keys, not text */
                           const chunkKey = (slot: AiContextTextSlot) =>
                             slot.part === "input" ? `${i}:in:${slot.blockIndex}`
                             : slot.part === "reasoning" ? `${i}:reasoning`
                             : `${i}:out`;
+                          /* eslint-enable i18next/no-literal-string */
                           return (
                             <AiContextRequestCard
                               key={i}
@@ -8043,65 +8351,33 @@ const GameViewer = ({
       </Dialog>
 
       {ttsRequested && (
-        <Suspense fallback={null}>
-          <TTSModal
-            ref={ttsModalRef}
-            isOpen={isTTSModalOpen}
-            onOpenChange={setIsTTSModalOpen}
-            onLoadedChange={setTtsLoaded}
-          />
-        </Suspense>
+        <LoadFailureBoundary fallback={null} onError={onTtsLoadFailure}>
+          <Suspense fallback={null}>
+            <TTSModal
+              ref={ttsModalRef}
+              isOpen={isTTSModalOpen}
+              onOpenChange={setIsTTSModalOpen}
+              onLoadedChange={setTtsLoaded}
+            />
+          </Suspense>
+        </LoadFailureBoundary>
       )}
-
-      <FeedbackDialog open={showBugReport} onOpenChange={setShowBugReport} notify={toastFeedbackNotify} />
-
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onOpenChange={(v) => { setIsSettingsOpen(v); if (!v) { setSettingsTab(undefined); setSettingsEndpointTab(undefined); setSettingsPrompt(undefined); } }}
-        previewValues={promptPreviewValues}
-        toolWorld={toolWorld}
-        initialTab={settingsTab ?? asSettingsTab(devRoute?.tab)}
-        initialEndpointTab={settingsEndpointTab}
-        initialPromptTab={surfaceNav.settings?.promptTab ?? settingsPrompt?.tab ?? devRoute?.subtab}
-        initialPromptSurface={surfaceNav.settings?.promptSurface ?? settingsPrompt?.surface ?? devRoute?.surface}
-        initialPromptField={settingsPrompt?.field}
-        initialTarget={surfaceNav.target}
-        requestKey={surfaceNav.key}
-      />
-
-      <AiSetupGate
-        open={aiGateOpen}
-        reason="play"
-        mode={aiMode}
-        blocker={aiBlocker}
-        reachable={aiReachable}
-        recheck={aiRecheck}
-        onOpenChange={(v) => { if (!v) setAiGateOpen(false); }}
-        onOpenSettings={() => { setAiGateOpen(false); setSettingsTab('endpoints'); setIsSettingsOpen(true); }}
-        onReady={handleAiGateReady}
-      />
 
       <DemoAINotice ref={demoAINoticeRef} />
 
-      <LlmSetupGuide
-        open={connectionGuideOpen}
-        onOpenChange={setConnectionGuideOpen}
-        endpointUrl={getEndpointUrl()}
-      />
 
       <AlertDialog open={isExportModalOpen} onOpenChange={setIsExportModalOpen}>
         <AlertDialogContent surface="export">
           <AlertDialogHeader>
-            <AlertDialogTitle>Export story</AlertDialogTitle>
+            <AlertDialogTitle>{t(($) => $.play.gameView.storyExport.title)}</AlertDialogTitle>
             <AlertDialogDescription>
-              Download every turn&apos;s narration as a single file. Markdown keeps the formatting
-              (<strong>bold</strong>, headings, lists); plain text is unformatted.
+              <Trans t={t} i18nKey={($) => $.play.gameView.storyExport.description} components={{ strong: <strong /> }} />
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter {...targetAttribute('export', 'story-format')}>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => exportStory('txt')}>Plain text (.txt)</AlertDialogAction>
-            <AlertDialogAction onClick={() => exportStory('md')}>Markdown (.md)</AlertDialogAction>
+            <AlertDialogCancel>{t(($) => $.shared.buttons.cancel)}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => exportStory('txt')}>{t(($) => $.play.gameView.storyExport.plainText)}</AlertDialogAction>
+            <AlertDialogAction onClick={() => exportStory('md')}>{t(($) => $.play.gameView.storyExport.markdown)}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

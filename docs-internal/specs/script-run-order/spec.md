@@ -78,7 +78,7 @@ Settled with the user on 2026-11-02. A ruling reopens on new evidence, never on 
 | Q48 | (ticket 06) Ticket 04's three gaps get fixed before the spec closes: an On Call Tool's inventory write reaches the output run and held item runs, a stat re-roll brings back that Tool's item writes, and Regenerate Choices reads Item Copies as a real After the AI run does. The saved writes gain an optional field, an additive change to the save shape |
 | Q49 | (ticket 06) A replayed op that names a copy the same turn made skips with a log line, and the docs name it. Saved writes don't store copy ids |
 | Q50 | (ticket 06) A replayed `give` or coin `pay` fires its item events again, so a rolled result in those scripts can differ. Only the Tool's own writes come back as saved |
-| Q51 | (ticket 06) Regenerate Choices replays quietly from the pre-turn copies: the Before the AI scripts, the On Call saved writes, then the Inventory pass. During AI Output scripts don't replay, so an After the AI script there reads no copy they wrote, and the docs name it |
+| Q51 | (ticket 06) Regenerate Choices replays quietly from the pre-turn copies: the Before the AI scripts, the On Call saved writes, then the Inventory pass. During AI Output scripts don't replay, so an After the AI script there reads no copy they wrote, and the docs name it. **Replaced in part by Turn Landing Q43 (2026-12-02):** the turn's saved During AI Output writes lay on between the On Call writes and the Inventory pass |
 | Q55 | (ticket 07) Only the two totals (Q40, Q45) carry across the passes of one action. The depth caps stay per pass, so a legal long chain still runs. Each total warns once per action through its own channel: a console warning for switches, one log line for items |
 | Q56 | (ticket 07) One action is one between-turn root: a trait toggle, an inventory panel commit, a persona change, one turn's commit settle, or one script landing during a turn. A turn's sandbox runs keep their own totals, and a second player toggle gets its own. This loop never reached a release, so it needs no changelog line |
 | Q57 | (after the close, per Q4) A script's equip fits a Body an earlier script wrote in the chain, in `56d46add1`. Two gaps stay known: the Body log line leaves out what the chain unequipped when one chain has both write kinds, and the AI Inventory pass still reads the render's Bodies |
@@ -88,7 +88,7 @@ Settled with the user on 2026-11-02. A ruling reopens on new evidence, never on 
 | Q62 | (ticket 11) The user allowed one bounded stress run to reproduce the failure: about 8 busy-loop processes for about 60 s |
 | Q63 | (ticket 11) `listProcesses` rejects with an Error naming the cause (timeout, spawn error or non-zero exit), instead of resolving an empty or partial table |
 | Q66 | (ticket 11) The bounded stress run didn't reproduce the failure, so the ticket ships Q63 with no repro and runs no more stress. The next failure names its cause. The cause itself stays unproven, and the landing says so |
-| Q67 | (ticket 10) `runItemScripts` takes one inventory step, and its test call sites change arguments only. `CONTEXT.md` defines Script Chain for code and specs. User-facing docs don't use the word: they say what happens, such as "the writes add up" |
+| Q67 | (ticket 10) `runItemScripts` takes one inventory step, and its test call sites change arguments only. `GLOSSARY.md` defines Script Chain for code and specs. User-facing docs don't use the word: they say what happens, such as "the writes add up" |
 | Q64 | (ticket 09) Regenerate Choices' quiet replay carries script Body writes, so the Inventory pass fix doesn't open a new disagreement with the live turn. Q52's other replay limits stay |
 | Q65 | (ticket 09) A trait a script turns on reaches its Body row only at a settle. This stays out of ticket 09 as a known gap, named at landing |
 | Q52 | (close) The between-turn loop and the persona order get tickets 07 and 08. Two gaps stay known and unticketed: `rowOrder` stays optional with a fallback, though play always passes it; and the Test Bench and Regenerate Choices edges stay, as Check Scripts counts a Blueprint row's write once, and a quiet replay reads live Body picks and enabled stats and fires no script on an item settle's switch |
@@ -147,7 +147,7 @@ Settled with the user on 2026-11-02. A ruling reopens on new evidence, never on 
 
 **Timing order.** The shared timing list takes the Q18 order. The AI prompt text and the help tool's schema read a list of their own in the current order, so their bytes don't change. Their request bodies must stay byte-equal.
 
-**Sandbox Snapshot keeps its name.** Its meaning narrows from one per turn to one per script. CONTEXT.md and its Timing and After the AI entries change with this.
+**Sandbox Snapshot keeps its name.** Its meaning narrows from one per turn to one per script. GLOSSARY.md and its Timing and After the AI entries change with this.
 
 **Docs to change.**
 - Scripts Reference: Order of Effects, One snapshot per run, Owner order, Two Scripts, One Field, the prompts rule that a script that never names `player` is not held, and the "later in the same run" lines.

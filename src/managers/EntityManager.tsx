@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useGameData } from '../contexts/GameDataContext';
 import { weatherKindsOf } from '@/lib/weather';
 import { PanelTabContent, PanelTabs } from '@/components/ui/panel-tabs';
@@ -35,7 +36,7 @@ import { entityPanelTabsFor, entityTabForField, type EntityPanelTab } from '@/vi
  * field to mark, so the panel opens the owning tab; the same hint the Overview panel takes for its own pair.
  */
 const EntityManager = ({
-  entity, tab, onTabChange, traitId, onTraitIdChange, statId, onStatIdChange, placeholderId, onPlaceholderIdChange, onOpenWorldPlaceholder, focusField,
+  entity, tab, onTabChange, traitId, onTraitIdChange, statId, onStatIdChange, placeholderId, onPlaceholderIdChange, onOpenWorldPlaceholder, onOpenEffects, focusField,
 }: {
   entity: Entity;
   tab: EntityPanelTab;
@@ -51,8 +52,11 @@ const EntityManager = ({
   onPlaceholderIdChange: (id: string | null) => void;
   /** Opens a world placeholder on the editor's Placeholders tab. */
   onOpenWorldPlaceholder: (id: string) => void;
+  /** Opens the World Editor's Effects tab. */
+  onOpenEffects?: () => void;
   focusField?: FocusFieldHint | null;
 }) => {
+  const { t } = useTranslation('editor');
   const { updateEntity, entities, entityGroups, placeholders, placementLetters, placeholderOwners, worldOverview } = useGameData();
   const weatherKinds = weatherKindsOf(worldOverview);
   const { draft: editingEntity, setDraft, setField: handleChange } = useEditingDraft<Entity>(entity, updateEntity);
@@ -88,7 +92,7 @@ const EntityManager = ({
   const tabs = entityPanelTabsFor(advanced);
 
   return (
-    <PanelTabs tabs={tabs} value={tab} onValueChange={onTabChange} stripLabel="Entity Fields" surfaceTabs="worldEditorEntity" focus={{ kind: 'entity', id: entity.id, name: entity.name }}>
+    <PanelTabs tabs={tabs} value={tab} onValueChange={onTabChange} stripLabel={t(($) => $.editor.entityManager.entityFields)} surfaceTabs="worldEditorEntity" focus={{ kind: 'entity', id: entity.id, name: entity.name }}>
 
         <PanelTabContent value="profile">
           <EntityProfileFields
@@ -120,8 +124,7 @@ const EntityManager = ({
           <EntityBodyField entity={entity} />
           <PlacementsSection
             where={{ kind: 'entity', id: entity.id }}
-            label="Starting Items"
-            hint="Gives this entity items when a game starts"
+            label={t(($) => $.editor.entityManager.startingItems)}
           />
         </PanelTabContent>
 
@@ -133,7 +136,7 @@ const EntityManager = ({
 
         {advanced && (
           <PanelTabContent value="traits" fill>
-            <EntityTraitsMirror entity={entity} selectedId={traitId} onSelect={onTraitIdChange} />
+            <EntityTraitsMirror entity={entity} selectedId={traitId} onSelect={onTraitIdChange} onOpenEffects={onOpenEffects} />
           </PanelTabContent>
         )}
 

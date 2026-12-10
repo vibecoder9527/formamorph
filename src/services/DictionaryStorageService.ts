@@ -1,5 +1,7 @@
-import { LibraryStore, type StoredRecord } from './LibraryStore';
-import { migrateCarriedPlaceholders, migrateEntryKeys } from '@/lib/version';
+import { LibraryStore, lockedRecordRow, type StoredRecord } from './LibraryStore';
+import { assertReadable, gateContent, withStoredFormat } from '@/lib/contentFormat';
+import { withoutStamp } from '@/lib/contentStamp';
+import { migrateCarriedPlaceholders, migrateLibraryDictionary } from '@/lib/version';
 import { carriedPlaceholders } from '@/lib/placeholderHomes';
 import { describePlaceholders } from '@/lib/placeholders';
 import { dictionaryPlacementLetters, EMPTY_LETTERS, labelPlaceholders } from '@/lib/placementLetters';
@@ -14,10 +16,15 @@ export type StoredDictionaryRecord = StoredRecord<Dictionary>;
 class DictionaryStorageService {
   private readonly store = new LibraryStore<Dictionary, DictionaryMetadata>({
     dbName: 'dictionariesDB',
+    // eslint-disable-next-line i18next/no-literal-string -- an IndexedDB store name
     storeName: 'dictionaries',
+    // eslint-disable-next-line i18next/no-literal-string -- the display noun of developer error messages
     noun: 'Dictionary',
+    stamp: (data) => withStoredFormat('dictionary', data),
     isValid: (dictionary) => Array.isArray(dictionary.entries),
     toMetadata: (record) => {
+      const verdict = gateContent('dictionary', record.data ?? {});
+      if (!verdict.readable) return { ...lockedRecordRow(record, verdict.format), entryCount: 0, tags: [] };
       // Display-only chip rendering: a library card has no world or rolls behind it, so the book's own
       // carried defs are all there is — same treatment its community listing gets. The name goes through
       // it too, so the library grid and the add picker never print a token.
@@ -60,19 +67,10 @@ class DictionaryStorageService {
     return this.store.getMetadata(options);
   }
 
-  /**
-   * Load one dictionary's full book (with entries); rejects if missing or malformed. Library books never pass
-   * through `migrateWorld`, so the keyword-array migration is applied here — the single read boundary every
-   * caller (editor, add-to-world, selection) goes through.
-   */
+  /** Load one dictionary's full book (with entries) in its current shape; rejects if missing or malformed. */
   async getDictionaryData(id: string): Promise<Dictionary> {
-    const book = await this.store.getData(id);
-    return {
-      ...book,
-      entries: (book.entries ?? []).map(migrateEntryKeys),
-      ...(book.placeholders ? { placeholders: migrateCarriedPlaceholders(book.placeholders) } : {}),
-      ...(book.sharedPlaceholders ? { sharedPlaceholders: migrateCarriedPlaceholders(book.sharedPlaceholders) } : {}),
-    };
+    // Stored data is untyped JSON; the gate has refused any shape this app cannot read.
+    return migrateLibraryDictionary(withoutStamp(assertReadable('dictionary', await this.store.getData(id)))) as unknown as Dictionary;
   }
 
   /** Upsert a dictionary by `id`; `createdAt` is sticky (stamped once), `lastAccessed` bumped each store. */

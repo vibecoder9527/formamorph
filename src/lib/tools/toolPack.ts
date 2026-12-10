@@ -1,37 +1,35 @@
+import { i18n } from '@/i18n/instance';
 import type { Tool, ToolEnabledMap } from '@/types';
+import { assertReadable } from '@/lib/contentFormat';
+import { isSmallKindFile, smallKindStamp } from '@/lib/smallKindFormat';
 import { TOOL_NAME_MAX, isRecord, parseTool, sameToolName, toolNameProblem, userCanStore } from './toolValidation';
 
-/**
- * The shared Tool file. `formamorphTools` is the file's own shape version, which import checks; `appVersion`
- * is the build that wrote it, for a person reading the file.
- */
+/** The shared Tool file. Import checks `format`; `appVersion` is the build that wrote it, for a person. */
 export interface ToolPack {
-  formamorphTools: number;
+  formamorphKind: 'toolPack';
+  format: number;
   appVersion: string;
   tools: Tool[];
 }
 
-export const TOOL_PACK_VERSION = 1;
-
 /** A pack of the player's own Tools. */
 export function buildToolPack(tools: readonly Tool[], appVersion: string): ToolPack {
-  return { formamorphTools: TOOL_PACK_VERSION, appVersion, tools: [...tools] };
+  return { ...smallKindStamp('toolPack', appVersion), tools: [...tools] };
 }
 
-/** Read a pack file. Throws on text that isn't a pack; a malformed Tool drops with a warning. */
+/** Read a pack file. Throws on text that isn't a pack or is a newer one; a malformed Tool drops with a warning. */
 export function parseToolPack(json: string, options: { help?: boolean } = {}): { tools: Tool[]; warnings: string[] } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
   } catch {
-    throw new Error('That file isn’t valid JSON.');
+    throw new Error(i18n.t(($) => $.game.toolPack.notJson));
   }
-  if (!isRecord(parsed) || typeof parsed.formamorphTools !== 'number' || !Array.isArray(parsed.tools)) {
-    throw new Error('That file isn’t a Formamorph Tool pack.');
-  }
-  const { tools, warnings } = parseToolList(parsed.tools, options);
-  if (parsed.formamorphTools > TOOL_PACK_VERSION) warnings.unshift('This pack was made with a newer format. Anything unrecognized was skipped.');
-  return { tools, warnings };
+  const notAPack = () => new Error(i18n.t(($) => $.game.toolPack.notAPack));
+  if (!isRecord(parsed) || !isSmallKindFile('toolPack', parsed, typeof parsed.formamorphTools === 'number')) throw notAPack();
+  assertReadable('toolPack', parsed);
+  if (!Array.isArray(parsed.tools)) throw notAPack();
+  return parseToolList(parsed.tools, options);
 }
 
 /** Read a list of untrusted Tools. A malformed Tool drops with a warning. */
@@ -41,7 +39,11 @@ export function parseToolList(list: readonly unknown[], options: { help?: boolea
   for (const raw of list) {
     const result = parseTool(raw, options);
     if ('tool' in result) tools.push(result.tool);
-    else warnings.push(`Skipped ${isRecord(raw) && typeof raw.name === 'string' ? `"${raw.name}"` : 'a Tool'}: ${result.error}.`);
+    else {
+      warnings.push(isRecord(raw) && typeof raw.name === 'string'
+        ? i18n.t(($) => $.game.toolPack.skippedNamed, { name: raw.name, reason: result.error })
+        : i18n.t(($) => $.game.toolPack.skippedUnnamed, { reason: result.error }));
+    }
   }
   return { tools, warnings };
 }
@@ -65,7 +67,7 @@ export function planToolImport(held: readonly Tool[], imported: readonly Tool[],
 }
 
 /** Shown when a preset import adds a Script Tool. */
-export const PRESET_SCRIPT_TOOL_WARNING = 'This preset adds a Script Tool and turns it on. Its script runs code when the AI calls it. Read the script in the “Tools” tab.';
+export const presetScriptToolWarning = (): string => i18n.t(($) => $.game.toolPack.presetScriptTool);
 
 /**
  * How a shared preset's embedded Tools join `held`. An unknown name is added under a fresh id; a known name keeps the
@@ -87,6 +89,7 @@ export function planPresetTools(held: readonly Tool[], embedded: readonly Tool[]
   return { added, enabled, hasScript: added.some((t) => t.handler.kind === 'script') };
 }
 
+// eslint-disable-next-line no-restricted-syntax -- an id suffix
 const COPY_SUFFIX = '_copy';
 
 /** A copy of `tool` as a new user Tool, named `<name>_copy` (numbered when taken among `held` or `reserved`) so it saves.

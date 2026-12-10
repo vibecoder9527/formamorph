@@ -1,7 +1,8 @@
+import { useTranslation } from 'react-i18next';
 import { CompactSelectionRow } from '@/components/ui/compact-selection-row';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Meta } from '@/components/ui/typography';
-import { OVERVIEW_LABEL, SURFACE_LABELS, type PromptGroup, type PromptSurface } from '@/lib/promptGroups';
+import { overviewLabel, SURFACE_LABELS, type PromptGroup, type PromptSurface } from '@/lib/promptGroups';
 
 interface PromptNavigationRailProps {
   groups: PromptGroup[];
@@ -18,14 +19,15 @@ interface PromptNavigationRailProps {
 
 export function PromptNavigationRail({ groups, labels, activePrompt, surface, surfaces,
   showingOverview, hasOverview, onOverview, onPrompt, onSurface }: PromptNavigationRailProps) {
+  const { t } = useTranslation('game');
   return (
     <ScrollArea className="hidden md:flex min-h-0 w-[210px] shrink-0 border-r pr-3"
       viewportProps={{ className: 'overscroll-contain', 'data-prompt-rail-viewport': '' }}>
-      <nav aria-label="Prompts" className="flex flex-col pb-3">
+      <nav aria-label={t(($) => $.game.promptNavigationRail.prompts)} className="flex flex-col pb-3">
         {hasOverview && (
           <CompactSelectionRow selected={showingOverview} showCheck={false} aria-pressed={undefined}
             aria-current={showingOverview ? 'true' : undefined} onClick={onOverview}>
-            {OVERVIEW_LABEL}
+            {overviewLabel()}
           </CompactSelectionRow>
         )}
         {groups.map(group => (

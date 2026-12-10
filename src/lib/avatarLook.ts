@@ -5,7 +5,8 @@ import type { BodyTraitOn, ColorChannel, ColorPin, MorphPin, Stat, Trait } from 
 import { bindingBy, normalizeStat, resolveMorphAlias } from "./bodyMorphs";
 import type { ColorStep } from "./oklab";
 
-export const COLOR_CHANNELS: readonly ColorChannel[] = ["skin", "eye", "hair"];
+// eslint-disable-next-line no-restricted-syntax -- color channel ids
+export const COLOR_CHANNELS:readonly ColorChannel[] = ["skin", "eye", "hair"];
 
 /** One active trait that may hold the Avatar's sliders and colors. */
 export interface LookTrait extends BodyTraitOn {
@@ -18,7 +19,7 @@ type LookTraitFields = Pick<Trait, "id" | "morphPins" | "colorPins">;
 
 /** The active traits of one Avatar and the order they switched on in. */
 export interface LookTraits {
-  /** The switch-on order play keeps (`BodyRuntime.traitsOn`), oldest first. */
+  /** The switch-on order play keeps (the trait entries of `BodyRuntime.sourcesOn`), oldest first. */
   on: readonly BodyTraitOn[];
   /** The active traits, in tree order. One missing from `on` counts as switched on after every listed one. */
   active: readonly LookTrait[];
@@ -52,7 +53,7 @@ export function avatarLookTraits(scope: LookTraitScope, on: readonly BodyTraitOn
 /** The stats and traits that drive one Avatar. */
 export interface LookStats {
   /** The live stat copies. */
-  stats: readonly Pick<Stat, "id" | "type" | "min" | "max" | "value" | "enabled" | "morphBindings" | "colorBindings">[];
+  stats: readonly Pick<Stat, "id" | "type" | "min" | "max" | "value" | "morphBindings" | "colorBindings">[];
   /** The authored twins, whose max anchors each stat's scale, in tree order, which orders color blends. A stat
    *  with no twin uses its own max and blends after those with one. */
   authored: readonly Pick<Stat, "id" | "max">[];
@@ -154,7 +155,7 @@ export function resolveAvatarLook(input: AvatarLookInput): AvatarLook {
 
   const refMax = new Map(authored.map((s) => [s.id, s.max]));
   const isOn = (stat: LookStats["stats"][number]) =>
-    typeof stat.value === "number" && (enabled?.[stat.id] ?? stat.enabled !== false);
+    typeof stat.value === "number" && enabled?.[stat.id] !== false;
   for (const stat of stats) {
     if (!stat.morphBindings?.length || !isOn(stat)) continue;
     const t = statShare(stat, refMax.get(stat.id) ?? stat.max);

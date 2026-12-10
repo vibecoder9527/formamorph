@@ -44,7 +44,7 @@ describe('the confirmations', () => {
   const entity: Entity = {
     id: 'cp', name: 'Newcomer', customPersona: true,
     traitLinks: [link('l1'), link('l2')],
-    traits: [{ id: 't1', name: 'Scar', statChanges: [] }],
+    traits: [{ id: 't1', name: 'Scar', modifiers: [] }],
     traitGroups: [{ id: 'g1', name: 'Past', parentId: null }],
     placeholders: [ph('garb', 'bp-garb'), ph('home')],
   };
@@ -54,8 +54,8 @@ describe('the confirmations', () => {
   });
 
   it('names what the unmark keeps and what the delete removes', () => {
-    expect(unmarkLine(customPersonaCounts(entity))).toBe('It becomes a regular entity and keeps its 2 links, 1 trait and 1 copy.');
-    expect(deleteLine(customPersonaCounts(entity))).toBe('This also deletes its 2 links, 1 trait and 2 placeholders.');
+    expect(unmarkLine(customPersonaCounts(entity))).toBe('It becomes a regular entity and keeps its 2 links, 1 trait, and 1 copy.');
+    expect(deleteLine(customPersonaCounts(entity))).toBe('This also deletes its 2 links, 1 trait, and 2 placeholders.');
   });
 
   it('names only the counts that are there', () => {

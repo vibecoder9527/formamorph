@@ -4,7 +4,7 @@
  * or replaying turns. Loaded via dynamic `import()` so each fixture is a separate chunk fetched only when
  * `loadDevFixture` runs (DEV-gated), never in the production bundle. See `devRouter.ts` / [[formamorph-dev-router]].
  */
-import type { Body, Currency, WorldOption, Entity, EntityStatValues, GameLocation, Item, Placement, ScheduleRow, Slot, Traversable, Trait, World, SaveObject, MediaEntry, GalleryLink } from '@/types';
+import type { Body, Currency, Effect, EffectGroup, WorldOption, Entity, EntityStatValues, GameLocation, Item, Placement, ScheduleRow, Slot, Traversable, Trait, World, SaveObject, MediaEntry, GalleryLink, PlayerStat } from '@/types';
 import { withMembership } from './entityPlaces';
 import { DEFAULT_AVATAR_URL } from './defaultAvatar';
 import { DEFAULT_WORLDS, seedWorldData, type DefaultWorldSeed } from './defaultWorlds';
@@ -12,6 +12,7 @@ import { firstRoutine } from '@/lib/entityKind';
 import { narrationHash } from '@/lib/coref/mentionReadings';
 import { spokenQuotes } from '@/lib/quoteSegments';
 import { mediaEntry } from '@/lib/mediaList';
+import { WRITTEN_OPENING_TEXT } from '@/lib/devFixtures/openingText';
 
 /** `bundled-<world id>` boots a new game in that bundled world. */
 const BUNDLED_PREFIX = 'bundled-';
@@ -20,7 +21,7 @@ const BUNDLED_PREFIX = 'bundled-';
 export const DEV_FIXTURES = [
   'whiteRoom', 'thousandTurns', 'writtenOpening', 'pickedOpening', 'entityStats', 'entityMorphs', 'entityAvatars', 'avatarIcon',
   'entityPresence', 'entityFollowers', 'mapStrangers', 'mapBackground', 'items', 'options', 'lockedPlaces', 'speakerQuotes', 'scriptImages',
-  'enterOptions', 'diaries', 'layeredImages', 'layeredPerf', 'weatherCondition', ...DEFAULT_WORLDS.map((w) => `${BUNDLED_PREFIX}${w.id}`),
+  'enterOptions', 'diaries', 'entityEffects', 'layeredImages', 'layeredPerf', 'weatherCondition', ...DEFAULT_WORLDS.map((w) => `${BUNDLED_PREFIX}${w.id}`),
 ];
 
 // Real-sized images for the long save, fetched from the dev server.
@@ -46,8 +47,8 @@ const DEV_OPTIONS: WorldOption[] = [
     id: 'dev-opt-difficulty', name: 'Difficulty', type: 'choice', shownToPlayer: true, midGame: true, default: 'dev-diff-easy',
     playerDescription: 'How hard the room is on you',
     values: [
-      { id: 'dev-diff-easy', name: 'Easy', statChanges: [{ statId: 'stat-coin', type: 'starting', value: 50 }, { statId: 'stat-warmth', type: 'regen', value: 2 }] },
-      { id: 'dev-diff-hard', name: 'Hard', statChanges: [{ statId: 'stat-warmth', type: 'regen', value: -1 }, { statId: 'stat-coin', type: 'max', value: -20 }] },
+      { id: 'dev-diff-easy', name: 'Easy', modifiers: [{ id: 'dev-diff-easy-0', kind: 'stat', statId: 'stat-coin', facet: 'value', amount: 50 }, { id: 'dev-diff-easy-1', kind: 'stat', statId: 'stat-warmth', facet: 'regen', amount: 2 }] },
+      { id: 'dev-diff-hard', name: 'Hard', modifiers: [{ id: 'dev-diff-hard-0', kind: 'stat', statId: 'stat-warmth', facet: 'regen', amount: -1 }, { id: 'dev-diff-hard-1', kind: 'stat', statId: 'stat-coin', facet: 'max', amount: -20 }] },
     ],
   },
   { id: 'dev-opt-gore', name: 'Graphic Violence', type: 'boolean', shownToPlayer: true, midGame: true, default: false },
@@ -62,9 +63,9 @@ const EMBERWATCH_OPTIONS: WorldOption[] = [
     id: 'dev-ember-difficulty', name: 'Difficulty', type: 'choice', shownToPlayer: true, midGame: true, default: 'dev-ember-steady',
     playerDescription: 'How hard the frontier is on you',
     values: [
-      { id: 'dev-ember-gentle', name: 'Gentle', statChanges: [{ statId: 'health', type: 'max', value: 20 }] },
+      { id: 'dev-ember-gentle', name: 'Gentle', modifiers: [{ id: 'dev-ember-gentle-0', kind: 'stat', statId: 'health', facet: 'max', amount: 20 }] },
       { id: 'dev-ember-steady', name: 'Steady' },
-      { id: 'dev-ember-grim', name: 'Grim', statChanges: [{ statId: 'health', type: 'max', value: -20 }, { statId: 'renown', type: 'starting', value: -5 }] },
+      { id: 'dev-ember-grim', name: 'Grim', modifiers: [{ id: 'dev-ember-grim-0', kind: 'stat', statId: 'health', facet: 'max', amount: -20 }, { id: 'dev-ember-grim-1', kind: 'stat', statId: 'renown', facet: 'value', amount: -5 }] },
     ],
   },
   { id: 'dev-ember-gore', name: 'Graphic Violence', type: 'boolean', shownToPlayer: true, midGame: true, default: false },
@@ -85,13 +86,13 @@ const ENTITY_STATS_CAST = [
     stats: [
       devStat('Trust', 40, { descriptors: [{ id: 'd1', description: 'Wary', threshold: 0 }, { id: 'd2', description: 'Friendly', threshold: 60 }] }),
       devStat('Secret', 9, { hidden: true }),
-      devStat('Dormant', 3, { enabled: false }),
+      devStat('Dormant', 3, { enabledWhen: [{ all: [{ kind: 'opening', openings: [] }] }] }),
     ],
-    traits: [{ id: 'dev-trait-oath', name: 'Oathbound', statChanges: [], playerToggle: true }],
+    traits: [{ id: 'dev-trait-oath', name: 'Oathbound', modifiers: [], playerToggle: true }],
   },
   {
     id: 'dev-wick', name: 'Wick', image: portrait('#3e5c7a'), strangerName: 'a thin runner', stats: [devStat('Nerve', 70), devStat('Stamina', 55)],
-    traits: [{ id: 'dev-trait-swift', name: 'Swift', statChanges: [], playerToggle: true }],
+    traits: [{ id: 'dev-trait-swift', name: 'Swift', modifiers: [], playerToggle: true }],
   },
   { id: 'dev-odette', name: 'Odette', stats: [devStat('Stock', 12)] },
   // Stands here with no art and takes no part: an Also Here row.
@@ -137,7 +138,7 @@ const devBodies = (): Body[] => [
   },
 ];
 const devItem = (id: string, name: string, slotId: string, extra: Partial<Item> = {}): Item => ({
-  id, name, stackable: false, slotRule: { mode: 'either', slotIds: [slotId] }, statEffects: [], traitEffects: [], equipRequires: [], ...extra,
+  id, name, stackable: false, slotRule: { mode: 'either', slotIds: [slotId] }, modifiers: [], equipRequires: [], ...extra,
 });
 const DEV_NAME_CURRENCY = 'dev-currency-silver';
 const DEV_STAT_CURRENCY = 'dev-currency-credits';
@@ -151,32 +152,31 @@ const devCurrencies = (statId: string | undefined): Currency[] => [
     backing: { kind: 'items', items: [{ itemId: 'dev-item-copper', worth: 1 }, { itemId: 'dev-item-silver-bit', worth: 10 }, { itemId: 'dev-item-gold', worth: 100 }] },
   },
 ];
-const devBackingItem = (id: string, name: string): Item => ({ id, name, playerDescription: `A ${name.toLowerCase()} coin.`, statEffects: [], traitEffects: [], equipRequires: [] });
+const devBackingItem = (id: string, name: string): Item => ({ id, name, playerDescription: `A ${name.toLowerCase()} coin.`, modifiers: [], equipRequires: [] });
 const devItems = (valueStatId: string | undefined): Item[] => [
   {
     id: 'dev-item-tonic', name: 'Healing Tonic', playerDescription: 'A small corked bottle of red tonic.', uses: 1,
-    value: 5, currencyId: DEV_NAME_CURRENCY, traitEffects: [], equipRequires: [],
-    statEffects: [{ id: 'dev-effect-tonic', statId: 'dev-vigor', facet: 'value', timing: 'used', duration: { kind: 'time', hours: 2 }, amount: 2, op: 'add' }],
+    value: 5, currencyId: DEV_NAME_CURRENCY, modifiers: [{ id: 'dev-apply-tonic', when: 'used', kind: 'effect', effectId: 'dev-effect-tonic' }], equipRequires: [],
   },
   {
     id: 'dev-item-wand', name: 'Ash Wand', playerDescription: 'A wand of pale ash wood.', uses: 3, whenEmpty: { kind: 'stays' }, stackable: false, bound: true,
-    slotRule: { mode: 'either', slotIds: ['dev-slot-hand', 'dev-slot-off-hand'] }, statEffects: [], traitEffects: [], equipRequires: [],
+    slotRule: { mode: 'either', slotIds: ['dev-slot-hand', 'dev-slot-off-hand'] }, modifiers: [], equipRequires: [],
   },
   {
     id: 'dev-item-sword', name: 'Greatsword of the Ashen Vigil', playerDescription: 'A long two-handed blade.', images: [{ data: portrait('#6b7a8f') }], slotRule: { mode: 'all', slotIds: ['dev-slot-hand', 'dev-slot-off-hand'] },
     ...(valueStatId ? { value: 40, currencyId: DEV_STAT_CURRENCY } : {}),
-    statEffects: [], traitEffects: [], equipRequires: [],
+    modifiers: [], equipRequires: [],
   },
   devBackingItem('dev-item-copper', 'Copper'),
   devBackingItem('dev-item-silver-bit', 'Silver Bit'),
   devBackingItem('dev-item-gold', 'Gold'),
   {
     id: 'dev-item-pouch', name: 'Coin Pouch', playerDescription: 'A pouch that clinks.', value: 105, currencyId: DEV_ITEM_CURRENCY,
-    statEffects: [], traitEffects: [], equipRequires: [],
+    modifiers: [], equipRequires: [],
   },
   {
     id: 'dev-item-ring', name: 'Silver Ring', playerDescription: 'A plain silver band.', stackable: false, slotRule: { mode: 'either', slotIds: ['dev-slot-ring'] },
-    statEffects: [], traitEffects: [], equipRequires: [],
+    modifiers: [], equipRequires: [],
   },
   devItem('dev-item-helmet', 'Iron Helmet', 'dev-slot-head'),
   devItem('dev-item-amulet', 'Amulet of the Tide', 'dev-slot-neck'),
@@ -195,6 +195,22 @@ const devItems = (valueStatId: string | undefined): Item[] => [
   // None with no image.
   devItem('dev-item-trinket', 'Strange Trinket', 'dev-slot-ring', { slotRule: undefined, icon: 'none' }),
 ];
+/** The `items` fixture's Effects: the Healing Tonic raises Vigor for two hours, the Sunfire Elixir raises it for three. */
+const DEV_EFFECTS: Effect[] = [{
+  id: 'dev-effect-tonic', name: 'Healing Tonic', description: '', duration: { kind: 'time', hours: 2 }, groupId: 'dev-effect-group-remedies', order: 1,
+  modifiers: [{ id: 'dev-effect-tonic-value', kind: 'stat', statId: 'dev-vigor', facet: 'value', amount: 2 }],
+}, {
+  id: 'dev-effect-sunfire', name: 'Sunfire', description: 'Warmth spreads through the limbs.', duration: { kind: 'time', hours: 3 }, groupId: 'dev-effect-group-elixirs',
+  modifiers: [{ id: 'dev-effect-sunfire-max', kind: 'stat', statId: 'dev-vigor', facet: 'max', amount: 3 }, { id: 'dev-effect-sunfire-value', kind: 'stat', statId: 'dev-vigor', facet: 'value', amount: 1 }],
+}];
+/** The `items` fixture's Effect groups, one nested in the other. */
+const DEV_EFFECT_GROUPS: EffectGroup[] = [
+  { id: 'dev-effect-group-remedies', name: 'Remedies', parentId: null, order: 0 },
+  { id: 'dev-effect-group-elixirs', name: 'Elixirs', parentId: 'dev-effect-group-remedies', order: 0 },
+];
+/** `items` with the Sunfire Elixir applying Sunfire. */
+const withSunfire = (items: Item[]): Item[] => items.map((item) => (item.id === 'dev-item-elixir'
+  ? { ...item, modifiers: [{ id: 'dev-apply-sunfire', when: 'used', kind: 'effect', effectId: 'dev-effect-sunfire' }] } : item));
 /** The `items` fixture's starting Item Instances, on the player. The equipped ones fill the doll. */
 const DEV_PLACEMENTS = ([
   ['dev-item-sword', 1, true], ['dev-item-ring', 1, true], ['dev-item-signet', 1, true], ['dev-item-helmet', 1, true], ['dev-item-amulet', 1, true],
@@ -269,8 +285,7 @@ const DEV_KEEP: GameLocation = { id: 'dev-keep', name: 'The Keep' };
 const mapArt = (land: string, label: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700"><rect width="1200" height="700" fill="#9cc7d9"/><path d="M80 120 Q400 20 760 140 T1120 220 L1080 600 Q600 680 140 560 Z" fill="${land}"/><path d="M160 300 C420 260 640 420 1000 320" stroke="#7a5a38" stroke-width="14" fill="none"/><text x="600" y="660" font-family="serif" font-size="40" text-anchor="middle" fill="#2b2b2b">${label}</text></svg>`)}`;
 
-/** Page one of the `writtenOpening` fixture. */
-export const WRITTEN_OPENING_TEXT = 'The white room hums. A door you did not see before stands open.';
+export { WRITTEN_OPENING_TEXT };
 /** The `pickedOpening` world's own opening, which the picked entity's opening replaces. */
 export const WORLD_OPENING_TEXT = 'I look around the white room.';
 /** The `pickedOpening` picked entity's opening. */
@@ -737,7 +752,7 @@ export async function loadDevFixture(name: string): Promise<DevFixture | null> {
       ]);
       const base = world.default as unknown as World;
       const saved = save.default as unknown as SaveObject;
-      const trait = (id: string, name: string, extra: Partial<Trait>): Trait => ({ id, name, statChanges: [], playerToggle: true, ...extra });
+      const trait = (id: string, name: string, extra: Partial<Trait>): Trait => ({ id, name, modifiers: [], playerToggle: true, ...extra });
       const traits = [
         trait('dev-elf', 'Elf', { morphPins: [{ name: 'Ear Shape', value: 1 }, { name: 'Belly', value: 0.3 }], colorPins: [{ channel: 'skin', color: '#d9c7a0' }] }),
         trait('dev-pale', 'Pale', { colorPins: [{ channel: 'hair', color: '#eeeeee' }] }),
@@ -799,15 +814,71 @@ export async function loadDevFixture(name: string): Promise<DevFixture | null> {
     }
     case 'items': {
       // The white room with three items and two slots: a stacked single-use tonic, a bound three-use wand in Hand, and
-      // a two-handed sword valued in the world's first stat.
+      // a two-handed sword valued in the world's first stat. The Sunfire Elixir applies the Sunfire Effect.
       const world = (await import('./devFixtures/whiteRoomWorld.json')).default as unknown as World;
       return {
         world: {
-          ...world, slots: DEV_SLOTS, bodies: devBodies(), items: devItems(world.stats[0]?.id), currencies: devCurrencies(world.stats[0]?.id), placements: DEV_PLACEMENTS,
+          ...world, slots: DEV_SLOTS, bodies: devBodies(), items: withSunfire(devItems(world.stats[0]?.id)), effects: DEV_EFFECTS, effectGroups: DEV_EFFECT_GROUPS,
+          currencies: devCurrencies(world.stats[0]?.id), placements: DEV_PLACEMENTS,
           // Starts in the White Room, so Give has its two entities.
           locations: world.locations.map((l) => (l.id === WHITE_ROOM_ID ? { ...l, isStarting: true } : l)),
           entities: [...world.entities, ...DEV_ITEM_CAST],
         },
+      };
+    }
+    case 'entityEffects': {
+      // A save mid-game where the Courier, In Scene and met, holds a timed Effect, a Permanent one and a Hidden one.
+      const [items, save] = await Promise.all([loadDevFixture('items'), import('./devFixtures/whiteRoomSave.json')]);
+      const saved = save.default as unknown as SaveObject;
+      // `devStat` lists only the fields play reads, hence the cast.
+      const courierStats = [devStat('Stamina', 8, { max: 10 })] as unknown as PlayerStat[];
+      const stamina = (id: string, amount: number) => ({ id: `${id}-row`, kind: 'stat' as const, statId: 'dev-stamina', facet: 'value' as const, amount });
+      const effects: Effect[] = [
+        ...DEV_EFFECTS,
+        { id: 'dev-effect-winded', name: 'Winded', description: 'Short of breath from the stairs.', duration: { kind: 'time', hours: 2 }, modifiers: [stamina('dev-effect-winded', -2)] },
+        { id: 'dev-effect-oath', name: "Courier's Oath", description: '', duration: { kind: 'permanent' }, modifiers: [] },
+        { id: 'dev-effect-tracked', name: 'Tracked', description: '', duration: { kind: 'time', hours: 4 }, modifiers: [], hidden: true },
+        {
+          id: 'dev-effect-steeled', name: 'Steeled', description: 'Nerves of iron, for now.', duration: { kind: 'time', hours: 3 },
+          modifiers: [{ id: 'dev-steeled-value', kind: 'stat', statId: 'stat-resolve', facet: 'value', amount: 3 }, { id: 'dev-steeled-regen', kind: 'stat', statId: 'stat-warmth', facet: 'regen', amount: 1 }],
+        },
+        {
+          id: 'dev-effect-marked', name: 'Marked', description: '', duration: { kind: 'permanent' }, hidden: true,
+          modifiers: [{ id: 'dev-marked-value', kind: 'stat', statId: 'stat-resolve', facet: 'value', amount: -1 }],
+        },
+      ];
+      // The last turn names the Courier, which puts it In Scene.
+      const history = saved.currentState.fullMessageHistory ?? [];
+      const fullMessageHistory = history.map((message, i) => (i === history.length - 1
+        ? { ...message, content: JSON.stringify({ ...(JSON.parse(message.content) as object), entities: ['Courier'] }) }
+        : message));
+      const copy = (effectId: string, hours: number | null, values: Record<string, number> = {}) => {
+        const now = saved.currentState.gameTime ?? 0;
+        return { copyId: `${effectId}-copy`, origin: { kind: 'effect' as const, effectId }, startedAt: now, ...(hours !== null && { endsAt: now + hours }), values };
+      };
+      return {
+        world: {
+          ...items!.world, effects,
+          entities: (items!.world.entities ?? []).map((e) => (e.id === 'dev-courier' ? { ...e, stats: courierStats } : e)),
+        },
+        save: {
+          ...saved,
+          currentState: {
+            ...saved.currentState,
+            fullMessageHistory,
+            locationId: WHITE_ROOM_ID,
+            visibleEntities: [{ name: 'Courier', revealed: true }],
+            entityPositions: { 'dev-courier': WHITE_ROOM_ID },
+            metEntities: ['dev-courier'],
+            entityStats: { 'dev-courier': courierStats },
+            // The player's copies sit under the global stats' holder key, the empty string.
+            modifiers: {
+              'dev-courier': [copy('dev-effect-oath', null), copy('dev-effect-winded', 2, { 'dev-stamina': -2 }), copy('dev-effect-tracked', 4)],
+              '': [copy('dev-effect-steeled', 3, { 'stat-resolve': 3 }), copy('dev-effect-marked', null, { 'stat-resolve': -1 })],
+            },
+          },
+        },
+        saveName: 'DEV: Entity Effects',
       };
     }
     case 'entityFollowers': {

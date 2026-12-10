@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { toast } from 'react-toastify';
+import { useTranslation } from 'react-i18next';
+import { i18n } from '@/i18n/instance';
 import { toastError } from '@/lib/linkToast';
 import { HelpTopicModal } from '@/components/HelpButton';
 import ConnectReferencesModal from '@/components/modals/ConnectReferencesModal';
@@ -8,7 +10,7 @@ import EntityEditorModal from '@/components/modals/EntityEditorModal';
 import ImportContentModal from '@/components/modals/ImportContentModal';
 import LinkToLibraryModal from '@/components/modals/LinkToLibraryModal';
 import type { LibraryPick } from '@/components/modals/AddFromLibraryModal';
-import { parseDictionaryImport } from '@/lib/dictionaryFile';
+import { parseDictionaryImport, readDictionaryImportRaw } from '@/lib/dictionaryFile';
 import { readLibraryDetails } from '@/lib/contentAuthor';
 import { contentLinkStatusLine } from '@/lib/contentLink';
 import { isHelpSeen } from '@/lib/helpSeenStore';
@@ -16,6 +18,8 @@ import { carryMap, placedIn, withCarriedRoutine } from '@/lib/entityPresence';
 import { namedPlacesOf, withMembership } from '@/lib/entityPlaces';
 import { adoptCardVrm, importCharacterFile, type CardVrmFields } from '@/lib/entityFile';
 import { parseJsonText } from '@/lib/jsonFileWorkerUtils';
+import { importReportToast } from '@/lib/importFiles';
+import { isEmptyImportReport, type ImportReport } from '@/lib/importReport';
 import type { LiveWorld } from '@/lib/componentUpdateRun';
 import { useComponentUpdates } from '@/lib/useComponentUpdates';
 import {
@@ -153,6 +157,7 @@ interface ConnectFlow {
  * A link made here is committed by the next world save, which is what `pending` reports until then.
  */
 export function useLibraryLinking(options: LibraryLinkingOptions) {
+  const { t } = useTranslation('game');
   // The list state and its setters are read through the ref below, so the synchronization pass can run
   // from an effect without re-running on every edit.
   const { placeholders, locations, updateEntity, updateDictionary, exportEntity, exportDictionary, exportBlocks } = options;
@@ -170,6 +175,8 @@ export function useLibraryLinking(options: LibraryLinkingOptions) {
     libraryDetails?: Awaited<ReturnType<typeof importCharacterFile>>['libraryDetails'];
     /** A card's Avatar, held until the review is confirmed. */
     vrm?: CardVrmFields;
+    fileName: string;
+    report: ImportReport;
   } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [connect, setConnect] = useState<ConnectFlow | null>(null);
@@ -266,7 +273,7 @@ export function useLibraryLinking(options: LibraryLinkingOptions) {
     let hashes: MediaHashes | null = null;
     if (changed.length) {
       hashes = await loadMediaHashes(changed, liveMedia.current).catch((error: unknown) => {
-        toastError(error, 'Could not read the updated images.');
+        toastError(error, i18n.t(($) => $.game.useLibraryLinking.couldNotReadUpdatedImages));
         return null;
       });
       if (!hashes || !mounted.current) return;
@@ -274,7 +281,7 @@ export function useLibraryLinking(options: LibraryLinkingOptions) {
     if (libraryPickIds(entities).length) {
       const store = liveStore.current;
       const embedded = await embedLibraryPicks(entities, store).catch((error: unknown) => {
-        toastError(error, 'Could not read your Avatar library.');
+        toastError(error, i18n.t(($) => $.game.useLibraryLinking.couldNotReadAvatarLibrary));
         return null;
       });
       if (!embedded || !mounted.current) return;
@@ -299,18 +306,19 @@ export function useLibraryLinking(options: LibraryLinkingOptions) {
     next.toAdd.forEach(current.addPlaceholder);
     if (next.updated) {
       toast.info(next.updated === 1
-        ? 'Formamorph updated one linked copy from your library.'
-        : `Formamorph updated ${next.updated} linked copies from your library.`);
+        ? i18n.t(($) => $.game.useLibraryLinking.updatedOneCopy)
+        : i18n.t(($) => $.game.useLibraryLinking.updatedCopies, { count: next.updated }));
     }
     // The world now differs from its saved copy, so the author is told what changed it. Once per copy:
     // Exit Without Saving restores the link, and the pass lets go of it again on the way out.
     const fresh = next.unlinkedCopies.filter((copy) => !announcedUnlinks.current.has(copy.id));
     fresh.forEach((copy) => announcedUnlinks.current.add(copy.id));
     if (fresh.length) {
-      const name = describePlaceholders(fresh[0].name, current.placeholders) || 'Untitled';
-      toast.info(fresh.length === 1
-        ? `“${name}” is now an independent copy. Its library item is gone.`
-        : `${fresh.length} copies are now independent. Their library items are gone.`);
+      const name = describePlaceholders(fresh[0].name, current.placeholders);
+      const one = name
+        ? i18n.t(($) => $.game.useLibraryLinking.nowIndependent, { name })
+        : i18n.t(($) => $.game.useLibraryLinking.nowIndependentUnnamed);
+      toast.info(fresh.length === 1 ? one : i18n.t(($) => $.game.useLibraryLinking.copiesIndependent, { count: fresh.length }));
     }
   }, [mounted, setMediaList, setVrmStore]);
 
@@ -355,9 +363,9 @@ export function useLibraryLinking(options: LibraryLinkingOptions) {
         supporterCopy ? { ...supporterCopy, sourceWorldId: worldId } : undefined, liveMedia.current,
       );
       applyLink(item, source, false);
-      toast.success(`“${source.name}” saved to your library.`);
+      toast.success(i18n.t(($) => $.game.useLibraryLinking.savedToLibrary, { name: source.name }));
     } catch (error) {
-      toastError(error, 'Could not save to your library.');
+      toastError(error, i18n.t(($) => $.game.useLibraryLinking.couldNotSave));
     }
   }, [applyLink, locations, placeholders]);
 
@@ -443,7 +451,7 @@ export function useLibraryLinking(options: LibraryLinkingOptions) {
         if (!mounted.current) return;
         pending = pending.map((entry) => ({ ...entry, vrms: { vrms, hashes } }));
       } catch (error) {
-        toastError(error, 'Could not read your Avatar library.');
+        toastError(error, i18n.t(($) => $.game.useLibraryLinking.couldNotReadAvatarLibrary));
         return;
       }
     }
@@ -453,7 +461,7 @@ export function useLibraryLinking(options: LibraryLinkingOptions) {
         if (!mounted.current) return;
         pending = pending.map((entry) => ({ ...entry, mediaHashes }));
       } catch (error) {
-        toastError(error, 'Could not read the images to add.');
+        toastError(error, i18n.t(($) => $.game.useLibraryLinking.couldNotReadImagesToAdd));
         return;
       }
     }
@@ -481,13 +489,13 @@ export function useLibraryLinking(options: LibraryLinkingOptions) {
     const libraryId = copy.link?.libraryId;
     const source = libraryId ? await libraryItemData(kindOf(copy), libraryId) : null;
     if (!source) {
-      toast.error('The library item this copy follows was deleted. There is nothing to connect.');
+      toast.error(i18n.t(($) => $.game.useLibraryLinking.libraryItemDeleted));
       return;
     }
     const world = { placeholders: current.worldPlaceholders, locations: current.locations };
     const rows = unresolvedReferences(source, world, copy.link?.connections);
     if (!rows.length) {
-      toast.info('Every reference this copy needs is already connected.');
+      toast.info(i18n.t(($) => $.game.useLibraryLinking.allConnected));
       return;
     }
     setChoices(suggestedChoices(rows));
@@ -571,38 +579,39 @@ export function useLibraryLinking(options: LibraryLinkingOptions) {
    */
   const controlFor = useCallback((item: LinkableContent, advanced: boolean): SelectedContentControl => {
     const kind = kindOf(item);
-    const noun = kind === 'dictionary' ? 'Dictionary' : 'Entity';
     const exportItem = () => (kind === 'dictionary'
       ? exportDictionary(item as Dictionary)
       : exportEntity(item as Entity));
     const linked = !!(item.link?.libraryId || item.link?.sourceId);
     return {
-      faceLabel: linked ? 'Open in Library' : 'Save to Library',
+      faceLabel: linked ? i18n.t(($) => $.game.useLibraryLinking.openInLibrary) : i18n.t(($) => $.game.useLibraryLinking.saveToLibrary),
       // A linked copy's face says what it does; its tip says what the copy is and what it follows.
       faceTip: linked
-        ? contentLinkStatusLine(item.link, pendingIds) ?? `Open the library ${noun.toLowerCase()} this copy follows`
-        : `Save this copy to your library. This world's copy then follows the library item.`,
+        ? contentLinkStatusLine(item.link, pendingIds) ?? (kind === 'dictionary'
+          ? i18n.t(($) => $.game.useLibraryLinking.openFollowed.dictionary)
+          : i18n.t(($) => $.game.useLibraryLinking.openFollowed.entity))
+        : i18n.t(($) => $.game.useLibraryLinking.saveTip),
       onFace: () => {
         if (!linked) { void saveToLibrary(item); return; }
         const id = item.link?.libraryId;
         if (id) setLibraryEditor({ kind, id });
-        else toast.error('This copy follows a published source. It has no library item to open.');
+        else toast.error(i18n.t(($) => $.game.useLibraryLinking.publishedSource));
       },
       menu: [
-        ...(advanced ? [{ label: `Export ${noun}…`, onClick: exportItem, disabledTip: exportBlocks?.[kind] }] : []),
+        ...(advanced ? [{ label: kind === 'dictionary' ? i18n.t(($) => $.game.useLibraryLinking.export.dictionary) : i18n.t(($) => $.game.useLibraryLinking.export.entity), onClick: exportItem, disabledTip: exportBlocks?.[kind] }] : []),
         ...(linked
           ? [
-            { label: 'About Linked Content…', onClick: () => setHelpOpen(true) },
+            { label: i18n.t(($) => $.game.useLibraryLinking.aboutLinkedContent), onClick: () => setHelpOpen(true) },
             ...(item.link?.libraryId
               ? [{
-                label: 'Check for Updates',
+                label: i18n.t(($) => $.game.useLibraryLinking.checkForUpdates),
                 onClick: () => { void checkForUpdates(kind, item.link!.libraryId!); },
               }]
               : []),
-            { label: 'Save Connections…', onClick: () => { void repairConnections(item); } },
-            { label: 'Unlink', onClick: () => unlinkItem(item) },
+            { label: i18n.t(($) => $.game.useLibraryLinking.saveConnectionsMenu), onClick: () => { void repairConnections(item); } },
+            { label: i18n.t(($) => $.game.useLibraryLinking.unlink), onClick: () => unlinkItem(item) },
           ]
-          : [{ label: 'Link to Library Item…', onClick: () => setLinkPickerFor(item) }]),
+          : [{ label: i18n.t(($) => $.game.useLibraryLinking.linkToLibraryItem), onClick: () => setLinkPickerFor(item) }]),
       ],
     };
   }, [checkForUpdates, exportBlocks, exportDictionary, exportEntity, pendingIds, repairConnections, saveToLibrary, unlinkItem]);
@@ -620,15 +629,19 @@ export function useLibraryLinking(options: LibraryLinkingOptions) {
     const kind = importKindRef.current;
     try {
       if (kind === 'dictionary') {
-        const raw = await parseJsonText(await file.text());
-        const item = parseDictionaryImport(raw, file.name.replace(/\.[^.]+$/, ''));
-        setImportReview({ kind, item, libraryDetails: readLibraryDetails(raw) });
+        const raw = await readDictionaryImportRaw(file, parseJsonText);
+        const { book: item, report } = parseDictionaryImport(raw, file.name.replace(/\.[^.]+$/, ''));
+        setImportReview({ kind, item, libraryDetails: readLibraryDetails(raw), fileName: file.name, report });
       } else {
-        const { entity: item, libraryDetails, vrm } = await importCharacterFile(file, { deferVrm: true });
-        setImportReview({ kind, item, libraryDetails, vrm });
+        // The card's book is not imported here, so the report names it in place of the book's own losses.
+        const { entity: item, book, libraryDetails, vrm, report } = await importCharacterFile(file, { deferVrm: true });
+        setImportReview({
+          kind, item, libraryDetails, vrm, fileName: file.name,
+          report: book ? { ...report, skippedLorebook: book.name } : report,
+        });
       }
     } catch (error) {
-      toastError(error, 'Could not read this file.');
+      toastError(error, i18n.t(($) => $.game.useLibraryLinking.couldNotReadFile));
     }
   }, []);
 
@@ -637,13 +650,13 @@ export function useLibraryLinking(options: LibraryLinkingOptions) {
     const review = importReview;
     setImportReview(null);
     if (!review) return;
-    const { kind, libraryDetails, vrm } = review;
+    const { kind, libraryDetails, vrm, fileName, report } = review;
     let { item } = review;
     if (vrm) {
       try {
         item = await adoptCardVrm(item as Entity, vrm);
       } catch (error) {
-        toastError(error, 'Could not add the Avatar to your library.');
+        toastError(error, i18n.t(($) => $.game.useLibraryLinking.couldNotAddAvatar));
         return;
       }
       if (!mounted.current) return;
@@ -654,11 +667,12 @@ export function useLibraryLinking(options: LibraryLinkingOptions) {
         const source = await saveCopyToLibrary(item, placeholders, locations, libraryDetails, latest.current);
         entry = { kind, item: { ...item, link: linkToSource(source) }, source };
       } catch (error) {
-        toastError(error, 'Could not save to your library.');
+        toastError(error, i18n.t(($) => $.game.useLibraryLinking.couldNotSave));
         return;
       }
     }
     beginAdd([entry]);
+    if (!isEmptyImportReport(report)) importReportToast(1, [], kind, 0, [{ fileName, report }]);
   }, [beginAdd, importReview, locations, mounted, placeholders]);
 
   /** The world was saved or rolled back, so nothing is waiting on it any more. */
@@ -701,7 +715,7 @@ export function useLibraryLinking(options: LibraryLinkingOptions) {
       <ConnectReferencesModal
         rows={connect?.rows ?? null}
         choices={choices}
-        confirmLabel={connect?.repair ? 'Save Connections' : 'Connect & Add'}
+        confirmLabel={connect?.repair ? t(($) => $.game.useLibraryLinking.saveConnections) : t(($) => $.game.useLibraryLinking.connectAndAdd)}
         onChoose={(key, value) => setChoices((prev) => ({ ...prev, [key]: value }))}
         onBack={connect?.repair ? undefined : () => {
           const kind = connect?.pending[0]?.kind ?? 'entity';

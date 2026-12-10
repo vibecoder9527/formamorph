@@ -6,6 +6,7 @@
 import type { SurfaceTargets } from '@/lib/docs/docsChecks';
 import type { SurfaceId } from '@/lib/docs/surfaceMap';
 
+/* eslint-disable no-restricted-syntax -- surface and target ids */
 export const SURFACE_TARGETS = {
   gameViewer: ['action-box', 'pager'],
   export: ['story-format'],
@@ -13,6 +14,7 @@ export const SURFACE_TARGETS = {
   'settings.output': ['thinking-mode', 'choices', 'settings-mode'],
   'settings.data': ['settings-mode', 'start-authoring-tour', 'start-backup', 'start-restore'],
   'settingsEndpoints.text': ['text-preset', 'endpoint-url'],
+  'settingsEndpoints.engine': ['context-size'],
   mainMenu: ['app-version'],
   'mainMenu.worlds': ['import-world'],
   'mainMenu.entities': ['import-entity'],
@@ -28,6 +30,7 @@ export const SURFACE_TARGETS = {
   'worldEditor.items': ['list-toolbar'],
   'worldEditor.locations': ['list-toolbar'],
   'worldEditor.traits': ['list-toolbar'],
+  'worldEditor.effects': ['list-toolbar'],
   'worldEditor.options': ['list-toolbar'],
   'worldEditor.dictionary': ['list-toolbar'],
   'worldEditor.placeholders': ['list-toolbar'],
@@ -46,6 +49,7 @@ export const SURFACE_TARGETS = {
   'settingsEndpoints.image': ['enable-image-generation'],
   'settingsPromptSurfaces.options': ['prompt-endpoint'],
 } as const satisfies Partial<Record<SurfaceId, readonly string[]>>;
+/* eslint-enable no-restricted-syntax */
 
 /** Targets inside an open item's panel, which only an in-app action such as Insert lands on; never a route. */
 export const PANEL_TARGETS = {

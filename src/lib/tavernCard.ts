@@ -1,10 +1,13 @@
 // SillyTavern JSON/PNG cards; the Character Card V3 spec is credited in THIRD-PARTY-NOTICES.md.
 
+import { fixedEnglish } from '@/lib/fixedEnglish';
+import { i18n } from '@/i18n/instance';
 import { randomUUID } from "@/lib/uuid";
 import type { Entity, Dictionary, Opening, LibraryDetails } from '@/types';
-import { readPngTextChunks } from './sdMetadata';
-import { convertLorebook } from './lorebookImport';
-import { canonicalBuiltins } from './builtinPlaceholders';
+import { decodeBase64Utf8, readPngTextChunks } from './sdMetadata';
+import { importLorebook } from './lorebookImport';
+import { canonicalImportedText } from './builtinPlaceholders';
+import { emptyImportReport, type DroppedField, type ImportReport } from './importReport';
 
 /** The subset of card fields we read. V2/V3 nest these under `data`; V1 is flat. */
 interface TavernData {
@@ -18,19 +21,25 @@ interface TavernData {
   creator?: unknown;
   tags?: unknown;
   avatar?: unknown;
+  mes_example?: unknown;
+  nickname?: unknown;
+  group_only_greetings?: unknown;
+  extensions?: unknown;
+  system_prompt?: unknown;
+  post_history_instructions?: unknown;
+  creator_notes?: unknown;
+  creatorcomment?: unknown;
+  character_version?: unknown;
 }
 
 export interface TavernImport {
   entity: Entity;
   book: Dictionary | null;
   libraryDetails: LibraryDetails;
-}
-
-/** Decode a base64 string as UTF-8 (the card JSON is UTF-8, so `atob` alone would mangle non-ASCII). */
-function decodeBase64Utf8(b64: string): string {
-  const binary = atob(b64.trim());
-  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  return new TextDecoder('utf-8').decode(bytes);
+  /** What the card itself lost. */
+  report: ImportReport;
+  /** What the embedded book lost; it applies only where the book is stored. */
+  bookReport: ImportReport;
 }
 
 /** The card's field object (unwrapping the V2/V3 `data` envelope), or null if the PNG carries no card. */
@@ -52,26 +61,74 @@ function readCardData(bytes: Uint8Array): TavernData | null {
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
-/** Build an entity from card fields: name, description + personality + scenario folded into `aiDescription`,
- *  and the greetings as openings. Both macros stay in entity text as chips, so a rename reaches them. */
+const asRecord = (v: unknown): Record<string, unknown> =>
+  (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+const asList = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/** Example dialogue with each `<START>` marker line blank, and none leading. */
+const exampleDialogue = (v: unknown): string =>
+  str(v).replace(/\r\n/g, '\n').replace(/^[^\S\n]*<START>[^\S\n]*$/gim, '').trim();
+
+/** Build an entity from card fields. `{{char}}` and `{{user}}` stay in entity text as chips, so a rename reaches them. */
 function cardToEntity(data: TavernData): Entity {
-  const name = str(data.name) || 'Imported Character';
-  const parts: string[] = [];
-  if (str(data.description)) parts.push(str(data.description));
-  if (str(data.personality)) parts.push(`Personality: ${str(data.personality)}`);
-  if (str(data.scenario)) parts.push(`Scenario: ${str(data.scenario)}`);
-  const aiDescription = canonicalBuiltins(parts.join('\n\n'));
+  const name = str(data.name) || i18n.t(($) => $.game.tavernCard.importedCharacter);
+  const personality = str(data.personality);
+  const scenario = str(data.scenario);
+  const note = str(asRecord(asRecord(data.extensions).depth_prompt).prompt);
+  const dialogue = exampleDialogue(data.mes_example);
+  const aiDescription = canonicalImportedText([
+    str(data.description),
+    personality && fixedEnglish(`Personality: ${personality}`),
+    scenario && fixedEnglish(`Scenario: ${scenario}`),
+    note && fixedEnglish(`Character's Note: ${note}`),
+    dialogue && fixedEnglish(`Example dialogue:\n${dialogue}`),
+  ].filter(Boolean).join('\n\n'));
+  const nickname = str(data.nickname);
+  const aliases = nickname && nickname.toLowerCase() !== name.toLowerCase() ? [nickname] : [];
   const openings = cardOpenings(data);
-  return { id: randomUUID(), name, ...(aiDescription ? { aiDescription } : {}), ...(openings.length ? { openings } : {}) };
+  return {
+    id: randomUUID(), name,
+    ...(aliases.length ? { aliases } : {}),
+    ...(aiDescription ? { aiDescription } : {}),
+    ...(openings.length ? { openings } : {}),
+  };
 }
 
-/** The first message, then each alternate greeting, as Narration rows at the default weight. */
+/** The first message, each alternate greeting, then each group greeting, as Narration rows at the default weight. */
 function cardOpenings(data: TavernData): Opening[] {
-  const alternates: unknown[] = Array.isArray(data.alternate_greetings) ? data.alternate_greetings : [];
-  return [data.first_mes, ...alternates]
+  return [data.first_mes, ...asList(data.alternate_greetings), ...asList(data.group_only_greetings)]
     .map(str)
     .filter(Boolean)
-    .map((text) => ({ id: randomUUID(), text: canonicalBuiltins(text), kind: 'narration' }));
+    .map((text) => ({ id: randomUUID(), text: canonicalImportedText(text), kind: 'narration' }));
+}
+
+/** A dropped value as the player reads it; empty when nothing is lost. */
+function droppedText(v: unknown): string {
+  if (v === null || v === undefined) return '';
+  if (typeof v !== 'object') return String(v).trim();
+  return Object.keys(v).length ? JSON.stringify(v, null, 2) : '';
+}
+
+// SillyTavern's default, which its exports carry on every card.
+const DEFAULT_TALKATIVENESS = 0.5;
+
+/** The card fields Formamorph has no home for, in report order. */
+function droppedFields(data: TavernData): DroppedField[] {
+  const extensions = asRecord(data.extensions);
+  const talkativeness = droppedText(extensions.talkativeness);
+  const fields: [string, unknown][] = [
+    ['system_prompt', data.system_prompt],
+    ['post_history_instructions', data.post_history_instructions],
+    // V1 spells the creator notes `creatorcomment`.
+    // eslint-disable-next-line i18next/no-literal-string -- card field names
+    droppedText(data.creator_notes) ? ['creator_notes', data.creator_notes] : ['creatorcomment', data.creatorcomment],
+    ['character_version', data.character_version],
+    ['extensions.world', extensions.world],
+    ['extensions.regex_scripts', extensions.regex_scripts],
+    ['extensions.talkativeness', Number(talkativeness) === DEFAULT_TALKATIVENESS ? '' : talkativeness],
+  ];
+  return fields.map(([field, value]) => ({ field, text: droppedText(value) })).filter(({ text }) => text);
 }
 
 /**
@@ -87,12 +144,18 @@ export function readTavernCard(bytes: Uint8Array): TavernImport | null {
 function convertCard(data: TavernData): TavernImport {
   const entity = cardToEntity(data);
   // A book entry has no owning entity, so it names the character as plain text.
-  const book = data.character_book
-    ? convertLorebook({ character_book: data.character_book }, { fallbackName: entity.name, character: entity.name })
+  const lorebook = data.character_book
+    ? importLorebook({ character_book: data.character_book }, { fallbackName: entity.name, character: entity.name })
     : null;
   const author = str(data.creator);
   const tags = Array.isArray(data.tags) ? [...new Set(data.tags.map(str).filter(Boolean))] : [];
-  return { entity, book, libraryDetails: { ...(author ? { author } : {}), tags } };
+  return {
+    entity,
+    book: lorebook?.book ?? null,
+    libraryDetails: { ...(author ? { author } : {}), tags },
+    report: { ...emptyImportReport(), droppedFields: droppedFields(data) },
+    bookReport: lorebook?.report ?? emptyImportReport(),
+  };
 }
 
 /** Read a standalone V1/V2/V3 card, keeping an HTTP(S) avatar as a linked portrait. */
@@ -108,6 +171,7 @@ export function readTavernJson(text: string): TavernImport | null {
     if (!obj.data || typeof obj.data !== 'object' || Array.isArray(obj.data)) return null;
     data = obj.data as TavernData;
   } else {
+    // eslint-disable-next-line i18next/no-literal-string -- card field names
     if (!['description', 'personality', 'scenario', 'first_mes', 'mes_example']
       .some((key) => typeof obj[key] === 'string')) return null;
     data = obj;

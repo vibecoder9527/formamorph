@@ -4,11 +4,12 @@
  * whose owner's Body no longer holds it, unequips and its effects reverse (Q12, Q48); the passes repeat to a
  * fixed point under a cap (Q66). Pure.
  */
-import {
-  bodyInForce, bodyMisfits, nextTraitsOn, slotOwnerKey, traitBodyPicks, type BodyWorld, type SlotOwner, type TraitBodyPicks,
-} from '@/lib/bodies';
+import { fixedEnglish } from '@/lib/fixedEnglish';
+import { i18n } from '@/i18n/instance';
+import { bodyInForce, bodyMisfits, slotOwnerKey, type BodyPicks, type BodyWorld, type SlotOwner } from '@/lib/bodies';
+import { activeBodySources, bodyPicksOf, effectBodyPick, holderBodyKey, nextSourcesOn } from '@/lib/bodySources';
 import { itemRuleStates } from '@/lib/imageVisibility';
-import { instanceSighting, sameWhere, seenItemName, type SourceSighting } from '@/lib/items';
+import { instanceSighting, sameWhere, seenItemName, storedSighting, type SourceSighting } from '@/lib/items';
 import { inAuthoredOrder, isHidden, traitOrderIndex } from '@/lib/traitEffects';
 import { playedEntityIds } from '@/lib/scope';
 import {
@@ -17,12 +18,20 @@ import {
 } from '@/lib/traitRuntime';
 import type { RowState } from '@/lib/traitGates';
 import { ruleText } from '@/lib/traitGateLine';
+import { FIXED_FORMAT_LOCALE, formatList } from '@/i18n/formatLocale';
+import {
+  effectLog, effectTraitHolds, plainHours, settleModifiers, type EffectApplication, type EffectCodeWrite, type EffectTraitHold, type EffectWrite,
+  type EffectEvent, type RowApplication,
+} from '@/lib/modifierSettle';
 import type {
-  Body, BodyRuntime, BodyTraitOn, Item, ItemInstance, ItemEffectLedger, PersonaRef, Slot, TimedItemEffect, Trait,
+  BodyModifierRow, BodyPick, BodyRuntime, BodySourceOn, BodyTraitOn, Effect, ModifierLedger, EntityStatValues, Item, ItemInstance, ItemInstanceWhere, ItemEffectLedger, ItemTiming, PersonaRef, Slot,
+  StatModifierRow, Trait, TraitModifierRow,
 } from '@/types';
-import { itemEffectLog, settleItemEffects, type ItemUse } from './effects';
+import type { StoredSighting } from '@/lib/items';
+import { heldWants, statOwnerOf, type ItemUse } from './effects';
 import type { ItemScriptEvent } from './index';
 import { grantKey, wantedGrants } from './grants';
+import { grantingTrait, traitChain, withoutTraitHeld } from '@/lib/traitChain';
 
 /** How many passes a settle runs before it stops (Q66). */
 export const SETTLE_CAP = 10;
@@ -33,20 +42,26 @@ export interface InventorySettleState {
   previous?: readonly ItemInstance[];
   traits: TraitRuntimeState;
   ledger: ItemEffectLedger | undefined;
+  /** The Modifier copies held before the change. Absent ⇒ none. */
+  modifiers?: ModifierLedger;
   /** The uses this settle starts, from the validator's result. */
   itemUses?: readonly ItemUse[];
-  /** The story clock's `gameTime`, which timed effects end by and start from. Absent: none ends. */
+  /** The script Effect writes this settle lands, in call order, after the uses' Effects. */
+  effectWrites?: readonly EffectCodeWrite[];
+  /** The story clock's `gameTime`, which the Effects this settle applies start from. Absent ⇒ 0. */
   now?: number;
   /** The Body state before the change. Absent ⇒ none. */
   bodies?: BodyRuntime;
   /** Base Bodies a script wrote since `bodies`, by owner key. They replace the owner's base and settle with the rest. */
-  baseWrites?: TraitBodyPicks;
+  baseWrites?: BodyPicks;
   /** The Item Instances a Body took off earlier in a script chain, which this settle's Body line names too. */
   chainOff?: readonly ItemInstance[];
 }
 
 export interface InventorySettleWorld {
   items: readonly Item[];
+  /** The authored Effects an item use applies. Absent ⇒ none. */
+  effects?: readonly Effect[];
   /** The trait world. Its `itemInstances` are replaced by the settle's own. */
   traits: TraitWorld;
   /** Who `you` is. Absent ⇒ the trait world's persona. */
@@ -65,13 +80,16 @@ export interface InventorySettleWorld {
   quietUnequips?: boolean;
 }
 
-export type SettleBodies = Omit<BodyWorld, 'traitPicks' | 'basePicks'> & { slots?: readonly Slot[] };
+export type SettleBodies = Omit<BodyWorld, 'modifierPicks' | 'basePicks'> & { slots?: readonly Slot[] };
 
 export interface InventorySettleResult {
   instances: readonly ItemInstance[];
   traits: TraitRuntimeState;
   ledger: ItemEffectLedger;
+  modifiers: ModifierLedger;
   log: string[];
+  /** The Modifier settle's events in order, which the stat callouts read. */
+  changes: EffectEvent[];
   /** The traits a gate cascade turned off, and their names as the banner reads them. */
   cascade: Trait[];
   cascadeNames: string[];
@@ -86,10 +104,26 @@ export interface InventorySettleResult {
   offByBody: readonly ItemInstance[];
 }
 
+/** One item's rows of one When acting once on a holder. */
+interface Act {
+  holderId: string;
+  /** The owner key whose base Body an Instant Body row writes. Null = an owner with no Body. */
+  bodyOwner: string | null;
+  item: Item;
+  when: Extract<ItemTiming, 'used' | 'firstObtain'>;
+  sighting: StoredSighting;
+}
+
 interface Pass {
+  /** The base Bodies Instant Body rows wrote, by owner key. */
+  bodyWrites: Record<string, BodyPick>;
+  /** What the traits' rows held when the pass began, which the next pass compares against. */
+  chained: string;
   traits: TraitRuntimeState;
   ledger: ItemEffectLedger;
+  modifiers: ModifierLedger;
   log: string[];
+  changes: EffectEvent[];
   cascade: Trait[];
   cascadeNames: string[];
 }
@@ -105,57 +139,165 @@ function reader(world: InventorySettleWorld) {
   const traitWorld = (instances: readonly ItemInstance[]): TraitWorld => ({ ...world.traits, itemInstances: instances });
   // A grant that leaves takes its item along, so its switch-off names the item it last read.
   const lastSources = new Map<string, SourceSighting & { item: Item }>();
-  const grantsOf = (effectInstances: readonly ItemInstance[], tw: TraitWorld, ledger?: ItemEffectLedger, itemUses?: readonly ItemUse[], now?: number) =>
+  const chainWorld = (tw: TraitWorld) => ({ traits: tw, effects: world.effects, entities: world.entities });
+  const grantsOf = (
+    effectInstances: readonly ItemInstance[], tw: TraitWorld, ledger?: ItemEffectLedger, itemUses?: readonly ItemUse[], modifiers?: ModifierLedger,
+    instantTraits?: readonly EffectTraitHold[],
+  ) =>
     wantedGrants(
       effectInstances, { items, owners: tw.owners ?? [], persona, entities: world.entities }, ledger?.firstObtainTraits,
-      { entries: ledger?.timed, itemUses, now },
+      itemUses, effectTraitHolds(withoutTraitHeld(modifiers), { effects: world.effects, items: world.items }), instantTraits,
     );
+  /** What the traits in force hold through their rows, grants from `effectInstances` and `modifiers` as the roots. */
+  const chainOf = (traits: TraitRuntimeState, effectInstances: readonly ItemInstance[], tw: TraitWorld, ledger?: ItemEffectLedger, modifiers?: ModifierLedger) =>
+    traitChain(traits, grantsOf(effectInstances, tw, ledger, undefined, modifiers).held, chainWorld(tw));
+  /** The chain's holds as one comparable text. */
+  const chainText = (chain: ReturnType<typeof traitChain>) =>
+    JSON.stringify([[...chain.sources.keys()], chain.effects.map((want) => [want.holderId, want.source, want.rowId])]);
+  /** Whether another pass over `done` would hold other traits or Effect Copies through the traits' rows. */
+  const chainMoved = (done: Omit<InventorySettleState, 'instances'> & { chained: string }, instances: readonly ItemInstance[]) =>
+    chainText(chainOf(done.traits, instances, traitWorld(instances), done.ledger, done.modifiers)) !== done.chained;
   const remember = (instances: readonly ItemInstance[], ledger: ItemEffectLedger | undefined) => {
     for (const [key, source] of grantsOf(instances, traitWorld(instances), ledger).sources) lastSources.set(key, source);
   };
+  const ownerOf = (where: ItemInstanceWhere, entityStats: EntityStatValues) => statOwnerOf(where, { persona, entities: world.entities }, entityStats);
+  const played = persona ? playedEntityIds(persona, world.entities) : [];
+  /** The owner key a `where`'s Body goes by, the played entities' the played Persona's. */
+  const bodyOwnerOf = (where: ItemInstanceWhere): string | null =>
+    (where.kind === 'location' ? null : where.kind === 'you' || played.includes(where.id) ? '' : where.id);
+  /** The rows `itemUses` start, After Use rows on each use's stat owner, then `firsts`' First Obtain rows. */
+  const actsOf = (itemUses: readonly ItemUse[], firsts: readonly Act[], entityStats: EntityStatValues): Act[] => [
+    ...itemUses.flatMap((use) => {
+      const holderId = ownerOf(use.where, entityStats);
+      const item = items.get(use.itemId);
+      return holderId === null || !item ? [] : [{ holderId, bodyOwner: bodyOwnerOf(use.where), item, when: 'used' as const, sighting: storedSighting(use) }];
+    }),
+    ...firsts,
+  ];
+  /** The Effects `acts` apply, under the face its Item Instance showed (R15). The item's user applies it. */
+  const applicationsOf = (acts: readonly Act[]): EffectApplication[] => acts.flatMap(({ holderId, item, when, sighting }) => {
+    const source = { itemId: item.id, ...sighting };
+    return item.modifiers.flatMap((row) => (row.when !== when || row.kind !== 'effect' || !row.effectId ? [] : [{
+      holderId, effectId: row.effectId, source, from: holderId, ...(row.duration && { duration: row.duration }),
+      ...(row.power !== undefined && { power: row.power }),
+    }]));
+  });
+  /** The plain stat and trait rows `acts` start, Instant or timed, and their timed Body rows. */
+  const rowApplicationsOf = (acts: readonly Act[], timed: boolean): RowApplication[] => acts.flatMap(({ holderId, item, when, sighting }) => {
+    const rows = item.modifiers.filter((row): row is (StatModifierRow | TraitModifierRow | BodyModifierRow) & { when: ItemTiming } =>
+      row.when === when && (row.kind === 'stat' || row.kind === 'trait' || (row.kind === 'body' && !!row.pick && timed)) && (plainHours(row) !== null) === timed);
+    return rows.length ? [{ holderId, itemId: item.id, rows, sighting }] : [];
+  });
+  /** The base Bodies written for good, in order: `acts`' Instant Body rows, then Instant Effects' Body rows. */
+  const bodyWritesOf = (acts: readonly Act[], applied: readonly EffectApplication[]): Record<string, BodyPick> => {
+    const out: Record<string, BodyPick> = {};
+    for (const { bodyOwner, item, when } of acts) {
+      if (bodyOwner === null) continue;
+      for (const row of item.modifiers) if (row.when === when && row.kind === 'body' && row.pick && plainHours(row) === null) out[bodyOwner] = row.pick;
+    }
+    for (const application of applied) {
+      const effect = world.effects?.find((one) => one.id === application.effectId);
+      const pick = effectBodyPick(effect);
+      if (effect && pick && (application.duration ?? effect.duration).kind === 'instant') out[holderBodyKey(application.holderId, played)] = pick;
+    }
+    return out;
+  };
+  /** Each owner's first Item Instance of an item with First Obtain rows, which those rows start once (Q4). An owner with no
+   *  stats yet, such as `you` before a persona, keeps its First Obtain for later. */
+  const firstObtainsOf = (instances: readonly ItemInstance[], done: Readonly<Record<string, readonly string[]>>, entityStats: EntityStatValues) => {
+    const firstObtained: Record<string, string[]> = Object.fromEntries(Object.entries(done).map(([id, ids]) => [id, [...ids]]));
+    const firsts: Act[] = [];
+    for (const instance of instances) {
+      const item = itemOf(instance);
+      if (!item || !(instance.quantity > 0) || !item.modifiers.some((row) => row.when === 'firstObtain')) continue;
+      const holderId = ownerOf(instance.where, entityStats);
+      if (holderId === null || !entityStats[holderId] || firstObtained[holderId]?.includes(item.id)) continue;
+      firstObtained[holderId] = [...firstObtained[holderId] ?? [], item.id];
+      firsts.push({ holderId, bodyOwner: bodyOwnerOf(instance.where), item, when: 'firstObtain', sighting: storedSighting(instanceSighting(instance)) });
+    }
+    return { firstObtained, firsts };
+  };
   const itemOf = (instance: ItemInstance) => (instance.item.kind === 'item' ? items.get(instance.item.itemId) : undefined);
-  /** An instance as the log names it: "An item" when it is hidden (Q63), the unidentified face when unidentified (Q17). */
-  const instanceName = (instance: ItemInstance) => {
+  /** An instance as the log names it: "An item" when it is hidden (Q63), the unidentified face when unidentified (Q17).
+   *  `fixed` names a hidden one in fixed English, for the equip refusal a save and a script read. */
+  const instanceName = (instance: ItemInstance, fixed = false) => {
     const item = itemOf(instance);
     const name = item && seenItemName(item, instanceSighting(instance));
-    return name ? resolve(name) : 'An item';
+    if (name) return resolve(name);
+    return fixed ? fixedEnglish('An item') : i18n.t(($) => $.game.inventoryLog.anItem);
   };
 
+  /** The settle writes `codeWrites` make, each on the stat owner of its holder. */
+  const writesOf = (codeWrites: readonly EffectCodeWrite[], entityStats: EntityStatValues): EffectWrite[] => codeWrites.flatMap((write): EffectWrite[] => {
+    const holderId = statOwnerOf(write.holder, { persona, entities: world.entities }, entityStats);
+    if (holderId === null) return [];
+    if (write.kind === 'removeTag') return [{ kind: 'removeTag', holderId, tag: write.tag }];
+    if (write.kind === 'remove') return [{ kind: 'remove', holderId, effectId: write.effectId }];
+    const from = write.from && statOwnerOf(write.from, { persona, entities: world.entities }, entityStats);
+    return [{
+      kind: 'apply', holderId, effectId: write.effectId, ...(write.duration && { duration: write.duration }),
+      ...(write.power !== undefined && { power: write.power }), ...(from && { from }),
+    }];
+  });
+
   /** One pass: grants and stat effects from `effectInstances`, then the trait gates, which read `instances`. `itemUses` start
-   *  their After Use rows, so only one pass gets them. */
+   *  their After Use rows and `codeWrites` land, so only one pass gets them. */
   const pass = (
     state: Omit<InventorySettleState, 'instances'>, effectInstances: readonly ItemInstance[], instances: readonly ItemInstance[], itemUses?: readonly ItemUse[],
+    codeWrites?: readonly EffectCodeWrite[],
   ): Pass => {
     const tw = traitWorld(instances);
-    const grants = grantsOf(effectInstances, tw, state.ledger, itemUses, state.now);
-    const granted = setGrantedTraits(state.traits, grants.held, tw);
+    const now = state.now ?? 0;
+    const statsBefore = state.traits.entityStats ?? {};
+    const { firstObtained, firsts } = firstObtainsOf(effectInstances, state.ledger?.firstObtained ?? {}, statsBefore);
+    const acts = actsOf(itemUses ?? [], firsts, statsBefore);
+    const applications = applicationsOf(acts);
+    const writes = codeWrites && writesOf(codeWrites, statsBefore);
+    const wants = heldWants(effectInstances, { items: world.items, entities: world.entities, ...(persona && { persona }) }, statsBefore);
+    const modifierWorld = { effects: world.effects, items: world.items };
+    const before = chainOf(state.traits, effectInstances, tw, state.ledger, state.modifiers);
+    // The Effects and timed rows start first, so the grants and the bounds read the copies they start.
+    const applied = settleModifiers(
+      {
+        ledger: state.modifiers, entityStats: statsBefore, now, heldEffects: wants.heldEffects, traitEffects: before.effects, applications,
+        rowApplications: rowApplicationsOf(acts, true), ...(writes && { writes }),
+      },
+      modifierWorld, (id) => entityStatTraitsInForce(state.traits.ownedTraits, tw, id),
+    );
+    const traitsIn = applied.entityStats === statsBefore ? state.traits : { ...state.traits, entityStats: applied.entityStats };
+    const grants = grantsOf(effectInstances, tw, state.ledger, itemUses, applied.ledger, applied.instantTraits);
+    const chain = traitChain(traitsIn, grants.held, chainWorld(tw));
+    const granted = setGrantedTraits(traitsIn, chain.held, tw);
     const log: string[] = [];
     for (const { ownerId, trait, on } of granted.switched) {
       if (isHidden(trait)) continue;
-      const source = grants.sources.get(grantKey(ownerId, trait.id)) ?? lastSources.get(grantKey(ownerId, trait.id));
+      const key = grantKey(ownerId, trait.id);
+      const source = grants.sources.get(key) ?? (chain.sources.has(key) ? undefined : lastSources.get(key));
       const name = source && seenItemName(source.item, source);
-      const by = !source ? undefined : name ? resolve(name) : 'An item';
+      const byTrait = source ? undefined : chain.sources.get(key) ?? grantingTrait(ownerId, trait.id, chainWorld(tw));
+      const traitBy = byTrait && !isHidden(byTrait.trait) ? traitNameIn(tw, byTrait.trait.id, nameOf, byTrait.ownerId) ?? byTrait.trait.name : undefined;
+      const by = source ? (name ? resolve(name) : i18n.t(($) => $.game.inventoryLog.anItem)) : traitBy;
       log.push(...traitSwitchLog(traitNameIn(tw, trait.id, nameOf, ownerId) ?? trait.name, on ? 'on' : 'off', [], by));
     }
     for (const [key, source] of grants.sources) lastSources.set(key, source);
-    // The grants own the timed trait rows; the stat settle owns the timed stat rows.
-    const timedStats = Object.entries(state.ledger?.timed ?? {}).filter(([, entry]) => entry.row === 'stat');
-    const timed: Record<string, TimedItemEffect> = { ...Object.fromEntries(timedStats), ...grants.timedTraits };
-    const effects = settleItemEffects(
-      {
-        instances: effectInstances, entityStats: granted.state.entityStats ?? {}, ledger: { ...state.ledger, timed }, itemUses,
-        ...(state.now !== undefined && { now: state.now }),
-      },
-      { items: world.items, entities: world.entities, ...(persona && { persona }) },
-      (id) => entityStatTraitsInForce(granted.state.ownedTraits, tw, id),
+    // The held sources and Instant rows land once the grants hold, so a bound a granted trait moves is in force.
+    const held = settleModifiers(
+      { ledger: applied.ledger, entityStats: granted.state.entityStats ?? {}, now, held: wants.held, rowApplications: rowApplicationsOf(acts, false) },
+      modifierWorld, (id) => entityStatTraitsInForce(granted.state.ownedTraits, tw, id),
     );
-    const moved = effects.entityStats === (granted.state.entityStats ?? {}) ? granted.state : { ...granted.state, entityStats: effects.entityStats };
+    const moved = held.entityStats === (granted.state.entityStats ?? {}) ? granted.state : { ...granted.state, entityStats: held.entityStats };
     const settled = settleTraits(moved, tw, nameOf);
-    const forGood = Object.keys(grants.firstObtainTraits).length ? { firstObtainTraits: grants.firstObtainTraits } : {};
     return {
+      bodyWrites: bodyWritesOf(acts, [...applications, ...(writes ?? []).flatMap((write) => (write.kind === 'apply' ? [write] : []))]),
       traits: settled.state,
-      ledger: { ...effects.ledger, ...forGood },
-      log: [...log, ...itemEffectLog(effects, resolve), ...grants.diagnostics, ...settled.log],
+      ledger: {
+        ...(Object.keys(firstObtained).length && { firstObtained }),
+        ...(Object.keys(grants.firstObtainTraits).length && { firstObtainTraits: grants.firstObtainTraits }),
+      },
+      modifiers: held.ledger,
+      log: [...effectLog(applied, resolve), ...log, ...effectLog(held, resolve), ...grants.diagnostics, ...chain.diagnostics, ...settled.log],
+      changes: [...applied.events, ...held.events],
+      chained: chainText(before),
       cascade: settled.cascade,
       cascadeNames: settled.cascadeNames,
     };
@@ -168,15 +310,15 @@ function reader(world: InventorySettleWorld) {
     if (!item?.equipRequires.length) return null;
     const own = (c: ItemInstance) => c.item.kind === 'item' && c.item.itemId === item.id && sameWhere(c.where, instance.where);
     const without = pass(state, instances.filter((c) => !own(c)), instances);
-    // The requirement reads the stats as they stand without the item, never a commit's snapshot.
-    return itemRuleStates(traitGateInput(without.traits, { ...traitWorld(instances), gateStats: undefined }), instance, item.equipRequires);
+    // The stats as they stand without the item, never a commit's snapshot; the model reads the clauses.
+    return itemRuleStates(traitGateInput(without.traits, { ...traitWorld(instances), gateStats: undefined }), instance, item.equipRequires, FIXED_FORMAT_LOCALE);
   };
 
-  return { pass, requirementStates, remember, instanceName: instanceName };
+  return { pass, requirementStates, remember, instanceName: instanceName, chainMoved };
 }
 
-/** The rows' text, as a refused equip names it: the lock line's joining, "A and B, or C". */
-const rowsText = (rows: readonly RowState[]): string => ruleText(rows.map((row) => row.conditions.map((c) => c.clause)));
+/** The rows' text, as a refused equip names it: the lock line's joining, "A and B, or C", in the fixed locale. */
+const rowsText = (rows: readonly RowState[]): string => ruleText(rows.map((row) => row.conditions.map((c) => c.clause)), FIXED_FORMAT_LOCALE);
 
 /** Every trait an entry can name, active or not: the acquired ones, the world's and each owner's tree. */
 function traitLookup(world: TraitWorld, acquired: readonly Trait[]): (on: BodyTraitOn) => Trait | undefined {
@@ -186,13 +328,19 @@ function traitLookup(world: TraitWorld, acquired: readonly Trait[]): (on: BodyTr
     : owners.get(on.ownerId)?.find((t) => t.id === on.traitId));
 }
 
-/** Each owner's winning trait Body pick under `traitsOn`. */
-const picksOf = (traitsOn: readonly BodyTraitOn[], world: TraitWorld, acquired: readonly Trait[], persona: PersonaRef | undefined) =>
-  traitBodyPicks(traitsOn, traitLookup(world, acquired), persona ? playedEntityIds(persona, world.entities) : []);
+/** Each owner's winning Body pick under `sourcesOn`. */
+const picksOf = (
+  sourcesOn: readonly BodySourceOn[], world: TraitWorld, acquired: readonly Trait[], persona: PersonaRef | undefined,
+  authored: Pick<InventorySettleWorld, 'items' | 'effects'>,
+) => bodyPicksOf(sourcesOn, {
+  traitOf: traitLookup(world, acquired), items: authored.items, effects: authored.effects,
+  played: persona ? playedEntityIds(persona, world.entities) : [],
+});
 
-/** Each owner's winning trait Body pick, as play reads it between settles. */
-export const traitPicksInPlay = (bodies: BodyRuntime, traits: TraitRuntimeState, world: TraitWorld): TraitBodyPicks =>
-  picksOf(bodies.traitsOn ?? [], world, traits.traits, world.persona);
+/** Each owner's winning Body pick, as play reads it between settles. */
+export const bodyPicksInPlay = (
+  bodies: BodyRuntime, traits: TraitRuntimeState, world: TraitWorld, authored: Pick<InventorySettleWorld, 'items' | 'effects'>,
+): BodyPicks => picksOf(bodies.sourcesOn ?? [], world, traits.traits, world.persona, authored);
 
 const unequipped = (instance: ItemInstance): ItemInstance => {
   const { equipped: _off, ...rest } = instance;
@@ -210,14 +358,15 @@ export function settleInventory(state: InventorySettleState, world: InventorySet
   if (state.previous) read.remember(state.previous, state.ledger);
   const persona = world.persona ?? world.traits.persona;
   const globalOrder = traitOrderIndex(world.traits.traits, world.traits.groups);
-  const before = state.bodies?.traitsOn ?? [];
-  const baseBefore: TraitBodyPicks = state.bodies?.base ?? {};
-  const baseAfter: TraitBodyPicks = state.baseWrites ? { ...baseBefore, ...state.baseWrites } : baseBefore;
-  let traitsOn: readonly BodyTraitOn[] = before;
-  let picks: TraitBodyPicks = {};
+  const before = state.bodies?.sourcesOn ?? [];
+  const baseBefore: BodyPicks = state.bodies?.base ?? {};
+  let baseAfter: BodyPicks = state.baseWrites ? { ...baseBefore, ...state.baseWrites } : baseBefore;
+  let sourcesOn: readonly BodySourceOn[] = before;
+  let picks: BodyPicks = {};
   let instances = state.instances;
   let current: Omit<InventorySettleState, 'instances'> = state;
   const log: string[] = [];
+  const changes: EffectEvent[] = [];
   const cascade: Trait[] = [];
   const cascadeNames: string[] = [];
   const events: ItemScriptEvent[] = [];
@@ -227,30 +376,37 @@ export function settleInventory(state: InventorySettleState, world: InventorySet
     events.push({ timing: 'unequipped', itemId: instance.item.itemId, instanceId: instance.id, where: instance.where, quantity: instance.quantity, by: 'rule' });
   };
   for (let n = 1; ; n += 1) {
-    const done = read.pass(current, instances, instances, n === 1 ? state.itemUses : undefined);
-    current = { ...done, ...(state.now !== undefined && { now: state.now }) };
+    const done = read.pass(current, instances, instances, n === 1 ? state.itemUses : undefined, n === 1 ? state.effectWrites : undefined);
+    const { bodyWrites, chained: _chained, changes: passChanges, ...passed } = done;
+    changes.push(...passChanges);
+    current = { ...passed, ...(state.now !== undefined && { now: state.now }) };
+    if (Object.keys(bodyWrites).length) baseAfter = { ...baseAfter, ...bodyWrites };
     log.push(...done.log);
     cascade.push(...done.cascade);
     cascadeNames.push(...done.cascadeNames);
     const tw: TraitWorld = { ...world.traits, itemInstances: instances };
     const scope = traitForceScope(current.traits, tw);
     // Global traits are held in acquisition order; a same-commit tie goes by tree order (Q40).
-    traitsOn = nextTraitsOn(traitsOn, { ...scope, global: inAuthoredOrder(scope.global, globalOrder) });
-    picks = picksOf(traitsOn, tw, current.traits.traits, persona);
-    const misfits = world.bodies ? bodyMisfits(instances, { ...world.bodies, items: world.items, traitPicks: picks, basePicks: baseAfter }, persona) : [];
+    sourcesOn = nextSourcesOn(sourcesOn, activeBodySources(
+      { traits: { ...scope, global: inAuthoredOrder(scope.global, globalOrder) }, instances, ledger: current.modifiers }, world,
+    ));
+    picks = picksOf(sourcesOn, tw, current.traits.traits, persona, world);
+    const misfits = world.bodies ? bodyMisfits(instances, { ...world.bodies, items: world.items, modifierPicks: picks, basePicks: baseAfter }, persona) : [];
     const failing = instances.filter((instance) => {
       if (!instance.equipped || misfits.includes(instance)) return false;
       const rows = read.requirementStates(current, instance, instances);
       return !!rows && !rows.some((row) => row.holds);
     });
-    if (!failing.length && !misfits.length) break;
+    // Another pass while a switched trait's rows would hold something else.
+    const chainMoves = !failing.length && !misfits.length && read.chainMoved({ ...current, chained: done.chained }, instances);
+    if (!failing.length && !misfits.length && !chainMoves) break;
     if (n >= cap) {
       log.push(`Inventory settle stopped after ${cap} passes`);
       break;
     }
     instances = instances.map((instance) => (failing.includes(instance) || misfits.includes(instance) ? unequipped(instance) : instance));
     for (const instance of failing) {
-      if (!world.quietUnequips) log.push(`Unequipped ${read.instanceName(instance)}: requirement no longer holds`);
+      if (!world.quietUnequips) log.push(i18n.t(($) => $.game.inventoryLog.requirementUnequipped, { item: read.instanceName(instance) }));
       fireUnequipped(instance);
     }
     for (const instance of misfits) fireUnequipped(instance);
@@ -262,28 +418,28 @@ export function settleInventory(state: InventorySettleState, world: InventorySet
   const named = [...new Map([...stillOff, ...offByBody].map((instance) => [instance.id, instance])).values()];
   const bodyLog = world.bodies ? bodyChangeLog({
     world: world.bodies,
-    before: { picks: picksOf(before, world.traits, state.traits.traits, was), base: baseBefore, persona: was },
+    before: { picks: picksOf(before, world.traits, state.traits.traits, was, world), base: baseBefore, persona: was },
     after: { picks, base: baseAfter, persona },
     offByBody: named, instanceName: read.instanceName, resolve: world.resolve ?? same,
   }) : [];
-  const { traitsOn: _was, base: _base, ...rest } = state.bodies ?? {};
+  const { sourcesOn: _was, base: _base, ...rest } = state.bodies ?? {};
   const bodies: BodyRuntime = {
     ...rest,
-    ...(traitsOn.length ? { traitsOn: [...traitsOn] } : {}),
+    ...(sourcesOn.length ? { sourcesOn: [...sourcesOn] } : {}),
     ...(Object.keys(baseAfter).length ? { base: baseAfter } : {}),
   };
   return {
-    instances, traits: current.traits, ledger: current.ledger ?? {}, log, cascade, cascadeNames, events,
+    instances, traits: current.traits, ledger: current.ledger ?? {}, modifiers: current.modifiers ?? {}, log, changes, cascade, cascadeNames, events,
     bodies, bodyLog, bodyUnequipped: offByBody.length, offByBody,
   };
 }
 
 interface BodyChange {
   world: SettleBodies;
-  before: { picks: TraitBodyPicks; base: TraitBodyPicks; persona: PersonaRef | undefined };
-  after: { picks: TraitBodyPicks; base: TraitBodyPicks; persona: PersonaRef | undefined };
+  before: { picks: BodyPicks; base: BodyPicks; persona: PersonaRef | undefined };
+  after: { picks: BodyPicks; base: BodyPicks; persona: PersonaRef | undefined };
   offByBody: readonly ItemInstance[];
-  instanceName: (instance: ItemInstance) => string;
+  instanceName: (instance: ItemInstance, fixed?: boolean) => string;
   resolve: (text: string) => string;
 }
 
@@ -296,16 +452,23 @@ function bodyChangeLog(change: BodyChange): string[] {
     ...change.offByBody.flatMap((instance) => (instance.where.kind === 'entity' ? [instance.where.id] : [])),
   ]);
   const owners: SlotOwner[] = [{ kind: 'you' }, ...[...entityIds].filter(Boolean).map((id) => ({ kind: 'entity' as const, id }))];
-  const nameOf = (body: Body | undefined) => (body ? change.resolve(body.name) : 'None');
   return owners.flatMap((owner) => {
-    const was = bodyInForce({ ...world, traitPicks: before.picks, basePicks: before.base }, owner, before.persona);
-    const is = bodyInForce({ ...world, traitPicks: after.picks, basePicks: after.base }, owner, after.persona);
+    const was = bodyInForce({ ...world, modifierPicks: before.picks, basePicks: before.base }, owner, before.persona);
+    const is = bodyInForce({ ...world, modifierPicks: after.picks, basePicks: after.base }, owner, after.persona);
     if (was?.id === is?.id) return [];
     const key = slotOwnerKey(owner);
-    const off = change.offByBody.filter((instance) => instance.where.kind !== 'location' && slotOwnerKey(instance.where) === key).map(change.instanceName);
+    const off = change.offByBody.filter((instance) => instance.where.kind !== 'location' && slotOwnerKey(instance.where) === key)
+      .map((instance) => change.instanceName(instance));
     const entity = owner.kind === 'entity' ? world.entities?.find((e) => e.id === owner.id) : undefined;
-    const who = owner.kind === 'entity' ? `${change.resolve(entity?.name ?? owner.id)}'s ` : '';
-    return [`${who}Body: ${nameOf(is)}${off.length ? `. Unequipped ${off.join(', ')}` : ''}`];
+    const body = is ? change.resolve(is.name) : null;
+    const items = formatList(off, 'unit');
+    if (owner.kind !== 'entity') {
+      if (body === null) return [off.length ? i18n.t(($) => $.game.inventoryLog.body.noneUnequipped, { items }) : i18n.t(($) => $.game.inventoryLog.body.none)];
+      return [off.length ? i18n.t(($) => $.game.inventoryLog.body.isUnequipped, { body, items }) : i18n.t(($) => $.game.inventoryLog.body.is, { body })];
+    }
+    const name = change.resolve(entity?.name ?? owner.id);
+    if (body === null) return [off.length ? i18n.t(($) => $.game.inventoryLog.body.entityNoneUnequipped, { name, items }) : i18n.t(($) => $.game.inventoryLog.body.entityNone, { name })];
+    return [off.length ? i18n.t(($) => $.game.inventoryLog.body.entityIsUnequipped, { name, body, items }) : i18n.t(($) => $.game.inventoryLog.body.entityIs, { name, body })];
   });
 }
 
@@ -316,26 +479,27 @@ export function equipRequirement(state: Omit<InventorySettleState, 'instances'>,
   return (instance: ItemInstance, instances: readonly ItemInstance[]): string | null => {
     const rows = read.requirementStates(state, instance, instances);
     if (!rows || rows.some((row) => row.holds)) return null;
-    return `${read.instanceName(instance)} requires that ${rowsText(rows)}`;
+    return fixedEnglish(`${read.instanceName(instance, true)} requires that ${rowsText(rows)}`);
   };
 }
 
 /**
  * Item grants, item effects, trait gates and equip requirements settled together over `state` (Q48, Q123).
- * The same state, and no `items`, when nothing moves.
+ * The same state, and no `items`, when nothing moves. It applies no Effect, but brings the held copies in line.
  */
 export function settleTraitsWithItems(
-  state: TraitRuntimeState, held: Pick<InventorySettleState, 'instances' | 'ledger' | 'now' | 'bodies'>, world: InventorySettleWorld,
+  state: TraitRuntimeState, held: Pick<InventorySettleState, 'instances' | 'ledger' | 'now' | 'bodies' | 'modifiers'>, world: InventorySettleWorld,
 ): GatedTraitResult {
   const settled = settleInventory({ ...held, traits: state }, world);
   const itemsMoved = settled.instances !== held.instances || JSON.stringify(settled.ledger) !== JSON.stringify(held.ledger ?? {})
+    || JSON.stringify(settled.modifiers) !== JSON.stringify(held.modifiers ?? {})
     || JSON.stringify(settled.bodies) !== JSON.stringify(held.bodies) || settled.bodyLog.length > 0;
   if (settled.traits === state && !itemsMoved) return { state, log: settled.log, cascade: [], cascadeNames: [] };
   return {
     state: settled.traits === state ? { ...state } : settled.traits, log: settled.log, cascade: settled.cascade, cascadeNames: settled.cascadeNames,
     items: {
-      instances: settled.instances, ledger: settled.ledger, bodies: settled.bodies, bodyLog: settled.bodyLog,
-      bodyUnequipped: settled.bodyUnequipped, events: settled.events,
+      instances: settled.instances, ledger: settled.ledger, modifiers: settled.modifiers, bodies: settled.bodies, bodyLog: settled.bodyLog,
+      bodyUnequipped: settled.bodyUnequipped, events: settled.events, changes: settled.changes,
     },
   };
 }

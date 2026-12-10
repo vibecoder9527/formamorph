@@ -808,19 +808,23 @@
                 "value": true,
                 "blueprint": false
               },
-              "statChanges": {
+              "modifiers": {
                 "value": [
                   {
+                    "id": "6289a54c-9886-5693-a0e2-0ef61f735109:0",
+                    "kind": "stat",
                     "statId": "faith",
-                    "value": 40,
-                    "type": "max"
+                    "facet": "max",
+                    "amount": 40
                   }
                 ],
                 "blueprint": [
                   {
+                    "id": "6289a54c-9886-5693-a0e2-0ef61f735109:0",
+                    "kind": "stat",
                     "statId": "faith",
-                    "value": 30,
-                    "type": "max"
+                    "facet": "max",
+                    "amount": 30
                   }
                 ]
               }
@@ -2142,7 +2146,7 @@
       "name": "Squire to Albus",
       "playerDescription": "You carry Albus's shield and learn at his side.",
       "aiDescription": "The player serves as squire to Albus the paladin: they carry his shield, tend his gear, and learn the Ember's ways at his side. Albus is protective and demanding of them.",
-      "statChanges": [],
+      "modifiers": [],
       "groupId": "d8c779b2-dc6c-5815-8395-18bc4decfa16",
       "order": 0,
       "requires": [
@@ -2167,11 +2171,13 @@
       "name": "Human",
       "playerDescription": "Restless, adaptable, and quick to make a name.",
       "aiDescription": "{{char}} is human: adaptable, ambitious, and quick to earn a reputation on the frontier. {{char}} has {{ph:55ffa1d2-deff-50e7-a162-a055d4c38c06:world:b4e31843-ae11-419b-b4e2-c8d358099ae1}}.",
-      "statChanges": [
+      "modifiers": [
         {
+          "id": "889d6e62-5641-5102-a184-7e409aa95d60:0",
+          "kind": "stat",
           "statId": "renown",
-          "value": 10,
-          "type": "starting"
+          "facet": "value",
+          "amount": 10
         }
       ],
       "groupId": "0b69078b-79fc-58ea-81fe-d358aaa43e13",
@@ -2189,11 +2195,13 @@
       "name": "Elf",
       "playerDescription": "Long-lived, sharp-eyed, and close to the weave of magic.",
       "aiDescription": "{{char}} is an elf: long-lived, graceful, keen of sight and hearing, and naturally close to arcane power. {{char}} has {{ph:55ffa1d2-deff-50e7-a162-a055d4c38c06:world:261d9714-3115-4e71-8b66-1adc93512e1e}}.",
-      "statChanges": [
+      "modifiers": [
         {
+          "id": "f16630f6-5baf-5dc6-a114-efd32d326255:0",
+          "kind": "stat",
           "statId": "mana",
-          "value": 10,
-          "type": "max"
+          "facet": "max",
+          "amount": 10
         }
       ],
       "groupId": "0b69078b-79fc-58ea-81fe-d358aaa43e13",
@@ -2211,11 +2219,13 @@
       "name": "Dwarf",
       "playerDescription": "Stout, stubborn, and hard to put down.",
       "aiDescription": "{{char}} is a dwarf: stout, stubborn, hardy, and slow to forgive a debt or an insult. {{char}} has {{ph:55ffa1d2-deff-50e7-a162-a055d4c38c06:world:c992ba69-5376-4481-8b0f-e868a8bd6fea}}.",
-      "statChanges": [
+      "modifiers": [
         {
+          "id": "36b77fb2-a867-566e-90b4-6bbd664e19b9:0",
+          "kind": "stat",
           "statId": "health",
-          "value": 10,
-          "type": "max"
+          "facet": "max",
+          "amount": 10
         }
       ],
       "groupId": "0b69078b-79fc-58ea-81fe-d358aaa43e13",
@@ -2233,7 +2243,7 @@
       "name": "Halfling",
       "playerDescription": "Small, lucky, and never quite broke.",
       "aiDescription": "{{char}} is a halfling: small, cheerful, light-fingered when it counts, and lucky in small ways. {{char}} has {{ph:55ffa1d2-deff-50e7-a162-a055d4c38c06:world:da18fa14-a2a5-4dc6-834f-e68900acc4c5}}.",
-      "statChanges": [],
+      "modifiers": [],
       "groupId": "0b69078b-79fc-58ea-81fe-d358aaa43e13",
       "order": 3,
       "placeholderPins": [
@@ -2257,11 +2267,13 @@
       "name": "Paladin",
       "playerDescription": "A sworn warrior of the Ember. Sword, shield and holy light.",
       "aiDescription": "{{char}} is a paladin: a sworn warrior of the Ember who fights with sword and shield and channels holy light through faith. {{char}} wears {{ph:4b22e697-fcdc-534c-bd78-aa758dda5ec7:world:53b40c47-48f2-441c-a1ab-d123d6bf25ea}}.",
-      "statChanges": [
+      "modifiers": [
         {
+          "id": "6289a54c-9886-5693-a0e2-0ef61f735109:0",
+          "kind": "stat",
           "statId": "faith",
-          "value": 30,
-          "type": "max"
+          "facet": "max",
+          "amount": 30
         }
       ],
       "groupId": "fc9ffd07-11d1-5ed3-a6f2-1ebf90d7c481",
@@ -2279,11 +2291,13 @@
       "name": "Wizard",
       "playerDescription": "A scholar of the arcane. Spells from study, not prayer.",
       "aiDescription": "{{char}} is a wizard: a scholar of the arcane who casts spells learned from study, and who guards a spellbook above all other possessions. {{char}} wears {{ph:4b22e697-fcdc-534c-bd78-aa758dda5ec7:world:8e8ae315-c290-4b74-9e15-a23d17d06efb}}.",
-      "statChanges": [
+      "modifiers": [
         {
+          "id": "03673bae-78ae-5a1d-a09b-24b1a89ff1f5:0",
+          "kind": "stat",
           "statId": "mana",
-          "value": 30,
-          "type": "max"
+          "facet": "max",
+          "amount": 30
         }
       ],
       "groupId": "fc9ffd07-11d1-5ed3-a6f2-1ebf90d7c481",
@@ -2301,7 +2315,7 @@
       "name": "Rogue",
       "playerDescription": "A shadow with a knife. Locks, pockets and quiet exits.",
       "aiDescription": "{{char}} is a rogue: quick, quiet and practical, skilled with locks, pockets, poisons and quiet exits, and never without a plan to leave. {{char}} wears {{ph:4b22e697-fcdc-534c-bd78-aa758dda5ec7:world:2d6eca9b-5125-4b81-99e1-28c43c56e200}}.",
-      "statChanges": [],
+      "modifiers": [],
       "groupId": "fc9ffd07-11d1-5ed3-a6f2-1ebf90d7c481",
       "order": 2,
       "placeholderPins": [
@@ -2325,11 +2339,13 @@
       "name": "Cleric",
       "playerDescription": "A healer and priest of the Ember. Mends wounds and turns the dead.",
       "aiDescription": "{{char}} is a cleric: a priest and healer of the Ember whose prayers mend wounds and drive back the undead. {{char}} wears {{ph:4b22e697-fcdc-534c-bd78-aa758dda5ec7:world:b32afcc9-4da3-4132-a094-c40caf046dc1}}.",
-      "statChanges": [
+      "modifiers": [
         {
+          "id": "052f965e-d53d-5d83-90fe-626f4469f9b2:0",
+          "kind": "stat",
           "statId": "faith",
-          "value": 30,
-          "type": "max"
+          "facet": "max",
+          "amount": 30
         }
       ],
       "groupId": "fc9ffd07-11d1-5ed3-a6f2-1ebf90d7c481",
@@ -2347,7 +2363,7 @@
       "name": "Stubborn Heart",
       "playerDescription": "Once a day, shrug off a wound that should have dropped you.",
       "aiDescription": "Once a day, {{char}} can stay on their feet through a blow that should have dropped them, driven by sheer human stubbornness.",
-      "statChanges": [],
+      "modifiers": [],
       "groupId": "dea4f1f1-9308-540b-bd4d-3e1c845d5a6c",
       "order": 0,
       "isDefault": true,
@@ -2368,7 +2384,7 @@
       "name": "Keen Senses",
       "playerDescription": "Hear a whisper across a room and see a trap before it sees you.",
       "aiDescription": "{{char}} hears and sees far beyond human range, catching whispers, hidden traps and movement in dim light.",
-      "statChanges": [],
+      "modifiers": [],
       "groupId": "dea4f1f1-9308-540b-bd4d-3e1c845d5a6c",
       "order": 1,
       "isDefault": true,
@@ -2389,7 +2405,7 @@
       "name": "Darkvision",
       "playerDescription": "See in the dark as if by dim moonlight.",
       "aiDescription": "{{char}} sees in total darkness as if by dim moonlight, in shades of gray.",
-      "statChanges": [],
+      "modifiers": [],
       "groupId": "dea4f1f1-9308-540b-bd4d-3e1c845d5a6c",
       "order": 2,
       "isDefault": true,
@@ -2410,7 +2426,7 @@
       "name": "Lucky Step",
       "playerDescription": "When it matters most, fortune turns your way.",
       "aiDescription": "When fate hangs on one moment, luck bends toward {{char}}: a slipped grip, a missed arrow, a coin that lands right.",
-      "statChanges": [],
+      "modifiers": [],
       "groupId": "dea4f1f1-9308-540b-bd4d-3e1c845d5a6c",
       "order": 3,
       "isDefault": true,
@@ -2431,7 +2447,7 @@
       "name": "Smite",
       "playerDescription": "Pour holy light into one blow. Costs Faith.",
       "aiDescription": "{{char}} channels the Ember into a single strike that burns the unholy and staggers the living. Each use costs Faith.",
-      "statChanges": [],
+      "modifiers": [],
       "groupId": "5ef8a6b9-d25f-50de-96c3-004fddd8df1b",
       "order": 0,
       "requires": [
@@ -2451,7 +2467,7 @@
       "name": "Lay on Hands",
       "playerDescription": "Close a wound with a touch. Costs Faith.",
       "aiDescription": "{{char}} closes wounds with a touch and a short prayer, spending Faith to restore Health.",
-      "statChanges": [],
+      "modifiers": [],
       "groupId": "5ef8a6b9-d25f-50de-96c3-004fddd8df1b",
       "order": 1,
       "requires": [
@@ -2471,7 +2487,7 @@
       "name": "Firebolt",
       "playerDescription": "A dart of flame from the fingertip. Costs Mana.",
       "aiDescription": "{{char}} hurls a dart of flame that ignites what it strikes. Each cast costs Mana.",
-      "statChanges": [],
+      "modifiers": [],
       "groupId": "5ef8a6b9-d25f-50de-96c3-004fddd8df1b",
       "order": 2,
       "requires": [
@@ -2491,7 +2507,7 @@
       "name": "Arcane Ward",
       "playerDescription": "A shimmering shield that takes the hit for you. Costs Mana.",
       "aiDescription": "{{char}} raises a shimmering barrier that absorbs one blow or spell before it breaks. Costs Mana to raise.",
-      "statChanges": [],
+      "modifiers": [],
       "groupId": "5ef8a6b9-d25f-50de-96c3-004fddd8df1b",
       "order": 3,
       "requires": [
@@ -2511,7 +2527,7 @@
       "name": "Sneak Attack",
       "playerDescription": "Strike from where no one is looking, and strike hard.",
       "aiDescription": "When {{char}} strikes an enemy that has not noticed them, the blow lands with brutal precision.",
-      "statChanges": [],
+      "modifiers": [],
       "groupId": "5ef8a6b9-d25f-50de-96c3-004fddd8df1b",
       "order": 4,
       "requires": [
@@ -2531,7 +2547,7 @@
       "name": "Nimble Fingers",
       "playerDescription": "Locks open, purses lighten, and nobody notices.",
       "aiDescription": "{{char}} opens locks, lifts purses and palms small objects with practiced ease, and rarely gets caught.",
-      "statChanges": [],
+      "modifiers": [],
       "groupId": "5ef8a6b9-d25f-50de-96c3-004fddd8df1b",
       "order": 5,
       "requires": [
@@ -2551,7 +2567,7 @@
       "name": "Turn Undead",
       "playerDescription": "Raise the holy symbol and the dead recoil. Costs Faith.",
       "aiDescription": "{{char}} raises their holy symbol and calls on the Ember; lesser undead flee and greater ones hesitate. Costs Faith.",
-      "statChanges": [],
+      "modifiers": [],
       "groupId": "5ef8a6b9-d25f-50de-96c3-004fddd8df1b",
       "order": 6,
       "requires": [
@@ -2571,7 +2587,7 @@
       "name": "Mend Wounds",
       "playerDescription": "A prayer that knits flesh and stops bleeding. Costs Faith.",
       "aiDescription": "{{char}} prays over a wound and it knits closed, restoring Health. Costs Faith.",
-      "statChanges": [],
+      "modifiers": [],
       "groupId": "5ef8a6b9-d25f-50de-96c3-004fddd8df1b",
       "order": 7,
       "requires": [
@@ -2591,7 +2607,7 @@
       "name": "Blessed Light",
       "playerDescription": "A light no shadow can stand in. Costs Faith.",
       "aiDescription": "{{char}} calls up a warm holy radiance that reveals hidden things, dispels darkness and pains the undead. Costs Faith.",
-      "statChanges": [],
+      "modifiers": [],
       "groupId": "5ef8a6b9-d25f-50de-96c3-004fddd8df1b",
       "order": 8,
       "requires": [
@@ -3004,8 +3020,7 @@
       "value": 1,
       "currencyId": "emberwatch-coin",
       "stackable": true,
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": []
     },
     {
@@ -3018,8 +3033,7 @@
       "value": 10,
       "currencyId": "emberwatch-coin",
       "stackable": true,
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": []
     },
     {
@@ -3032,8 +3046,7 @@
       "value": 100,
       "currencyId": "emberwatch-coin",
       "stackable": true,
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": []
     },
     {
@@ -3053,8 +3066,7 @@
           "7c1e4f02-9a3b-4d68-b5e1-2f6a8d0c3b97"
         ]
       },
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": [
         {
           "all": [
@@ -3092,25 +3104,24 @@
           "58c8bc32-9dfa-47f2-affe-0a032671cbf4"
         ]
       },
-      "statEffects": [
+      "modifiers": [
         {
           "id": "0876b548-60d0-4d65-9e31-52f5e0671e45",
+          "when": "equipped",
+          "kind": "stat",
           "statId": "faith",
           "facet": "max",
-          "timing": "equipped",
-          "amount": 20,
-          "op": "add"
+          "amount": 20
         },
         {
           "id": "c3fbc775-3d9e-4959-8d48-6d3852ef9749",
+          "when": "equipped",
+          "kind": "stat",
           "statId": "faith",
           "facet": "regen",
-          "timing": "equipped",
-          "amount": 2,
-          "op": "add"
+          "amount": 2
         }
       ],
-      "traitEffects": [],
       "equipRequires": [
         {
           "all": [
@@ -3149,17 +3160,16 @@
           "7c1e4f02-9a3b-4d68-b5e1-2f6a8d0c3b97"
         ]
       },
-      "statEffects": [
+      "modifiers": [
         {
           "id": "c7330ad4-13db-422e-a80b-8cf5d2aaac66",
+          "when": "equipped",
+          "kind": "stat",
           "statId": "mana",
           "facet": "max",
-          "timing": "equipped",
-          "amount": 25,
-          "op": "add"
+          "amount": 25
         }
       ],
-      "traitEffects": [],
       "equipRequires": [
         {
           "all": [
@@ -3181,20 +3191,16 @@
       "imageTags": "potion bottle, green liquid, cork stopper, herbs, wooden table, still life",
       "value": 60,
       "currencyId": "emberwatch-coin",
-      "statEffects": [
+      "modifiers": [
         {
           "id": "f172b3bf-bd47-4d05-84a8-5dd0c1eea362",
+          "when": "used",
+          "kind": "stat",
           "statId": "health",
           "facet": "value",
-          "timing": "used",
-          "duration": {
-            "kind": "permanent"
-          },
-          "amount": 30,
-          "op": "add"
+          "amount": 30
         }
       ],
-      "traitEffects": [],
       "equipRequires": [],
       "uses": 1,
       "whenEmpty": {
@@ -3210,21 +3216,14 @@
       "imageTags": "paper packet, gray ash, clay cup, steam, chapel candlelight, still life",
       "value": 25,
       "currencyId": "emberwatch-coin",
-      "statEffects": [
+      "modifiers": [
         {
-          "id": "b5248ba2-8760-4ef3-83b0-b173f629ff93",
-          "statId": "faith",
-          "facet": "regen",
-          "timing": "used",
-          "duration": {
-            "kind": "time",
-            "hours": 8
-          },
-          "amount": 3,
-          "op": "add"
+          "id": "effect-317d78d14d15be2b-apply",
+          "when": "used",
+          "kind": "effect",
+          "effectId": "effect-317d78d14d15be2b"
         }
       ],
-      "traitEffects": [],
       "equipRequires": [],
       "uses": 1,
       "whenEmpty": {
@@ -3248,12 +3247,12 @@
           "e97ee514-725f-4b62-8a79-9ea920d3db51"
         ]
       },
-      "statEffects": [],
-      "traitEffects": [
+      "modifiers": [
         {
           "id": "5d80b1fb-51a3-40c4-9f6a-393d4064f8d5",
-          "traitId": "49fb8c17-184b-5a21-a738-b583265d56c3",
-          "timing": "equipped"
+          "when": "equipped",
+          "kind": "trait",
+          "traitId": "49fb8c17-184b-5a21-a738-b583265d56c3"
         }
       ],
       "equipRequires": [],
@@ -3278,17 +3277,16 @@
           "bf8a9e30-4a2e-4710-b294-9324688bbd3c"
         ]
       },
-      "statEffects": [
+      "modifiers": [
         {
           "id": "896344da-242a-40c2-abb6-0181c339bd4a",
+          "when": "equipped",
+          "kind": "stat",
           "statId": "health",
           "facet": "max",
-          "timing": "equipped",
-          "amount": 20,
-          "op": "add"
+          "amount": 20
         }
       ],
-      "traitEffects": [],
       "equipRequires": []
     },
     {
@@ -3300,17 +3298,16 @@
       "imageTags": "silver coins, ancient coinage, bearded king profile, tarnish, scattered on stone, still life",
       "value": 40,
       "currencyId": "emberwatch-coin",
-      "statEffects": [
+      "modifiers": [
         {
           "id": "0c624bf8-abdb-4fee-b0bf-279a444ce63d",
+          "when": "firstObtain",
+          "kind": "stat",
           "statId": "faith",
           "facet": "value",
-          "timing": "firstObtain",
-          "amount": -5,
-          "op": "add"
+          "amount": -5
         }
       ],
-      "traitEffects": [],
       "equipRequires": []
     },
     {
@@ -3322,8 +3319,7 @@
       "imageTags": "broken iron crown, half crown, dull red gems, sheared metal edge, frost, dark fantasy",
       "stackable": false,
       "bound": true,
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": [],
       "scripts": [
         {
@@ -3349,8 +3345,7 @@
           "b9c8a35a-3873-4bf7-a5db-b23593a63d07"
         ]
       },
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": [],
       "scripts": [
         {
@@ -3378,17 +3373,16 @@
           "e97ee514-725f-4b62-8a79-9ea920d3db51"
         ]
       },
-      "statEffects": [
+      "modifiers": [
         {
           "id": "f5818e0e-54a0-43b0-91f6-b4bbce671237",
+          "when": "equipped",
+          "kind": "stat",
           "statId": "health",
           "facet": "max",
-          "timing": "equipped",
-          "amount": 10,
-          "op": "add"
+          "amount": 10
         }
       ],
-      "traitEffects": [],
       "equipRequires": [
         {
           "all": [
@@ -3418,8 +3412,7 @@
           "7c1e4f02-9a3b-4d68-b5e1-2f6a8d0c3b97"
         ]
       },
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": []
     },
     {
@@ -3439,8 +3432,7 @@
           "7c1e4f02-9a3b-4d68-b5e1-2f6a8d0c3b97"
         ]
       },
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": []
     },
     {
@@ -3453,8 +3445,7 @@
       "value": 100,
       "currencyId": "emberwatch-coin",
       "stackable": false,
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": []
     },
     {
@@ -3474,8 +3465,7 @@
           "7c1e4f02-9a3b-4d68-b5e1-2f6a8d0c3b97"
         ]
       },
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": []
     },
     {
@@ -3494,8 +3484,7 @@
           "bf8a9e30-4a2e-4710-b294-9324688bbd3c"
         ]
       },
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": []
     },
     {
@@ -3507,20 +3496,16 @@
       "imageTags": "bread, dried sausage, cheese wedge, cloth bundle, travel food, still life",
       "value": 8,
       "currencyId": "emberwatch-coin",
-      "statEffects": [
+      "modifiers": [
         {
           "id": "79fe98ba-87bc-4be3-87e1-0141efc3d6dd",
+          "when": "used",
+          "kind": "stat",
           "statId": "health",
           "facet": "value",
-          "timing": "used",
-          "duration": {
-            "kind": "permanent"
-          },
-          "amount": 10,
-          "op": "add"
+          "amount": 10
         }
       ],
-      "traitEffects": [],
       "equipRequires": [],
       "uses": 1,
       "whenEmpty": {
@@ -3544,8 +3529,7 @@
           "7c1e4f02-9a3b-4d68-b5e1-2f6a8d0c3b97"
         ]
       },
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": []
     },
     {
@@ -3565,17 +3549,16 @@
           "7c1e4f02-9a3b-4d68-b5e1-2f6a8d0c3b97"
         ]
       },
-      "statEffects": [
+      "modifiers": [
         {
           "id": "f4c76351-dd42-40ef-8821-b443e6844494",
+          "when": "equipped",
+          "kind": "stat",
           "statId": "mana",
           "facet": "max",
-          "timing": "equipped",
-          "amount": 10,
-          "op": "add"
+          "amount": 10
         }
       ],
-      "traitEffects": [],
       "equipRequires": [
         {
           "all": [
@@ -3597,20 +3580,16 @@
       "imageTags": "round bread loaf, brown crust, flour dust, bread stall, cloth, still life",
       "value": 3,
       "currencyId": "emberwatch-coin",
-      "statEffects": [
+      "modifiers": [
         {
           "id": "d44c0e37-2ac1-4419-bee0-c689356e4afe",
+          "when": "used",
+          "kind": "stat",
           "statId": "health",
           "facet": "value",
-          "timing": "used",
-          "duration": {
-            "kind": "permanent"
-          },
-          "amount": 5,
-          "op": "add"
+          "amount": 5
         }
       ],
-      "traitEffects": [],
       "equipRequires": [],
       "uses": 1,
       "whenEmpty": {
@@ -3626,21 +3605,14 @@
       "imageTags": "clay pot, gray salve, herbs, wolfsbane, cottage table, still life",
       "value": 120,
       "currencyId": "emberwatch-coin",
-      "statEffects": [
+      "modifiers": [
         {
-          "id": "765a73f1-eae3-4011-aa6a-c77376d41c3b",
-          "statId": "health",
-          "facet": "regen",
-          "timing": "used",
-          "duration": {
-            "kind": "time",
-            "hours": 24
-          },
-          "amount": 2,
-          "op": "add"
+          "id": "effect-75218b7198410983-apply",
+          "when": "used",
+          "kind": "effect",
+          "effectId": "effect-75218b7198410983"
         }
       ],
-      "traitEffects": [],
       "equipRequires": [],
       "uses": 1,
       "whenEmpty": {
@@ -3655,8 +3627,7 @@
       "aiSummary": "The captain's key to the founders' records case.",
       "imageTags": "iron key, black metal, leather thong, old key, wooden table, still life",
       "stackable": false,
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": []
     },
     {
@@ -3676,17 +3647,16 @@
           "e97ee514-725f-4b62-8a79-9ea920d3db51"
         ]
       },
-      "statEffects": [
+      "modifiers": [
         {
           "id": "b28911b1-168c-4223-81b3-9f8b596fd991",
+          "when": "equipped",
+          "kind": "stat",
           "statId": "mana",
           "facet": "max",
-          "timing": "equipped",
-          "amount": 20,
-          "op": "add"
+          "amount": 20
         }
       ],
-      "traitEffects": [],
       "equipRequires": [
         {
           "all": [
@@ -3709,8 +3679,7 @@
       "value": 20,
       "currencyId": "emberwatch-coin",
       "stackable": false,
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": []
     },
     {
@@ -3730,12 +3699,12 @@
           "e97ee514-725f-4b62-8a79-9ea920d3db51"
         ]
       },
-      "statEffects": [],
-      "traitEffects": [
+      "modifiers": [
         {
           "id": "70341981-8b20-4d13-9cde-394c575e179d",
-          "traitId": "257de5e1-c723-5b99-961d-05fac3f3583c",
-          "timing": "equipped"
+          "when": "equipped",
+          "kind": "trait",
+          "traitId": "257de5e1-c723-5b99-961d-05fac3f3583c"
         }
       ],
       "equipRequires": []
@@ -3748,8 +3717,7 @@
       "aiSummary": "The lowland council's sealed reply to Captain Blackwell.",
       "imageTags": "folded letter, blue wax seal, heavy paper, heath grass, mossy stone, still life",
       "stackable": false,
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": [],
       "uses": 1,
       "whenEmpty": {
@@ -3768,8 +3736,7 @@
       "value": 50,
       "currencyId": "emberwatch-coin",
       "stackable": false,
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": []
     },
     {
@@ -3789,17 +3756,16 @@
           "e97ee514-725f-4b62-8a79-9ea920d3db51"
         ]
       },
-      "statEffects": [
+      "modifiers": [
         {
           "id": "af5dde28-ff70-4aff-8dc9-d9456f5193e9",
+          "when": "equipped",
+          "kind": "stat",
           "statId": "health",
           "facet": "max",
-          "timing": "equipped",
-          "amount": 5,
-          "op": "add"
+          "amount": 5
         }
       ],
-      "traitEffects": [],
       "equipRequires": []
     },
     {
@@ -3814,25 +3780,24 @@
       "value": 300,
       "currencyId": "emberwatch-coin",
       "stackable": false,
-      "statEffects": [
+      "modifiers": [
         {
           "id": "160a6362-ef82-44c1-89b1-c3044c8b98e0",
+          "when": "owned",
+          "kind": "stat",
           "statId": "health",
           "facet": "max",
-          "timing": "owned",
-          "amount": 10,
-          "op": "add"
+          "amount": 10
         },
         {
           "id": "f40dcedc-5ac4-4691-baec-03d7ae068ab2",
+          "when": "owned",
+          "kind": "stat",
           "statId": "faith",
           "facet": "max",
-          "timing": "owned",
-          "amount": -10,
-          "op": "add"
+          "amount": -10
         }
       ],
-      "traitEffects": [],
       "equipRequires": []
     },
     {
@@ -3847,16 +3812,12 @@
       "value": 500,
       "currencyId": "emberwatch-coin",
       "stackable": false,
-      "statEffects": [],
-      "traitEffects": [
+      "modifiers": [
         {
-          "id": "b244c0f1-86e5-47de-8159-35d90bb54b1b",
-          "traitId": "b9a0e391-0b61-5a06-bff1-79949753d8a8",
-          "timing": "used",
-          "duration": {
-            "kind": "time",
-            "hours": 8
-          }
+          "id": "effect-3630707b638e7ff9-apply",
+          "when": "used",
+          "kind": "effect",
+          "effectId": "effect-3630707b638e7ff9"
         }
       ],
       "equipRequires": [],
@@ -3874,17 +3835,16 @@
       "imageTags": "gold cup, dented, tarnished, ancient goblet, frost, stone, still life",
       "value": 250,
       "currencyId": "emberwatch-coin",
-      "statEffects": [
+      "modifiers": [
         {
           "id": "3a9078e4-c305-493a-b7f8-53c47b4e5287",
+          "when": "firstObtain",
+          "kind": "stat",
           "statId": "faith",
           "facet": "value",
-          "timing": "firstObtain",
-          "amount": -5,
-          "op": "add"
+          "amount": -5
         }
       ],
-      "traitEffects": [],
       "equipRequires": []
     },
     {
@@ -3896,8 +3856,7 @@
       "imageTags": "clay flask, cork stopper, oil, market stall, rope, still life",
       "value": 30,
       "currencyId": "emberwatch-coin",
-      "statEffects": [],
-      "traitEffects": [],
+      "modifiers": [],
       "equipRequires": [],
       "uses": 1,
       "whenEmpty": {
@@ -4649,6 +4608,60 @@
           }
         ]
       }
+    }
+  ],
+  "effects": [
+    {
+      "id": "effect-317d78d14d15be2b",
+      "name": "Ember Ash Tea",
+      "description": "",
+      "duration": {
+        "kind": "time",
+        "hours": 8
+      },
+      "modifiers": [
+        {
+          "id": "b5248ba2-8760-4ef3-83b0-b173f629ff93",
+          "kind": "stat",
+          "statId": "faith",
+          "facet": "regen",
+          "amount": 3
+        }
+      ]
+    },
+    {
+      "id": "effect-75218b7198410983",
+      "name": "Grave Chill Salve",
+      "description": "",
+      "duration": {
+        "kind": "time",
+        "hours": 24
+      },
+      "modifiers": [
+        {
+          "id": "765a73f1-eae3-4011-aa6a-c77376d41c3b",
+          "kind": "stat",
+          "statId": "health",
+          "facet": "regen",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "id": "effect-3630707b638e7ff9",
+      "name": "Maelis's Ward Scroll",
+      "description": "",
+      "duration": {
+        "kind": "time",
+        "hours": 8
+      },
+      "modifiers": [
+        {
+          "id": "b244c0f1-86e5-47de-8159-35d90bb54b1b",
+          "kind": "trait",
+          "traitId": "b9a0e391-0b61-5a06-bff1-79949753d8a8"
+        }
+      ]
     }
   ]
 }

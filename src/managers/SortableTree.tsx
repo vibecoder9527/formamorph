@@ -8,7 +8,8 @@
 // depth-based nesting (see TraitTree history), which is why this passes `restrictYToScrollAncestor` rather
 // than taking the shared layer's vertical-list default.
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { EditorRow, type EditorRowAction } from '@/components/EditorRow';
+import { useTranslation } from 'react-i18next';
+import { EditorRow, type EditorRowAction, type EditorRowProps } from '@/components/EditorRow';
 import { X, Copy } from 'lucide-react';
 import {
   pointerWithin, closestCenter,
@@ -19,6 +20,7 @@ import { EditorDndContext, StableSortableContext } from '@/components/dnd/Editor
 import { restrictYToScrollAncestor } from '@/components/dnd/dragInvariants';
 import { PlaceholderVocabularyProvider } from '@/components/prompt/PlaceholderText';
 import { VirtualRowList, VIRTUALIZE_AT } from '@/components/VirtualRowList';
+import { treeGuides } from '@/components/treeGuides';
 import { OPEN_TREE, type TreeCollapse, type TreeCollapseState } from '@/components/treeCollapse';
 import type { Placeholder } from '@/types';
 
@@ -37,11 +39,12 @@ import { CSS } from '@dnd-kit/utilities';
 
 const TREE_MODIFIERS = [restrictYToScrollAncestor];
 const NO_INPUTS: readonly unknown[] = [];
+const NO_GUIDES: readonly boolean[] = [];
 
 /** Presentation + actions for one row, produced by the tree's adapter. */
 export interface TreeRowSpec {
-  /** 'chevron' = collapsible; 'spacer' = reserve the chevron slot for alignment; 'none' = no slot. */
-  lead: 'chevron' | 'spacer' | 'none';
+  /** 'chevron' = collapsible; 'none' = no chevron. */
+  lead: 'chevron' | 'none';
   /** aria-labels for the chevron button as [expand, collapse]. */
   collapseLabels?: [string, string];
   /** Optional icon between the grip and the label (e.g. a folder for groups). */
@@ -70,6 +73,8 @@ export interface TreeRowSpec {
   fixed?: boolean;
   /** Dims the row at rest, as an off entry is dimmed. */
   faded?: boolean;
+  /** Draws the row as a divider header, muted at full opacity while unselected; see `EditorRow`. */
+  heading?: EditorRowProps['heading'];
 }
 
 /** What a specific tree plugs into the shared scaffold. */
@@ -89,6 +94,8 @@ export interface SortableTreeAdapter<N extends { id: string; depth: number }> {
   getVisible: (collapsed: Set<string>) => N[];
   /** The dragged row's projected depth for the current pointer position, or null for no projection. */
   projectDepth: (visible: N[], activeId: string, overId: string, offsetLeft: number) => number | null;
+  /** Rows that leave no grip slot and never drag: `'groups'` for chevron rows, `'all'` for every row. */
+  gripless?: 'groups' | 'all';
   /** Commit a drop. */
   onDrop: (activeId: string, overId: string, offsetLeft: number, collapsed: Set<string>) => void;
   /** What `selectedId` and `onSelect` speak in, where a row is not itself the thing being selected — a
@@ -113,6 +120,7 @@ interface RowProps<N extends { id: string; depth: number }> {
   inputs: readonly unknown[];
   /** Counts changes to the adapter's `rowDeps`. */
   epoch: number;
+  guides: readonly boolean[];
   adapterRef: { readonly current: SortableTreeAdapter<N> };
 }
 
@@ -122,34 +130,39 @@ interface BuiltRow {
   inputs: readonly unknown[];
   spec: TreeRowSpec;
   actions: EditorRowAction[];
+  /** The translator the action titles were read with; a language change builds them again. */
+  t: unknown;
 }
 
 /** One flat row with a depth-based left indent. */
 function TreeRowBase<N extends { id: string; depth: number }>({
-  node, depth, selectId, selected, onSelect, isCollapsed, toggleCollapse, inputs, epoch, adapterRef,
+  node, depth, selectId, selected, onSelect, isCollapsed, toggleCollapse, inputs, epoch, guides, adapterRef,
 }: RowProps<N>) {
   const id = node.id;
+  const { t } = useTranslation(['editor', 'shared']);
   // The spec holds new elements on every call, so it is built again only when the row's node, inputs or
   // epoch change. A redraw for a drag frame then hands EditorRow the same label element, and the label does
   // not render again.
   const built = useRef<BuiltRow | null>(null);
-  if (!built.current || built.current.node !== node || built.current.epoch !== epoch || !sameDeps(built.current.inputs, inputs)) {
+  if (!built.current || built.current.node !== node || built.current.epoch !== epoch || built.current.t !== t || !sameDeps(built.current.inputs, inputs)) {
     const spec = adapterRef.current.rowSpec(node, onSelect);
     // A click asks the adapter again, so a row that has not redrawn still acts on current state.
     const latest = () => adapterRef.current.rowSpec(node, onSelect);
     built.current = {
-      node, epoch, inputs, spec,
+      node, epoch, inputs, spec, t,
       actions: [
         ...(spec.actions ?? []).map((a, i) => ({ ...a, onClick: () => latest().actions?.[i]?.onClick() })),
-        ...(spec.duplicate ? [{ icon: <Copy className="h-4 w-4" />, title: 'Duplicate', onClick: () => latest().duplicate?.() }] : []),
-        ...(spec.remove ? [{ icon: <X className="h-4 w-4" />, destructive: true, title: spec.removeTitle ?? 'Delete', onClick: () => latest().remove?.() }]
-          : spec.removeBlocked ? [{ icon: <X className="h-4 w-4" />, destructive: true, title: spec.removeTitle ?? 'Delete', onClick: () => {}, disabledReason: spec.removeBlocked }]
+        ...(spec.duplicate ? [{ icon: <Copy className="h-4 w-4" />, title: t(($) => $.shared.buttons.duplicate), onClick: () => latest().duplicate?.() }] : []),
+        ...(spec.remove ? [{ icon: <X className="h-4 w-4" />, destructive: true, title: spec.removeTitle ?? t(($) => $.shared.buttons.delete), onClick: () => latest().remove?.() }]
+          : spec.removeBlocked ? [{ icon: <X className="h-4 w-4" />, destructive: true, title: spec.removeTitle ?? t(($) => $.shared.buttons.delete), onClick: () => {}, disabledReason: spec.removeBlocked }]
           : []),
       ],
     };
   }
   const { spec: row, actions } = built.current;
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled: row.fixed });
+  const { gripless } = adapterRef.current;
+  const griplessRow = gripless === 'all' || (gripless === 'groups' && row.lead === 'chevron');
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled: row.fixed || griplessRow });
   // The dragged row's indent is shown via paddingLeft (projected depth), so pin its x-translate to 0 — it
   // slides vertically only while the pointer's horizontal delta drives depth. Sibling rows keep their full
   // transform (the reorder shift animation).
@@ -165,9 +178,10 @@ function TreeRowBase<N extends { id: string; depth: number }>({
       setNodeRef={setNodeRef}
       style={style}
       depth={depth}
-      gripProps={row.fixed ? undefined : { ...attributes, ...listeners }}
-      grip={!row.fixed}
-      gripTitle="Drag to reorder or nest"
+      gripProps={row.fixed || griplessRow ? undefined : { ...attributes, ...listeners }}
+      grip={griplessRow ? 'none' : !row.fixed}
+      guidesGripless={gripless !== undefined}
+      gripTitle={t(($) => $.editor.sortableTree.dragToReorder)}
       selected={selected}
       onSelect={() => onSelect(selectId)}
       lead={row.lead === 'none' ? undefined : row.lead}
@@ -181,6 +195,8 @@ function TreeRowBase<N extends { id: string; depth: number }>({
       metaTitle={row.metaTitle}
       overridden={row.overridden}
       actions={actions}
+      heading={row.heading}
+      guides={guides}
     />
   );
 }
@@ -327,6 +343,15 @@ export function SortableTree<N extends { id: string; depth: number }>({ adapter,
     return { ...prev, collapsed: next };
   }), []);
 
+  // One array per guide shape, so a row's memo still holds when the tree redraws.
+  const guideShapes = useRef(new Map<string, readonly boolean[]>());
+  const guides = treeGuides(visible.map((n) => (n.id === activeId && projectedDepth !== null ? projectedDepth : n.depth))).map((g) => {
+    const key = g.map(Number).join('');
+    let shape = guideShapes.current.get(key);
+    if (!shape) { shape = g; guideShapes.current.set(key, g); }
+    return shape;
+  });
+  const guidesOf = new Map(visible.map((n, i) => [n.id, guides[i]]));
   const rowKey = useCallback((i: number) => visible[i].id, [visible]);
   const renderRow = (node: N) => {
     const selectId = selectionOf(adapter, node);
@@ -342,6 +367,7 @@ export function SortableTree<N extends { id: string; depth: number }>({ adapter,
         toggleCollapse={toggleCollapse}
         inputs={adapter.rowInputs?.(node) ?? NO_INPUTS}
         epoch={shared.current.epoch}
+        guides={guidesOf.get(node.id) ?? NO_GUIDES}
         adapterRef={adapterRef}
       />
     );

@@ -1,3 +1,6 @@
+import { formatDate } from '@/i18n/formatLocale';
+import { i18n } from '@/i18n/instance';
+
 /** The longest duration the server accepts, in days. */
 export const MAX_SUPPORTER_DAYS = 3650;
 
@@ -12,8 +15,8 @@ export function supporterUntilOf(
   return Number.isNaN(time) || time <= now ? null : new Date(time);
 }
 
-/** A date as the reader's locale writes it. */
-export const formatSupporterDate = (date: Date): string => date.toLocaleDateString(undefined, { dateStyle: 'medium' });
+/** A date in the format locale. */
+export const formatSupporterDate = (date: Date): string => formatDate(date, { dateStyle: 'medium' });
 
 /** The line a card and a details window show for a timed listing; null for any other. */
 export function supporterEndLabel(
@@ -22,7 +25,7 @@ export function supporterEndLabel(
 ): string | null {
   const until = supporterUntilOf(listing, now);
 
-  return until ? `Supporter-only until ${formatSupporterDate(until)}` : null;
+  return until ? i18n.t(($) => $.shared.supporterEndDate.supporterOnlyUntil, { date: formatSupporterDate(until) }) : null;
 }
 
 /** Read the days field: a whole number the server accepts, or null. Blank is null too. */

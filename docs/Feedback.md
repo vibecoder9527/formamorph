@@ -130,6 +130,34 @@ Each post can mention a limited number of players:
 
 A repeat of one name counts once, and a mention of yourself counts for nothing. A post over the limit is refused with a message that names the limit. Your text stays in the box, so remove a name and send it again.
 
+## Correct Formamorph's Text
+<!-- route: corrections -->
+
+Send a better version of any Formamorph text that has a typo or reads wrong.
+
+Select **Correct Text** at the top of the **Feedback** window, or go to [formamorph.ai/translate](https://formamorph.ai/translate).
+
+You can also right-click a text in the app and choose **Correct Text**. On a touch screen, press and hold the text. The window shows the English and the text on screen. Vote for a correction someone already sent, or select **Write My Own Text**. Text you or a world wrote has no **Correct Text**.
+
+| Tab | What it holds |
+|---|---|
+| **All Text** | Every text of Formamorph. Search by text or key, or turn on **Has Corrections**. Select a text to see its English, write your version and select **Send Correction**. |
+| **My Corrections** | Each correction you sent: **Pending**, **Accepted**, **Declined** with the reason, **In a Release**, or **Closed**. You can withdraw a pending one. |
+
+- 👍 Under **Other People's Corrections**, vote for a version you agree with. Select the button again to take your vote back.
+- 🔑 Sending and voting need an account. Before your first correction, you accept the contributor agreement.
+- 🚀 Accepted text comes with the next release.
+- 🙌 Once a correction of yours is accepted, **My Corrections** offers **Show My Username in the Credits**. It is off until you turn it on. Names show on the **Text Corrections** tab of **Credits** and at [formamorph.ai/translate/credits](https://formamorph.ai/translate/credits).
+- 🌍 Text in worlds, stories and community posts is not open to corrections.
+
+### New Translations
+
+When the app opens in a language that people have reviewed less than half of, the main menu shows a card about it.
+
+- 🔗 **Corrections** opens this window. **App Language** opens the setting, under **Settings → Display → Appearance**.
+- 🗣️ **Use This Language for the Story** sets **AI Language** to the same language. The card shows it only when **AI Language** is set to something else.
+- ✅ **Got It** closes the card. It does not come back for that language on this device.
+
 ## Related
 
 - [👤 Your Account](Account): log in, your profile and account deletion

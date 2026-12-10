@@ -4,7 +4,8 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { useGameData } from '@/contexts/GameDataContext';
 import { panelWorld, renderPanelBench } from '@/test/panelBench';
-import { PLAYER_START, type Connection, type Entity, type EntityStart, type GameLocation, type ScheduleRow } from '@/types';
+import type { Connection, Entity, EntityStart, GameLocation, ScheduleRow } from '@/types';
+import { PLAYER_START } from '@/lib/playerStart';
 import { RoutineTab } from './RoutineTab';
 import { startsOf, applyingRoutine, withFirstTraversable } from '@/lib/entityKind';
 import { oneRoutine } from '@/test/routines';
@@ -88,11 +89,13 @@ describe('On Map', () => {
     const onMap = screen.getByRole('radiogroup', { name: 'On Map' });
     expect(placement.compareDocumentPosition(onMap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(onMap).getByRole('radio', { name: 'Always' })).toBeChecked();
-    expect(screen.getByText('Shows it on the player’s map wherever it stands')).toBeInTheDocument();
+    expect(screen.getByText((_text, el) => el?.tagName === 'P' && el.textContent === 'Once Met needs a Stranger Name')).toBeInTheDocument();
 
     await userEvent.click(within(onMap).getByRole('radio', { name: 'When Nearby' }));
     expect(stored(bench).onMap).toBe('whenNearby');
-    expect(screen.getByText('Shows it only in the player’s location and Nearby locations')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'More about On Map' }));
+    expect(await screen.findByText(/Only in the player’s location and Nearby locations/)).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
 
     await userEvent.click(within(onMap).getByRole('radio', { name: 'Once Met' }));
     expect(stored(bench).onMap).toBe('onceMet');
@@ -438,7 +441,7 @@ describe('placement', () => {
       { id: 'g2', place: 'smithy', weight: 1, schedule: [stay('night', 'market', 'allDay')] },
     ];
 
-    it('shows Start tabs, the sentence, the rows and the day strip, and says every start runs at once', () => {
+    it('shows Start tabs, the sentence, the rows and the day strip, and keeps what several starts mean behind Placement', async () => {
       mount(herd(twoStarts));
       const tabs = within(screen.getByRole('group', { name: 'Starts' }));
       expect(tabs.getByRole('button', { name: 'Start 1' })).toHaveAttribute('aria-pressed', 'true');
@@ -446,8 +449,8 @@ describe('placement', () => {
       expect(screen.getByRole('button', { name: 'Start location: Smithy' })).toBeInTheDocument();
       expect(lines()).toEqual(['Morning – Afternoon, stays at Inn.', 'Evening – Dawn, stays at Smithy.']);
       expect(screen.getByRole('button', { name: 'Morning – Afternoon: Stay' })).toBeInTheDocument();
-      expect(screen.getByText('Runs every start at the same time, each on its own routine')).toBeInTheDocument();
-      expect(screen.queryByText('Picks one start at random in each new game')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'More about Placement' }));
+      expect(await screen.findByText(/One at every start at the same time, each on its own routine/)).toBeInTheDocument();
     });
 
     it('shows no chance chip and no weight', () => {

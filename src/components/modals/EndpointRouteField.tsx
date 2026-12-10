@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { HintInfo } from '@/components/SettingsRows';
 import { Hint } from '@/components/ui/typography';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectSeparator } from '@/components/ui/select';
@@ -8,6 +9,7 @@ import type { TargetAttribute } from '@/lib/surface/surfaceTargets';
 
 /** Sentinel for the Use Active Endpoint row — Radix Select cannot hold an empty-string value, and "unpinned" is
  *  stored as an absent entry rather than an id. */
+// eslint-disable-next-line no-restricted-syntax -- a Select value, never shown
 const FOLLOW_ACTIVE = '__follow__';
 
 /**
@@ -33,6 +35,13 @@ export function EndpointRouteField({ label, description, info, value, activeId, 
   /** Marks the field as a Take Me There target. */
   target?: TargetAttribute;
 }) {
+  const { t } = useTranslation('settings');
+  const followLabel = t(($) => $.settings.endpointRouteField.useActiveEndpoint, { name: activeName });
+  const rows = [
+    ...extraRows,
+    { value: FOLLOW_ACTIVE, label: followLabel, presetId: activeId },
+    ...presets.map((p) => ({ value: p.id, label: p.name, presetId: p.id })),
+  ];
   return (
     <div className="flex flex-col gap-1" {...target}>
       <div className="flex items-center gap-1.5">
@@ -45,10 +54,23 @@ export function EndpointRouteField({ label, description, info, value, activeId, 
         onValueChange={(v) => onChange(v === FOLLOW_ACTIVE ? null : v)}
         disabled={disabled}
       >
-        <SelectTrigger><SelectValue /></SelectTrigger>
+        <SelectTrigger className="h-auto min-h-10 [&>span]:line-clamp-none">
+          {/* Every option's label shares one cell, so the trigger keeps one height, up to two lines, whatever is picked.
+              The outer span takes the trigger's `[&>span]` display, which would override the grid. */}
+          <span>
+            <span className="grid">
+              <span className="line-clamp-2 self-center [grid-area:1/1]"><SelectValue /></span>
+              {rows.map((row) => (
+                <span key={row.value} aria-hidden className="invisible line-clamp-2 [grid-area:1/1]">
+                  <PresetOptionName id={row.presetId}>{row.label}</PresetOptionName>
+                </span>
+              ))}
+            </span>
+          </span>
+        </SelectTrigger>
         <SelectContent>
           {extraRows.map((row) => <SelectItem key={row.value} value={row.value}><PresetOptionName id={row.presetId}>{row.label}</PresetOptionName></SelectItem>)}
-          <SelectItem value={FOLLOW_ACTIVE}><PresetOptionName id={activeId}>Use Active Endpoint ({activeName})</PresetOptionName></SelectItem>
+          <SelectItem value={FOLLOW_ACTIVE}><PresetOptionName id={activeId}>{followLabel}</PresetOptionName></SelectItem>
           {/* A bare divider rather than a group heading: the two halves still read apart, without a row
               that looks selectable and isn't. */}
           <SelectSeparator />

@@ -10,6 +10,7 @@ import { movementLabels } from '../movementTag';
 import { slotsInForce } from '../bodies';
 import { balanceOf, type BalanceState } from '../currency';
 import { buildInventoryContext, type InventoryScene } from '../inventoryContext';
+import { buildEffectsContext, buildPlayerEffectLines, type EffectsScene } from '../effectsContext';
 import { joinRuns, mark, textOf, type MarkedText } from '../markedText';
 import { personaContextValues } from '../personaContext';
 import { PLAYER_NAME, PLAYER_NAME_HEADER_KEY } from '../builtinPlaceholders';
@@ -24,6 +25,7 @@ import type { Entity, PersonaRef, PlayerStat } from '@/types';
 import type { ChipScene } from './chipScene';
 import { weatherLine } from '../weather';
 
+/* eslint-disable no-restricted-syntax -- prompt variable tokens and clock style ids: the prompt's fixed English, not text */
 const WORLD = variableForToken('<WORLD DESCRIPTION>')!;
 const STATS = variableForToken('<STATS DESCRIPTION>')!;
 const TRAITS = variableForToken('<TRAITS DESCRIPTION>')!;
@@ -35,7 +37,9 @@ const WEATHER = variableForToken('<WEATHER>')!;
 const DICTIONARY = variableForToken('<DICTIONARY>')!;
 const ENTITIES = variableForToken('<ENTITIES>')!;
 const INVENTORY = variableForToken('<INVENTORY>')!;
+const EFFECTS = variableForToken('<EFFECTS>')!;
 const TIME_CLOCK_STYLES: Record<string, ClockStyle> = { hours: '24h', ampm: '12h' };
+/* eslint-enable no-restricted-syntax */
 // A Header is reference text, cased mid-sentence; its title-casing capitalizes the words that lead.
 const NO_PLAYER = PLAYER_NAME.resolve({ before: ' ' }, { kind: 'reference' });
 
@@ -113,6 +117,7 @@ export function chipValues(scene: ChipScene): ValueLookup {
       personaId ? relationshipLines(cast, [], personaId) : undefined,
     )],
     [DICTIONARY, chipFamilyValues(DICTIONARY.token, (sel) => {
+      // eslint-disable-next-line i18next/no-literal-string -- dictionary position ids, not text
       const position = sel.variant === 'before' ? 'before' : 'after';
       const entries = scene.lore.filter((entry) => (entry.position ?? 'after') === position);
       return buildDictionaryContext(entries, false) || NONE_PLACEHOLDER;
@@ -132,6 +137,7 @@ export function chipValues(scene: ChipScene): ValueLookup {
     })],
     [ENTITIES, scopedChipRuns(ENTITIES.token, entityScopes(scene, cast))],
     [INVENTORY, chipFamilyValues(INVENTORY.token, (sel) => buildInventoryContext(inventoryScene(scene), chipFormat(sel.format)))],
+    [EFFECTS, chipFamilyValues(EFFECTS.token, (sel) => buildEffectsContext(effectsScene(scene), chipFormat(sel.format)))],
   ]);
   const familyOf = (key: string) => {
     const variable = variableForToken(key);
@@ -173,6 +179,28 @@ function inventoryScene(scene: ChipScene): InventoryScene {
     ...(equipment?.world.bodies?.length && {
       equipment: { slots: equipment.world.slots ?? [], slotsOf: (owner) => slotsInForce(equipment.world, owner, equipment.persona) },
     }),
+  };
+}
+
+/** The player's own Effects lines, worded as the `<EFFECTS>` block words them; empty when they hold none. */
+export function playerEffectLines(scene: ChipScene): string {
+  return buildPlayerEffectLines(effectsScene(scene));
+}
+
+/** The scene as the Effects block reads it: the played entities' Effects are the player's, then the In Scene others'. */
+function effectsScene(scene: ChipScene): EffectsScene {
+  const played = [...new Set([scene.persona?.entity.id, ...(scene.playedEntities ?? []).map((e) => e.id)].filter((id): id is string => !!id))];
+  const holders = scene.inSceneIds.flatMap((id) => {
+    const entity = played.includes(id) ? undefined : scene.entities.find((e) => e.id === id);
+    return entity ? [{ id, name: entity.name }] : [];
+  });
+  return {
+    effects: scene.effects ?? [],
+    items: scene.items ?? [],
+    ledger: scene.modifierLedger,
+    now: scene.gameTime ?? 0,
+    player: { name: scene.playerName == null ? NO_PLAYER : scene.playerName.trim(), holderIds: played },
+    holders,
   };
 }
 

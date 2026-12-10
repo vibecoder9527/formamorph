@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { Save, Shield } from 'lucide-react';
 import { EditorRow, EditorRowList } from '@/components/EditorRow';
+import { GroupIcon } from '@/lib/elementIcons';
+import { entityOwnerRow } from '@/managers/entityOwnerRow';
+import { organizingGroupRow } from '@/managers/organizingGroupRow';
+import { SortableTree, type SortableTreeAdapter } from '@/managers/SortableTree';
+import GroupFooterActions from '@/managers/GroupFooterActions';
+import { DetailFooter, DetailFooterScope } from '@/components/ui/detail-footer';
 import { SortableList, type SortableListItem } from '@/components/SortableList';
 import { SaveList, type SaveListItem } from '@/components/modals/SaveList';
 import { Button } from '@/components/ui/button';
@@ -115,6 +121,75 @@ function WorldEditorListReference() {
   );
 }
 
+// A purpose group beside organizing groups, in the order a tree draws them.
+const GROUP_SAMPLES = [
+  { id: 'purpose', name: 'Origin', depth: 0 },
+  { id: 'gear', name: 'Gear', depth: 0, count: 3 },
+  { id: 'tools', name: 'Tools for the Long Walk Across the Salt Marsh', depth: 1, count: 12 },
+  { id: 'spare', name: 'Spare Parts', depth: 1, count: 0 },
+  { id: 'owner', name: 'Odd Wick', depth: 0, entity: {} },
+];
+
+function GroupRowReference() {
+  const [selectedId, setSelectedId] = useState('tools');
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const [status, setStatus] = useState('No group action yet');
+  const selected = GROUP_SAMPLES.find((sample) => sample.id === selectedId);
+  const toggle = (id: string) => setFolded((current) => {
+    const next = new Set(current);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
+
+  // Samples are in tree order, so a folded group hides the deeper rows that follow it.
+  let foldedDepth = Infinity;
+  const visible = GROUP_SAMPLES.filter(({ id, depth }) => {
+    if (depth > foldedDepth) return false;
+    foldedDepth = folded.has(id) ? depth : Infinity;
+    return true;
+  });
+
+  return (
+    <Card role="region" aria-labelledby="group-row-title">
+      <CardHeader>
+        <CardTitle id="group-row-title" className="text-heading">Group Rows</CardTitle>
+        <CardDescription>Shows a trait group above divider headers for an owner and for sorting groups, with footer actions</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        <EditorRowList>
+          {visible.map(({ id, name, depth, count, entity }) => (
+            <EditorRow
+              key={id}
+              depth={depth}
+              {...(entity
+                ? entityOwnerRow(entity)
+                : count === undefined
+                  ? { lead: 'chevron', collapseLabels: ['Expand group', 'Collapse group'], icon: <GroupIcon className="h-4 w-4 shrink-0" />, labelClass: 'font-medium' }
+                  : organizingGroupRow(count))}
+              label={name}
+              selected={selectedId === id}
+              onSelect={() => setSelectedId(id)}
+              selectionLabel={`Select ${name}`}
+              collapsed={folded.has(id)}
+              onToggleCollapse={() => toggle(id)}
+            />
+          ))}
+        </EditorRowList>
+        <DetailFooterScope>
+          {selected?.count !== undefined && (
+            <GroupFooterActions
+              onDelete={() => setStatus(`Deleted “${selected.name}”.`)}
+              onDuplicate={() => setStatus(`Duplicated “${selected.name}”.`)}
+            />
+          )}
+          <DetailFooter />
+        </DetailFooterScope>
+        <Meta as="p" aria-live="polite">{status}</Meta>
+      </CardContent>
+    </Card>
+  );
+}
+
 function SaveLoadListReference() {
   const [rows, setRows] = useState(SAVE_ITEMS);
   const [saveName, setSaveName] = useState('New Tidemark Save');
@@ -165,11 +240,59 @@ function SaveLoadListReference() {
   );
 }
 
+type GriplessSample = { id: string; depth: number; name: string; count?: number };
+const GRIPLESS_SAMPLES: GriplessSample[] = [
+  { id: 'before', depth: 0, name: 'Before the AI', count: 1 },
+  { id: 'tide', depth: 1, name: 'Tide · Before the AI' },
+  { id: 'after', depth: 0, name: 'After the AI', count: 2 },
+  { id: 'weather', depth: 1, name: 'World · After the AI' },
+  { id: 'warmth', depth: 1, name: 'Warmth · After the AI' },
+];
+
+/** A tree whose group rows leave no grip slot, as the Scripts tab's Turn view draws it. */
+function GriplessGroupRowReference() {
+  const [selectedId, setSelectedId] = useState<string | null>('weather');
+  const adapter: SortableTreeAdapter<GriplessSample> = {
+    visibleDeps: [],
+    rowDeps: [],
+    placeholders: [],
+    getVisible: (collapsed) => {
+      let hidden = false;
+      return GRIPLESS_SAMPLES.filter((sample) => {
+        if (sample.count !== undefined) hidden = collapsed.has(sample.id);
+        return sample.count !== undefined || !hidden;
+      });
+    },
+    gripless: 'groups',
+    projectDepth: () => null,
+    onDrop: () => {},
+    rowSpec: (node) => (node.count !== undefined
+      ? {
+        lead: 'chevron', collapseLabels: [`Expand ${node.name}`, `Collapse ${node.name}`], heading: 'folder', label: node.name,
+        meta: String(node.count), fixed: true,
+      }
+      : { lead: 'none', label: node.name }),
+  };
+  return (
+    <Card role="region" aria-labelledby="gripless-group-row-title">
+      <CardHeader>
+        <CardTitle id="gripless-group-row-title" className="text-heading">Gripless Group Rows</CardTitle>
+        <CardDescription>Shows group rows with no grip slot, their chevrons at the left edge and the guides under them</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <SortableTree adapter={adapter} selectedId={selectedId} onSelect={setSelectedId} />
+      </CardContent>
+    </Card>
+  );
+}
+
 export function RichListReferences() {
   return (
     <div className="grid gap-6 xl:grid-cols-2">
       <WorldEditorListReference />
       <SaveLoadListReference />
+      <GroupRowReference />
+      <GriplessGroupRowReference />
     </div>
   );
 }

@@ -1,5 +1,8 @@
+import { i18n } from '@/i18n/instance';
 import { randomUUID } from '@/lib/uuid';
 import { splitLibraryContent } from './contentAuthor';
+import { NewerContentError, assertReadable } from './contentFormat';
+import { withoutStamp } from './contentStamp';
 import { buildDictionaryFile } from '@/lib/dictionaryFile';
 import { buildEntityCardData } from '@/lib/entityFile';
 import type { TraitWorld } from '@/lib/portableTraits';
@@ -23,9 +26,9 @@ import type { Picture } from '@/lib/layeredImages';
 
 /** What the link choice means for the content picked, by who owns it. */
 export const LINK_EXPLANATIONS = {
-  own: 'Edits to the library item apply to every linked copy.',
-  other: 'Source updates apply to this copy. Edits to this copy apply to this world only.',
-  independent: 'Add an independent copy.',
+  get own() { return i18n.t(($) => $.game.librarySources.linkExplanations.own); },
+  get other() { return i18n.t(($) => $.game.librarySources.linkExplanations.other); },
+  get independent() { return i18n.t(($) => $.game.librarySources.linkExplanations.independent); },
 } as const;
 
 /** Which library a piece of world content belongs to. */
@@ -63,13 +66,13 @@ export interface LibraryLines {
 export function libraryAuthorLine(record: LibraryStamps, owned: boolean): string {
   const credit = record.author ?? record.libraryDetails?.author;
   if (credit?.trim()) return credit.trim();
-  if (owned) return 'You';
-  return record.sourceAuthorName?.trim() || 'Another author';
+  if (owned) return i18n.t(($) => $.game.librarySources.you);
+  return record.sourceAuthorName?.trim() || i18n.t(($) => $.game.librarySources.anotherAuthor);
 }
 
 /** Where the item came from. An item you never published is only in your library. */
 export function librarySourceLine(record: LibraryStamps): string {
-  return record.sourceId ? 'Community Creations' : 'Your library';
+  return record.sourceId ? i18n.t(($) => $.game.librarySources.communityCreations) : i18n.t(($) => $.game.librarySources.yourLibrary);
 }
 
 /** The signed-in account's id, or undefined while nobody is signed in. */
@@ -109,7 +112,7 @@ function summarize(kind: LibraryKind, record: LibraryStamps & { id: string; name
 /** How one kind reaches its own library. The two differ only in which service they go through and which
  *  extra field their picker row draws, so that difference lives here rather than at each call site. */
 const LIBRARIES: Record<LibraryKind, {
-  list: () => Promise<(LibraryStamps & { id: string; name: string })[]>;
+  list: () => Promise<(LibraryStamps & { id: string; name: string; lockedFormat?: number })[]>;
   load: (id: string) => Promise<LinkableContent>;
   store: (record: CommunityLink & { id: string; name: string; createdAt: string; data: LinkableContent; libraryDetails?: LibraryDetails; supporterCopy?: LibrarySupporterCopyMarker }) => Promise<void>;
   row: (meta: DictionaryMetadata & EntityMetadata) => Partial<LibraryItemSummary>;
@@ -128,9 +131,9 @@ const LIBRARIES: Record<LibraryKind, {
   },
 };
 
-/** Every item in one library, in stored order — the order the author already knows it in. */
+/** Every item in one library this app reads, in stored order — the order the author already knows it in. */
 export async function libraryItems(kind: LibraryKind): Promise<LibraryItemSummary[]> {
-  const list = await LIBRARIES[kind].list();
+  const list = (await LIBRARIES[kind].list()).filter((meta) => meta.lockedFormat === undefined);
   return list.map((meta) => ({
     ...summarize(kind, meta),
     ...LIBRARIES[kind].row(meta as DictionaryMetadata & EntityMetadata),
@@ -250,17 +253,21 @@ export async function saveDownloadToLibrary(
   kind: LibraryKind, content: LinkableContent, listing: DownloadedListing,
   libraryDetails?: LibraryDetails,
 ): Promise<InstalledSource> {
+  // Downloaded content is untyped JSON; the gate has refused any shape this app cannot read.
+  const readable = withoutStamp(assertReadable(kind, content)) as unknown as LinkableContent;
   const held = (await LIBRARIES[kind].list()).find((record) => record.sourceId === listing.sourceId);
   // An edited copy is kept exactly as it is, and the world's copy follows it. Replacing it here would
   // discard the player's own work with no warning; taking the source's version is an update review.
+  // An edited copy this app cannot read holds edits from a newer app, so it is neither replaced nor followed (Q54).
+  if (held?.dirty && held.lockedFormat !== undefined) throw new NewerContentError(kind, held.lockedFormat);
   if (held?.dirty) {
     return { sourceId: listing.sourceId, libraryId: held.id, name: held.name, revision: libraryRevision(held) };
   }
   const id = held?.id ?? randomUUID();
   const now = new Date().toISOString();
-  const shared = splitLibraryContent(await adoptListingVrm(kind, content), listing.authorName);
+  const shared = splitLibraryContent(await adoptListingVrm(kind, readable), listing.authorName);
   const data = { ...shared.content, id };
-  const name = data.name?.trim() || listing.name?.trim() || 'Untitled';
+  const name = data.name?.trim() || listing.name?.trim() || i18n.t(($) => $.game.librarySources.untitled);
   await LIBRARIES[kind].store({
     id,
     name,

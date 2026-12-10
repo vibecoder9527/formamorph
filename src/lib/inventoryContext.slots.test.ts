@@ -10,7 +10,7 @@ import { buildNarrationPrompt } from './turnPipeline/narrationPrompt';
 import { inventoryRequest } from './turnPipeline/turnPasses';
 
 const item = (id: string, name: string, text: Partial<Item> = {}): Item => ({
-  id, name, statEffects: [], traitEffects: [], equipRequires: [], ...text,
+  id, name, modifiers: [], equipRequires: [], ...text,
 });
 let next = 0;
 const instance = (itemId: string, where: ItemInstanceWhere, extra: Partial<ItemInstance> = {}): ItemInstance => ({
@@ -109,7 +109,7 @@ describe("the Inventory chip's slots (Q52, Q53)", () => {
   it("lists the slots of a trait's Body over the authored pick (Q54)", () => {
     const gear = equipment([HUMANOID, BEAST]);
     const out = render([instance('coin', { kind: 'entity', id: 'wren' })], {
-      ...gear, world: { ...gear.world, traitPicks: { '': { kind: 'body', id: 'beast' }, wren: { kind: 'none' } } },
+      ...gear, world: { ...gear.world, modifierPicks: { '': { kind: 'body', id: 'beast' }, wren: { kind: 'none' } } },
     });
     expect(out).toContain('- **Traveler**\n  - **slots:** Collar\n');
     expect(out).toContain('- **Wren**\n  - **slots:** none\n');

@@ -19,6 +19,8 @@ const DIRECTORIES = [
   'src/components/ui/',
   // The community page is lazy, but it reuses the browser's component family as one route chunk.
   'src/components/community/',
+  // The lazy corrections route: the screens the app's corrections dialog shares.
+  'src/components/corrections/',
 ]
 
 const COMMUNITY_FILES = [
@@ -91,9 +93,18 @@ const FILES = [
   'src/components/menu/AvatarCropDialog.tsx',
   'src/components/menu/DeleteAccountDialog.tsx',
   'src/components/menu/ProfileAvatarEditor.tsx',
+  'src/i18n/instance.ts',
+  'src/i18n/site.ts',
+  'src/i18n/siteHeader.ts',
+  'src/i18n/siteStart.ts',
+  'src/i18n/uiLanguage.ts',
   'src/lib/ageGate.ts',
   'src/lib/ageGateAuthentication.ts',
   'src/lib/apiBase.ts',
+  'src/lib/appVersion.ts',
+  'src/lib/buildInfo.ts',
+  'src/lib/clientIdentity.ts',
+  'src/lib/contentFormat.ts',
   'src/lib/avatar.ts',
   'src/lib/avatarCrop.ts',
   'src/lib/catalogKinds.ts',
@@ -120,6 +131,7 @@ const FILES = [
   'src/lib/supporterFlair.ts',
   'src/lib/tierNames.ts',
   'src/lib/resetTime.ts',
+  'src/i18n/formatLocale.ts',
   'src/lib/thumbAspect.ts',
   'src/lib/useCachedThumbnail.tsx',
   'src/lib/useEmailRecheck.ts',

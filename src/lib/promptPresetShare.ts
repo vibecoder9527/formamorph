@@ -7,18 +7,23 @@ import { sanitizePromptAttachments, type PromptAttachmentsMap } from './promptAt
 import { isCatalogToolId } from './tools/toolCatalog';
 import { catalogToolNamed, isRecord, parseToolEnabledMap } from './tools/toolValidation';
 import { parseToolList } from './tools/toolPack';
+import { i18n } from '@/i18n/instance';
+import { NewerContentError, gateContent } from './contentFormat';
+import { isSmallKindFile, smallKindStamp } from './smallKindFormat';
 
-/** Wire identity + schema version for a shared prompt preset. `FORMAT_VERSION` bumps only on a breaking change
- *  to the shared shape; the source app version is stamped separately for the older/newer import warning. */
-export const SHARE_KIND = 'formamorph-prompt-preset';
-export const FORMAT_VERSION = 1;
+/* eslint-disable no-restricted-syntax -- file kinds and the share code's prefix, not text */
+/** The `formamorphKind` of a shared prompt preset. */
+export const SHARE_KIND = 'prompt';
+/** The `kind` value of a released preset, which has no `formamorphKind`. */
+const RELEASED_SHARE_KIND = 'formamorph-prompt-preset';
 /** Prefix on the copy-paste share code so non-preset text is rejected fast and the format is recognizable. */
 export const SHARE_CODE_PREFIX = 'FMPRESET1:';
+/* eslint-enable no-restricted-syntax */
 
 /** The serialized artifact: preset content + stamps. Tuning is optional (a text-only preset omits it). */
 export interface SharedPreset {
-  kind: typeof SHARE_KIND;
-  formatVersion: number;
+  formamorphKind: typeof SHARE_KIND;
+  format: number;
   appVersion: string;
   name: string;
   style: SectionStyle;
@@ -72,9 +77,7 @@ export function buildSharedPreset(
   const enabledTools = parseToolEnabledMap(input.enabledTools, isCatalogToolId);
   const tools = (input.tools ?? []).filter((t) => input.enabledTools?.[t.id] === true);
   return {
-    kind: SHARE_KIND,
-    formatVersion: FORMAT_VERSION,
-    appVersion,
+    ...smallKindStamp(SHARE_KIND, appVersion),
     name: input.name,
     style: input.style,
     values: input.values,
@@ -90,6 +93,12 @@ export function buildSharedPreset(
   };
 }
 
+/** A preset artifact, released or current, under the standard fields; the rest of it is untouched. */
+export function restampSharedPreset(shared: object): SharedPreset {
+  const { kind: _kind, formatVersion: _formatVersion, formamorphKind: _named, format: _format, appVersion, ...rest } = shared as Record<string, unknown>;
+  return { ...smallKindStamp(SHARE_KIND, typeof appVersion === 'string' ? appVersion : ''), ...(rest as Omit<SharedPreset, 'formamorphKind' | 'format' | 'appVersion'>) };
+}
+
 /** Pretty JSON for the `.json` file export. */
 export function serializeSharedJson(shared: SharedPreset): string {
   return JSON.stringify(shared, null, 2);
@@ -97,7 +106,7 @@ export function serializeSharedJson(shared: SharedPreset): string {
 
 /** The `.json` export's file name: the preset name with each run of characters outside ASCII letters and digits as one underscore. */
 export const presetFileName = (name: string): string =>
-  `${name.trim().replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '') || 'preset'}.preset.json`;
+  `${name.trim().replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '') || i18n.t(($) => $.game.promptPresetShare.fallbackFileName)}.preset.json`;
 
 /** Compact, prefixed, UTF-8-safe base64 for the copy-paste share code. */
 export function serializeSharedCode(shared: SharedPreset): string {
@@ -107,7 +116,7 @@ export function serializeSharedCode(shared: SharedPreset): string {
 /** Parse a `.json` file's text into a validated preset (or an error). `currentAppVersion` drives the mismatch warning. */
 export function parseSharedJson(raw: string, currentAppVersion: string): ParseResult {
   let obj: unknown;
-  try { obj = JSON.parse(raw); } catch { return { ok: false, warnings: [], error: "That file isn't valid JSON." }; }
+  try { obj = JSON.parse(raw); } catch { return { ok: false, warnings: [], error: i18n.t(($) => $.game.promptPresetShare.invalidJson) }; }
   return sanitize(obj, currentAppVersion);
 }
 
@@ -126,23 +135,23 @@ export function parseSharedCode(code: string, currentAppVersion: string): ParseR
   const trimmed = code.trim();
   const body = trimmed.startsWith(SHARE_CODE_PREFIX) ? trimmed.slice(SHARE_CODE_PREFIX.length) : trimmed;
   let json: string;
-  try { json = b64decode(body); } catch { return { ok: false, warnings: [], error: "That share code isn't readable." }; }
+  try { json = b64decode(body); } catch { return { ok: false, warnings: [], error: i18n.t(($) => $.game.promptPresetShare.unreadableCode) }; }
   return parseSharedJson(json, currentAppVersion);
 }
 
 /** Validate + sanitize a decoded object into an ImportedPreset. Unknown text keys and malformed tuning entries
- *  are dropped (not fatal); a version/format mismatch is a warning, not a block. */
+ *  are dropped (not fatal) and an app version mismatch is a warning; a newer format is refused. */
 function sanitize(obj: unknown, currentAppVersion: string): ParseResult {
-  if (!obj || typeof obj !== 'object') return { ok: false, warnings: [], error: 'Not a preset file.' };
+  if (!obj || typeof obj !== 'object') return { ok: false, warnings: [], error: i18n.t(($) => $.game.promptPresetShare.notPresetFile) };
   const o = obj as Record<string, unknown>;
-  if (o.kind !== SHARE_KIND) return { ok: false, warnings: [], error: 'This file is not a Formamorph prompt preset.' };
+  if (!isSmallKindFile(SHARE_KIND, o, o.kind === RELEASED_SHARE_KIND)) return { ok: false, warnings: [], error: i18n.t(($) => $.game.promptPresetShare.notPromptPreset) };
+  const verdict = gateContent('prompt', o);
+  if (!verdict.readable) return { ok: false, warnings: [], error: new NewerContentError('prompt', verdict.format).message };
 
   const warnings: string[] = [];
   const sourceAppVersion = typeof o.appVersion === 'string' ? o.appVersion : undefined;
-  const formatVersion = typeof o.formatVersion === 'number' ? o.formatVersion : 0;
-  if (formatVersion > FORMAT_VERSION) warnings.push('This preset was made with a newer format; anything unrecognized was skipped.');
   if (sourceAppVersion && sourceAppVersion !== currentAppVersion) {
-    warnings.push(`This preset was made for Formamorph ${sourceAppVersion} (you have ${currentAppVersion}); it was imported as-is.`);
+    warnings.push(i18n.t(($) => $.game.promptPresetShare.versionMismatch, { sourceAppVersion, currentAppVersion }));
   }
 
   // Text values: keep only known keys with string values; drop anything else. Missing keys inherit the default.
@@ -153,10 +162,10 @@ function sanitize(obj: unknown, currentAppVersion: string): ParseResult {
     if ((PROMPT_TEXT_KEYS as readonly string[]).includes(k) && typeof v === 'string') values[k as keyof PromptValues] = v;
     else droppedKeys++;
   }
-  if (droppedKeys > 0) warnings.push(`${droppedKeys} unrecognized field(s) were ignored.`);
+  if (droppedKeys > 0) warnings.push(i18n.t(($) => $.game.promptPresetShare.droppedFields, { count: droppedKeys }));
 
   const style: SectionStyle = o.style === 'labels' ? 'labels' : o.style === 'xml' ? 'xml' : 'markdown';
-  const name = typeof o.name === 'string' && o.name.trim() ? o.name.trim() : 'Imported Preset';
+  const name = typeof o.name === 'string' && o.name.trim() ? o.name.trim() : i18n.t(($) => $.game.promptPresetShare.importedName);
 
   const preset: ImportedPreset = { name, style, values: values as PromptValues };
   const samplers = sanitizeSamplers(o.samplers);
@@ -189,6 +198,7 @@ function sanitize(obj: unknown, currentAppVersion: string): ParseResult {
   return { ok: true, preset, sourceAppVersion, warnings };
 }
 
+// eslint-disable-next-line no-restricted-syntax -- sampler ids, not text
 const SAMPLER_KEYS: readonly PromptSampler[] = ['temperature', 'repetitionPenalty'];
 
 /** Keep only well-formed sampler settings — a boolean `custom` and a finite numeric `value` — dropping

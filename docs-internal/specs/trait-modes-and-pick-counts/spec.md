@@ -1,6 +1,7 @@
 # Trait Modes and Pick Counts
 
-Status: ready-for-agent
+Status: done
+Status note: 2026-12-01, tickets 01–08, last change 7bcd4e1f2. Closed without review or gates (user ruling 2026-12-01: close specs idle over a week).
 Spec session: trait-modes-and-pick-counts — spec
 
 ## Problem Statement
@@ -193,4 +194,4 @@ Every trait is also something the player chooses. An author has no way to say:
 
 - ⚠️ **Export shape:** worlds gain `minPicks`, `maxPicks` and `mode`. Shipped worlds' `exclusive` is migrated away, because `exclusive` has been in releases since v2.9.0. Trait requirements and links are unreleased, so they need no compat.
 - `TraitSelectionModal` appears to be dead code, because only its test imports it. Ticket 01 confirmed this and keeps it compiling (Q24).
-- The glossary (`CONTEXT.md`) needs entries for Always On, Hidden (trait) and Pick Count.
+- The glossary (`GLOSSARY.md`) needs entries for Always On, Hidden (trait) and Pick Count.

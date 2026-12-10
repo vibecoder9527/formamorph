@@ -30,6 +30,7 @@ function excludeAll(ids: readonly SurfaceId[], reason: SurfaceExclusionReason) {
   return Object.fromEntries(ids.map((id) => [id, reason])) as Partial<Record<SurfaceId, SurfaceExclusionReason>>;
 }
 
+/* eslint-disable no-restricted-syntax, i18next/no-literal-string -- surface ids, exclusion reasons, wiki page and anchor ids */
 /** Surfaces players never see. They need no docs section. */
 export const SURFACE_EXCLUSIONS: Partial<Record<SurfaceId, SurfaceExclusionReason>> = {
   ...excludeAll(['adminPanel', 'likers'], 'staff'),
@@ -38,7 +39,7 @@ export const SURFACE_EXCLUSIONS: Partial<Record<SurfaceId, SurfaceExclusionReaso
       ...tabsOf('adminPanelModeration')],
     'staff',
   ),
-  ...excludeAll(['designSystem', 'mentionReading', 'scriptPrompt', ...tabsOf('scriptPrompt'), ...tabsOf('gameViewerAttach'), ...tabsOf('gameViewerAllowance'), ...tabsOf('worldEditorHistory'), ...tabsOf('whatsNew')], 'dev'),
+  ...excludeAll(['designSystem', 'modifierDisplay', ...tabsOf('modifierDisplay'), 'mentionReading', 'scriptPrompt', ...tabsOf('scriptPrompt'), ...tabsOf('gameViewerAttach'), ...tabsOf('gameViewerAllowance'), ...tabsOf('worldEditorHistory'), ...tabsOf('whatsNew'), ...tabsOf('correctionPick'), 'cantFit', 'cantFitNoLink', 'cantFitOpening', 'cantFitOpeningNoLink', 'cantFitLocation', 'cantFitLocationNoLink', 'cantFitEngine', 'cantFitEndpoint'], 'dev'),
   ...excludeAll(DEV_PANE_MODALS, 'dev'),
 };
 
@@ -57,6 +58,7 @@ const USER_PROFILE = account('the-user-profile-dialog');
 const ACCOUNT_DELETION = account('account-deletion');
 const THE_FORMAMORPH_AI_OFFER: Required<DocTarget> = { page: 'How-to-Play', anchor: 'the-formamorph-ai-offer' };
 const THE_FEEDBACK_WINDOW: Required<DocTarget> = { page: 'Feedback', anchor: 'the-feedback-window' };
+const CORRECT_TEXT: Required<DocTarget> = { page: 'Feedback', anchor: 'correct-formamorphs-text' };
 const THE_LIBRARY_TABS: Required<DocTarget> = { page: 'Library', anchor: 'the-library-tabs' };
 const THE_GROUP_DIALOGS: Required<DocTarget> = { page: 'Library', anchor: 'the-group-dialogs' };
 const formaquestionSettings = (anchor: string): Required<DocTarget> => ({ page: 'Formaquestion-Settings', anchor });
@@ -71,6 +73,7 @@ export const SURFACE_MAP: Partial<Record<SurfaceId, Required<DocTarget>>> = {
   credits: { page: 'How-to-Play', anchor: 'credits' },
   'credits.credits': { page: 'How-to-Play', anchor: 'credits' },
   'credits.supporters': { page: 'How-to-Play', anchor: 'credits' },
+  'credits.corrections': { page: 'How-to-Play', anchor: 'credits' },
   'credits.licenses': { page: 'How-to-Play', anchor: 'credits' },
   exitApp: { page: 'Install-on-Android', anchor: '\u{FE0F}-the-back-button' },
   importComponent: { page: 'LinkedContent', anchor: 'importing-an-entity-or-dictionary-file' },
@@ -134,6 +137,7 @@ export const SURFACE_MAP: Partial<Record<SurfaceId, Required<DocTarget>>> = {
   'gameViewer.logs': { page: 'How-to-Play', anchor: 'logs' },
   'gameViewer.stats': { page: 'How-to-Play', anchor: 'the-right-panel' },
   'gameViewer.traits': { page: 'How-to-Play', anchor: 'the-right-panel' },
+  'gameViewer.effects': { page: 'How-to-Play', anchor: 'the-right-panel' },
   'gameViewer.inventory': { page: 'How-to-Play', anchor: 'how-to-use-your-inventory' },
   'gameViewer.location': { page: 'How-to-Play', anchor: 'the-right-panel' },
   'gameViewer.options': { page: 'How-to-Play', anchor: 'how-to-change-a-world-option' },
@@ -147,6 +151,7 @@ export const SURFACE_MAP: Partial<Record<SurfaceId, Required<DocTarget>>> = {
   'settingsEndpoints.text': { page: 'Endpoint-Settings', anchor: 'text' },
   'settingsEndpoints.image': { page: 'Endpoint-Settings', anchor: 'image' },
   'settingsEndpoints.tagPrompt': { page: 'Endpoint-Settings', anchor: 'tag-prompt' },
+  'settingsEndpoints.engine': { page: 'Endpoint-Settings', anchor: 'built-in-engine' },
 
   'settings.prompts': { page: 'Prompts', anchor: '-prompts' },
   settingsCompare: { page: 'Prompts', anchor: '-prompts' },
@@ -187,6 +192,10 @@ export const SURFACE_MAP: Partial<Record<SurfaceId, Required<DocTarget>>> = {
   deletionCancelled: ACCOUNT_DELETION,
   feedbackHub: THE_FEEDBACK_WINDOW,
   ...Object.fromEntries(tabsOf('feedbackHub').map((id) => [id, THE_FEEDBACK_WINDOW])),
+  corrections: CORRECT_TEXT,
+  ...Object.fromEntries(tabsOf('corrections').map((id) => [id, CORRECT_TEXT])),
+  translationNotice: { page: 'Feedback', anchor: 'new-translations' },
+  correctionPick: CORRECT_TEXT,
 
   'worldEditor.overview': { page: 'World-Editor-Overview', anchor: '-world-editor-overview' },
   'worldEditorOverview.details': { page: 'World-Editor-Overview', anchor: 'the-right-column-details' },
@@ -198,6 +207,7 @@ export const SURFACE_MAP: Partial<Record<SurfaceId, Required<DocTarget>>> = {
   'worldEditor.items': { page: 'World-Editor-Items', anchor: '-world-editor-items' },
   'worldEditor.locations': { page: 'World-Editor-Locations', anchor: '\u{FE0F}-world-editor-locations' },
   'worldEditor.traits': { page: 'World-Editor-Traits', anchor: '-world-editor-traits' },
+  'worldEditor.effects': { page: 'World-Editor-Effects', anchor: '-world-editor-effects' },
   'worldEditor.options': { page: 'World-Editor-Options', anchor: '-world-editor-options' },
   'worldEditor.dictionary': { page: 'World-Editor-Dictionary', anchor: '-world-editor-dictionary' },
   'worldEditor.placeholders': { page: 'World-Editor-Placeholders', anchor: '-world-editor-placeholders' },
@@ -217,10 +227,13 @@ export const SURFACE_MAP: Partial<Record<SurfaceId, Required<DocTarget>>> = {
   'worldEditorItem.profile': { page: 'World-Editor-Items', anchor: 'the-panel' },
   'worldEditorItem.descriptions': { page: 'World-Editor-Items', anchor: 'the-panel' },
   'worldEditorItem.properties': { page: 'World-Editor-Items', anchor: 'properties' },
-  'worldEditorItem.effects': { page: 'World-Editor-Items', anchor: 'effects' },
+  'worldEditorItem.effects': { page: 'World-Editor-Items', anchor: 'modifiers' },
   'worldEditorItem.requirements': { page: 'World-Editor-Items', anchor: 'requirements' },
   'worldEditorItem.scripts': { page: 'World-Editor-Items', anchor: 'scripts' },
   'worldEditorItem.placeholders': { page: 'World-Editor-Items', anchor: 'the-panel' },
+  'worldEditorEffect.profile': { page: 'World-Editor-Effects', anchor: 'profile' },
+  'worldEditorEffect.changes': { page: 'World-Editor-Effects', anchor: 'modifiers' },
+  'worldEditorEffect.scripts': { page: 'World-Editor-Effects', anchor: 'scripts' },
   'worldEditorLocation.details': { page: 'World-Editor-Locations', anchor: 'the-panel' },
   'worldEditorLocation.presence': { page: 'World-Editor-Locations', anchor: 'entities' },
   'worldEditorLocation.connections': { page: 'World-Editor-Locations', anchor: 'connections' },
@@ -234,7 +247,7 @@ export const SURFACE_MAP: Partial<Record<SurfaceId, Required<DocTarget>>> = {
   'worldEditorStat.code': { page: 'World-Editor-Stats', anchor: 'scripts' },
   'worldEditorTrait.details': { page: 'World-Editor-Traits', anchor: 'the-panel' },
   'worldEditorTrait.availability': { page: 'World-Editor-Traits', anchor: 'availability' },
-  'worldEditorTrait.appearance': { page: 'World-Editor-Traits', anchor: 'body' },
+  'worldEditorTrait.appearance': { page: 'World-Editor-Traits', anchor: 'sliders' },
   'worldEditorTrait.stats': { page: 'World-Editor-Traits', anchor: 'stat-changes' },
   'worldEditorTrait.pins': { page: 'World-Editor-Traits', anchor: 'placeholder-pins' },
   'worldEditorTrait.scripts': { page: 'World-Editor-Traits', anchor: 'scripts' },
@@ -279,3 +292,4 @@ export const SURFACE_MAP: Partial<Record<SurfaceId, Required<DocTarget>>> = {
   avatar: { page: 'Avatars', anchor: 'avatar-customization' },
   modelDetails: { page: 'Avatars', anchor: 'the-avatar-details-dialog' },
 };
+/* eslint-enable no-restricted-syntax, i18next/no-literal-string */

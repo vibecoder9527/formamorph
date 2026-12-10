@@ -16,7 +16,7 @@ const emptyWorld = {
   stats: [{ id: 's1', name: 'Warmth', type: 'number', min: 0, max: 10, regen: 0, descriptors: [] }] as unknown as Stat[],
   entities: [{ id: 'e1', name: 'Wren', aiDescription: 'A lamp-keeper.' }] as unknown as Entity[],
   locations: [{ id: 'l1', name: 'The Jetty', entities: ['e1'] }] as unknown as GameLocation[],
-  traits: [{ id: 't1', name: 'Saltborn', statChanges: [] }] as unknown as Trait[],
+  traits: [{ id: 't1', name: 'Saltborn', modifiers: [] }] as unknown as Trait[],
   dictionaries: [] as Dictionary[],
   placeholders: [] as Placeholder[],
 };
@@ -31,7 +31,7 @@ describe('editor mode', () => {
   });
 
   it('drops Placeholders from the tab strip in Simple only', () => {
-    expect(editorTabsFor(false).map((t) => t.value)).toEqual(['overview', 'media', 'entities', 'locations', 'items', 'traits', 'stats', 'dictionary', 'options']);
+    expect(editorTabsFor(false).map((t) => t.value)).toEqual(['overview', 'media', 'entities', 'locations', 'items', 'traits', 'stats', 'effects', 'dictionary', 'options']);
     expect(editorTabsFor(true).map((t) => t.value)).toContain('placeholders');
   });
 
@@ -74,7 +74,7 @@ describe('worldUsesAdvancedFeatures', () => {
     ['an entity summary', { entities: [{ ...emptyWorld.entities[0], aiSummary: 'Keeps the lamp.' }] }],
     ['entity image tags', { entities: [{ ...emptyWorld.entities[0], imageTags: '1girl, lamp' }] }],
     ['a location summary', { locations: [{ ...emptyWorld.locations[0], aiSummary: 'Rotting boards.' }] }],
-    ['a trait stat toggle', { traits: [{ ...emptyWorld.traits[0], statToggles: [{ statId: 's1', enabled: false }] }] }],
+    ['a stat Enabled gate', { stats: [{ ...emptyWorld.stats[0], enabledWhen: [{ all: [{ kind: 'trait' as const, id: 't1' }] }] }] }],
     ['a narration override', { worldOverview: { ...emptyWorld.worldOverview, promptOverrides: { systemPrompt: 'You narrate.' } } as unknown as WorldOverview }],
     ['a choices override', { worldOverview: { ...emptyWorld.worldOverview, promptOverrides: { choicesPrompt: 'You offer.' } } as unknown as WorldOverview }],
     // Switched off, but still authored: the section that holds it is Advanced-only either way.

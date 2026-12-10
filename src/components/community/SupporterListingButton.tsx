@@ -1,6 +1,10 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Check, Download, Loader2, LogIn, RefreshCw } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+
+import { i18n } from '@/i18n/instance';
 
 import { PATREON_PAGE_URL } from '@/components/PatreonSection';
 import { PATREON_TONE, PatreonIcon } from '@/components/PatreonMark';
@@ -11,6 +15,8 @@ import { useMountedRef } from '@/lib/useMountedRef';
 import { supporterContent } from '@/lib/supporterContent';
 import { supporterListingAction, type SupporterListingAction } from '@/lib/supporterListingAction';
 import type { DownloadState } from '@/lib/downloadState';
+import { offerNewerContentUpdate } from '@/lib/needsVersion';
+import { listingNeed, type ListingNeed } from '@/lib/listingFormat';
 import type { WorldRecord } from '@/components/WorldDetails';
 
 interface SupporterListingButtonProps {
@@ -25,57 +31,86 @@ interface SupporterListingButtonProps {
   downloadState?: DownloadState;
   /** Starts a world's download. Without it a world's button is inert. */
   onDownload?: (world: WorldRecord, state: DownloadState) => void;
+  /** What this app lacks for the listing. Read from the listing when absent. */
+  need?: ListingNeed;
 }
 
-const LABELS: Record<SupporterListingAction, string> = {
-  'sign-in': 'Sign In',
-  checking: 'Checking…',
-  install: 'Install',
-  installed: 'Installed',
-  download: 'Download',
-  update: 'Update Available',
-  redownload: 'Re-download',
-  unsupported: 'Not Supported Yet',
-  patreon: 'Patreon',
-  upgrade: 'Upgrade',
-};
+function actionLabel(t: TFunction<'shared'>, action: SupporterListingAction): string {
+  switch (action) {
+    case 'sign-in': return t(($) => $.shared.community.supporterListing.labels.signIn);
+    case 'checking': return t(($) => $.shared.community.supporterListing.labels.checking);
+    case 'install': return t(($) => $.shared.community.supporterListing.labels.install);
+    case 'installed': return t(($) => $.shared.community.supporterListing.labels.installed);
+    case 'download': return t(($) => $.shared.community.supporterListing.labels.download);
+    case 'update': return t(($) => $.shared.community.supporterListing.labels.update);
+    case 'redownload': return t(($) => $.shared.community.supporterListing.labels.redownload);
+    case 'unsupported': return t(($) => $.shared.community.supporterListing.labels.unsupported);
+    case 'patreon': return 'Patreon';
+    case 'upgrade': return t(($) => $.shared.community.supporterListing.labels.upgrade);
+  }
+}
 
-const TIPS: Record<SupporterListingAction, string> = {
-  'sign-in': 'Sign in to install Supporter content',
-  checking: 'Checking your Supporter status',
-  install: 'Install this Supporter-only listing',
-  installed: "You've installed this",
-  download: 'Download this Supporter-only world',
-  update: 'Download the newer version',
-  redownload: 'Re-download this world',
-  unsupported: "You can't install this kind of listing yet",
-  patreon: 'Become a Supporter on Patreon to install this',
-  upgrade: "Your tier can't get this yet. Upgrade on Patreon to get it now.",
-};
+function actionTip(t: TFunction<'shared'>, action: SupporterListingAction): string {
+  switch (action) {
+    case 'sign-in': return t(($) => $.shared.community.supporterListing.tips.signIn);
+    case 'checking': return t(($) => $.shared.community.supporterListing.tips.checking);
+    case 'install': return t(($) => $.shared.community.supporterListing.tips.install);
+    case 'installed': return t(($) => $.shared.community.supporterListing.tips.installed);
+    case 'download': return t(($) => $.shared.community.supporterListing.tips.download);
+    case 'update': return t(($) => $.shared.community.supporterListing.tips.update);
+    case 'redownload': return t(($) => $.shared.community.supporterListing.tips.redownload);
+    case 'unsupported': return t(($) => $.shared.community.supporterListing.tips.unsupported);
+    case 'patreon': return t(($) => $.shared.community.supporterListing.tips.patreon);
+    case 'upgrade': return t(($) => $.shared.community.supporterListing.tips.upgrade);
+  }
+}
 
 const ICONS = { 'sign-in': LogIn, checking: Loader2, install: Download, installed: Check, download: Download, update: Download, redownload: RefreshCw, unsupported: Download, patreon: PatreonIcon, upgrade: PatreonIcon } as const;
+
+/** The actions that bring content in, which a listing this app cannot read refuses. */
+const takesContent: readonly SupporterListingAction[] = ['install', 'download', 'update', 'redownload'];
 
 const subscribe = supporterContent.subscribe;
 const getSnapshot = supporterContent.getSnapshot;
 
-/** The one button that replaces Download on a Supporter-only listing. */
-export function SupporterListingButton({ world, kind, signedIn, onSignIn, variant, downloadState, onDownload }: SupporterListingButtonProps) {
+type ActionProps = Pick<SupporterListingButtonProps, 'world' | 'kind' | 'signedIn' | 'downloadState'>;
+
+function useSupporterListingAction({ world, kind, signedIn, downloadState }: ActionProps): SupporterListingAction {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot);
+  return supporterListingAction({ signedIn, kind, id: String(world._id || world.id), snapshot, downloadState, listing: world });
+}
+
+/** Shows `children` only while the listing's button offers content, which is when a needs-version state applies. */
+export function SupporterNeedsVersion({ children, ...props }: ActionProps & { children: ReactNode }) {
+  return takesContent.includes(useSupporterListingAction(props)) ? <>{children}</> : null;
+}
+
+/** The one button that replaces Download on a Supporter-only listing. */
+export function SupporterListingButton({ world, kind, signedIn, onSignIn, variant, downloadState, onDownload, need = listingNeed(world) }: SupporterListingButtonProps) {
+  const { t } = useTranslation('shared');
   const [installing, setInstalling] = useState(false);
   const mounted = useMountedRef();
   const id = String(world._id || world.id);
-  const action = supporterListingAction({ signedIn, kind, id, snapshot, downloadState, listing: world });
+  const action = useSupporterListingAction({ world, kind, signedIn, downloadState });
+  const refused = Boolean(need) && takesContent.includes(action);
+  // The same rule as `offeredState`, in this button's action names.
+  const shown: SupporterListingAction = refused && action === 'update' ? 'redownload' : action;
   const opensPatreon = action === 'patreon' || action === 'upgrade';
   const worldAction = action === 'download' || action === 'update' || action === 'redownload';
-  const inert = action === 'checking' || action === 'installed' || action === 'unsupported' || installing
+  const inert = refused || action === 'checking' || action === 'installed' || action === 'unsupported' || installing
     || (worldAction && !onDownload)
     || (action === 'sign-in' && !onSignIn);
-  const Icon = installing ? Loader2 : ICONS[action];
-  const label = installing ? (worldAction ? 'Downloading…' : 'Installing…') : LABELS[action];
+  const Icon = installing ? Loader2 : ICONS[shown];
+  const label = installing
+    ? (worldAction
+      ? t(($) => $.shared.community.supporterListing.downloading)
+      : t(($) => $.shared.community.supporterListing.installing))
+    : actionLabel(t, shown);
 
   const press = async () => {
     if (action === 'sign-in') onSignIn?.(world);
     else if (opensPatreon) {
+      // eslint-disable-next-line i18next/no-literal-string -- window target and features, not text
       window.open(PATREON_PAGE_URL, '_blank', 'noopener');
       // A stale check may hide a pledge already made; this one lands by the time the player is back.
       void supporterContent.refresh();
@@ -92,9 +127,13 @@ export function SupporterListingButton({ world, kind, signedIn, onSignIn, varian
       setInstalling(true);
       try {
         await supporterContent.install(id);
-        toast.success(`${world.name || 'Listing'} installed`);
+        toast.success(world.name
+          ? i18n.t(($) => $.shared.community.supporterListing.installedNamed, { name: world.name })
+          : i18n.t(($) => $.shared.community.supporterListing.installedUnnamed));
       } catch (error) {
-        toastError(error, 'Failed to install this');
+        if (!offerNewerContentUpdate(error, world.min_version as string | undefined)) {
+          toastError(error, i18n.t(($) => $.shared.community.supporterListing.installFailed));
+        }
       } finally {
         if (mounted.current) setInstalling(false);
       }
@@ -103,7 +142,7 @@ export function SupporterListingButton({ world, kind, signedIn, onSignIn, varian
 
   if (variant === 'card') {
     return (
-      <Tip tip={TIPS[action]}>
+      <Tip tip={actionTip(t, shown)}>
         <button
           disabled={inert}
           onClick={(e) => { e.stopPropagation(); void press(); }}

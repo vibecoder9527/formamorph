@@ -1,3 +1,4 @@
+import { fixedEnglish } from '@/lib/fixedEnglish';
 import type { Dictionary, DictionaryEntry } from '@/types';
 import { escapeRegExp } from './utils';
 
@@ -30,6 +31,7 @@ export function parseKeywords(entry: DictionaryEntry): string[] {
  */
 function keyMatcher(key: string, entry: DictionaryEntry): RegExp | null {
   if (!key) return null;
+  // eslint-disable-next-line i18next/no-literal-string -- RegExp flags, not text
   const flags = (entry.caseSensitive ? '' : 'i') + 'g';
   if (entry.useRegex) {
     try { return new RegExp(key, flags); }
@@ -410,5 +412,5 @@ export function buildDictionaryContext(entries: DictionaryEntry[], includeHeadin
     });
   if (lines.length === 0) return '';
   const body = lines.join('\n');
-  return includeHeading ? `## Foreground Lore\n${body}` : body;
+  return includeHeading ? fixedEnglish(`## Foreground Lore\n${body}`) : body;
 }

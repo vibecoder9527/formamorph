@@ -23,6 +23,7 @@ import { MailHistoryDialog } from '@/components/menu/MailHistoryDialog';
 import { DEV_MAIL_HISTORY_STATES, createDevMailHistoryApi } from '@/lib/devMailHistorySample';
 import { ImportPresetDialog } from '@/components/modals/PresetShareDialogs';
 import { RootCrashScreen } from '@/components/RootCrashScreen';
+import { TextLoadFailedCard } from '@/components/TextLoadFailedCard';
 import { RevealAnimationDialog } from '@/components/RevealAnimationDemo';
 import { devContestSamples } from '@/lib/devEventSample';
 import { DEV_LIVE_THUMBNAIL, devApprovedChangelog, devPendingUpdate } from '@/lib/dev/devReviewStub';
@@ -31,7 +32,7 @@ import { devChangelogDraft, devFeedbackThread, devListingSample, devPickerRows, 
 import { useDevRoute } from '@/lib/devRouter';
 import { IMAGE_CAPS } from '@/lib/imageSlots';
 import { APP_VERSION } from '@/lib/version';
-import { FEEDBACK_TYPES } from '@/types';
+import { FEEDBACK_TYPES } from '@/lib/feedbackLists';
 
 const clearRouteOnClose = (open: boolean) => { if (!open) window.location.hash = '#dev'; };
 const ignore = () => {};
@@ -165,6 +166,11 @@ export default function DevPaneRoutes() {
     case 'rootCrash': return (
       <div className="fixed inset-0 z-50 bg-background">
         <RootCrashScreen error={new Error('Sample crash')} componentStack={'\n    at SampleComponent\n    at App'} />
+      </div>
+    );
+    case 'textLoadFailed': return (
+      <div className="fixed inset-0 z-50 bg-background">
+        <TextLoadFailedCard onTryAgain={() => clearRouteOnClose(false)} />
       </div>
     );
     case 'pendingUpdate': return (

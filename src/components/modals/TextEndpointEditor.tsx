@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { DEFAULT_ENDPOINT, DEFAULT_API_TOKEN, DEFAULT_MODEL_NAME, DEFAULT_MAX_TOKENS } from '@/contexts/settingsDefaults';
 import { Row, Section } from '@/components/SettingsRows';
-import { SETTINGS_COPY, SETTINGS_BUTTONS, SETTINGS_CONFIRMS } from '@/components/modals/settingsCopy';
+import { settingsCopy, settingsButtons, settingsConfirms } from '@/components/modals/settingsCopy';
 import { rowCopy } from '@/components/modals/settingsRowCopy';
 import { LocalModelPanel } from '@/components/modals/LocalModelPanel';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -28,7 +29,7 @@ import { HostedPresetStatus } from './HostedPresetStatus';
 import type { HostedPresetState } from '@/lib/hostedAi/refusals';
 import { SamplerControl, type SamplerControlProps } from './SamplerControl';
 import type { TextEndpointEditorModel } from './textEndpointEditorModel';
-
+// eslint-disable-next-line no-restricted-syntax -- a Select value, never shown
 const ADD_PRESET_SENTINEL = '__add_text_preset__';
 
 const ENDPOINT_SAMPLERS = [
@@ -60,8 +61,10 @@ function EditedPresetBadge({ url, apiToken, model }: { url: string; apiToken: st
  * prompt can be routed to it. The select stays visible for every preset, including the engine, or there'd be
  * no way back. A `heading` swaps the select for a title.
  */
-export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, presetDescription = SETTINGS_COPY.textPreset.description, heading, hostedState }: {
+export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, presetDescription = settingsCopy().textPreset.description, heading, hostedState, parentScrolls = false }: {
   model: TextEndpointEditorModel;
+  /** Draws the field list at full height for a caller that scrolls, in place of its own scroll area between a fixed header and footer. */
+  parentScrolls?: boolean;
   /** Formamorph AI's state to show in place of the live one: the dev-router. */
   hostedState?: HostedPresetState;
   advanced: boolean;
@@ -71,6 +74,7 @@ export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, pre
   /** Replaces the preset select with a title, for a caller that picks the preset itself. */
   heading?: string;
 }) {
+  const { t } = useTranslation('settings');
   const { presets, edited, fields, edit, onSelect, onAdd, onRename, onDelete, onReset } = model;
   const {
     endpointUrl, apiToken, modelName, maxTokens, maxOutputOverrideEnabled, samplerOverrides, extraParams,
@@ -99,15 +103,15 @@ export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, pre
   // The engine has no fields to vary, so a copy of it is just a second engine.
   const presetActions = presetHeaderActions(builtIn, {
     // Formamorph AI's connection is the account's, so a copy of it could never send.
-    duplicate: edited.engine || edited.hosted ? undefined : () => onAdd(`${edited.name} (copy)`),
+    duplicate: edited.engine || edited.hosted ? undefined : () => onAdd(t(($) => $.settings.textEndpointEditor.copyName, { name: edited.name })),
     rename: () => setPresetDialog({ mode: 'rename' }),
     reset: {
       run: () => onReset(edited.id),
-      description: `Reset the "${edited.name}" preset to its default values? This can't be undone.`,
+      description: t(($) => $.settings.textEndpointEditor.resetPresetConfirm, { name: edited.name }),
     },
     delete: {
       run: () => onDelete(edited.id),
-      description: `Delete the "${edited.name}" preset? This can't be undone.`,
+      description: t(($) => $.settings.textEndpointEditor.deletePresetConfirm, { name: edited.name }),
     },
   });
 
@@ -122,27 +126,25 @@ export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, pre
 
   // Single status line under the Context Window field: red for over-limit or a failed manual detect,
   // gray for detecting / detected / the idle helper.
-  const contextOverLimit =
-    contextWindowOverride != null && detectedContextWindow != null && contextWindowOverride > detectedContextWindow;
   const contextStatus = builtIn
     ? {
         red: false,
         text: edited.demoAI
-          ? "You're on the Demo AI. Add or pick a preset to set or detect the context window."
-          : 'Add or pick a preset to set or detect the context window',
+          ? t(($) => $.settings.textEndpointEditor.contextDemoAi)
+          : t(($) => $.settings.textEndpointEditor.contextBuiltIn),
       }
-    : contextOverLimit
-    ? { red: true, text: `Above the detected limit of ${detectedContextWindow?.toLocaleString()} tok. The server may truncate requests.` }
+    : contextWindowOverride != null && detectedContextWindow != null && contextWindowOverride > detectedContextWindow
+    ? { red: true, text: t(($) => $.settings.textEndpointEditor.contextOverLimit, { limit: detectedContextWindow }) }
     : detectStatus === 'error'
-      ? { red: true, text: "Couldn't detect the context length from this endpoint" }
+      ? { red: true, text: t(($) => $.settings.textEndpointEditor.contextDetectFailed) }
       : detectStatus === 'detecting'
-        ? { red: false, text: 'Detecting context length…' }
+        ? { red: false, text: t(($) => $.settings.textEndpointEditor.contextDetecting) }
         : detectStatus === 'success'
-          ? { red: false, text: `Detected ${(detectedContextWindow ?? contextWindow).toLocaleString()} tok from the endpoint` }
-          : { red: false, text: 'Auto-detected from your endpoint. Lower it if the context is often full.' };
+          ? { red: false, text: t(($) => $.settings.textEndpointEditor.contextDetected, { tokens: detectedContextWindow ?? contextWindow }) }
+          : { red: false, text: t(($) => $.settings.textEndpointEditor.contextIdle) };
 
   const samplerControls: SamplerControlProps[] = ENDPOINT_SAMPLERS.map(({ id, key, min, max, step }) => {
-    const copy = SETTINGS_COPY[id];
+    const copy = settingsCopy()[id];
     return {
       id,
       label: copy.label,
@@ -159,9 +161,9 @@ export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, pre
   });
 
   const samplingSection = (
-    <Section title="Sampling">
+    <Section title={t(($) => $.settings.textEndpointEditor.samplingTitle)}>
       <Hint>
-        Your per-prompt settings and built-in prompt values take priority over <strong>Temperature</strong> and <strong>Repetition Penalty</strong>. Leave a checkbox unchecked to send no override.
+        <Trans t={t} i18nKey={($) => $.settings.textEndpointEditor.samplingPriority} components={{ strong: <strong /> }} />
       </Hint>
       <div className="grid gap-4 pt-3">
         {samplerControls.map((control) => <SamplerControl key={control.id} {...control} />)}
@@ -171,6 +173,9 @@ export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, pre
   const hostedCap = fields.hostedMaxOutputCap ?? DEFAULT_MAX_TOKENS;
 
   const readOnlyField = builtIn ? 'opacity-60 cursor-not-allowed' : undefined;
+  const fieldList = (children: ReactNode) => (parentScrolls
+    ? <div>{children}</div>
+    : <ScrollArea landingRoom className="flex-1 min-h-0">{children}</ScrollArea>);
 
   return (
     <>
@@ -179,12 +184,12 @@ export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, pre
           actions={presetActions}
           {...(heading === undefined
             ? {
-                label: SETTINGS_COPY.textPreset.label,
+                label: settingsCopy().textPreset.label,
                 select: (
                   <>
                     <Select value={edited.id} onValueChange={handlePresetSelect}>
                       <SelectTrigger
-                        aria-label={SETTINGS_COPY.textPreset.label}
+                        aria-label={settingsCopy().textPreset.label}
                         className="flex-1 min-w-0"
                         {...targetAttribute('settingsEndpoints.text', 'text-preset')}
                       >
@@ -198,7 +203,7 @@ export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, pre
                           <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
                         ))}
                         <SelectSeparator />
-                        <SelectItem value={ADD_PRESET_SENTINEL}>Add New Preset…</SelectItem>
+                        <SelectItem value={ADD_PRESET_SENTINEL}>{t(($) => $.settings.textEndpointEditor.addNewPreset)}</SelectItem>
                       </SelectContent>
                     </Select>
                     {edited.hosted && <PresetAllowanceRing state={hostedState} />}
@@ -218,8 +223,8 @@ export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, pre
       )}
       <Hint className="flex-shrink-0 pt-1">{presetDescription}</Hint>
       {/* The engine has no URL or token to edit — its runtime panel stands in for the field set. */}
-      {edited.engine ? <LocalModelPanel /> : edited.hosted ? (
-        <ScrollArea landingRoom className="flex-1 min-h-0">
+      {edited.engine ? <LocalModelPanel /> : edited.hosted ? fieldList(
+        <>
           <HostedPresetStatus state={hostedState} lockedPanel showUsage={false} className="pb-0" />
           {advanced && (
             <div className="grid gap-4 py-4">
@@ -233,20 +238,20 @@ export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, pre
                     value={Math.min(maxTokens, hostedCap)}
                     onChange={(e) => setMaxTokens(Math.min(hostedCap, numInput(e.target.value, 1)))}
                   />
-                  <Hint>Up to {hostedCap.toLocaleString()} tokens</Hint>
+                  <Hint>{t(($) => $.settings.textEndpointEditor.maxOutputCap, { count: hostedCap })}</Hint>
                 </div>
               </Row>
               {samplingSection}
               <Row>
                 <Button variant="outline" className="justify-self-start" onClick={() => onReset(edited.id)}>
-                  {SETTINGS_BUTTONS.resetToDefaults}
+                  {settingsButtons().resetToDefaults}
                 </Button>
               </Row>
             </div>
           )}
-        </ScrollArea>
-      ) : (
-        <ScrollArea landingRoom className="flex-1 min-h-0">
+        </>,
+      ) : fieldList(
+        <>
           <div className="grid gap-4 py-4">
             <Row top htmlFor="endpointUrl" target={targetAttribute('settingsEndpoints.text', 'endpoint-url')} {...rowCopy('endpointUrl')}>
               <div className="grid gap-1" data-row-stacked>
@@ -259,7 +264,12 @@ export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, pre
                 />
                 {endpointUrlWasCompleted(endpointUrl) && (
                   <Hint>
-                    Requests go to <span className="font-mono break-all">{normalizeEndpointUrl(endpointUrl)}</span>
+                    <Trans
+                      t={t}
+                      i18nKey={($) => $.settings.textEndpointEditor.requestsGoTo}
+                      values={{ url: normalizeEndpointUrl(endpointUrl) }}
+                      components={{ url: <span className="font-mono break-all" /> }}
+                    />
                   </Hint>
                 )}
               </div>
@@ -270,7 +280,7 @@ export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, pre
                 className="justify-self-start text-helper text-muted-foreground underline hover:text-foreground"
                 onClick={onOpenConnectionGuide}
               >
-                {SETTINGS_BUTTONS.troubleConnecting}
+                {settingsButtons().troubleConnecting}
               </button>
             </Row>
             <Row htmlFor="apiToken" {...rowCopy('apiToken')}>
@@ -308,7 +318,7 @@ export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, pre
                     onClick={() => detectContextWindow(true)}
                     disabled={builtIn || detectStatus === 'detecting'}
                   >
-                    Detect
+                    {t(($) => $.settings.textEndpointEditor.detect)}
                   </Button>
                 </div>
               </Row>
@@ -324,7 +334,7 @@ export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, pre
                       disabled={sharedEndpointActive}
                       onCheckedChange={(checked) => setMaxOutputOverrideEnabled(checked === true)}
                     />
-                    <label htmlFor="maxTokensEnabled" className="text-label">Override Endpoint Limit</label>
+                    <label htmlFor="maxTokensEnabled" className="text-label">{t(($) => $.settings.textEndpointEditor.overrideEndpointLimit)}</label>
                   </div>
                   <div className="flex items-center gap-3">
                     <Input
@@ -334,7 +344,7 @@ export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, pre
                       onChange={(e) => setMaxTokens(numInput(e.target.value, 1))}
                       disabled={sharedEndpointActive || !maxOutputOverrideEnabled}
                     />
-                    {!maxOutputOverrideEnabled && <Hint as="span">No Limit</Hint>}
+                    {!maxOutputOverrideEnabled && <Hint as="span">{t(($) => $.settings.textEndpointEditor.noLimit)}</Hint>}
                   </div>
                 </div>
               </Row>
@@ -345,6 +355,7 @@ export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, pre
                   className="min-h-24 font-mono text-meta"
                   value={extraParams ?? ''}
                   disabled={sharedEndpointActive}
+                  // eslint-disable-next-line i18next/no-literal-string -- a JSON sample of the field's syntax, not prose
                   placeholder={'{"chat_template_kwargs": {"enable_thinking": true}}'}
                   spellCheck={false}
                   aria-invalid={extraParamsError !== null}
@@ -352,21 +363,21 @@ export function TextEndpointEditor({ model, advanced, onOpenConnectionGuide, pre
                   onChange={(e) => setExtraParams(e.target.value)}
                 />
                 {extraParamsError !== null && (
-                  <FieldError id="extraParamsError" className="mt-1">{extraParamsError} Requests go out without these fields.</FieldError>
+                  <FieldError id="extraParamsError" className="mt-1">{t(($) => $.settings.textEndpointEditor.extraParamsError, { error: extraParamsError })}</FieldError>
                 )}
               </Row>
             </>)}
           </div>
-        </ScrollArea>
+        </>,
       )}
       {!edited.engine && !edited.hosted && (
         <div className="flex flex-wrap justify-start items-center gap-2 flex-shrink-0 pt-4">
           <ConfirmDialog
-            {...SETTINGS_CONFIRMS.resetAiEndpoint}
+            {...settingsConfirms().resetAiEndpoint}
             onConfirm={handleResetEndpoint}
           >
             <Button variant="outline" className="flex items-center gap-2" disabled={builtIn}>
-              {SETTINGS_BUTTONS.resetAiEndpoint}
+              {settingsButtons().resetAiEndpoint}
             </Button>
           </ConfirmDialog>
         </div>

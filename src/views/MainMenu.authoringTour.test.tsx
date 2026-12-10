@@ -9,7 +9,7 @@ import { TOUR_STEPS } from '@/lib/authoringTour/steps';
 import { resetTutorials } from '@/lib/tutorials';
 
 vi.mock('react-toastify', () => ({
-  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warn: vi.fn() },
+  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warn: vi.fn(), dismiss: vi.fn() },
   ToastContainer: () => null,
 }));
 vi.mock('./VRMViewer', async () => {
@@ -53,7 +53,7 @@ describe('Start Authoring Tour from Settings', () => {
     fireEvent.mouseDown(within(settings).getByRole('tab', { name: 'Data' }));
     fireEvent.click(await within(settings).findByRole('button', { name: 'Start Authoring Tour' }));
 
-    const editor = await screen.findByRole('dialog', { name: 'World Editor' });
+    const editor = await screen.findByRole('region', { name: 'World Editor' });
     await screen.findByRole('dialog', { name: TOUR_STEPS[0].title });
     expect(screen.queryByRole('dialog', { name: /Settings/ })).not.toBeInTheDocument();
     const name = within(editor).getByLabelText(/World Name/) as HTMLInputElement;

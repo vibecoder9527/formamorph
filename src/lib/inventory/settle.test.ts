@@ -1,25 +1,29 @@
+import { traitRows } from '@/test/traitRows';
 import { describe, expect, it } from 'vitest';
+import { setDeviceRegionForTests } from '@/i18n/formatLocale';
+import { i18n } from '@/i18n/instance';
+import { TEST_LANGUAGE } from '@/test/testLanguage';
 import { bodyFixture } from '@/test/bodyFixture';
 import { applyInventoryOps, equipRequirement, settleInventory, type InventoryOp, type InventorySettleWorld } from '.';
 import { groupPickStates } from '@/lib/traitGates';
 import { activeOwnedTraitIds } from '@/lib/ownedTraitsInPlay';
 import { applyCodeTraitSwitches, seedStatBases, switchPlayerTrait, traitGateInput, type TraitRuntimeState, type TraitWorld } from '@/lib/traitRuntime';
 import type {
-  Body, Item, ItemInstance, ItemInstanceWhere, ItemEffectLedger, ItemStatEffect, ItemTraitEffect, PlayerStat, Slot, StatChange, Trait, TraitGroup,
+  Body, Item, ItemInstance, ItemInstanceWhere, ItemEffectLedger, ItemModifierRow, ItemTiming, ModifierLedger, PlayerStat, Slot, StatChange, Trait, TraitGroup,
   TraitRequirementRow,
 } from '@/types';
 
 const stat = (id: string, value: number, max = 10): PlayerStat => ({ id, name: id[0].toUpperCase() + id.slice(1), value, min: 0, max } as PlayerStat);
 let r = 0;
-const statRow = (statId: string, amount: number, timing: ItemStatEffect['timing'] = 'equipped'): ItemStatEffect =>
-  ({ id: `s${r++}`, statId, facet: 'value', timing, amount, op: 'add' });
-const grant = (traitId: string, timing: ItemTraitEffect['timing']): ItemTraitEffect => ({ id: `t${r++}`, traitId, timing });
+const statRow = (statId: string, amount: number, when: ItemTiming = 'equipped'): ItemModifierRow =>
+  ({ id: `s${r++}`, kind: 'stat', statId, facet: 'value', when, amount });
+const grant = (traitId: string, when: ItemTiming): ItemModifierRow => ({ id: `t${r++}`, kind: 'trait', traitId, when });
 const needs = (statId: string, value: number): TraitRequirementRow[] =>
   [{ all: [{ kind: 'stat', id: statId, operator: '>=', value, unit: 'raw' }] }];
 const item = (id: string, name: string, over: Partial<Item> = {}): Item =>
-  ({ id, name, stackable: false, statEffects: [], traitEffects: [], equipRequires: [], ...over });
+  ({ id, name, stackable: false, modifiers: [], equipRequires: [], ...over });
 const trait = (id: string, over: Partial<Trait> = {}, statChanges: StatChange[] = []): Trait =>
-  ({ id, name: id[0].toUpperCase() + id.slice(1), statChanges, playerToggle: true, ...over });
+  ({ id, name: id[0].toUpperCase() + id.slice(1), modifiers: traitRows(statChanges), playerToggle: true, ...over });
 
 const hand: Slot = { id: 'hand', name: 'Hand' };
 const body: Slot = { id: 'body', name: 'Body' };
@@ -34,24 +38,28 @@ const blessed = trait('blessed', { requires: needs('luck', 3) });
 const fated = trait('fated', { mode: 'alwaysOn', requires: needs('luck', 99) });
 const heroTraits = [cursed, brave, bold, blessed, fated];
 
-const ring = item('ring', 'Cursed Ring', { traitEffects: [grant('cursed', 'owned')] });
-const idol = item('idol', 'Idol', { traitEffects: [grant('cursed', 'owned')] });
-const charm = item('charm', 'Bold Charm', { traitEffects: [grant('bold', 'owned')] });
-const halo = item('halo', 'Halo', { traitEffects: [grant('blessed', 'owned')] });
-const relic = item('relic', 'Relic', { traitEffects: [grant('cursed', 'firstObtain')] });
-const fate = item('fate', 'Fate Coin', { traitEffects: [grant('fated', 'owned')] });
-const strongSword = item('strong', 'Strong Sword', { slotRule: { mode: 'either', slotIds: ['hand'] }, equipRequires: needs('strength', 5), statEffects: [statRow('strength', 2)] });
-const weakSword = item('weak', 'Cursed Sword', { slotRule: { mode: 'either', slotIds: ['hand'] }, equipRequires: needs('strength', 5), statEffects: [statRow('strength', -2)] });
-const band = item('band', 'Iron Band', { slotRule: { mode: 'either', slotIds: ['finger'] }, statEffects: [statRow('strength', 2)] });
+const ring = item('ring', 'Cursed Ring', { modifiers: [grant('cursed', 'owned')] });
+const idol = item('idol', 'Idol', { modifiers: [grant('cursed', 'owned')] });
+const charm = item('charm', 'Bold Charm', { modifiers: [grant('bold', 'owned')] });
+const halo = item('halo', 'Halo', { modifiers: [grant('blessed', 'owned')] });
+const relic = item('relic', 'Relic', { modifiers: [grant('cursed', 'firstObtain')] });
+const fate = item('fate', 'Fate Coin', { modifiers: [grant('fated', 'owned')] });
+const strongSword = item('strong', 'Strong Sword', { slotRule: { mode: 'either', slotIds: ['hand'] }, equipRequires: needs('strength', 5), modifiers: [statRow('strength', 2)] });
+const weakSword = item('weak', 'Cursed Sword', { slotRule: { mode: 'either', slotIds: ['hand'] }, equipRequires: needs('strength', 5), modifiers: [statRow('strength', -2)] });
+const band = item('band', 'Iron Band', { slotRule: { mode: 'either', slotIds: ['finger'] }, modifiers: [statRow('strength', 2)] });
 const signet = item('signet', 'Signet', { slotRule: { mode: 'either', slotIds: ['finger'] }, equipRequires: needs('strength', 5) });
-const gauntlet = item('gauntlet', 'Gauntlet', { slotRule: { mode: 'either', slotIds: ['body'] }, equipRequires: needs('luck', 1), statEffects: [statRow('strength', 2)] });
-const veil = item('veil', 'Hex Veil', { unidentifiedName: 'Lace Veil', traitEffects: [grant('cursed', 'owned')] });
+const gauntlet = item('gauntlet', 'Gauntlet', { slotRule: { mode: 'either', slotIds: ['body'] }, equipRequires: needs('luck', 1), modifiers: [statRow('strength', 2)] });
+const veil = item('veil', 'Hex Veil', { unidentifiedName: 'Lace Veil', modifiers: [grant('cursed', 'owned')] });
 const stat2 = (id: string, value: number) => ({ kind: 'stat' as const, id, operator: '>=' as const, value, unit: 'raw' as const });
 const oathblade = item('oath', 'Oathblade', {
   slotRule: { mode: 'either', slotIds: ['hand'] },
   equipRequires: [{ all: [stat2('strength', 5), stat2('luck', 3)] }, { all: [stat2('luck', 9)] }],
 });
-const items = [ring, idol, charm, halo, relic, fate, strongSword, weakSword, gauntlet, band, signet, veil, oathblade];
+const trident = item('trident', 'Trident', {
+  slotRule: { mode: 'either', slotIds: ['hand'] },
+  equipRequires: [{ all: [stat2('strength', 5)] }, { all: [stat2('luck', 9)] }, { all: [stat2('strength', 9)] }],
+});
+const items = [ring, idol, charm, halo, relic, fate, strongSword, weakSword, gauntlet, band, signet, veil, oathblade, trident];
 
 const hero = { kind: 'entity', id: 'hero' } as const;
 const you = { kind: 'you' } as const;
@@ -62,7 +70,9 @@ const traitWorld = (instances: readonly ItemInstance[] = []): TraitWorld => ({
 });
 const world = (cap?: number): InventorySettleWorld => ({ items, traits: traitWorld(), ...(cap && { cap }) });
 
-interface Play { instances: readonly ItemInstance[]; traits: TraitRuntimeState; ledger: ItemEffectLedger | undefined; log: string[]; skipped: string[] }
+interface Play {
+  instances: readonly ItemInstance[]; traits: TraitRuntimeState; ledger: ItemEffectLedger | undefined; modifiers?: ModifierLedger; log: string[]; skipped: string[];
+}
 
 const start = (stats: PlayerStat[], picks: string[] = []): Play => ({
   instances: [],
@@ -76,12 +86,12 @@ const start = (stats: PlayerStat[], picks: string[] = []): Play => ({
 /** Every writer's path: the validator with the equip check, then the inventory settle. */
 function act(play: Play, ops: InventoryOp[], cap?: number): Play {
   let n = play.instances.length;
-  const check = equipRequirement({ traits: play.traits, ledger: play.ledger }, world());
+  const check = equipRequirement({ traits: play.traits, ledger: play.ledger, modifiers: play.modifiers }, world());
   const { instances, diagnostics } = applyInventoryOps(play.instances, ops, {
     world: { items, slots: [hand, body, finger], bodies: [humanoid] }, source: 'script', newId: () => `c${n++}`, requirement: check,
   });
-  const settled = settleInventory({ instances, previous: play.instances, traits: play.traits, ledger: play.ledger }, world(cap));
-  return { instances: settled.instances, traits: settled.traits, ledger: settled.ledger, log: settled.log, skipped: diagnostics };
+  const settled = settleInventory({ instances, previous: play.instances, traits: play.traits, ledger: play.ledger, modifiers: play.modifiers }, world(cap));
+  return { instances: settled.instances, traits: settled.traits, ledger: settled.ledger, modifiers: settled.modifiers, log: settled.log, skipped: diagnostics };
 }
 const gain = (itemId: string, to: ItemInstanceWhere = hero): InventoryOp => ({ kind: 'gain', itemId, quantity: 1, to });
 const instanceOf = (play: Play, itemId: string) => play.instances.find((c) => c.item.kind === 'item' && c.item.itemId === itemId)!;
@@ -95,8 +105,8 @@ const withStat = (play: Play, id: string, value: number): Play => ({
   traits: { ...play.traits, entityStats: { hero: play.traits.entityStats!.hero.map((s) => (s.id === id ? { ...s, value } : s)) } },
 });
 const settle = (play: Play, cap?: number): Play => {
-  const settled = settleInventory({ instances: play.instances, traits: play.traits, ledger: play.ledger }, world(cap));
-  return { ...play, instances: settled.instances, traits: settled.traits, ledger: settled.ledger, log: settled.log };
+  const settled = settleInventory({ instances: play.instances, traits: play.traits, ledger: play.ledger, modifiers: play.modifiers }, world(cap));
+  return { ...play, instances: settled.instances, traits: settled.traits, ledger: settled.ledger, modifiers: settled.modifiers, log: settled.log };
 };
 
 describe('item trait grants', () => {
@@ -199,7 +209,7 @@ describe('item trait grants', () => {
   });
 
   it('skips an Automatic trait and a trait the owner lacks, with a diagnostic', () => {
-    const lacking = item('odd', 'Odd Stone', { traitEffects: [grant('missing', 'owned')] });
+    const lacking = item('odd', 'Odd Stone', { modifiers: [grant('missing', 'owned')] });
     const play = act(start([]), [gain('fate')]);
     expect(play.log).toContain('Item Fate Coin: trait Fated is Automatic');
     const odd = settleInventory(
@@ -232,10 +242,25 @@ describe('equip requirements', () => {
     expect(play.skipped).toEqual(['Inventory (script) skipped equip: Strong Sword requires that your Strength is at least 5']);
   });
 
+  it('keeps the refusal a script reads in fixed English under any UI Language (Q7)', async () => {
+    await i18n.changeLanguage(TEST_LANGUAGE);
+    let play = act(start([stat('strength', 1), stat('luck', 0)]), [gain('oath')]);
+    play = act(play, [equip(play, 'oath')]);
+    // The log line's frame is the Logs panel's; the reason after it is what the script reads.
+    expect(play.skipped[0]).toMatch(/: Oathblade requires that your Strength is at least 5 and your Luck is at least 3, or your Luck is at least 9$/);
+  });
+
   it('closes an "and" row with a comma before "or" in the refusal', () => {
     let play = act(start([stat('strength', 1), stat('luck', 0)]), [gain('oath')]);
     play = act(play, [equip(play, 'oath')]);
     expect(play.skipped).toEqual(['Inventory (script) skipped equip: Oathblade requires that your Strength is at least 5 and your Luck is at least 3, or your Luck is at least 9']);
+  });
+
+  it('joins the refusal in the fixed locale on a device whose region drops the serial comma', () => {
+    setDeviceRegionForTests('en-GB');
+    let play = act(start([stat('strength', 1), stat('luck', 0)]), [gain('trident')]);
+    play = act(play, [equip(play, 'trident')]);
+    expect(play.skipped).toEqual(['Inventory (script) skipped equip: Trident requires that your Strength is at least 5, your Luck is at least 9, or your Strength is at least 9']);
   });
 
   it('reads the requirement after the swap-out, so an item leaving the slot never counts', () => {
@@ -271,7 +296,7 @@ describe('equip requirements', () => {
     play = settle(withStat(play, 'strength', 4));
     expect(instanceOf(play, 'strong').equipped).toBeUndefined();
     expect(heroStat(play, 'strength')).toBe(2);
-    expect(play.ledger?.applied).toBeUndefined();
+    expect(play.modifiers).toEqual({});
   });
 
   it('settles a two-item cascade', () => {

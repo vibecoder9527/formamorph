@@ -18,13 +18,19 @@ vi.mock('@/components/prompt/PlaceholderField', () => ({
     <input aria-label={props.ariaLabel} value={props.value} readOnly={props.readOnly} onChange={() => {}} />,
 }));
 
-const trait = (id: string, extra: Partial<Trait> = {}): Trait => ({ id, name: id, statChanges: [], ...extra });
+// The rows' editor reads the world's Effects and Bodies; this world has none.
+vi.mock('@/contexts/GameDataContext', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/GameDataContext')>()),
+  useGameData: () => ({ effects: [], effectGroups: [], bodies: [], placeholders: [], stats: [], statGroups: [], entities: [] }),
+}));
+
+const trait = (id: string, extra: Partial<Trait> = {}): Trait => ({ id, name: id, modifiers: [], ...extra });
 const traits = [
   trait('paladin', {
     name: 'Paladin', groupId: 'classes', order: 0, isDefault: true, aiDescription: 'Sworn to a god.',
-    placeholderPins: [{ placeholderId: 'garb', value: 'Tabard' }], statToggles: [{ statId: 's', enabled: false }],
+    placeholderPins: [{ placeholderId: 'garb', value: 'Tabard' }],
   }),
-  trait('wizard', { name: 'Wizard', groupId: 'classes', order: 1, statChanges: [{ statId: 's', value: 1, type: 'min' }] }),
+  trait('wizard', { name: 'Wizard', groupId: 'classes', order: 1, modifiers: [{ id: 'r0', kind: 'stat', statId: 's', facet: 'min', amount: 1 }] }),
   trait('brave', { name: 'Brave', groupId: null, order: 1 }),
 ];
 const traitGroups: TraitGroup[] = [
@@ -49,7 +55,7 @@ function Harness({ entities, updateTrait = vi.fn(), children }: {
     gateInput: editorGateInput({ traits, traitGroups, entities: current }),
     editEntity: (id: string, edit: (e: Entity) => Entity) => setCurrent((all) => all.map((e) => (e.id === id ? edit(e) : e))),
   } as unknown as TraitStore;
-  // Advanced, so the Pins tab and Stat Availability show.
+  // Advanced, so the Pins tab shows.
   return (
     <EditorModeContext.Provider value={ALWAYS_ADVANCED}>
       <TraitStoreContext.Provider value={store}>{children(current)}</TraitStoreContext.Provider>
@@ -154,19 +160,13 @@ describe('LinkedTraitManager', () => {
     expect(screen.getByRole('textbox', { name: 'AI-Facing Description' })).toHaveAttribute('readonly');
   });
 
-  it("overrides the stat changes as a whole list", () => {
+  it("overrides the modifiers as a whole list", () => {
     const seen = renderLink([ashLinks()], { tab: 'stats' });
-    fireEvent.click(screen.getByRole('button', { name: 'Add Stat Change' }));
-    expect(seen.entities[0].traitLinks![0].overrides?.paladin?.statChanges)
-      .toEqual({ value: [{ statId: '', value: 0, type: 'min' }], blueprint: [] });
-    expect(screen.getByRole('button', { name: 'Reset Stat Changes' })).toBeInTheDocument();
-  });
-
-  it('keeps Stat Availability read-only on a link', () => {
-    renderLink([ashLinks()], { tab: 'stats' });
-    expect(screen.queryByRole('button', { name: 'Add Stat Availability' })).toBeNull();
-    const toggleRow = screen.getByText('Stat Availability').closest('.space-y-2')!;
-    for (const control of within(toggleRow as HTMLElement).getAllByRole('combobox')) expect(control).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a modifier…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Stat' }));
+    expect(seen.entities[0].traitLinks![0].overrides?.paladin?.modifiers)
+      .toEqual({ value: [{ id: expect.any(String), kind: 'stat', statId: '', facet: 'value', amount: 0 }], blueprint: [] });
+    expect(screen.getByRole('button', { name: 'Reset Modifiers' })).toBeInTheDocument();
   });
 
   it("overrides the pins as a whole list, with a Reset back to the blueprint's pins", () => {
@@ -235,10 +235,5 @@ describe('ThisLinkSection', () => {
     fireEvent.click(within(list).getByRole('button', { name: 'Reset Wizard Enabled by Default' }));
     expect(within(list).getByRole('checkbox', { name: 'Wizard' })).not.toBeChecked();
     expect(within(list).queryByRole('button', { name: /^Reset/ })).toBeNull();
-  });
-
-  it("says the Custom Persona entity's links are selected when a new game starts", () => {
-    renderSection({ id: 'you', name: 'Wanderer', customPersona: true, traitLinks: [link('l1', 'classes', 'group')] }, 'classes');
-    expect(screen.getByText('Selected when a new game starts')).toBeInTheDocument();
   });
 });

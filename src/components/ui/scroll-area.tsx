@@ -1,5 +1,6 @@
 import * as React from "react"
 import * as ScrollAreaPrimitive from "@radix-ui/react-scroll-area"
+import { useTranslation } from "react-i18next"
 
 import { Tip } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
@@ -33,13 +34,17 @@ const ScrollArea = React.forwardRef<
     /** Pads the viewport 12px a side for the Landing Pulse, and pulls the root out by the same, so the
      *  content and the bar keep their place. */
     landingRoom?: boolean
+    /** Opens room above the viewport for the snow caps of its first row while it is unscrolled; the
+     *  content and the bar keep their place. */
+    capRoom?: boolean
     /** Puts the viewport in the tab order with the shared focus ring, so arrow keys scroll a pane that
      *  holds no control of its own. */
     focusable?: boolean
   }
->(({ className, children, viewportRef, viewportProps, marks, onMarkSelect, landingRoom, focusable, ...props }, ref) => (
+>(({ className, children, viewportRef, viewportProps, marks, onMarkSelect, landingRoom, capRoom, focusable, ...props }, ref) => (
   <ScrollAreaPrimitive.Root
     ref={ref}
+    data-season-cap-room={capRoom ? "" : undefined}
     className={cn("relative flex flex-col overflow-hidden", landingRoom && "-ml-3 -mr-px", className)}
     {...props}>
     {/* The viewport is sized by flex (`flex-auto min-h-0`), not `h-full`: a percentage height cannot
@@ -76,7 +81,9 @@ const ScrollBar = React.forwardRef<
     marks?: ScrollMark[]
     onMarkSelect?: (index: number) => void
   }
->(({ className, orientation = "vertical", marks, onMarkSelect, ...props }, ref) => (
+>(({ className, orientation = "vertical", marks, onMarkSelect, ...props }, ref) => {
+  const { t } = useTranslation("shared")
+  return (
   <ScrollAreaPrimitive.ScrollAreaScrollbar
     ref={ref}
     orientation={orientation}
@@ -99,7 +106,7 @@ const ScrollBar = React.forwardRef<
           type="button"
           data-scroll-mark={i}
           data-current={mark.current ? "" : undefined}
-          aria-label={mark.label ?? `Jump to mark ${i + 1}`}
+          aria-label={mark.label ?? t(($) => $.shared.scrollArea.jumpToMark, { mark: i + 1 })}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => onMarkSelect?.(i)}
           style={{ top: `calc(${mark.fraction} * (100% - ${MARK_HEIGHT}px))` }}
@@ -111,7 +118,8 @@ const ScrollBar = React.forwardRef<
       </Tip>
     ))}
   </ScrollAreaPrimitive.ScrollAreaScrollbar>
-))
+  )
+})
 ScrollBar.displayName = ScrollAreaPrimitive.ScrollAreaScrollbar.displayName
 
 export { ScrollArea, ScrollBar }

@@ -18,14 +18,17 @@ export const HOSTED_REFUSALS = {
 } as const;
 
 /** Every state the Formamorph AI preset can be in. */
+/* eslint-disable no-restricted-syntax -- state ids that define their union */
 export const HOSTED_PRESET_STATES = [
   'signed-out', 'privacy-required', 'suspended', 'age-gate', 'locked',
   'ready', 'warned', 'exhausted', 'paused', 'unconfirmed', 'outdated', 'unavailable',
 ] as const;
+/* eslint-enable no-restricted-syntax */
 
 export type HostedPresetState = (typeof HOSTED_PRESET_STATES)[number];
 
 /** The states of a player with no access yet, who has no usage to show. */
+// eslint-disable-next-line no-restricted-syntax -- state ids
 export const HOSTED_NO_ACCESS_STATES: readonly HostedPresetState[] = ['signed-out', 'age-gate', 'locked'];
 
 /** Whether a call may be sent in this state. The server stays the authority while the state is unknown. */
@@ -44,11 +47,15 @@ export interface HostedRefusal {
   presetState: HostedPresetState | null;
   /** `window_exceeded`: the window the server holds. */
   window?: number;
+  /** `window_exceeded`: the server's estimate of the refused prompt. */
+  estimatedPromptTokens?: number;
+  /** `window_exceeded`: characters per token the estimate counted at. */
+  tokenRatio?: number;
   /** `budget_exhausted`: when the allowance comes back. */
   resetAt?: string;
 }
 
-const PRESET_STATE_BY_CODE: Partial<Record<string, HostedPresetState>> = {
+const presetStateByCode: Partial<Record<string, HostedPresetState>> = {
   not_entitled: 'locked',
   pledge_unconfirmed: 'unconfirmed',
   age_gate_required: 'age-gate',
@@ -68,15 +75,26 @@ export function readHostedRefusal(status: number, body: unknown): HostedRefusal 
     code,
     message,
     presetState: presetStateOf(status, code, record),
-    ...(code === 'window_exceeded' && typeof record.window === 'number' && { window: record.window }),
+    ...(code === 'window_exceeded' && windowFields(record)),
     ...(code === 'budget_exhausted' && typeof record.resetAt === 'string' && { resetAt: record.resetAt }),
   };
+}
+
+/** The numbers a `window_exceeded` refusal carries. */
+function windowFields(record: Record<string, unknown>): Pick<HostedRefusal, 'window' | 'estimatedPromptTokens' | 'tokenRatio'> {
+  const out: Pick<HostedRefusal, 'window' | 'estimatedPromptTokens' | 'tokenRatio'> = {};
+  // eslint-disable-next-line i18next/no-literal-string -- wire field names the server sends
+  for (const field of ['window', 'estimatedPromptTokens', 'tokenRatio'] as const) {
+    const value = record[field];
+    if (typeof value === 'number') out[field] = value;
+  }
+  return out;
 }
 
 function presetStateOf(status: number, code: string | null, record: Record<string, unknown>): HostedPresetState | null {
   if (status === 401) return 'signed-out';
   if (status === 426) return 'outdated';
-  if (code !== null) return PRESET_STATE_BY_CODE[code] ?? null;
+  if (code !== null) return presetStateByCode[code] ?? null;
   // The suspended refusal is the one 403 with no code; its end date names it.
   return status === 403 && 'suspendedUntil' in record ? 'suspended' : null;
 }

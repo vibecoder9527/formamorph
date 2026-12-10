@@ -43,8 +43,8 @@ const stats = [{
 }] as unknown as Stat[];
 const statGroups: StatGroup[] = [{ id: 'g1', name: 'Body', aiDescription: 'What the cold takes.', parentId: null }];
 const traits = [
-  { id: 't1', name: 'Saltborn', aiDescription: 'The tide reads you as its own.', isDefault: true },
-  { id: 't2', name: 'Landlocked', aiDescription: 'You have never seen the sea.', isDefault: false },
+  { id: 't1', name: 'Saltborn', aiDescription: 'The tide reads you as its own.', isDefault: true, modifiers: [] },
+  { id: 't2', name: 'Landlocked', aiDescription: 'You have never seen the sea.', isDefault: false, modifiers: [] },
 ] as unknown as Trait[];
 
 const placeholders = [{ id: 'p1', name: 'Hair Color', values: ['ash', 'copper'] }] as unknown as Placeholder[];
@@ -181,19 +181,21 @@ describe('the custom prompts tab', () => {
     expect(screen.getByTestId('World narration prompt')).toBeInTheDocument();
   });
 
-  it('shows every kind’s state in its row at once: Custom when on, Default when off', () => {
+  it('shows every kind’s state in its row at once: Custom when its own text is on, Default otherwise', () => {
     world.overview.promptOverrides = {
       systemPrompt: 'authored', systemPromptEnabled: true,
       choicesPrompt: 'authored but off', choicesPromptEnabled: false,
+      statUpdatesPrompt: '  ', statUpdatesPromptEnabled: true,
     };
     renderManager();
 
     expect(checkbox('narration')).toBeChecked();
     expect(checkbox('choices')).not.toBeChecked();
-    expect(checkbox('stats')).not.toBeChecked();
+    expect(checkbox('stats')).toBeChecked();
     expect(kindRow('Narration')).toHaveAccessibleName('Narration, Custom');
     // Kept text does not make an off prompt Custom.
     expect(kindRow('Choices')).toHaveAccessibleName('Choices, Default');
+    // Checked with only blanks is not Custom either.
     expect(kindRow('Stats')).toHaveAccessibleName('Stats, Default');
   });
 
@@ -203,7 +205,8 @@ describe('the custom prompts tab', () => {
     await user.click(checkbox('stats'));
 
     expect(world.overview.promptOverrides?.statUpdatesPromptEnabled).toBe(true);
-    expect(kindRow('Stats')).toHaveAccessibleName('Stats, Custom');
+    // Checked, but with no text of its own the world sends nothing.
+    expect(kindRow('Stats')).toHaveAccessibleName('Stats, Default');
     expect(openKind()).toEqual(['Narration']);
     expect(screen.getByTestId('World narration prompt')).toBeInTheDocument();
   });
@@ -240,6 +243,32 @@ describe('the custom prompts tab', () => {
     expect(field('World choices prompt').value).toBe('authored');
   });
 
+  it('says a checked kind is not used until its text is edited', async () => {
+    const user = userEvent.setup();
+    world.overview.promptOverrides = { choicesPromptEnabled: true };
+    renderManager();
+    await user.click(picker('Choices'));
+
+    expect(screen.getByText('Not used until you edit the text')).toBeInTheDocument();
+  });
+
+  it('says an unchecked kind with no text needs both', async () => {
+    const user = userEvent.setup();
+    renderManager();
+    await user.click(picker('Choices'));
+
+    expect(screen.getByText('Not used until you check it above and edit the text')).toBeInTheDocument();
+  });
+
+  it('says a checked and written kind replaces the player’s prompt', async () => {
+    const user = userEvent.setup();
+    world.overview.promptOverrides = { choicesPrompt: 'authored', choicesPromptEnabled: true };
+    renderManager();
+    await user.click(picker('Choices'));
+
+    expect(screen.getByText("Used in this world")).toBeInTheDocument();
+  });
+
   it('writes nothing when the author only browses the kinds', async () => {
     const user = userEvent.setup();
     const before = world.overview;
@@ -258,7 +287,7 @@ describe('the custom prompts tab', () => {
     await user.click(picker('Choices'));
 
     expect(field('World choices prompt').value).toBe('drafted');
-    expect(screen.getByText(/Not applied until you check Choices above/)).toBeInTheDocument();
+    expect(screen.getByText('Not used until you check it above')).toBeInTheDocument();
   });
 });
 
@@ -269,7 +298,8 @@ describe('the live template and the freeze', () => {
     await user.click(picker('Choices'));
 
     expect(field('World choices prompt').value).toBe(PRESET_CHOICES);
-    expect(screen.getByText(/Shows your current choices prompt/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'More about Choices Prompt' }));
+    expect(await screen.findByText(/follows its changes/)).toBeInTheDocument();
     expect(world.overview.promptOverrides?.choicesPrompt).toBeUndefined();
   });
 

@@ -24,6 +24,7 @@ Without items, a sword exists only in the prose, and the narrator forgets it a f
 
 - With the box empty, the new item is named "New Item".
 - Drag an item by its grip to change the order of the list.
+- 🗂️ In Advanced mode, the **+** button's menu also has **Add Group**. Groups are for the editor only. The AI and the player never see them.
 - Use the row's buttons to duplicate or delete an item. Deleting an item also removes it from every **Starting Items** list.
 
 ## The panel
@@ -37,7 +38,7 @@ The item panel works like the entity panel.
 | **Profile** | The name with the **Unidentified Name** beside it, the [**Icon**](#icon), the images with their rules, and the image tags |
 | **Descriptions** | The player-facing description with the **Unidentified Description** under it, the AI-facing descriptions, and in Advanced mode the **AI-Facing Summary** |
 | **Properties** | Value, Stackable, Uses, State, When Empty, Bound and Slots |
-| **Effects** | The stat and trait effect rows: what the item does to its owner |
+| **Modifiers** | What the item does to its owner, as [sentences](#modifiers) that start with **While equipped**, **While owned**, **On first obtain** or **After use** |
 | **Requirements** | The [Equip Requirements](#requirements) |
 | **Scripts** | The item's [scripts](#scripts) (Advanced mode only) |
 | **Placeholders** | The item's own placeholders (Advanced mode only) |
@@ -116,68 +117,84 @@ The description the player sees until the item is identified. It sits directly u
 - 🧱 Instances with different States never stack. "Lit" and "lit" count as the same.
 - ✋ The **Inventory** tab has no control to change it. The story and scripts do.
 
-## Effects
-<!-- keywords: stat effects, bonus, buff, equip bonus, raise strength, max health, regen, while equipped, while owned, first obtain, after use, after consumed, potion, duration, timed effect -->
+## Modifiers
+<!-- keywords: modifiers, stat effects, bonus, buff, equip bonus, raise strength, max health, regen, while equipped, while owned, first obtain, after use, after consumed, potion, duration, timed effect -->
 <!-- route: worldEditorItem.effects -->
 
-An effect row changes one of the owner's own stats. Each row picks a stat, a facet, a timing and an amount.
+The **Modifiers** tab lists what the item does as sentences, such as *While equipped, modify Vigor by +2.* Each underlined part opens its own editor. Select the first part to move the row to another When.
 
-| Facet | What it changes |
+To add a row, select **Add a modifier…** at the end of the list, pick a When, then pick **Add Stat**, **Add Trait**, **Add Effect** or **Add Body**. **Add Body** shows when the world has a Body, once per When.
+
+| When | When its rows act |
+|---|---|
+| ⚔️ **While Equipped** | While the item is equipped. Two equipped instances act twice. |
+| 🎒 **While Owned** | While the owner has the item. Three instances still count once. |
+| ✨ **On First Obtain** | Once, the first time the owner gets the item. |
+| 🧪 **After Use** | Each time the owner uses the item. A row here makes the item usable, even with **Uses** blank. |
+
+| Row | Reads | What it does |
+|---|---|---|
+| 📈 **Stat** | *modify Vigor by +2* | Changes one of the owner's own stats by an amount |
+| 🧬 **Trait** | *give Brave* | Gives the owner a trait from their own list |
+| ✨ **Effect** | *apply Poison at full power* | Applies an Effect from the [**Effects** tab](World-Editor-Effects) under **Combat**, at a power |
+| 🐺 **Body** | *set the Body to Wolf* | Sets the owner's [Body](#bodies), one row per When |
+
+A stat row's amount also picks the part of the stat it changes. A part other than **Value** shows after the stat's name, as in *modify Vigor Max by +5*:
+
+| Part | What it changes |
 |---|---|
 | **Value** | The stat's current value |
 | **Min** / **Max** | The stat's lowest or highest value |
 | **Regen** | How much the stat recovers over time |
 
-| Timing | When it applies |
-|---|---|
-| ⚔️ **While Equipped** | While the item is equipped. Two equipped instances apply twice. |
-| 🎒 **While Owned** | While the owner has the item. Three instances still count once. |
-| 🧪 **After Use** | When the owner uses the item, for a set time or for good. A row here makes the item usable, even with **Uses** blank. |
-| ✨ **On First Obtain** | Once, the first time the owner gets the item. It stays after the item is gone. |
+### While Equipped and While Owned
+<!-- keywords: equip bonus, ring, sword, armor, held, while worn -->
 
-- When an effect ends, it gives back exactly what it gave. A +2 that only fit +1 under the maximum takes back 1.
-- A stat resting at its maximum rises with a **Max** effect, as it does with a trait.
-- Starting items apply their effects when the game starts.
-- An owner without the stat skips the row, and the log says so. The player's own stats come from the persona, not the Global Stats.
-- The log names the item for each change. A hidden item shows as "An item".
+- 🔁 Every row holds while the item does, and stops when it is unequipped or lost.
+- ↩️ When a row stops, it gives back exactly what it gave. A +2 that only fit +1 under the maximum takes back 1.
+- 📈 A stat resting at its maximum rises with a **Max** row, as it does with a trait.
+- ✨ An **Effect** row keeps its Effect on the owner while the item is worn or carried. Its duration doesn't apply.
+- 🐺 A **Body** row sets the owner's Body while the item is worn or carried. A wolf pelt can turn its wearer into a *Wolf*.
+- 🎬 Starting items act when the game starts.
 
-### After Use effects
-<!-- keywords: consume, after consumed, use item, drink, potion, buff duration, timed effect, permanent, second dose, refresh, charges, wand, recharge -->
+### On First Obtain and After Use
+<!-- keywords: consume, after consumed, use item, drink, potion, buff duration, timed effect, instant, second dose, stack, charges, wand, recharge -->
 
-An **After Use** row also picks a **Duration**: **Permanent**, or an amount of story time in minutes, hours, days or weeks.
+These rows act once, each time they fire. Their sentences end with how long they last, such as *for 1 hour*. A **Stat**, **Trait** or **Body** row lasts for the **Duration** you pick:
 
-- 🧪 **Use** shows on an item with **Uses**, **After Use** effects or a **When Used** script. It spends one use.
+- ♾️ **Permanent** changes the owner for good. A **Min**, **Max** or **Regen** change becomes part of the stat itself. A trait stays on permanently. A Body becomes the owner's own Body; a newer Body row from a trait, item or Effect still wins while it holds.
+- ⏳ An amount of story time wears off at the end and gives back exactly what it gave.
+- 🥤 A second use runs beside the first, so two drinks count in full and each ends on its own time. To cap them, or to restart the time instead, use an Effect.
+
+An **Effect** row's **Duration** is the **Effect's Duration**, **Instant**, **Until Removed**, or an amount of story time. **Power** multiplies the Effect's stat changes; leave it blank for 1. The Effect's **When Applied Again** setting decides what a second dose does.
+
+- 🧪 **Use** shows on an item with **Uses**, **After Use** rows or a **When Used** script. It spends one use.
 - 🔋 The last use runs **When Empty** on that one instance. An instance that **Stays** keeps **Use** off until a script recharges it.
 - 📯 An item with **Uses** blank can be used any number of times and never changes.
-- ⏳ A timed effect ends once the story clock passes its duration, and gives back exactly what it gave.
-- 🔁 A second dose while the effect runs restarts its timer. The effect doesn't stack.
-- ♾️ A **Permanent** effect never ends, and each dose applies it again.
 - 🎲 Each Item Instance keeps its own uses. Giving one wand away moves only its own count.
 
-### Trait effects
-<!-- keywords: trait effects, grant trait, cursed ring, give trait, item trait -->
+### Rules for every row
+<!-- keywords: trait effects, grant trait, cursed ring, give trait, item trait, missing stat, body row, transform item -->
+- 🐺 When traits, items and Effects each set a Body, the newest one wins. When it ends, the one before it takes over. See [Body](World-Editor-Traits#body) on the Traits page.
 
-A trait effect row gives the owner a trait while its timing holds. Each row picks a trait and a timing.
-
-- 🧬 The trait comes from the owner's own list: an entity's traits, or the played persona's. An owner without that trait skips the row, and the log says so.
-- 🔒 The trait stays on while any source holds it. A trait the owner picked stays when the item leaves.
-- 🚫 An item grant counts toward no Pick Count and switches off no other trait in its group.
+- 👤 An owner without the stat or trait skips the row, and the log says so. The player's own stats come from the persona, not the Global Stats.
+- 🙈 The log names the item for each change. A hidden item shows as "An item"; an unidentified one shows its unidentified name.
+- 🔒 A trait stays on while any source holds it. A trait the owner picked stays when the item leaves.
+- 🚫 An item's trait counts toward no Pick Count and switches off no other trait in its group.
 - ⏳ The trait's own requirements still apply. A granted trait whose requirement fails turns on once it holds.
 - ✋ The player cannot switch off a trait an item holds on.
-- ✨ **On First Obtain** grants the trait for good.
-- 🧪 **After Use** grants the trait for its duration, or for good when **Permanent**.
 - ⚙️ Automatic traits are not offered: they turn on by their own rules.
 
 ## Requirements
 <!-- keywords: equip requirements, strength needed, cannot equip, unequips, requirement -->
 <!-- route: worldEditorItem.requirements -->
 
-Requirement Rows on the **Requirements** tab set what an owner needs to equip the item. Any one row that holds is enough. With no rows, any owner can equip it.
+The **Requirements** tab sets what an owner needs to equip the item. Any one requirement that is met is enough. With no requirements, any owner can equip it.
 
 - 🧑 A Condition with no owner reads the item's owner.
 - 🗡️ The item's own effects never count, in either direction. A +2 Strength sword cannot meet its own Strength 5 requirement, and a cursed -2 Strength sword cannot fail it. Every instance of the same item on that owner is left out.
-- ⛔ Equipping fails, and the log names the requirement, when no row holds.
-- 🔄 An equipped item unequips on its own once no row holds, and its effects reverse. One unequip can set off another; the game settles them all, up to 10 rounds.
+- ⛔ Equipping fails, and the log names the requirement, when none is met.
+- 🔄 An equipped item unequips on its own once no requirement is met, and its effects reverse. One unequip can set off another; the game settles them all, up to 10 rounds.
 
 ## Scripts
 <!-- keywords: item scripts, when gained, when lost, when equipped, when unequipped, when used, when consumed, item code, item event -->
@@ -196,6 +213,7 @@ The **Scripts** tab runs code on the item's events. It shows in Advanced mode.
 - 🧑 `owner` is the Item Instance's owner, and empty while it lies at a location. `self` is the item.
 - 🔗 A script that gives or takes items runs those items' scripts too, 3 levels deep at most.
 - 🌱 Starting items run no script.
+- 📜 The World Editor's **Scripts** tab lists every item's scripts in its **Items** view, and edits them there too. See [How to Review Every Script in One Place](ScriptsGuide#how-to-review-every-script-in-one-place).
 
 The [Scripts Guide](Scripts-Reference#items) lists what an item script can read and write.
 
@@ -287,6 +305,7 @@ An expanded Body shows a figure with one box for each unit of each slot. Hand wi
 | Resize a box | Select it, then drag a corner |
 | Change the figure's height | Drag its bottom edge. Boxes stretch with it |
 | Change the figure | Pick from **Backdrop**: **Humanoid**, **Quadruped**, **Plain** or **Custom Image** |
+| Change the figure's shape | Pick **Custom Image** and add an image. The figure takes the image's shape |
 | Fade a Custom Image | Move the **Opacity** slider under the image. It runs from 0 to 100% and starts at 100%. It fades the image in the editor and on the **Inventory** tab's figure |
 | Line boxes up | Turn on **Snap to Others**. Hold Alt to skip it for one drag |
 | Move or resize by keyboard | Select the box, then use the arrow keys, or Shift + arrow keys to resize |
@@ -313,7 +332,7 @@ The **Custom Persona** entity's Body is also the player's when they pick **None*
 A slot or Body nothing uses deletes at once. One in use asks first, and says what changes:
 
 - **Slot:** its Body entries go, and items that equip into it drop it from their **Slots**.
-- **Body:** the entities that picked it go back to **Default**, and trait Body rows that named it go blank.
+- **Body:** the entities that picked it go back to **Default**, and the Body rows of traits, items and Effects that named it go blank.
 
 ## Starting Items
 <!-- keywords: starting items, starting gear, give items, place items, loot, hidden item, treasure, merchant stock, persona items -->

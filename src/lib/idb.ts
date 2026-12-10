@@ -30,6 +30,7 @@ export function openDatabase(
       }
     };
     request.onsuccess = () => resolve(request.result);
+    // eslint-disable-next-line i18next/no-literal-string -- developer fallback for a browser error with no message; runs in the JSON file worker (ruling B)
     request.onerror = () => reject(atCaller(origin, request.error, `Could not open ${name}`));
   });
 }
@@ -42,17 +43,53 @@ export function cachedConnection(
   name: string,
   version: number | undefined,
   stores: StoreSpec[],
-): () => Promise<IDBDatabase> {
+): CachedConnection {
   let connection: Promise<IDBDatabase> | null = null;
-  return () => {
+  let live: IDBDatabase | null = null;
+  const connect = () => {
     if (!connection) {
       const opening = openDatabase(name, version, stores);
       connection = opening;
       const drop = () => { if (connection === opening) connection = null; };
-      opening.then((db) => db.addEventListener('close', drop), drop);
+      opening.then((db) => {
+        if (connection === opening) live = db;
+        db.addEventListener('close', drop);
+      }, drop);
     }
     return connection;
   };
+  connect.drop = (dead: IDBDatabase) => {
+    if (live !== dead) return;
+    live = null;
+    connection = null;
+  };
+  return connect;
+}
+
+/** A cached connection, with a way to discard a handle the browser closed without a `close` event. */
+export interface CachedConnection {
+  (): Promise<IDBDatabase>;
+  /** Forgets `dead` when it is still the cached handle; a newer handle stays. */
+  drop: (dead: IDBDatabase) => void;
+}
+
+/** `transaction()` throws this on a handle that is closed or closing. */
+const isClosedConnection = (error: unknown) => (error as { name?: unknown } | null)?.name === 'InvalidStateError';
+
+/**
+ * Run `run` on the cached connection; when the handle turns out closed, reopen and run it once more.
+ *
+ * WebKit marks a lost connection closed before its `close` event is dispatched, so the cache can still hold it.
+ */
+export async function withLiveConnection<T>(connect: CachedConnection, run: (db: IDBDatabase) => Promise<T>): Promise<T> {
+  const db = await connect();
+  try {
+    return await run(db);
+  } catch (error) {
+    if (!isClosedConnection(error)) throw error;
+    connect.drop(db);
+    return run(await connect());
+  }
 }
 
 /**
@@ -86,6 +123,7 @@ export function promisifyRequest<T>(request: IDBRequest<T>): Promise<T> {
   const origin = new Error();
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
+    // eslint-disable-next-line i18next/no-literal-string -- developer fallback for a browser error with no message; runs in the JSON file worker (ruling B)
     request.onerror = () => reject(atCaller(origin, request.error, 'The request failed'));
   });
 }
@@ -136,6 +174,7 @@ export function transactionDone(transaction: IDBTransaction): Promise<void> {
     const fail = (event: Event) => reject(atCaller(
       origin,
       (event.target as IDBRequest | IDBTransaction | null)?.error ?? transaction.error,
+      // eslint-disable-next-line i18next/no-literal-string -- developer fallback for a browser error with no message; runs in the JSON file worker (ruling B)
       `The write to ${Array.from(transaction.objectStoreNames).join(', ')} was aborted`,
     ));
     transaction.onerror = fail;

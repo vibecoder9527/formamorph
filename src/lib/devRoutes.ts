@@ -29,7 +29,7 @@ export type DevView = (typeof DEV_VIEWS)[number];
  *  `supporterSchedule` shows a Supporter-only card with a three-stage tier schedule; `tab=details` opens its details window.
  *  `mailHistory` takes `tab=marked|unmarked|empty|failed` for canned history (`devMailHistorySample.ts`).
  *  Players never navigate to these. */
-export const DEV_PANE_MODALS = ['customCode', 'eventForm', 'podium', 'sentMessages', 'mailHistory', 'suspend', 'feedbackForm', 'feedbackEdit', 'feedbackThread', 'listingComment', 'changelogEntry', 'fontTune', 'revealDemo', 'presetImport', 'generateImage', 'placeholderPicker', 'rootCrash', 'pendingUpdate', 'bodyLayout', 'supporterEnd', 'supporterSchedule'] as const;
+export const DEV_PANE_MODALS = ['customCode', 'eventForm', 'podium', 'sentMessages', 'mailHistory', 'suspend', 'feedbackForm', 'feedbackEdit', 'feedbackThread', 'listingComment', 'changelogEntry', 'fontTune', 'revealDemo', 'presetImport', 'generateImage', 'placeholderPicker', 'rootCrash', 'textLoadFailed', 'pendingUpdate', 'bodyLayout', 'supporterEnd', 'supporterSchedule'] as const;
 export type DevPaneModal = (typeof DEV_PANE_MODALS)[number];
 
 /** Modals the router can open via `#dev?modal=…`. `settings` opens from MainMenu or GameViewer; `menu`,
@@ -134,8 +134,8 @@ export type DevPaneModal = (typeof DEV_PANE_MODALS)[number];
  *  and the compare view over it, on a canned edit of the Narration prompt. `chipOptions` opens Settings and
  *  Chip Options over it, on a canned Entities chip. `scriptPrompt` is in game (GameViewer) and fires one
  *  canned `player.*` request through the live prompt store once the game has a turn; `tab=…` picks the shape
- *  (`devScriptPromptSamples.ts`). Pair it with `fixture=…`. `item` opens the first Item Instance's popup; pair it with `fixture=items&tab=inventory`. `road` opens the levels scene over any view, and `tab=<tier>` picks its level. `storyCard` is in game (GameViewer) and shows the Formamorph AI card whatever the turn count and seen record say; `tab=engine` shows the built-in engine card, `tab=mentions` the Character Mentions card, `tab=mentionsAsk` that card after Turn On with the Contribute Corrections question, `tab=mentionsPreview` that card with its larger preview open. `profileMerge` raises the AppData merge dialog on MainMenu at the step `tab=…` names, on canned rows (`devProfileMergeSample.ts`); its buttons close it and write nothing. `avatarEdit` is in game (GameViewer) and opens the played Avatar's editor once the entity view shows it; Save writes the live look. `DEV_PANE_MODALS` follow. */
-export const DEV_MODALS = ['settings', 'entity', 'export', 'menu', 'worldEditor', 'intro', 'firstRun', 'avatar', 'backup', 'aiSetup', 'entityEditor', 'dictionaryEditor', 'modelDetails', 'community', 'memoryManager', 'profile', 'auth', 'feedbackHub', 'adminPanel', 'editText', 'location', 'whatsNew', 'eventAck', 'publish', 'worldPrompts', 'aiContext', 'mentionReading', 'ageGate', 'likers', 'privacyPolicy', 'deleteAccount', 'deletionCancelled', 'updateRequired', 'usernameRename', 'exitApp', 'designSystem', 'enterWorld', 'connectReferences', 'manageAddons', 'componentUpdates', 'worldUpdate', 'importComponent', 'replaceSource', 'imageReplace', 'codeRename', 'replaceAll', 'savedElsewhere', 'deletedElsewhere', 'deleteWorldAvatar', 'deleteMediaEntry', 'layeredEditor', 'weatherMaskEditor', 'appearancePreview', 'statAppearancePreview', 'demoAI', 'persona', 'likePrompt', 'errorDetails', 'imageSetup', 'formaquestion', 'formaquestionSettings', 'formaquestionCompare', 'formaquestionAiContext', 'formaquestionWikiConfirm', 'settingsCompare', 'chipOptions', 'scriptPrompt', 'stranger', 'item', 'credits', 'unreadableWorlds', 'tts', 'road', 'storyCard', 'profileMerge', 'avatarEdit', ...DEV_PANE_MODALS] as const;
+ *  (`devScriptPromptSamples.ts`). Pair it with `fixture=…`. `item` opens the first Item Instance's popup; pair it with `fixture=items&tab=inventory`. `road` opens the levels scene over any view, and `tab=<tier>` picks its level. `storyCard` is in game (GameViewer) and shows the Formamorph AI card whatever the turn count and seen record say; `tab=engine` shows the built-in engine card, `tab=mentions` the Character Mentions card, `tab=mentionsAsk` that card after Turn On with the Contribute Corrections question, `tab=mentionsPreview` that card with its larger preview open. `profileMerge` raises the AppData merge dialog on MainMenu at the step `tab=…` names, on canned rows (`devProfileMergeSample.ts`); its buttons close it and write nothing. `avatarEdit` is in game (GameViewer) and opens the played Avatar's editor once the entity view shows it; Save writes the live look. `modifierDisplay` opens the Modifier Display reference on its own page, on fixture data, outside the app's providers like `designSystem`; `tab=…` picks its state. `cantFit` raises the Formamorph AI can't-fit message with its tier link over any view, and `cantFitNoLink` without the link. `cantFitOpening` and `cantFitLocation` are in game (GameViewer) and raise the opening-turn and current-location forms with Open in World Editor and the tier link; their `NoLink` twins leave out the tier link. `cantFitEngine` and `cantFitEndpoint` raise the built-in engine's and another endpoint's can't-fit message, with exact numbers, over any view. `translationNotice` shows the new-translation card on MainMenu for the language `tab=…` names (default `ru`), whatever the UI Language and the dismissed record say; it still waits for the startup steps and the menu tour, and its Got It writes no record. `DEV_PANE_MODALS` follow. */
+export const DEV_MODALS = ['settings', 'entity', 'export', 'menu', 'worldEditor', 'intro', 'firstRun', 'avatar', 'backup', 'aiSetup', 'entityEditor', 'dictionaryEditor', 'modelDetails', 'community', 'memoryManager', 'profile', 'auth', 'feedbackHub', 'corrections', 'correctionPick', 'adminPanel', 'editText', 'location', 'whatsNew', 'eventAck', 'publish', 'worldPrompts', 'aiContext', 'mentionReading', 'ageGate', 'likers', 'privacyPolicy', 'deleteAccount', 'deletionCancelled', 'updateRequired', 'usernameRename', 'exitApp', 'designSystem', 'enterWorld', 'connectReferences', 'manageAddons', 'componentUpdates', 'worldUpdate', 'importComponent', 'replaceSource', 'imageReplace', 'codeRename', 'replaceAll', 'savedElsewhere', 'deletedElsewhere', 'deleteWorldAvatar', 'deleteMediaEntry', 'layeredEditor', 'weatherMaskEditor', 'appearancePreview', 'statAppearancePreview', 'demoAI', 'persona', 'likePrompt', 'errorDetails', 'imageSetup', 'formaquestion', 'formaquestionSettings', 'formaquestionCompare', 'formaquestionAiContext', 'formaquestionWikiConfirm', 'settingsCompare', 'chipOptions', 'scriptPrompt', 'stranger', 'item', 'credits', 'unreadableWorlds', 'tts', 'road', 'storyCard', 'profileMerge', 'avatarEdit', 'modifierDisplay', 'cantFit', 'cantFitNoLink', 'cantFitOpening', 'cantFitOpeningNoLink', 'cantFitLocation', 'cantFitLocationNoLink', 'cantFitEngine', 'cantFitEndpoint', 'translationNotice', ...DEV_PANE_MODALS] as const;
 export type DevModal = (typeof DEV_MODALS)[number];
 
 /** The `attach=…` value that stages sample attachments on the game view. */
@@ -149,6 +149,8 @@ export const DEV_HISTORY_OPEN = 'open';
 export const DEV_MODAL_TABS = {
   // The Context Menu reference exposes both production group dialogs with isolated data.
   designSystemGroupPicker: ['picker', 'create'],
+  // The Modifier Display reference's states (`modifierDisplayStates.ts`).
+  modifierDisplay: ['breakdown', 'traitSources', 'bodySource', 'effects', 'effectsEmpty', 'calloutItem', 'calloutScript'],
   // `tab=display&fixture=contribute` shows Contribute Corrections for a signed-in, attested player (Character Mentions on).
   settings: ['display', 'output', 'prompts', 'tools', 'endpoints', 'data'],
   // Settings → Tools opens a New Tool draft on its edit tab with `subtab=…`
@@ -157,8 +159,9 @@ export const DEV_MODAL_TABS = {
   // Settings → Endpoints opens its own tab with the same `subtab=…` (`#dev?modal=settings&tab=endpoints&subtab=image`).
   // `tagPrompt` is Advanced only and hidden while image generation is off. `fixture=fai-<state>` shows the
   // Formamorph AI preset in one of its states and selects nothing (`#dev?modal=settings&tab=endpoints&subtab=text&fixture=fai-locked`). `fixture=fai-notice-75`, `fai-notice-90` and `fai-notice-exhausted` raise the allowance notices.
-  settingsEndpoints: ['text', 'image', 'tagPrompt'],
-  worldEditor: ['overview', 'openings', 'media', 'entities', 'locations', 'items', 'traits', 'stats', 'dictionary', 'placeholders', 'scripts', 'tools', 'options'],
+  // `subtab=engine` opens Text on the built-in engine's panel whatever preset is active, and pulses Context Size.
+  settingsEndpoints: ['text', 'image', 'tagPrompt', 'engine'],
+  worldEditor: ['overview', 'openings', 'media', 'entities', 'locations', 'items', 'traits', 'stats', 'effects', 'dictionary', 'placeholders', 'scripts', 'tools', 'options'],
   // Community Creations browses one kind per tab, plus Contest — a view over the worlds already in the
   // catalog rather than a fourth kind (see lib/browseTabs). `tab=contest` serves canned contests, so the
   // tab is reachable whether or not one is really running. `fixture=review` shows the viewer as an admin
@@ -167,6 +170,7 @@ export const DEV_MODAL_TABS = {
   // serves a staff catalog with Likes Markers (`devLikesStub.ts`); `tab=contest` plus its archive selector
   // shows the marked contest entries, and `modal=likers` opens the canned audit.
   // `fixture=hiddenGems` flags the three least-downloaded worlds of the real catalog as Hidden Gems.
+  // `fixture=newerFormat` serves a canned catalog with every other listing in a newer format (`devNewerFormatStub.ts`).
   community: ['world', 'entity', 'dictionary', 'model', 'prompt', 'mascot', 'contest'],
   // The publish dialog's canned payload: a world by default, or a prompt with `tab=prompt`.
   publish: ['world', 'prompt'],
@@ -175,23 +179,37 @@ export const DEV_MODAL_TABS = {
   // `-complaint`) shows a marked address on a sample account (`devEmailMarkerStub.ts`).
   profile: ['messages', 'notifications', 'terms', 'settings'],
   // `tab=supporters` needs the age gate accepted. Add `fixture=supporters` for a canned wall (`devSupportersSample.ts`).
-  credits: ['credits', 'supporters', 'licenses'],
+  // `tab=corrections&fixture=corrections` shows canned text-correction credits (`devCorrectionsStub.ts`), also behind the age gate.
+  credits: ['credits', 'supporters', 'corrections', 'licenses'],
   // The reader's side of feedback, behind the main menu's Feedback button; one tab per branch. Add
   // `fixture=feedback` to serve a canned board (`devFeedbackStub.ts`); the admin feedback route takes it too.
   feedbackHub: ['bugs', 'suggestions', 'questions'],
+  // Correct Formamorph's Text, opened from the Feedback window: every text, then the player's own corrections.
+  // Add `fixture=corrections` to serve canned text and corrections (`devCorrectionsStub.ts`). `tab=review` is the
+  // review queue: `fixture=corrections` reviews as staff, `fixture=correctionsReviewer` as an English reviewer, and
+  // `fixture=correctionsNoRole` as an account with no role, which sees no queue. `fixture=correctionsLanguages`
+  // adds the test language, so the strings list shows its language picker. `tab=mine` shows the credit choice.
+  // `tab=review&subtab=flag` opens the flag dialog on the first author of the selected text.
+  corrections: ['strings', 'mine', 'review'],
+  // The dialog that Correct Text opens on a right-clicked text: `corrections` (one key with corrections),
+  // `none` (one key, none sent), `several` (the two keys that read Delete save), `agreement` (the
+  // agreement step at Send). Pair it with `fixture=corrections`.
+  correctionPick: ['corrections', 'none', 'several', 'agreement'],
   // The admin tools: accounts, broadcasts, the publish policies, the events calendar, the feedback
   // queues, the moderation queues, and the log. `tab=events` serves a canned calendar (`devEventSample.ts`),
   // so the tab's three groups are reachable without a live server; which of its two role views appears
   // follows the session. `tab=moderation` needs a live server for reports — it opens empty otherwise.
   // `tab=serverSettings` is the Server tab: one box per server setting, read from the live server, so
   // against a server without the settings routes each row reports that it went unanswered.
-  // `fixture=serverSettings` serves every row from memory (`devServerSettingsStub.ts`); a Burst Size under 2 is refused.
+  // `fixture=serverSettings` serves every row from memory (`devServerSettingsStub.ts`).
+  // There a Burst Size under 2 and a Refusal Alert Window over 1440 are refused.
   // `tab=moderation&subtab=mentions&fixture=review` serves a canned Mentions queue (`devMentionsStub.ts`).
   // `fixture=hostedAi` adds the Formamorph AI panel over canned routes (`devHostedAiSample.ts`).
   // `tab=usage&fixture=usage` draws the Usage tab over canned figures (`devUsageSample.ts`).
   // `tab=mail` with `fixture=mail` (healthy) or `fixture=mailReview` (SES under review) draws the Mail tab over canned figures (`devMailSample.ts`).
   // `tab=storage&fixture=storage` draws the Storage tab over a canned report (`devStorageSample.ts`).
-  adminPanel: ['users', 'feedback', 'moderation', 'usage', 'mail', 'events', 'broadcasts', 'policies', 'storage', 'serverSettings', 'log'],
+  // `tab=reviewers&fixture=corrections` lists canned reviewers and flagged people (`devCorrectionsStub.ts`).
+  adminPanel: ['users', 'feedback', 'moderation', 'reviewers', 'usage', 'mail', 'events', 'broadcasts', 'policies', 'storage', 'serverSettings', 'log'],
   // Admin Panel → Events uses the `subtab=…` slot for which of its two role views to render over the
   // canned calendar, so the moderator's read-only half is reachable without a second account.
   adminPanelEvents: ['admin', 'staff'],
@@ -211,6 +229,10 @@ export const DEV_MODAL_TABS = {
   // (`#dev?modal=worldEditor&tab=items&subtab=properties`). `fixture=items` gives a world with items and slots.
   // `subtab=equipment` and `subtab=currencies` open their pinned entries instead of an item.
   worldEditorItem: ['profile', 'descriptions', 'properties', 'effects', 'requirements', 'scripts', 'placeholders'],
+  // The Effect panel's own tabs, in the same `subtab=…` slot over the Effects tab
+  // (`#dev?modal=worldEditor&tab=effects&subtab=changes`). `scripts` is Advanced only. `fixture=items` gives a
+  // world with two Effects.
+  worldEditorEffect: ['profile', 'changes', 'scripts'],
   // The library entity editor (`#dev?modal=entityEditor&tab=placeholders`). It opens on a blank draft and is
   // never in Simple mode, so every tab is reachable. `fixture=gallery` opens it on an entity whose images carry
   // Visibility rules (`#dev?modal=entityEditor&tab=entity&subtab=profile&fixture=gallery`).
@@ -280,7 +302,7 @@ export const DEV_MODAL_TABS = {
   // The acknowledge poster renders one of an event's two phases; `tab=…` picks which the canned event is at.
   eventAck: ['start', 'end'],
   // What's New's canned builds (`whatsNewDevStates.ts`).
-  whatsNew: ['web', 'upToDate', 'update'],
+  whatsNew: ['web', 'upToDate', 'update', 'patch'],
   // `player.*` prompt shapes on the game view (`#dev?view=gameViewer&fixture=whiteRoom&modal=scriptPrompt&tab=askLong`).
   scriptPrompt: ['confirm', 'ask', 'askLong', 'askMulti', 'input', 'tell', 'toast'],
   // MainMenu's library card-type switcher. Not a modal: reached with `tab=…` and no `modal=…`, i.e.
@@ -299,10 +321,11 @@ export const DEV_MODAL_TABS = {
   // Settings → Prompts preset-level entries, reached with `subtab=…` in place of a prompt
   // (`#dev?modal=settings&tab=prompts&subtab=overview`). A built-in preset shows none and lands on Narration.
   settingsPromptPreset: ['overview'],
-  // GameViewer's side panels: Entities/Notes/Memory/Logs on the left, Stats/Traits/Inventory/Location on the
-  // right. Also not a modal: `#dev?view=gameViewer&tab=memory`. Inventory shows with `fixture=items`; World
+  // GameViewer's side panels: Entities/Notes/Memory/Logs on the left, Stats/Traits/Effects/Inventory/Location
+  // on the right. Also not a modal: `#dev?view=gameViewer&tab=memory`. Effects shows with
+  // `fixture=entityEffects`, Inventory with `fixture=items`; World
   // Options shows with `fixture=options` (`tab=options`). The mobile-only `model` tab is deliberately not routable.
-  gameViewer: ['entities', 'notes', 'memory', 'logs', 'stats', 'traits', 'inventory', 'location', 'options'],
+  gameViewer: ['entities', 'notes', 'memory', 'logs', 'stats', 'traits', 'effects', 'inventory', 'location', 'options'],
   // The narration panel's layout, reached with `mode=…` on the game view (`#dev?view=gameViewer&mode=chat`).
   // It overrides the Narration Layout setting without saving it.
   gameViewerLayout: ['pages', 'chat'],
@@ -328,5 +351,15 @@ export const DEV_MODAL_TABS = {
 // and Avatar Customization (`#dev?modal=avatar&avatars=none`) show their empty states. `lockedMissing` is the same with a
 // world pick that names an Avatar the library lacks (`#dev?modal=avatar&avatars=lockedMissing`).
 // Admin Panel → Policies uses the `subtab=…` slot, and its two are fixed, so they are guarded above.
+// `fixture=lockedWorld` on a fresh page load stores a world in a newer format, so the library shows its locked tile
+// (`#dev?view=mainMenu&fixture=lockedWorld`, `devLockedWorld.ts`). `fixture=lockedSave` stores a save in a newer
+// format, so Load Game lists it locked under "The Glass Archive" (`devLockedSave.ts`).
+// `fixture=lockedComponents` does the same for an entity and a dictionary (`#dev?view=mainMenu&tab=entities&fixture=lockedComponents`,
+// `tab=dictionaries`).
 // Mid-game boot fixtures live in `devFixtures.ts` (`DEV_FIXTURES`); reached via `bootFixture(name)`.
 // `bundled-<world id>` starts a new game in a bundled world on its first Opening Narration (`fixture=bundled-sugarscape`).
+// The main menu's seasonal scene reads `date=YYYY-MM-DD` as local noon of that day in place of now
+// (`#dev?view=mainMenu&date=2026-12-18`), or `date=YYYY-MM-DDTHH:MM[:SS]` as that local time
+// (`date=2026-12-31T23:58:55`, 65 s before midnight). The scene's clock runs on from there. An invalid value falls back to now.
+// A forced date keeps the midnight show's record in memory for the page load, so every load on January 1 replays the show.
+// `showAt=<seconds>` paints one still frame of the show on the New Year scene (`date=2027-01-01&showAt=7`).

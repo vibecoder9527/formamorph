@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { PLAYER_START, type Connection, type Entity, type GameLocation } from '@/types';
+import type { Connection, Entity, GameLocation } from '@/types';
+import { PLAYER_START } from '@/lib/playerStart';
 import { daypartEnd, daypartStart } from '@/lib/routineTime';
 import type { PlacesWorld } from '@/lib/entityPlaces';
 import { presenceLines as linesIn } from './locationPresenceReasons';
@@ -65,6 +66,11 @@ describe('presenceLines for an entity with two Routines (Q18)', () => {
   it('names the Routine of each reason, with each chance among that Routine\'s Starts', () => {
     expect(presenceLines('tavern', [smith])[0].reasons).toEqual(['Day: begins here (50%)', 'Night: begins here', 'Night: stays here (Evening – Night)']);
     expect(presenceLines('cellar', [smith])[0].reasons).toEqual(['Day: can be led here']);
+  });
+
+  it('opens the shown line with a capital when a lowercase Routine name leads it', () => {
+    const lower: Entity = { ...smith, routines: smith.routines?.map((routine) => ({ ...routine, name: routine.name.toLowerCase() })) };
+    expect(presenceLines('tavern', [lower])[0].shown).toEqual(['Day: begins here (50%)', 'night: begins here', 'night: stays here (Evening – Night)']);
   });
 
   it('names no Routine for an entity with one', () => {

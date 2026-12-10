@@ -39,7 +39,7 @@ You can also drag the item from **Blueprints** onto an entity's node in the tree
 <!-- route: worldEditor.traits -->
 
 1. On the **Traits** tab, open the entity's node and select the link row. It shows a link icon.
-2. Open the tab that holds the field: **Availability**, **Stats**, **Pins** or **Scripts**.
+2. Open the tab that holds the field: **Availability**, **Modifiers**, **Pins** or **Scripts**.
 3. Change the field. It now applies to this entity only.
 4. To undo one field, select **Reset** at the end of its label row. To undo every field, select **Reset to Blueprint** in the footer.
 
@@ -53,6 +53,7 @@ To change the trait for every entity that links it, select **Edit Blueprint** in
 A blueprint is an item that exists to be linked or copied. A link or a copy follows its blueprint until you edit it. The player is never offered a trait under Blueprints. Those traits reach play only through links. Keep the originals there that only some entities get, such as classes and races.
 
 - **A world has one Blueprints group.** It stays at the top level. **Add Blueprints Group** leaves the menu while one exists.
+- **Blueprints has only a name, and you can't change it.** The player never sees the group, and the AI never reads it.
 - **New items start at the top level.** **Add Trait** and **Add Group** never add inside Blueprints. Drag the new item in.
 - **Entities can't go under Blueprints.** Blueprints holds world traits and groups only.
 - **Remove it, and each linked item becomes its entities' own trait.** Every link into Blueprints is [detached](#detach), and the linked originals are deleted. Unlinked traits move to the top level, where the player can pick them. A confirmation asks first and gives the link count.
@@ -82,14 +83,12 @@ Select a link to edit it. Its **Details** tab starts with **Linked from** and th
 | Field | Override |
 |---|---|
 | **Starts** | Selects the trait for this entity when a new game starts. A linked group lists each of its traits under **Enabled by Default** in **This Link**. |
-| **Requires** | Replaces the original's whole list of rows |
+| **Requires** | Replaces the original's whole list of requirements |
 | **Placeholder Pins** | Replaces the original's whole list |
 | **Mode** | Makes the trait Optional, Automatic or Hidden for this entity. One owner can have a trait innately, and another can pick it. |
 | **In Game** | Locks (**Fixed**) or opens (**Toggleable**) the trait for this entity |
-| **Stat Changes** | Replaces the original's whole list |
+| **Modifiers** | Replaces the original's whole list |
 | **Scripts** | Replaces the original's whole list |
-
-**Stat Availability** stays read-only on a link. Change it on the original.
 
 Link rules:
 
@@ -101,7 +100,7 @@ Link rules:
 - **The player chooses at Enter World.** A player can change which linked traits an entity starts with, under the same rules as the entity's own traits.
 - **The AI reads a linked trait like the entity's own**, with that link's overrides.
 
-> ⚠️ **A link's Stat Changes apply on any entity.** A row changes the entity's own stat with that id, or else the global stat with that id. The row acts whoever the player plays. The link's own rows apply, never the original's. A persona switch moves none of them.
+> ⚠️ **A link's Modifiers apply on any entity.** A row changes the entity's own stat with that id, or else the global stat with that id. The row acts whoever the player plays. The link's own rows apply, never the original's. A persona switch moves none of them.
 
 ### Overrides
 
@@ -124,7 +123,7 @@ On a link row's menu, **Detach** takes the place of **Duplicate**. It turns the 
 - Any copy the trait needs and the entity lacks is made.
 - Two other moves do the same rewrite. One drags an original onto an entity as its own trait. The other moves an entity's own trait to another entity.
 
-The trait keeps the link's **Stat Changes** and **Stat Availability** on any entity.
+The trait keeps the link's **Modifiers** on any entity.
 
 ### Links in the Library
 

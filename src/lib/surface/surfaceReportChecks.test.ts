@@ -78,15 +78,16 @@ describe('reportedSurfaces', () => {
   it('reads each way a component names a surface', () => {
     const sources = {
       'a.tsx': '<AlertDialogContent surface="export">',
-      'b.tsx': '<SurfaceLayer id="mainMenu">',
+      'b.tsx': '<SurfaceLayer id="mainMenu" screen>',
       'c.tsx': "<DialogContent surface={panel === 'create' ? 'groups.create' : 'groups.picker'}>",
       'd.tsx': '<SurfaceTab ledger="publish" tab={kind} />',
       'e.tsx': "useSurfaceTab('worldEditor', activeTab);",
       'f.tsx': '<PanelTabs surfaceTabs="worldEditorStat" tabs={tabs}>',
+      'g.tsx': '<ScreenShell id="avatar" label="Avatar Customization" phase={phase}>',
     };
     expect(reportedSurfaces(sources)).toEqual({
       // Every quoted string of an expression counts. One that is not a surface id matches no surface.
-      ids: new Set(['export', 'mainMenu', 'create', 'groups.create', 'groups.picker']),
+      ids: new Set(['export', 'mainMenu', 'create', 'groups.create', 'groups.picker', 'avatar']),
       ledgers: new Set(['publish', 'worldEditor', 'worldEditorStat']),
     });
   });

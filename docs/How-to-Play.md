@@ -291,6 +291,7 @@ The **Logs** tab lists what the game changed. That includes your starting traits
 | Persona row | Shows who you play. **Change** opens **Change Persona**. See [Change It in Game](Personas#change-it-in-game). |
 | **Stats** | The global stats under **Global**, and your persona's stats under its name. **Edit Stats** lets you drag them; **Regenerate Stats** asks the AI again. A picker shows the stats of one entity in the scene. A stat that changes the Avatar shows an Avatar icon; hover it to see which sliders or colors. Shows only when the world has stats you can see. |
 | **Traits** | Your active traits. A **Global** section holds the global traits you picked. Your persona's section is marked **You**. Entities in the scene follow. Filter them, or switch one on or off. A trait that changes the Avatar shows an Avatar icon; hover it to see which sliders or colors. |
+| **Effects** | The Effects you're under, each with its time left or **Until Removed**, its description, and ×2 or more when it stacks. Expand one to see what it changes. A picker shows the Effects of one entity in the scene. Shows only when the world has Effects. |
 | **Inventory** | What you wear and what you carry. See [How to Use Your Inventory](#how-to-use-your-inventory). Shows only when the world has items or money. |
 | **Location** | Where you are, its description and the places it connects to |
 | **World Options** | The World Options you can change during play. Shows only when the world has any. See [How to Change a World Option](#how-to-change-a-world-option). |
@@ -331,7 +332,9 @@ The buttons are icons. Their tooltips name the item, such as *Use Healing Potion
 Changes apply at once, and the next turn's narration sees them.
 
 - **Money** lists how much you have of each kind of money in the world, such as *1 Gold, 5 Copper*. Hidden and unidentified items don't count.
-- **Effects** lists the effects you have running, with the time left. A second dose restarts an effect's timer; it doesn't stack.
+- An item's running effects show on the **Effects** tab, not here. The world sets what a second dose of an Effect does: restart its time, add to it, or stack a copy. A stacked Effect shows once, with its copy count and soonest end.
+- An entity's popup lists its Effects the same way. A world can keep some Effects hidden.
+- When an item, an Effect or a script changes a stat, a short bubble over that stat names what did it: *Healing Tonic +12 Health*. It fades after a few seconds.
 - An item with uses shows how many are left under its name.
 - An item can show a State word beside its name, such as *lit* or *sealed*. Copies with different States don't stack.
 - An unidentified item shows only its unidentified name and description until the story reveals what it is.
@@ -373,12 +376,14 @@ An **Equipped** list shows what the entity wears, when you can see it. What the 
 Select an item's row in the **Inventory** tab, or an item in an entity's **Equipped** list, to open its popup. The popup shows the item's image and description, with its State, count and uses left beside its name. An unidentified item shows only its unidentified name and description.
 
 ## Credits
-<!-- keywords: credits, who made the game, who made the icons, icon credits, game icons, icon license, item icon artists, llama.cpp, supporters, supporters list, patreon supporters, licenses, license text, third-party notices, open source licenses -->
+<!-- keywords: credits, who made the game, who made the icons, icon credits, game icons, icon license, item icon artists, llama.cpp, supporters, supporters list, patreon supporters, text corrections, translators, correction credits, licenses, license text, third-party notices, open source licenses -->
 <!-- route: credits -->
 
 Select **Credits** at the bottom of the Main Menu to see who made Formamorph. It names Jake James, FieryLionite, the artists of the item icons with their license, and, on desktop, llama.cpp. On mobile, it's in the **⋯** menu.
 
 If you've accepted the [adult content warning](Community-Creations#the-adult-content-warning), the **Supporters** tab lists the people who support the game on Patreon. Select a name to open that profile. The tab needs a connection.
+
+The **Text Corrections** tab lists, by language, the people who [corrected Formamorph's text](Feedback#correct-formamorphs-text) and chose to show their name. It shows once someone has, under the same warning, and needs a connection.
 
 The **Licenses** tab lists the license text of everything the game ships with. Each entry is collapsed; select one to read it. Type in **Filter by Name** to find a package. The tab works offline.
 

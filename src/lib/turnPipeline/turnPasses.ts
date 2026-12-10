@@ -5,7 +5,7 @@ import { renderPromptTemplateRuns, promptTemplatePieces } from '@/lib/promptTemp
 import { layerValues, type TokenValues } from '@/lib/promptValues';
 import {
   tilePieces, trimEndTiled, trimTiled, collapseBlankLines,
-  type AnatomyPiece, type ContextLabel, type TiledRuns,
+  type AnatomyPiece, type AnatomySource, type ContextLabel, type TiledRuns,
 } from '@/lib/requestAnatomy';
 import { NONE_PLACEHOLDER } from '@/lib/promptFallbacks';
 import { estimateTokens } from '@/lib/memoryUtils';
@@ -29,7 +29,7 @@ import { parseChoices } from '@/lib/choices';
 import { parseStatUpdates } from '@/lib/statChanges';
 import { INVENTORY_JSON_FORMAT, INVENTORY_TEXT_FORMAT, inventoryPassSchema, parseInventoryReply } from '@/lib/inventory/pass';
 import { backingStatIds } from '@/lib/currency';
-import { toldLines, type ToldAction } from '@/lib/actionList';
+import { toldLines } from '@/lib/actionList';
 import type { Currency, InventoryPassOp } from '@/types';
 import { statRequestSchema, textPassTargets, type StatRequestSnapshot } from '@/lib/statRequest';
 import {
@@ -38,6 +38,7 @@ import {
 import { parseWeatherReply, weatherPassSchema, weatherSchemaFormat, weatherTextFormat, type WeatherPassOffer } from '@/lib/weatherPass';
 import type { WeatherKind } from '@/types';
 import { ALL_WEATHER_KINDS } from '@/lib/weather';
+import type { OverWindow } from '@/lib/hostedAi/hostedPromptCount';
 import { cleanDiscoveredDescription, DISCOVER_LATER_LABEL, DISCOVER_PASSAGE_LABEL } from '@/lib/runtimeCharacters';
 import {
   milestoneMomentValues, milestoneReplyFormat, parseIncrementalMilestoneReply, type IncrementalVerdict,
@@ -129,6 +130,13 @@ const userTiled = (
 const assembledTiled = (text: string, contextLabel: ContextLabel): TiledRuns =>
   tilePieces([{ text, contextLabel }]);
 
+/** A pass's request rebuilt on a smaller trimmable part, or null when nothing is left to trim. */
+const refitWith = <T>(part: T | null, rebuild: (part: T) => TurnPassRequest<ChatMessage>) => {
+  if (!part) return null;
+  const { systemPrompt, messages, anatomy } = rebuild(part);
+  return { systemPrompt, messages, anatomy };
+};
+
 /** One system prompt and one user message, joined to the sidecar that tiles them. */
 const labeledRequest = (
   base: Omit<TurnPassRequest<ChatMessage>, 'systemPrompt' | 'messages' | 'anatomy'>,
@@ -153,13 +161,17 @@ const withTextFallback = (
 
 const isOpening = (input: TurnPlanInput): boolean => !input.isGameStarted;
 
-/** The opening turn's action as history and every prompt but the narration's hold it. */
+/** The opening turn's action as history and every prompt but the narration's and the planners' hold it. */
 export const OPENING_STAND_IN = 'START GAME';
 
-/** The action every consumer but the narration sees: the opening turn's cue is a narrator directive that
- *  derails the other prompts, so they get the terse proxy instead. */
+/** The action every consumer but the narration and the planners sees: the opening turn's cue is a narrator
+ *  directive that derails the other prompts, so they get the terse proxy instead. */
 export const effectiveActionFor = (input: TurnPlanInput): string =>
   isOpening(input) ? OPENING_STAND_IN : input.action;
+
+/** The action the narration writes from and the planners plan: on the opening turn, the cue the story opens on. */
+const narratedAction = (input: TurnPlanInput, material: TurnMaterial): string =>
+  isOpening(input) && material.action === OPENING_STAND_IN ? input.prompts.openingCue : material.action;
 
 /** What a script's `turn.action` reads: the action the narration gets, trimmed. A written page one reads empty. */
 export const scriptActionFor = (input: TurnPlanInput): string => {
@@ -505,15 +517,19 @@ const thinkingPass: TurnPassRecord<ParsedDirector> = {
     if (material.plannerRecap) pieces.push({ text: material.plannerRecap, contextLabel: 'condensed' }, { text: '\n\n', glue: true });
     if (material.lastStory) pieces.push({ text: `What just happened:\n${material.lastStory}`, contextLabel: 'past-narration' }, { text: '\n\n', glue: true });
     pieces.push(
-      { text: `The player's next action: ${material.effectiveAction}`, contextLabel: 'action' },
+      { text: `The player's next action: ${narratedAction(input, material)}`, contextLabel: 'action' },
       { text: '\n\n', glue: true },
       { text: 'List the cast and lay out the beats now. Do not narrate.', contextLabel: 'mode-directive' },
     );
-    return labeledRequest(
-      { type: 'thinking', maxTokens: TURN_PASS_CAPS.thinking, silent: false, quiet: false },
-      systemTiled(input.prompts.thinking, material.ctx),
-      tilePieces(pieces),
-    );
+    const { refitPlanner } = material;
+    return {
+      ...labeledRequest(
+        { type: 'thinking', maxTokens: TURN_PASS_CAPS.thinking, silent: false, quiet: false },
+        systemTiled(input.prompts.thinking, material.ctx),
+        tilePieces(pieces),
+      ),
+      ...(refitPlanner && { fit: (over: OverWindow) => refitWith(refitPlanner(over), (band) => thinkingPass.buildRequest(input, { ...material, ...band })) }),
+    };
   },
   parseResponse: (raw) => parseDirectorCast(raw),
 };
@@ -532,7 +548,7 @@ const directorPass: TurnPassRecord<ParsedDirector> = {
     // this turn's own — nothing has been written yet.
     userTiled(
       input.prompts.directorUser,
-      { '<NARRATION>': material.lastStory || NONE_PLACEHOLDER, '<PLAYER ACTION>': material.effectiveAction },
+      { '<NARRATION>': material.lastStory || NONE_PLACEHOLDER, '<PLAYER ACTION>': narratedAction(input, material) },
       { '<NARRATION>': 'past-narration' },
     ),
   ),
@@ -556,7 +572,7 @@ const characterPass: TurnPassRecord<string> = {
           character: { name: subject.name, stance: subject.stance, entity: subject.entity },
           stats: subject.stats,
           scene: material.directorScene,
-          action: material.effectiveAction,
+          action: narratedAction(input, material),
           diary: subject.diary && strippedEntries(subject.diary, input),
           recap: material.lastStory,
         }),
@@ -585,7 +601,7 @@ const storyboardPass: TurnPassRecord<string> = {
         scene: material.directorScene,
         intents: material.intents,
         overflow: material.overflow,
-        action: material.effectiveAction,
+        action: narratedAction(input, material),
       }),
       'intents',
     ),
@@ -593,13 +609,13 @@ const storyboardPass: TurnPassRecord<string> = {
   parseResponse: (raw) => raw,
 };
 
-/** The told panel actions under the preset's wrapper line (Q19). A blank wrapper sends the lines alone. */
-function toldPieces(wrapper: string, told: readonly ToldAction[] | undefined): AnatomyPiece[] {
-  if (!told?.length) return [];
+/** Lines under the preset's wrapper line, after the action; a blank wrapper sends the lines alone. */
+function listPieces(wrapper: string, lines: string, source: AnatomySource, contextLabel: ContextLabel): AnatomyPiece[] {
+  if (!lines) return [];
   return [
     { text: '\n\n', glue: true },
-    ...(wrapper.trim() ? [{ text: wrapper, source: 'action-list' as const }, { text: '\n', glue: true }] : []),
-    { text: toldLines(told), contextLabel: 'listed-actions' },
+    ...(wrapper.trim() ? [{ text: wrapper, source }, { text: '\n', glue: true }] : []),
+    { text: lines, contextLabel },
   ];
 }
 
@@ -617,11 +633,7 @@ export const narrationPass: TurnPassRecord<string> = {
   buildRequest: (input, material) => {
     // The opening turn sends the player's (editable) cue verbatim; the legacy "START GAME" sentinel maps
     // to the cue this world opens on. Later turns send the bare action, matching the stored history shape.
-    const actionText = isOpening(input)
-      ? material.action === OPENING_STAND_IN
-        ? input.prompts.openingCue
-        : material.action
-      : material.action;
+    const actionText = narratedAction(input, material);
     // The user template and the OOC rider apply only with thinking off — plan and inline modes append
     // their own directives, which must never sandwich against custom text.
     const ridden = hasOocDirective(actionText) && input.prompts.oocDirective.trim();
@@ -638,7 +650,9 @@ export const narrationPass: TurnPassRecord<string> = {
             ...(ridden
               ? [{ text: '\n\n', glue: true }, { text: input.prompts.oocDirective, source: 'direction' as const }]
               : []),
-            ...toldPieces(input.prompts.actionList, input.toldActions),
+            // The told panel actions (Q19), then the player's own Effects.
+            ...listPieces(input.prompts.actionList, input.toldActions?.length ? toldLines(input.toldActions) : '', 'action-list', 'listed-actions'),
+            ...listPieces(input.prompts.effects, material.playerEffects ?? '', 'effects', 'held-effects'),
           ]
         : [{ text: actionText, contextLabel: 'action' }];
     // Both directives ride the final user turn, adjacent to where the model writes — recency is what makes
@@ -652,6 +666,7 @@ export const narrationPass: TurnPassRecord<string> = {
       material.historyRuns.length === material.trimmedHistory.length
         ? material.historyRuns
         : material.trimmedHistory.map(() => []);
+    const { refitHistory } = material;
     return {
       type: 'narration',
       systemPrompt: material.narrationSystemPrompt,
@@ -660,6 +675,7 @@ export const narrationPass: TurnPassRecord<string> = {
       silent: false,
       quiet: false,
       anatomy: { system: material.narrationSystemPromptRuns, messages: [...historyRuns, finalTurn.runs] },
+      ...(refitHistory && { fit: (over: OverWindow) => refitWith(refitHistory(over), (history) => narrationPass.buildRequest(input, { ...material, ...history })) }),
     };
   },
   parseResponse: (raw) => raw,

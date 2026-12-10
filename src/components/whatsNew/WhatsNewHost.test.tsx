@@ -6,6 +6,11 @@ import { APP_VERSION } from '@/lib/version';
 const bundled = vi.hoisted(() => ({ text: null as string | null }));
 const setUpdateChannel = vi.hoisted(() => vi.fn());
 
+// The installed build is a Feature Release, whatever package.json reads; the patch suite covers the other kind.
+vi.mock('@/lib/version', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/version')>(),
+  APP_VERSION: '3.10.0',
+}));
 vi.mock('virtual:whats-new-summary', () => ({ get default() { return bundled.text; } }));
 vi.mock('virtual:whats-new-recent', () => ({ default: '### v1.0.0\n\n**Added**\n\n- Bundled lead' }));
 vi.mock('@/contexts/SettingsContext', () => ({
@@ -18,6 +23,7 @@ vi.mock('@/components/game/MarkdownRenderer', () => ({
 
 import { resetReleaseFetch } from '@/services/UpdateService';
 import { WhatsNewHost } from './WhatsNewHost';
+import { UpdateCheckerProvider } from '@/contexts/UpdateCheckerContext';
 import { WhatsNewVersionButton } from './WhatsNewVersionButton';
 
 const INSTALLED = `v${APP_VERSION}`;
@@ -58,9 +64,11 @@ function serveReleases(reply: FetchReply) {
 function Harness({ timeoutMs }: { timeoutMs?: number }) {
   const [open, setOpen] = useState(false);
   return (
-    <WhatsNewHost open={open} onOpenChange={setOpen} summaryTimeoutMs={timeoutMs}>
-      <WhatsNewVersionButton />
-    </WhatsNewHost>
+    <UpdateCheckerProvider>
+      <WhatsNewHost open={open} onOpenChange={setOpen} summaryTimeoutMs={timeoutMs}>
+        <WhatsNewVersionButton />
+      </WhatsNewHost>
+    </UpdateCheckerProvider>
   );
 }
 

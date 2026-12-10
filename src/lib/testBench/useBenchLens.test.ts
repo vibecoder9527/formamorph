@@ -8,8 +8,8 @@ import { useBenchLens } from './useBenchLens';
 
 const traitGroups: TraitGroup[] = [{ id: 'g-origin', name: 'Origin', parentId: null, maxPicks: 1 }];
 const traits: Trait[] = [
-  { id: 't-sedge', name: 'Sedge-Born', groupId: 'g-origin', statChanges: [], order: 0 },
-  { id: 't-reach', name: 'Reach-Born', groupId: 'g-origin', statChanges: [], order: 1 },
+  { id: 't-sedge', name: 'Sedge-Born', groupId: 'g-origin', modifiers: [], order: 0 },
+  { id: 't-reach', name: 'Reach-Born', groupId: 'g-origin', modifiers: [], order: 1 },
 ];
 const locations: GameLocation[] = [
   { id: 'loc-market', name: 'The Long Market' },
@@ -92,6 +92,50 @@ describe('useBenchLens', () => {
     const { result } = renderHook(() =>
       useBenchLens('w1', shrunk, { open: true, selectedLocationId: null }));
     expect(result.current.lens.location?.id).toBe('loc-harbor');
+  });
+
+  describe('a requested location', () => {
+    type Props = { open: boolean; requestedLocationId?: string; requestKey?: string };
+    const mountRequested = (props: Props) => renderHook(
+      ({ open, requestedLocationId, requestKey }: Props) =>
+        useBenchLens('w1', world, { open, selectedLocationId: null, requestedLocationId, requestKey }),
+      { initialProps: props },
+    );
+
+    it('aims the next open at it, over a stored pick, keeping the stored persona and storing nothing new', () => {
+      const first = mount({ open: true, selectedLocationId: null });
+      act(() => { first.result.current.setPersona('e-wren'); });
+      act(() => { first.result.current.setLocation('loc-harbor'); });
+      first.unmount();
+      const stored = readLensState('w1');
+
+      const { result, rerender } = mountRequested({ open: false, requestedLocationId: 'loc-market', requestKey: 'k1' });
+      rerender({ open: true });
+      expect(result.current.lens.location?.id).toBe('loc-market');
+      expect(result.current.lens.persona?.id).toBe('e-wren');
+      expect(readLensState('w1')).toEqual(stored);
+    });
+
+    it('aims an open lens at once', () => {
+      const { result, rerender } = mountRequested({ open: true });
+      expect(result.current.lens.location?.id).toBe('loc-harbor');
+      rerender({ open: true, requestedLocationId: 'loc-market', requestKey: 'k1' });
+      expect(result.current.lens.location?.id).toBe('loc-market');
+    });
+
+    it('wins one open only', () => {
+      const { result, rerender } = mountRequested({ open: false, requestedLocationId: 'loc-market', requestKey: 'k1' });
+      rerender({ open: true });
+      rerender({ open: false });
+      rerender({ open: true });
+      expect(result.current.lens.location?.id).toBe('loc-harbor');
+    });
+
+    it('leaves the seed alone for a place the world does not author', () => {
+      const { result, rerender } = mountRequested({ open: false, requestedLocationId: 'loc-found-in-play', requestKey: 'k1' });
+      rerender({ open: true });
+      expect(result.current.lens.location?.id).toBe('loc-harbor');
+    });
   });
 
   it('never writes the world it reads', () => {

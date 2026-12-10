@@ -25,7 +25,7 @@ const C = 'data:image/webp;base64,CCCC';
 
 const stat = (id: string, name: string, extra: Partial<Stat> = {}): Stat =>
   ({ id, name, type: 'number', description: '', min: 0, max: 100, starting: 10, regen: 0, descriptors: [], ...extra });
-const healed: Trait = { id: 'healed', name: 'Healed', statChanges: [] };
+const healed: Trait = { id: 'healed', name: 'Healed', modifiers: [] };
 const wren: Entity = { id: 'wren', name: 'Wren', traits: [healed], stats: [stat('health', 'Health')] };
 const WREN_HOST = { kind: 'entity', id: 'wren' } as const;
 
@@ -142,7 +142,7 @@ describe('Gallery Visibility rules', () => {
   it('drops the field when the last row is removed', async () => {
     render(<Harness initial={[{ data: A }, { data: B, requires: lowHealth }]} />);
     fireEvent.click(ruleOf(/^Image 2/));
-    fireEvent.click(await screen.findByRole('button', { name: /^Delete row: / }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Delete requirement: / }));
 
     expect(stored()).toEqual([{ data: A }, { data: B }]);
     expect(stored()[1]).not.toHaveProperty('requires');
@@ -191,6 +191,17 @@ describe('Gallery Visibility rules', () => {
 
     render(<Harness initial={[{ data: A, requires: lowHealth }, { data: B }]} />);
     expect(document.querySelector('[data-image-rule-cover-warning]')).toHaveTextContent('Outside a game, the primary image shows even when its rule hides it');
+  });
+
+  it('says an image with no rule always shows, and opens its ⓘ over the popover and the dialog', async () => {
+    render(<Harness initial={[{ data: A }, { data: B }]} inDialog />);
+    fireEvent.click(ruleOf('Image 2'));
+    expect(await screen.findByRole('button', { name: 'Add a requirement…' })).toHaveAccessibleDescription('Always shows');
+    expect(screen.getByRole('group', { name: 'Visibility Rule' }).querySelector('p')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'More about Visibility Rule' }));
+    expect(await screen.findByText('Lets this image show to the player while any requirement is met')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a requirement…', hidden: true })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Wren', hidden: true })).toBeInTheDocument();
   });
 
   it('keeps the entity editor dialog open while the popover is used', async () => {

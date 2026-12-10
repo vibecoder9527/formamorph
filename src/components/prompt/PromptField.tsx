@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
   COMMAND_PRIORITY_LOW, SELECTION_CHANGE_COMMAND,
   UNDO_COMMAND, REDO_COMMAND, CAN_UNDO_COMMAND, CAN_REDO_COMMAND, FORMAT_TEXT_COMMAND,
@@ -25,16 +26,18 @@ import { Hint, Meta } from '@/components/ui/typography';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FullscreenShell, FULLSCREEN_CORNER_CLEAR } from '@/components/FullscreenShell';
 import { useMorphFullscreen } from '@/lib/useMorphFullscreen';
+import { useSettledDisabled } from './useSettledDisabled';
 import { ReadOnlyNotice } from './ReadOnlyNotice';
 import { CHIP_BASE } from '@/components/Chip';
 import { MarkdownRenderer } from '@/components/game/MarkdownRenderer';
-import { type MarkdownAction, HIGHLIGHT_COLORS } from '@/lib/markdownToolbar';
+import { type HighlightColorKey, type MarkdownAction, HIGHLIGHT_COLORS } from '@/lib/markdownToolbar';
+import { i18n } from '@/i18n/instance';
 import { type PromptVariable } from '@/lib/promptVariables';
 import { resolvePromptSegments } from '@/lib/promptTemplate';
 import type { TokenValues } from '@/lib/promptValues';
 import {
   tintValue, emptyMarker, stripTintSentinels, tintMarkStyle, emptyMarkStyle,
-  TINT_MARK_CLASS, EMPTY_MARK_CLASS, EMPTY_MARK_LABEL,
+  TINT_MARK_CLASS, EMPTY_MARK_CLASS, emptyMarkLabel,
 } from '@/lib/previewTint';
 import { ChipVocabularyContext, promptVocabulary, type ChipVocabulary } from '@/lib/chipVocabulary';
 import { cn } from '@/lib/utils';
@@ -65,28 +68,46 @@ interface ToolbarItem {
   /** A `flexible-marker-*` class, on the items whose icon alone can't say them apart. */
   swatch?: string;
   /** The letter Lexical's Ctrl/⌘ shortcut for this action uses. */
-  shortcut?: string;
+  shortcut?: 'B' | 'I';
 }
 
+/** A toolbar item whose title reads the catalog when a caller reads it. */
+const toolbarItem = (action: MarkdownAction, Icon: typeof Bold, title: () => string, extra: Pick<ToolbarItem, 'swatch' | 'shortcut'> = {}): ToolbarItem => ({
+  action, Icon, get title() { return title(); }, ...extra,
+});
+
 // Always visible: the formatting an author reaches for mid-sentence.
-const MARKDOWN_TOOLBAR: ToolbarItem[] = [
-  { action: 'bold', Icon: Bold, title: 'Bold', shortcut: 'B' },
-  { action: 'italic', Icon: Italic, title: 'Italic', shortcut: 'I' },
-  { action: 'strike', Icon: Strikethrough, title: 'Strikethrough' },
-  { action: 'code', Icon: Code, title: 'Inline code' },
-  { action: 'quote', Icon: Quote, title: 'Blockquote' },
+const markdownToolbar: ToolbarItem[] = [
+  toolbarItem('bold', Bold, () => i18n.t(($) => $.game.promptEditor.markdown.bold), { shortcut: 'B' }),
+  toolbarItem('italic', Italic, () => i18n.t(($) => $.game.promptEditor.markdown.italic), { shortcut: 'I' }),
+  toolbarItem('strike', Strikethrough, () => i18n.t(($) => $.game.promptEditor.markdown.strikethrough)),
+  toolbarItem('code', Code, () => i18n.t(($) => $.game.promptEditor.markdown.inlineCode)),
+  toolbarItem('quote', Quote, () => i18n.t(($) => $.game.promptEditor.markdown.blockquote)),
 ];
+
+/** The title of one colored highlighter. */
+function highlightTitle(key: HighlightColorKey): string {
+  switch (key) {
+    case 'r': return i18n.t(($) => $.game.promptEditor.markdown.highlightRed);
+    case 'o': return i18n.t(($) => $.game.promptEditor.markdown.highlightOrange);
+    case 'y': return i18n.t(($) => $.game.promptEditor.markdown.highlightYellow);
+    case 'g': return i18n.t(($) => $.game.promptEditor.markdown.highlightGreen);
+    case 'c': return i18n.t(($) => $.game.promptEditor.markdown.highlightCyan);
+    case 'b': return i18n.t(($) => $.game.promptEditor.markdown.highlightBlue);
+    case 'p': return i18n.t(($) => $.game.promptEditor.markdown.highlightPurple);
+    case 'q': return i18n.t(($) => $.game.promptEditor.markdown.highlightPink);
+    case 'x': return i18n.t(($) => $.game.promptEditor.markdown.highlightGray);
+  }
+}
 
 // Ten highlighters sharing one icon, told apart by the color they paint. The class each carries is the one
 // the renderer puts on the mark, so a swatch is drawn by the same rule as the highlight it stands for.
-const HIGHLIGHT_ITEMS: ToolbarItem[] = [
-  { action: 'highlight', Icon: Highlighter, title: 'Highlight', swatch: 'flexible-marker-default' },
-  ...HIGHLIGHT_COLORS.map(({ key, label }) => ({
-    action: `highlight:${key}` as MarkdownAction,
-    Icon: Highlighter,
-    title: `${label} Highlight`,
-    swatch: `flexible-marker-${label.toLowerCase()}`,
-  })),
+const highlightItems: ToolbarItem[] = [
+  toolbarItem('highlight', Highlighter, () => i18n.t(($) => $.game.promptEditor.markdown.highlight), { swatch: 'flexible-marker-default' }),
+  ...HIGHLIGHT_COLORS.map(({ key, label }) => toolbarItem(
+    // eslint-disable-next-line i18next/no-literal-string -- a markdown action id, not text
+    `highlight:${key}`, Highlighter, () => highlightTitle(key), { swatch: `flexible-marker-${label.toLowerCase()}` },
+  )),
 ];
 
 /** Swatches show the color itself, not the wash it reads as behind text, so both alphas go to 1 locally. */
@@ -94,27 +115,27 @@ const OPAQUE_SWATCH = { '--md-hl-alpha': 1, '--md-hl-alpha-base': 1 } as CSSProp
 
 // Everything else groups behind a split button: its face applies the last action picked from the group,
 // its chevron opens the rest. Nine buttons of markdown on one row read as a wall; three do not.
-const HEADING_ITEMS: ToolbarItem[] = [
-  { action: 'h1', Icon: Heading1, title: 'Heading 1' },
-  { action: 'h2', Icon: Heading2, title: 'Heading 2' },
-  { action: 'h3', Icon: Heading3, title: 'Heading 3' },
-  { action: 'h4', Icon: Heading4, title: 'Heading 4' },
+const headingItems: ToolbarItem[] = [
+  toolbarItem('h1', Heading1, () => i18n.t(($) => $.game.promptEditor.markdown.heading1)),
+  toolbarItem('h2', Heading2, () => i18n.t(($) => $.game.promptEditor.markdown.heading2)),
+  toolbarItem('h3', Heading3, () => i18n.t(($) => $.game.promptEditor.markdown.heading3)),
+  toolbarItem('h4', Heading4, () => i18n.t(($) => $.game.promptEditor.markdown.heading4)),
 ];
 
-const LIST_ITEMS: ToolbarItem[] = [
-  { action: 'ul', Icon: List, title: 'Bullet list' },
-  { action: 'ol', Icon: ListOrdered, title: 'Numbered list' },
-  { action: 'task', Icon: ListChecks, title: 'Task list' },
+const listItems: ToolbarItem[] = [
+  toolbarItem('ul', List, () => i18n.t(($) => $.game.promptEditor.markdown.bulletList)),
+  toolbarItem('ol', ListOrdered, () => i18n.t(($) => $.game.promptEditor.markdown.numberedList)),
+  toolbarItem('task', ListChecks, () => i18n.t(($) => $.game.promptEditor.markdown.taskList)),
 ];
 
-const INSERT_ITEMS: ToolbarItem[] = [
-  { action: 'link', Icon: Link2, title: 'Link' },
-  { action: 'image', Icon: Image, title: 'Image' },
-  { action: 'table', Icon: Table, title: 'Table' },
-  { action: 'codeblock', Icon: SquareCode, title: 'Code block' },
-  { action: 'rule', Icon: Minus, title: 'Horizontal rule' },
-  { action: 'sub', Icon: Subscript, title: 'Subscript' },
-  { action: 'sup', Icon: Superscript, title: 'Superscript' },
+const insertItems: ToolbarItem[] = [
+  toolbarItem('link', Link2, () => i18n.t(($) => $.game.promptEditor.markdown.link)),
+  toolbarItem('image', Image, () => i18n.t(($) => $.game.promptEditor.markdown.image)),
+  toolbarItem('table', Table, () => i18n.t(($) => $.game.promptEditor.markdown.table)),
+  toolbarItem('codeblock', SquareCode, () => i18n.t(($) => $.game.promptEditor.markdown.codeBlock)),
+  toolbarItem('rule', Minus, () => i18n.t(($) => $.game.promptEditor.markdown.horizontalRule)),
+  toolbarItem('sub', Subscript, () => i18n.t(($) => $.game.promptEditor.markdown.subscript)),
+  toolbarItem('sup', Superscript, () => i18n.t(($) => $.game.promptEditor.markdown.superscript)),
 ];
 
 
@@ -123,6 +144,7 @@ const INSERT_ITEMS: ToolbarItem[] = [
  *  shortcuts always worked, but a field with no buttons gives no sign that they would. History lives in
  *  Lexical's HistoryPlugin; this mirrors its can-undo/redo so the buttons disable when there is nothing to do. */
 function HistoryButtons({ disabled }: { disabled: boolean }) {
+  const { t } = useTranslation('game');
   const [editor] = useLexicalComposerContext();
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
@@ -141,7 +163,7 @@ function HistoryButtons({ disabled }: { disabled: boolean }) {
 
   return (
     <>
-      <Tip tip="Undo">
+      <Tip tip={t(($) => $.game.promptEditor.toolbar.undo)}>
         <button
           type="button" className={TOOLBAR_BTN}
           disabled={disabled || !canUndo}
@@ -150,7 +172,7 @@ function HistoryButtons({ disabled }: { disabled: boolean }) {
           <Undo2 className="h-4 w-4" />
         </button>
       </Tip>
-      <Tip tip="Redo">
+      <Tip tip={t(($) => $.game.promptEditor.toolbar.redo)}>
         <button
           type="button" className={TOOLBAR_BTN}
           disabled={disabled || !canRedo}
@@ -221,7 +243,7 @@ function SplitButton({ items, label, disabled, apply }: {
         {/* Two triggers on one button: the tip wraps the popover's trigger, which passes both sets of
             props down through its own `asChild`. */}
         <Tip tip={label}>
-          <PopoverTrigger asChild>
+          <PopoverTrigger asChild pressOpen>
             <button
               type="button" disabled={disabled}
               onMouseDown={(event) => event.preventDefault()}
@@ -252,12 +274,13 @@ function SplitButton({ items, label, disabled, apply }: {
   );
 }
 
-const SHORTCUT_FORMATS: Partial<Record<TextFormatType, MarkdownAction>> = { bold: 'bold', italic: 'italic' };
+const shortcutFormats: Partial<Record<TextFormatType, MarkdownAction>> = { bold: 'bold', italic: 'italic' };
 
 /** Markdown formatting toolbar. Reads the editor as a flat string, applies the pure transform, rebuilds,
  *  then restores the selection the transform asked for. Editing the tree directly (rather than routing
  *  through `onChange`) keeps ValueSyncPlugin's external-value path — and its scroll reset — out of it. */
 function MarkdownToolbar({ parse, disabled }: { parse: ChipVocabulary['parse']; disabled: boolean }) {
+  const { t } = useTranslation('game');
   const [editor] = useLexicalComposerContext();
 
   const apply = (action: MarkdownAction) => {
@@ -267,7 +290,7 @@ function MarkdownToolbar({ parse, disabled }: { parse: ChipVocabulary['parse']; 
 
   // Lexical turns Ctrl/⌘+B and +I into FORMAT_TEXT_COMMAND, which PlainTextPlugin leaves unhandled.
   useEffect(() => editor.registerCommand(FORMAT_TEXT_COMMAND, (format: TextFormatType) => {
-    const action = SHORTCUT_FORMATS[format];
+    const action = shortcutFormats[format];
     if (disabled || !action) return false;
     editor.update(() => $applyMarkdownAction(parse, action));
     return true;
@@ -275,11 +298,17 @@ function MarkdownToolbar({ parse, disabled }: { parse: ChipVocabulary['parse']; 
 
   return (
     <div className="flex flex-wrap items-center gap-1">
-      {MARKDOWN_TOOLBAR.map(({ action, Icon, title, shortcut }) => (
-        <Tip key={action} tip={shortcut ? `${title} (${IS_APPLE ? '⌘' : 'Ctrl+'}${shortcut})` : title}>
+      {markdownToolbar.map(({ action, Icon, title, shortcut }) => (
+        <Tip
+          key={action}
+          tip={!shortcut ? title : IS_APPLE
+            ? t(($) => $.game.promptEditor.markdown.shortcutApple, { title, letter: shortcut })
+            : t(($) => $.game.promptEditor.markdown.shortcutOther, { title, letter: shortcut })}
+        >
           <button
             type="button" disabled={disabled}
             aria-label={title}
+            // eslint-disable-next-line no-restricted-syntax -- key names the aria-keyshortcuts syntax defines, not text
             aria-keyshortcuts={shortcut && `${IS_APPLE ? 'Meta' : 'Control'}+${shortcut}`}
             onMouseDown={(event) => { event.preventDefault(); apply(action); }}
             className={TOOLBAR_BTN}
@@ -288,10 +317,10 @@ function MarkdownToolbar({ parse, disabled }: { parse: ChipVocabulary['parse']; 
           </button>
         </Tip>
       ))}
-      <SplitButton items={HIGHLIGHT_ITEMS} label="Highlight color" disabled={disabled} apply={apply} />
-      <SplitButton items={HEADING_ITEMS} label="Heading level" disabled={disabled} apply={apply} />
-      <SplitButton items={LIST_ITEMS} label="List type" disabled={disabled} apply={apply} />
-      <SplitButton items={INSERT_ITEMS} label="Insert" disabled={disabled} apply={apply} />
+      <SplitButton items={highlightItems} label={t(($) => $.game.promptEditor.markdown.highlightColor)} disabled={disabled} apply={apply} />
+      <SplitButton items={headingItems} label={t(($) => $.game.promptEditor.markdown.headingLevel)} disabled={disabled} apply={apply} />
+      <SplitButton items={listItems} label={t(($) => $.game.promptEditor.markdown.listType)} disabled={disabled} apply={apply} />
+      <SplitButton items={insertItems} label={t(($) => $.game.promptEditor.markdown.insert)} disabled={disabled} apply={apply} />
     </div>
   );
 }
@@ -325,6 +354,7 @@ function VariableToolbar({ vocab, interactive }: {
   vocab: ChipVocabulary;
   interactive: boolean;
 }) {
+  const { t } = useTranslation('game');
   const items = vocab.toolbar?.() ?? vocab.palette();
   const { insert, startDrag } = useChipInsertRegistration(vocab);
   if (!items.length) return null;
@@ -336,10 +366,10 @@ function VariableToolbar({ vocab, interactive }: {
     // since a flex item stuck at content width has nothing to scroll within and nothing to wrap into.
     // Insertable tokens, not this field's contents — see the palette bar for why the find bar skips them.
     <div data-editor-find-skip className="flex items-center gap-1 min-w-0 overflow-x-auto sm:flex-wrap sm:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]{display:none}">
-      <Meta className="mr-1 flex-shrink-0">Insert:</Meta>
+      <Meta className="mr-1 flex-shrink-0">{t(($) => $.game.promptEditor.markdown.insertLabel)}</Meta>
       {items.map((v) => (
         // Nothing to add while inert: the tip said the label the chip is already showing.
-        <Tip key={v.token} tip={interactive ? `Insert ${v.label}` : undefined} labelsChild={false}>
+        <Tip key={v.token} tip={interactive ? t(($) => $.game.promptEditor.markdown.insertChip, { label: v.label }) : undefined} labelsChild={false}>
           <button
             type="button"
             disabled={!interactive}
@@ -367,6 +397,10 @@ const EDITOR_CLASS =
   'h-full min-h-[160px] w-full overflow-auto rounded-md border border-input bg-background px-3 py-2 ' +
   'text-label outline-none whitespace-pre-wrap';
 
+const DISABLED_EDITOR_CLASS = 'cursor-default bg-muted text-muted-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
+
+const EMPTY_CLASS = 'pointer-events-none absolute left-3 top-2 text-helper text-muted-foreground';
+
 /** The substituted prompt, with each variable's value lightly tinted its accent color (matching the
  *  chip and the Insert key) so it's obvious which text came from which variable. */
 function PreviewPane({ value, previewValues, vocab, scrollRef, onScroll }: {
@@ -389,7 +423,7 @@ function PreviewPane({ value, previewValues, vocab, scrollRef, onScroll }: {
             <mark
               key={i}
               role="img"
-              aria-label={EMPTY_MARK_LABEL}
+              aria-label={emptyMarkLabel()}
               className={EMPTY_MARK_CLASS}
               style={emptyMarkStyle(color)}
               data-tint=""
@@ -441,7 +475,7 @@ function MarkdownPreviewPane({ value, previewValues, vocab, renderer: Renderer, 
  * With `markdown`, it also gains a formatting toolbar and its Preview renders markdown instead of tinting
  * chips — for author-facing prose fields (world description, readme) that the player reads as markdown.
  */
-const PromptField = ({ value, onChange, variables = [], vocabulary, previewValues, chipReads, openValues, onReroll, insertOwnerId, markdown = false, markdownPreview, resizable = false, placeholder, className, readOnly = false, ariaLabel, sampleData = false, onRequestEdit, readOnlyReason, onRequestFullscreen, fullscreen: fullscreenProp, insertTrigger, label, info, labelAside, leading, hint, tourAnchor, historyField, children }: {
+const PromptField = ({ value, onChange, variables = [], vocabulary, previewValues, chipReads, openValues, onReroll, insertOwnerId, markdown = false, markdownPreview, resizable = false, placeholder, className, readOnly: readOnlyProp = false, disabledReason, ariaLabel, sampleData = false, onRequestEdit, readOnlyReason, onRequestFullscreen, fullscreen: fullscreenProp, insertTrigger, label, info, labelAside, leading, hint, tourAnchor, historyField, children }: {
   value: string;
   onChange: (v: string) => void;
   /** Prompt-variable palette (used when no explicit `vocabulary` is given — the default prompt family). */
@@ -484,6 +518,9 @@ const PromptField = ({ value, onChange, variables = [], vocabulary, previewValue
   placeholder?: string;
   className?: string;
   readOnly?: boolean;
+  /** Why a blank field can't be used yet. Given one, the field is muted and read-only with this as its placeholder
+   *  and description. A field in use keeps taking input until focus leaves it. */
+  disabledReason?: string;
   /** Badge the Preview when some of it is stand-in content. `true` uses the default wording; a string names
    *  what is real and what isn't, for a pane that mixes the two. */
   sampleData?: boolean | string;
@@ -516,6 +553,7 @@ const PromptField = ({ value, onChange, variables = [], vocabulary, previewValue
   /** Extra Lexical plugins, rendered inside this field's composer while it is editable. */
   children?: ReactNode;
 }) => {
+  const { t } = useTranslation('game');
   const vocab = useMemo(() => vocabulary ?? promptVocabulary(variables), [vocabulary, variables]);
   const dragKey = useRef<string | null>(null);
   const [tab, setTab] = useState<FieldTab>('edit');
@@ -546,10 +584,10 @@ const PromptField = ({ value, onChange, variables = [], vocabulary, previewValue
   const [askedChip, setAskedChip] = useState<NodeKey | null>(null);
   const settleEditValue = useCallback(() => setAskedChip(null), []);
   const editValue = useMemo<EditValueRelay>(() => ({
-    ask: valuesEnabled && !valuesOpen && !readOnly ? (chip) => { setTab('values'); setAskedChip(chip); } : null,
+    ask: valuesEnabled && !valuesOpen && !readOnlyProp ? (chip) => { setTab('values'); setAskedChip(chip); } : null,
     asked: askedChip,
     settle: settleEditValue,
-  }), [valuesEnabled, valuesOpen, readOnly, askedChip, settleEditValue]);
+  }), [valuesEnabled, valuesOpen, readOnlyProp, askedChip, settleEditValue]);
   useEffect(() => { if (!valuesOpen) setAskedChip(null); }, [valuesOpen]);
 
   // Which open value shows its active header: the one whose header was pressed last, until a caret decides
@@ -575,6 +613,9 @@ const PromptField = ({ value, onChange, variables = [], vocabulary, previewValue
   // `contentInOverlay`, not `mounted`: closing is the overlay fading out in place, so the body has to be
   // back in its docked slot — under the fading panel — from the first frame of the close.
   const fullscreen = hostedFullscreen ? !!fullscreenProp : morph.contentInOverlay;
+  const disabled = useSettledDisabled(disabledReason !== undefined, fullscreen || morph.mounted, bodyRef);
+  const readOnly = readOnlyProp || disabled;
+  const reasonId = useId();
   // The field's height, held open while its body is away in the overlay. Without it the panel this sits in
   // gets shorter by exactly one editor, and the browser clamps its scroll to the new bottom — so opening
   // full screen jumped the page behind it, and closing jumped it back.
@@ -636,7 +677,7 @@ const PromptField = ({ value, onChange, variables = [], vocabulary, previewValue
   // pane-independent position, so keeping two panes together is the same mapping a tab switch made once.
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
     if (applying.current) return;
-    const from = e.currentTarget === editScrollRef.current ? 'edit' : 'preview';
+    const from: keyof typeof PROMPT_ANCHORS = e.currentTarget === editScrollRef.current ? 'edit' : 'preview';
     const anchor = captureAnchor(e.currentTarget, PROMPT_ANCHORS[from]);
     proxyAnchor.current = anchor;
     if (!split || !anchor) return;
@@ -714,24 +755,24 @@ const PromptField = ({ value, onChange, variables = [], vocabulary, previewValue
       // opens the full screen instead. Deliberately a tap and not a focus event: focus also arrives when a
       // closing dialog hands it back, and reacting to that re-opened the full screen the player had just
       // left — with the keyboard, over and over. A restored focus never comes with a click.
-      onClick={isMobile && !fullscreen ? toggleFullscreen : undefined}
+      onClick={isMobile && !fullscreen && !disabled ? toggleFullscreen : undefined}
     >
       <PlainTextPlugin
         contentEditable={
           <ContentEditable
             ref={editScrollRef}
             onScroll={handleScroll}
-            className={EDITOR_CLASS}
+            className={cn(EDITOR_CLASS, disabled && DISABLED_EDITOR_CLASS)}
             aria-label={ariaLabel}
+            aria-describedby={disabled ? reasonId : undefined}
+            tabIndex={disabled ? 0 : undefined}
           />
         }
-        placeholder={
-          <div className="pointer-events-none absolute left-3 top-2 text-helper text-muted-foreground">
-            {placeholder ?? 'Empty prompt'}
-          </div>
-        }
+        placeholder={disabled ? null : <div className={EMPTY_CLASS}>{placeholder ?? t(($) => $.game.promptEditor.field.emptyPrompt)}</div>}
         ErrorBoundary={LexicalErrorBoundary}
       />
+      {/* Outside Lexical's placeholder, which whitespace hides. */}
+      {disabled && <div id={reasonId} className={EMPTY_CLASS}>{disabledReason}</div>}
     </div>
   );
 
@@ -745,7 +786,7 @@ const PromptField = ({ value, onChange, variables = [], vocabulary, previewValue
       {/* Stand-in content, not this player's world — say so on the pane rather than in a tooltip nobody opens. */}
       {sampleData && (
         <span className="pointer-events-none absolute right-2 top-2 rounded bg-background/90 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground ring-1 ring-border">
-          {typeof sampleData === 'string' ? sampleData : 'Sample data'}
+          {typeof sampleData === 'string' ? sampleData : t(($) => $.game.promptEditor.field.sampleData)}
         </span>
       )}
     </div>
@@ -771,7 +812,8 @@ const PromptField = ({ value, onChange, variables = [], vocabulary, previewValue
   } : {};
 
   // Nothing to type into: read-only, or the preview pane is the one showing.
-  const editingDisabled = readOnly || (!split && showTabs && tab === 'preview');
+  const previewOnly = !split && showTabs && tab === 'preview';
+  const editingDisabled = readOnly || previewOnly;
 
   const caption = info
     ? <span className="flex items-center gap-1.5"><Label className="leading-none">{label}</Label>{info}</span>
@@ -811,7 +853,7 @@ const PromptField = ({ value, onChange, variables = [], vocabulary, previewValue
             to redraw. */}
         {onReroll && hasChips && (
           <>
-            <Tip tip="Reroll placeholders">
+            <Tip tip={t(($) => $.game.promptEditor.field.reroll)}>
               <button type="button" className={TOOLBAR_BTN} onClick={onReroll}>
                 <Dices className="h-4 w-4" />
               </button>
@@ -819,13 +861,15 @@ const PromptField = ({ value, onChange, variables = [], vocabulary, previewValue
             <span className="mx-0.5 w-hairline self-stretch bg-border" />
           </>
         )}
-        <HistoryButtons disabled={editingDisabled} />
+        {/* A disabled field can still take back the clear that disabled it. */}
+        <HistoryButtons disabled={readOnlyProp || previewOnly} />
         {(canSplit || !fullscreen) && <span className="mx-0.5 w-hairline self-stretch bg-border" />}
         {canSplit && (
-          <Tip tip={split ? 'Show one pane at a time' : 'Show edit and preview side by side'}>
+          <Tip tip={split ? t(($) => $.game.promptEditor.toolbar.showOnePane) : t(($) => $.game.promptEditor.toolbar.showSideBySide)}>
             <button
               type="button"
               disabled={!previewEnabled}
+              // eslint-disable-next-line no-restricted-syntax -- split mode ids, not text
               onClick={() => setSplitMode(split ? 'tabs' : 'split')}
               className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
             >
@@ -833,13 +877,15 @@ const PromptField = ({ value, onChange, variables = [], vocabulary, previewValue
             </button>
           </Tip>
         )}
-        {/* The tip is also the name the fullscreen shell hands focus back by, so the two cannot drift. */}
+        {/* The fullscreen shell hands focus back to the button that carries the data attribute. */}
         {!fullscreen && (
-          <Tip tip="Edit full screen">
+          <Tip tip={t(($) => $.game.promptEditor.toolbar.editFullScreen)}>
             <button
               type="button"
+              data-edit-fullscreen=""
+              disabled={disabled}
               onClick={toggleFullscreen}
-              className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
             >
               <Maximize2 className="h-4 w-4" />
             </button>
@@ -856,8 +902,8 @@ const PromptField = ({ value, onChange, variables = [], vocabulary, previewValue
         {valuesOffered && (
           <Tabs value={valuesOpen ? 'values' : 'edit'} onValueChange={selectTab} className="mb-2 flex-shrink-0">
             <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="edit">Edit</TabsTrigger>
-              <TabsTrigger value="values" disabled={!valuesEnabled}>Values</TabsTrigger>
+              <TabsTrigger value="edit">{t(($) => $.game.promptEditor.toolbar.edit)}</TabsTrigger>
+              <TabsTrigger value="values" disabled={!valuesEnabled}>{t(($) => $.game.promptEditor.toolbar.values)}</TabsTrigger>
             </TabsList>
           </Tabs>
         )}
@@ -871,15 +917,15 @@ const PromptField = ({ value, onChange, variables = [], vocabulary, previewValue
         // Dots, not tab buttons: the gesture is the control, and a full-width tab bar on mobile spends
         // height the editor just got back.
         <div className="flex justify-center gap-1.5 py-1 flex-shrink-0" aria-hidden>
-          {swipeOrder.map((t) => (
-            <span key={t} data-swipe-dot className={cn('h-1.5 w-1.5 rounded-full', tab === t ? 'bg-primary' : 'bg-muted-foreground/40')} />
+          {swipeOrder.map((id) => (
+            <span key={id} data-swipe-dot className={cn('h-1.5 w-1.5 rounded-full', tab === id ? 'bg-primary' : 'bg-muted-foreground/40')} />
           ))}
         </div>
       ) : (
         <TabsList className={cn('grid w-full flex-shrink-0', valuesOffered ? 'grid-cols-3' : 'grid-cols-2')}>
-          <TabsTrigger value="edit">Edit</TabsTrigger>
-          {valuesOffered && <TabsTrigger value="values" disabled={!valuesEnabled}>Values</TabsTrigger>}
-          <TabsTrigger value="preview" disabled={!previewEnabled}>Preview</TabsTrigger>
+          <TabsTrigger value="edit">{t(($) => $.game.promptEditor.toolbar.edit)}</TabsTrigger>
+          {valuesOffered && <TabsTrigger value="values" disabled={!valuesEnabled}>{t(($) => $.game.promptEditor.toolbar.values)}</TabsTrigger>}
+          <TabsTrigger value="preview" disabled={!previewEnabled}>{t(($) => $.game.promptEditor.toolbar.preview)}</TabsTrigger>
         </TabsList>
       )}
       <TabsContent value="edit" className="mt-2 flex-1 min-h-0 data-[state=active]:flex flex-col" {...swipeHandlers}>
@@ -962,8 +1008,8 @@ const PromptField = ({ value, onChange, variables = [], vocabulary, previewValue
               : body}
             <FullscreenShell
               morph={morph}
-              title={ariaLabel ?? 'Prompt editor'}
-              returnFocus={() => bodyRef.current?.querySelector<HTMLElement>('button[aria-label="Edit full screen"]')}
+              title={ariaLabel ?? t(($) => $.game.promptEditor.field.promptEditor)}
+              returnFocus={() => bodyRef.current?.querySelector<HTMLElement>('button[data-edit-fullscreen]:not(:disabled)') ?? editScrollRef.current}
             >
               {fullscreen ? body : null}
             </FullscreenShell>

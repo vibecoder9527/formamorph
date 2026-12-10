@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { FieldError } from '@/components/ui/typography';
 import {
   DragOverlay,
@@ -27,7 +28,7 @@ import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   filteredPlacements,
-  GROUP_NAME_TAKEN_MESSAGE,
+  groupNameTakenMessage,
   isGroupNameTaken,
   readGesture,
   resolvePlacements,
@@ -51,6 +52,7 @@ import { folderRegion, type FolderRegion } from '@/lib/folderRegion';
 import { LibraryTileContextMenu } from '@/components/library/LibraryTileContextMenu';
 import { useFolderZoom } from '@/components/library/useFolderZoom';
 import { pulseLanding } from '@/lib/landingPulse';
+import { SEASON_CAP_MARKER, SeasonCap, useSeasonCaps } from '@/components/seasonal/SeasonCap';
 
 // How often a fresh tile is checked for being in view, only while one is waiting.
 const FRESH_CHECK_MS = 400;
@@ -201,6 +203,7 @@ function FolderHeader({ name, settings, onBack, onRename, isNameTaken }: {
   onRename?: (name: string) => void;
   isNameTaken: (name: string) => boolean;
 }) {
+  const { t } = useTranslation('game');
   const [draft, setDraft] = useState(name);
   const [taken, setTaken] = useState(false);
   const errorId = useId();
@@ -210,7 +213,7 @@ function FolderHeader({ name, settings, onBack, onRename, isNameTaken }: {
     <div className="px-4 pb-3 flex flex-wrap items-center gap-3">
       <Button variant="ghost" size="sm" onClick={onBack} className="gap-1">
         <ArrowLeft className="h-4 w-4" />
-        Library
+        {t(($) => $.game.library.backToLibrary)}
       </Button>
       {onRename ? <Input
         value={draft}
@@ -227,11 +230,11 @@ function FolderHeader({ name, settings, onBack, onRename, isNameTaken }: {
           if (e.key === 'Enter') e.currentTarget.blur();
           if (e.key === 'Escape') { setDraft(name); setTaken(false); }
         }}
-        aria-label="Group name"
+        aria-label={t(($) => $.game.library.groupNameField)}
         className="h-8 w-56 font-semibold"
       /> : <span className="font-semibold">{name}</span>}
       {settings}
-      {taken && <FieldError id={errorId} role="alert" className="basis-full">{GROUP_NAME_TAKEN_MESSAGE}</FieldError>}
+      {taken && <FieldError id={errorId} role="alert" className="basis-full">{groupNameTakenMessage()}</FieldError>}
     </div>
   );
 }
@@ -289,6 +292,7 @@ export function LibraryTileGrid<T>({
   itemActions,
   toolbar,
   filter,
+  seasonCaps = false,
 }: {
   items: T[];
   idOf: (item: T) => string;
@@ -318,7 +322,11 @@ export function LibraryTileGrid<T>({
   itemActions?: (id: string) => React.ReactNode;
   toolbar?: React.ReactNode;
   filter?: (item: T) => boolean;
+  /** Each tile wears a snow cap while a seasonal scene dresses the menu. */
+  seasonCaps?: boolean;
 }) {
+  const capsOn = useSeasonCaps();
+  const capping = seasonCaps && capsOn;
   const [openGroupId, setOpenGroupId] = useState<string | null>(null);
   // The drag in progress. The grid layout draws the pre-drag board until a reading has rested, and the
   // armed reading's board after — so the only movement on screen is one the player waited for. The
@@ -869,6 +877,8 @@ export function LibraryTileGrid<T>({
     const face = folderFaces.get(id);
     const size = tiles.size(id);
     const compact = layout === 'grid' && size === 'small';
+    // The carried tile's empty slot wears no cap.
+    const capped = capping && id !== activeId;
     // `transform` and `transition` are left out on purpose: the slide effect owns both, and a value
     // written here would be reset by React on the very next render mid-gesture.
     const style: React.CSSProperties | undefined = spot && layout === 'grid'
@@ -905,6 +915,7 @@ export function LibraryTileGrid<T>({
             style={style}
             data-tile-id={id}
             data-group-target={id === preview.folderTarget ? '' : undefined}
+            {...(capped ? SEASON_CAP_MARKER : undefined)}
             className={cn(
               'relative min-w-0',
               layout === 'detailed' && 'h-full',
@@ -938,6 +949,7 @@ export function LibraryTileGrid<T>({
             ) : (
               renderCard(item as T, { layout, fill: layout === 'grid', compact })
             )}
+            {capped && <SeasonCap seedKey={id} />}
           </div>
       </LibraryTileContextMenu>
     );
@@ -1025,7 +1037,7 @@ export function LibraryTileGrid<T>({
           />
         </div>
       )}
-      <ScrollArea className="flex-1 min-h-0 px-4">
+      <ScrollArea className="flex-1 min-h-0 px-4" capRoom={capping}>
         {renderedIds.length === 0 && !openGroup ? emptyState : (
           <div
             ref={measureGrid}

@@ -1,0 +1,218 @@
+# Copy faults found by the Catalog Move
+
+Sentences that read wrong and moved as they are (Q3). The effort does not fix them. A copy sweep fixes this list after the move.
+
+One line per fault: `<ticket> · <key> · <sentence> · <fault>`
+
+- pilot · `game:loadGame.switchWorldsUnnamed`, `otherWorldUnnamed` · `This save belongs to “another world”` · the fallback is in quotes, as if it were a name.
+- pilot · `game:loadGame.worldNotInstalledUnnamed` · `“a world”` · the fallback is in quotes, as if it were a name.
+- pilot · `game:loadGame` folder title · `Saves / ` · shows with an empty name for a moment while a folder closes.
+- 04 · `shared:pagination.label` · `pagination` · lowercase.
+- 04 · `shared:multiSelect.addedOne`, `removed`, `triggerLabel` · `1 of 1 options selected` · no plural form.
+- 04 · `shared:import.cannotSave.save` · `Formamorph cannot save the save.` · reads oddly.
+- 04 · `shared:saveFailure.downloadFailed` · `Failed to download world` · no article, no period.
+- 07 · `game:memoryManager.countAll_one` and the seven filtered `count*_one` keys · `1 Total Memories`, `N of 1 Memories …` · the singular keeps the plural noun.
+- 07 · `game:memoryManager.memoryRewriteFailed` · `Could not rewrite that memory — try again in a moment.` · differs from its diary twin `Couldn't rewrite that entry. Try again in a moment.`
+- 07 · `game:locationModal.hiddenPlaces_one` · `{{count, number}}<sr> place</sr>` · the screen-reader word has no space in the visible text.
+- 07 · `game:toolsView.summary.*NoParam` · `Looks up entities by (no parameter) …` · a placeholder reads as prose.
+- 07 · `game:codeTemplates.paramTakenList` · `“{{name}}” is a One of a List Parameter` · the type label reads oddly in a sentence.
+- 07 · `game:codeTemplates.saveFailed`, `deleteFailed`, `readFailed` · `Couldn’t save: {{message}}` · appends a raw error message.
+- 07 · `game:updateRequired.downloadFailed` · `The download failed` · no period.
+- 07 · `game:menuModal.saveExistsTitle`, `keepBoth` · `Save already exists`, `Keep both` · sentence case on a title and a button.
+- 07 · `game:menuModal.saveNamePlaceholder` · `Enter save name` · no article.
+- 07 · `game:updateAvailable.readingCopy` · `Reading this copy` · a progress line with no ellipsis.
+- 07 · `game:dictionaryEditor.loadFailed`, `game:entityEditor.loadFailed` · `Could not load dictionary.`, `Could not load character.` · no article; the second says character on the entity screen.
+- 07 · `game:dictionaryEditor.addEntry`, `game:connectReferences.selectOne` · `Add entry`, `Select one` · sentence case on labels.
+- 07 · `game:worldUpdateReview.description`, `game:updateAvailable.keepMineHint`, `game:importComponent.offline` · straight `'` beside curly `“ ”` in one sentence.
+- 06 · `settings:localModelModal.moveDescription_one` · `{{count, number}} model ({{size}}) are in your old download folder. …` · the verb does not agree.
+- 06 · `settings:localModelPanel.gpuLayers_one` · `{{count, number}} layers` · no singular.
+- 06 · `settings:textEndpointEditor.maxOutputCap_one` · `Up to {{count, number}} tokens` · no singular.
+- 06 · `settings:settingsModal.recreatesDeletedWorlds_one` · `Re-creates {{count, number}} deleted bundled world at their latest version.` · "their" with one world.
+- 06 · `settings:localModelModal.title`, `settings:presetOptionName.supporterPreset` · `Local model`, `Supporter preset` · sentence case in a title.
+- 06 · `settings:settingsModal.resetPromptPresetConfirm`, `resetImagePresetConfirm`, `deletePresetConfirm`, `settings:textEndpointEditor.resetPresetConfirm`, `deletePresetConfirm`, `game:endpointReachabilityBadge.reachableNoModelNamed` · straight quotes around a name.
+- 06 · `settings:settingsModal.tagPromptHint` · `The<subject>Subject</subject>chip …` · no spaces in the text; a margin spaces it on screen.
+- 06 · `game:toolEditor.fixesToSave` · `{{fixes}} to save` · the items are lowered with an English-only rule.
+- 06 · `game:toolsTab.callLimitHintWithMax` · `Takes up to {{max, number}} calls.` · not plural-aware.
+- 06 · `game:toolsTab.paramType`, `paramTypeOptional` · ` · {{type}}` · shows the raw type id, not its label.
+- 06 · `game:toolEditor.outlinePlaceholder` · the Add Outline headings · a translated build shows translated headings in the placeholder and inserts English ones, because the AI reads the description (Q7).
+- 05 · `game:listEditor.collapseAll.bodies`, `expandAll.bodies`, `collapseAll.effects`, `expandAll.effects`, `noMatch.effects` · `Collapse all Bodies`, `No Effects match “…”.` · a capitalized noun inside a sentence.
+- 05 · `game:aiSetupGate.descriptionLoadingUnnamed` · `your model is loading into your GPU…` · starts lowercase.
+- 05 · `game:themePreview.notSaved` · `{{theme}}` · gets the raw id (`light`, `dark`).
+- 05 · `game:revealAnimation.narration.title`, `answer.title` · `Narration reveal`, `Answer Reveal` · the case differs.
+- 05 · `game:fontTune.boldWeightHint` · holds a literal `100`.
+- 05 · `game:rootCrash.blocked` · `{{block}}, so your unsaved edits will be lost. …` · `block` is a clause from another module, so the sentence is joined.
+- 05 · `game:localModelStatus.engineDevice`, `deviceNames`, `deviceOrigin`, `vramFreeAtLoad` · the device readout is a label plus wrap keys, not one sentence.
+- 08 · `play:memoryPanel.count.all_one` · `1 Total Memories` · plural noun after one.
+- 08 · `play:effects.copies_one` · `1 copies` · plural noun after one (shown only from two today).
+- 08 · `play:inventory.ownerLabel`, `play:effects.ownerLabel`, `play:panels.ownerStats` · `{{name}} inventory` · no possessive.
+- 08 · `game:aiContext.noMatches`, `game:vramReadout.usageUnknown` · `no matches`, `usage N/A` · lowercase label.
+- 08 · `play:sceneImage.hideTags`, `reroll`, `drawTags`, `drawAgain` · `Hide tags` · button labels not in title case.
+- 08 · `game:vramReadout.helperNotRunning` · `…Start it with npm run vram-helper.` · a developer command in player text.
+- 08 · `play:panels.viewingTurn` · `Viewing turn 3 of 9 — history` · an em dash aside.
+- 08 · `game:aiContext.maxOutputTip` · `Max Output · max_tokens: 4096` · the wire value stays a bare number.
+- 09 · `play:gameView.aiContext.matchedIn.*` · `Matched “x” in location nearby (summary).` · a noun phrase filled into a sentence; `location here` has no article.
+- 09 · `play:gameView.aiContext.expandAll`, `collapseAll`, `currentContextOnly`, `memorySummary`, `play:gameView.storyExport.title`, `plainText`, `play:gameView.contextWindow.reservedOutput`, `turnsKept`, `heading` · `Expand all`, `Export story`, `Reserved output:` · labels not in title case.
+- 09 · `play:gameView.contextWindow.tokens`, `heading` · `1,024 tok (12%)` · the abbreviation `tok`.
+- 09 · `play:gameView.aiContext.unnamed` · `unnamed` · lowercase fallback name.
+- 09 · `play:gameView.log.sceneTagsFailed`, `sceneImageFailed`, `unequippedNoFit`, `rewoundToTurn` · `Scene image failed` · no closing period, unlike the other log lines.
+- 09 · `play:gameView.aiContext.turnOfAction` · `Turn 2 of 5 — "look around"` · an em dash aside; straight quotes.
+- 09 · `play:gameView.turnError.notFound`, `badRequest` · `Request failed (404). …` · a status code in player text.
+- 11 · straight quotes where the house style is curly · `shared:community.likeButton.hiddenTip`, `supporterListing.tips.installed`, `unsupported`, `upgrade`, `report.privacy`, `report.sent`, `report.detailsPlaceholder`, `addons.loseDecisions`, `creations.nothingPublished` (and `Unnamed`), `browser.replaceEditedDescription`, `browser.pending.partialDescription`, `unfinishedDescription`, `browser.tab.*.deleteDescription`; `game:publish.termsDeclined`, `initialLookOwn`, `expressionDrawFailed`.
+- 11 · no final period · `shared:community.browser.noLongerListed`, `details.postCommentFailed`, `pendingUpdate.compareDescription`, `compareDescriptionAuthor`, `discarded`, `noLongerWaiting`, `changelog.dateHint`, `likeButton.updateFailed`, `supporterListing.installFailed`, `installedNamed`, `installedUnnamed`, `report.sendFailed`, `feedback.thread.loadFailed`, `postFailed`, `saveFailed`, `deleteCommentFailed`, `answerFailed`, `voteFailed`, `feedback.edit.saveFailed`, `feedback.dialog.sendFailed`, `titleRequired`, `descriptionRequired`; `game:publish.kinds.*.description`, `loadFailed`, `publishFailed`, `publish.acceptanceFailed`, `messagesTab.loadFailed`, `dismissFailed`, `community.profile.followFailed`, `unfollowFailed`.
+- 11 · sentence case on a label or title · `shared:community.browser.refresh` (`Refresh catalog`), `resetAll`, `updatesFirst`, `redownload.*` and `overwrite.*` titles and buttons, `pending.partialTitle`, `unfinishedTitle`, `details.loadMore`, `reportComment`, `editComment`, `deleteComment`, `commentText`, `card.updateAvailable` (against `details.updateAvailable` `Update Available`), `addons.updatedSinceReview`, `addons.pendingChange`, `report.whatIsWrong`, `report.anythingElse`, `feedback.thread.editThread` (against `feedback.edit.title` `Edit This Thread`), `feedback.thread.editComment`, `deleteComment`, `feedback.filters.allCategories`, `feedback.status.allStatuses`, `feedback.markdown.unknownUser`; `game:publish.reviewTerms`, `publish.kinds.*.updateExisting`.
+- 11 · `shared:community.browser.login` · `Login` · a noun on a button, beside `Log in to add yours.`
+- 11 · `shared:community.card.kinds.*.downloadShort`, `delete`, `card.manageAddonsUnnamed` · `Manage add-ons for world` · a lowercase kind word stands in for a missing name.
+- 11 · `shared:community.creations.downloads`, `comments`, `game:publish.listingOption` · `1 downloads` · plural noun after one.
+- 11 · `shared:community.likeButton.likesHidden` · `Like — likes hidden` · an em dash aside.
+- 11 · `shared:community.linkedContent.notes.required` · `…requires it.` · "it" stands for a list.
+- 11 · `shared:feedback.list.loadFailed`, `feedback.dialog.*.sent`, `feedback.list.unknownReporter`, `card.byUnknown` · `Failed to load these`, `Report filed`, `Unknown`, `By Unknown` · fragments.
+- 11 · `shared:feedback.thread.edited`, `game:messagesTab.edited` · `· edited`, `· Edited {{date}}` · the key holds the separator; the case differs.
+- 11 · `shared:community.ageGate.attestation` · names `Accept` though callers pass another label.
+- 11 · `game:publish.publishing` · `Publishing...` · three dots, not an ellipsis.
+- 11 · `game:eventAck.seeResults` · `See The Results` · "The" in title case.
+- 11 · `game:publish.unnamedEntry`, `unnamedEntryStart` · `a world`, `That world` · fragments for another file's sentences.
+- 12 · `game:enterWorld.library.entitiesIncluded_one`, `dictionariesEnabled_one` · `1 of 1 entities included`, `1 of 1 dictionaries enabled` · plural noun for one.
+- 12 · `game:road.checklistRows.doneMark` · `, done` · a fragment appended to a row title for screen readers.
+- 12 · `game:library.groupNameField` · `Group name` · the same field reads `Group Name` in the create dialog.
+- 12 · `game:enterWorld.workspace.categoriesNav` · `World setup categories` · label not in title case.
+- 10 · `game:mainMenu.offlineDone_one` · `This world's 1 linked image are available offline.` · the verb does not agree.
+- 10 · `shared:import.lorebookIn` · `the lorebook in {{fileName}}` · a lowercase fragment.
+- 10 · `game:signIn.login`, `register` · `Login` · a noun on a button that logs in.
+- 10 · `game:backupRestore.saveBackup` · `Save backup` · a button label not in title case.
+- 10 · `game:notificationsTab.publishedOther` · `<user/> published a new {{kind}} <listing/>` · shows a raw kind id for a kind the client does not know.
+- 13 · `editor:traitAvailabilityRule.modeLines.optional` · `The player chooses this trait` · no closing period, unlike its siblings.
+- 13 · `editor:requirementClause.needsOwner.time`, `weather`, `opening` and the matching `gone.*` · `This time of day needs an owner.` · reads oddly (likely unreachable).
+- 13 · `editor:issuesInstrument.rulesChecked_one` · `{{count, number}} rules checked` · plural noun for one.
+- 13 · `editor:aiContextInstrument.turnFromHere`, `openingInstrument.turnOneAsTokens`, `turnOneNoPersonaTokens` · `≈ ~` · doubled before the number.
+- 13 · `editor:triggersInstrument.semanticNote.*` · `via …`, `empty` · lowercase fragments.
+- 13 · `editor:editorFindBar.skippedFieldChip`, `skippedFieldBlueprintChip` · `Skipped: {{field}} can’t hold a chip` · no closing period.
+- 13 · `editor:editorFindBar.skippedRefused` · code lowercases the field label, which does not carry across languages.
+- 13 · `editor:hostGateField.entityEnabledInfo` · straight apostrophe in "it's"; the first line has no period.
+- 13 · `editor:requirementClause` · code upper-cases a subject's first letter, which is English-only casing.
+- 13 · `editor:worldEditor.thisWorld` · `This world` · a fallback noun that another module places in its own sentences.
+- 13 · `editor:pinConflictNote.theTrait`, `theLocation`, `selfName` · noun phrases placed in `alsoPinnedBy`; they block article and gender agreement.
+- 16 · `game:promptEditor.variable.search` · `Search {{label}}` · code lowercases the level label, so a language cannot keep its own casing.
+- 16 · `game:promptEditor.codeCard.allowedValuesMore_one`, `andMore_one` · `… and 1 more` · not a fault in English; the count is always 2 or more, so `_one` never shows.
+- 14 · `editor:itemRows.notStackable` · `{{name}} isn't Stackable` · straight apostrophe.
+- 14 · `editor:itemEffectsFields.selectStat`, `selectTrait`, `currenciesEditor.selectStat`, `itemManager.selectItem`, `itemRows.selectItem` · `Select stat`, `Select trait`, `Select item` · lowercase noun beside `Select Body`.
+- 14 · `editor:addModifierMenu.noEffectsYet`, `itemRows.noStackableLeft` · `No Effects yet`, `No Stackable items left` · mixed case.
+- 14 · `editor:entityOwnerRow.expandEntity`, `collapseEntity` · `Expand entity`, `Collapse entity` · sentence case on a control label.
+- 14 · `editor:entityTraitsEditor.searchPlaceholder` · `Search or add new traits` · other boxes say "Filter …"; "add new" is redundant.
+- 14 · `editor:locationConnections.makeConnectionTip`, `makeConnectionLabel` · `Make a Connection to {{name}}`, `Make Connection to {{name}}` · one button, two wordings.
+- 14 · `editor:locationKnownHere.makeKnownLabel`, `makeKnownPlaceholder` · `Make an Entity Known Here`, `Make an entity known here` · one control, two casings.
+- 14 · `editor:locationCanvas.startingLocation` · `Starting location` · sentence case; `locationManager.startingLocation` is `Starting Location`.
+- 14 · `editor:locationCanvas.knownInPick` · `Known In Pick` · the Canvas Key calls the mark `Known In`.
+- 14 · `editor:dictionaryTree.addEntry`, `deleteDictionary`, `expandDictionary`, `collapseDictionary`, `effectManager.addTag` · `Add entry`, `Delete dictionary` · sentence case beside Title Case siblings.
+- 14 · `editor:layeredImageParts.noVariantSelected`, `noVariantsYet` · `No Variant Selected`, `No Variants Yet` · title case beside `No Layers yet`.
+- 14 · `editor:avatarStore.errorReadingFile`, `errorCopying` · `Error … Please try again.` · opens with "Error" and says "Please".
+- 14 · `editor:imageTagsField.addImage`, `primaryImage` · `Add an Image`, `Primary image` · mixed case in one widget.
+- 14 · `editor:layeredImageParts.dragLayer` · `Drag {{name}}` · names the gesture, not the handle's action.
+- 14 · `editor:avatarStore.deleteTitleUnnamed` · `Delete Unnamed?` · reads as a name.
+- 14 · `editor:editMaskButton.pictureChoiceUnnamed` · `Unnamed, Image {{number, number}}` · reads as a name.
+- 15 · `editor:placeholderManager.statePicksOne_one`, `stateShowsAll_one` · `…{{count, number}} values` · plural noun for one; the form never shows.
+- 15 · `editor:weatherMaskEditor.sharedNotice_one`, `weatherMaskButton.sharedBy_one`, `mediaGallery.stackImages_one`, `useWorldStatsAdapter.detachedMany_one`, `useRemoveWorldTrait.detachedMany_one` · not a fault in English; `_one` never shows.
+- 15 · `editor:placeholderCopyEditor.valueField` · `value {{n, number}}` · lowercase fragment placed into `Reset {{field}}`.
+- 15 · `editor:scopedPlaceholdersSection.readsAs` · the syntax sample's words `Name` and `Placeholder` are translatable.
+- 15 · `editor:openingsPanel.defaultStartsEverywhere` · `No opening can come up, so every game starts on this text` · no closing period, unlike `defaultStartsAt`.
+- 15 · `editor:worldOverviewManager.playersDefault`, `useWorldOptionsAdapter.cantApply`, `rangeStuck`, `optionsInfo`, `otherChoicesInfo`, `useWorldToolsAdapter.toolsInfo`, `modifierSentence.forEffectDuration`, `effectDuration`, `routineFields.playerStartName`, `routineTab.startLocationsInfo`, `canAlsoGoInfo`, `weatherMaskEditor.cannotDraw` · straight apostrophe.
+- 15 · `editor:openingsPanel.neverDraws*` · `Self` in straight double quotes.
+- 15 · `editor:worldOverviewManager.addTags`, `useDictionaryActions.addEntry`, `deleteDictionary` · `Add tags`, `Add entry`, `Delete dictionary` · sentence case beside Title Case.
+- 15 · `editor:worldDetailsManager.rowCustom`, `rowDefault` · `{{name}}, Custom` · a label tail joined with a comma.
+- 15 · `editor:worldStatTree.held` · `<reason/>.` · wraps a sentence that a library module builds.
+- 15 · `editor:traitTree.refusal.blueprintLinked` · the plural picks the verb only; no number shows.
+- 15 · `editor:useWorldStatsAdapter.blueprintsLine`, `useRemoveWorldTrait.blueprintsLine` · whole sentences joined with a space in code.
+- 15 · `editor:traitLinkPanel.linkedFrom` · a path joined with ` › ` in code.
+- 15 · `editor:routineFields.amountLabel`, `unitLabel` · `{{label}} Amount` · joins the caller's word `Waits`.
+- 15 · `editor:routineRow.restOfDay`, `allDay` · capitalized because the token starts the English sentence.
+- 15 · `editor:useWorldOptionsAdapter.rowNumbered` · `{{label}} Row {{number}}` · joins a value's name.
+- 15 · `editor:useWorldOptionsAdapter.deletedOne`, `deleted` · `Option` capitalized; `trait`, `persona`, `location` not.
+- 15 · `editor:scriptBox.testing` · `Testing...` · three dots, not an ellipsis; the `hint*` keys start with `// `.
+- 15 · `editor:mediaEntryPanel.nothingUses.model` and the other lowercased kind words · `Nothing uses this 3d model` · English casing that code made before the move.
+- 15 · `editor:mediaPicker.entryKinds.*.nothingUses` · end with a period; `mediaEntryPanel.nothingUses.*` do not.
+- 15 · no key · the trash button of the stat descriptors section has no accessible name.
+- 19 · `game:hostedCopy.turnsLeft_one` · `About {{count, number}} turns left` · plural noun for one.
+- 19 · `game:inventoryLog.*` · `Inventory (pass) skipped gain "Sword": …`, `Item Instance {{instance}}` · developer wording and raw ids in a player panel; the op words are the model's.
+- 19 · `game:toolValidation.problem.*` · `it has no id` · lowercase clauses that other sentences place as `{{reason}}`.
+- 19 · `game:aiRequest.failed`, `imageGen.fetchImageFailed`, `imageGen.novelai.failed`, `supporterContent.*`, `characterMentions.*`, `aiRequest.cutThought*`, `toolScriptSurface.argsInfo`, `toolScriptSurface.globals.location`, several `hostedCopy.reasons.*` · no closing period; "Failed to …" openings.
+- 19 · `game:imageGen.invokeai.generationFailedUnknown` · `…: unknown error` · lowercase tail.
+- 19 · `game:hostedCopy.reasons.*`, `aiRequest.unreachable`, `extraParamsError`, `imagesDropped`, `raiseMaxOutputHelp`, `imageGen.unreachable.*`, `comfyRefused`, `toolValidation.problem.notATool`, `inventoryLog.body.entity*`, `op.cantUse`, `op.cantGoIn`, `pass.notMoney`, `refusal.cantMake*`, `refusal.itemsCover` · straight apostrophe.
+- 19 · `game:inventoryLog.body.none` · `Body: None` · a fallback word in the place of a value.
+- 19 · `game:imageGen.invokeai.unreachableSetup`, `unreachableBrowserSetup` · `(Settings → How to Set Up).` · the hint is inside the closing period.
+- 18 · `editor:bench.scriptCheck.thenAlso` with `diary.also*`, `memory.also*` · `… can appear during play.. It also writes …` · the joined sentence doubles the period.
+- 18 · `editor:bench.scriptCheck.unknown.*` · `… Writes ignored: no placeholder is named “x”` · no closing period.
+- 18 · `editor:bench.rules.placeholderReferenceCycle.self` · `“X” references itself, so every chip of them shows nothing` · "them" for one placeholder.
+- 18 · `editor:bench.semantic.capped_one` · `… but only the closest 1 activate.` · plural verb for one.
+- 18 · `editor:bench.rules.traitRequirementGlobalSameOwner.summary`, `blueprintRefusedField.ownedTrait` · `an entity's item`, `{{owner}}'s {{trait}}` · straight apostrophe.
+- 18 · `editor:bench.rules.*.message` with `“{{name}}”’s` · a possessive after a closing quote, which other languages cannot form.
+- 18 · `editor:bench.rules.weatherNotAllowed.*`, `weatherConditionNotAllowed.*` · `does not allow` · every other finding contracts.
+- 18 · `editor:bench.rules.*` · messages mix sentences with and without a closing period.
+- 18 · `editor:bench.rules.aliasLowercaseNoTwin.message` · code upper-cases the alias's first letter, which is English casing.
+- 18 · `editor:bench.rules.*.summary_one` · `1 aliases …` · not a fault in English; a headline shows only for two or more.
+- 17 · `help:inGame.playersNeverSee`, `aiNeverReads` · `Players never see the {{field}}` · a step title placed as a noun after "the", in title case.
+- 17 · `help:settings.aiContext.switchOn`, `switchOff` · `{{label}} on` · a label joined to a fragment.
+- 17 · `help:settings.aiContext.labeled`, `noIntent`, `none`, `sent`, `noRanking` · `{{label}}:` · AI Context lines are label, colon and lowercase value fragments.
+- 17 · `help:mascotPublish.tooLarge` · `{{refusal}} Compress the layers, then publish again.` · a caller's sentence joined in front.
+- 17 · `help:settings.mascot.removeLayer`, `removeOverlay` · `Remove layer` · sentence case beside `Add Layer`.
+- 17 · `help:settings.mascot.locked.label` · `(Locked)` · code joins it after the name with a space.
+- 17 · `help:settings.mascot.deleteBody`, `prompts.resetBody`, `prompts.deleteBody` · straight double quotes around the name; `settings.wikiConfirm.description` uses curly quotes.
+- 17 · `help:settings.mascot.preview.info`, `settings.tools.unsupported` · `Mask's`, `won't` · straight apostrophe.
+- 17 · `help:settings.mascot.off` · the tab name `General` is written again inside the sentence and can drift from the tab's key.
+- 17 · `help:inGame.sampleHit` · `You ask about the {{keyword}}.` · the author's keyword after a fixed article.
+- 22 · `game:dialogHost.loggedOut` · `Logged out` · says "logged"; `game:privacyPolicy.signedOut` says `Signed out`.
+- 22 · `shared:services.worlds.signInToComment` and its three siblings · `You must be logged in to …` · "logged in", not "signed in".
+- 22 · `game:gameLog.processingSave` · `Processing save file...` · three dots, not an ellipsis.
+- 22 · `game:gameLog.converted` · `Old save format converted to new format successfully` · wordy; no end mark.
+- 22 · `shared:services.worlds.failedFetchWorlds`, `failedFetchUserWorlds`, `failedFetchComments`, `auth.failedFetchUserProfile` · `Failed to fetch worlds` · developer verb "fetch".
+- 22 · `shared:services.worlds.authenticationRequired`, `auth.notAuthenticated` · `Authentication required`, `Not authenticated` · developer wording.
+- 22 · `shared:services.*` · end marks differ: the `patreon` sentences end in a period, the other fallbacks do not.
+- 20 · `game:avatarChanges.tip`, `actionAttachments.unreadable`, `extraParams.protected`, `importReport.settingsDontApply`, `entityFile.worldFile`, `saveFile`, `dictionaryFile`, `notFormamorphCard`, `notTavernJson`, `notAnyCard`, `shared:feedbackPresentation.statuses.wontfix` · `Avatar's`, `can't`, `That's`, `isn't`, `don't`, `Won't Fix` · straight apostrophe where the guide uses ’.
+- 20 · `shared:avatarCrop.browserCannotPrepare`, `notAnImage`, `game:builtinPlaceholders.characterNameHint`, `game:downloadBlob.couldNotRead`, `game:listingModeration.kinds.*.sent`, `.published`, `.updated`, `.sentWithEntry`, `shared:listingModeration.pendingReviewHint`, `updatePendingHint`, `heldChange` · no closing period.
+- 20 · `game:embeddingWorkerClient.*` · `Embedding worker error`, `… could not be deserialized` · developer wording in a player error; no closing period.
+- 20 · `shared:listingModeration.pendingReviewHint` · `Players can see it after a mod approves it` · "mod" where other text says "staff".
+- 20 · `shared:addonReview.anotherAuthor` · `Another author` · sentence case among Title Case fallbacks.
+- 20 · `shared:feedbackPresentation.categories.*` · `Crash or freeze`, `AI setup & models` · sentence case beside Title Case siblings.
+- 20 · `game:librarySources.yourLibrary` · `Your library` · sentence case beside `Community Creations`.
+- 20 · `game:codeCards.kinds.*` · `stat`, `global trait` · lowercase while `scoped.blueprint.*` capitalizes Blueprint.
+- 20 · `game:codeWorldLookup.missingStatChange.min`, `.max`, `.regen` · `Min a missing stat {{amount}}{{per}}` · a fallback noun dropped into a facet label.
+- 20 · `game:codeCards.libraryPersonaNote` · `… through entities[...]` · code syntax inside a sentence.
+- 20 · `game:editorScriptPrompts.show` · `Show: {{name}} ({{size}}, {{wrap}})` · shows raw script option ids.
+- 20 · `game:lorebookImport.regexFlags` · `regex flags` · a lowercase description among SillyTavern ids.
+- 20 · `editor:editorHistoryLabels.withName`, `withField` · `{{action}} {{name}}`, `{{label}}: {{field}}` · note for translators: the action phrase cannot agree with the name (ticket 20 ruling).
+- 20 · `editor:editorHistoryLabels.*` · `Threshold Unit` · a field missing from the label table shows its id in title case from code, in English.
+- 20 · `game:gameClock.relative.aboutWeeksAgo_one`, `aboutMonthsAgo_one`, `game:libraryVrmDelete.savesUse_one` · plural forms that English never shows.
+- 20 · `game:items.usesLeft` · `{{left}} of {{total}} uses` · no plural key; `total` is 2 or more.
+- 21 · `game:statCodeTemplates.slotErrors.twoTypes` · `Slot "{{name}}" is declared as both {{first}} and {{second}}.` · shows raw slot type ids.
+- 21 · `game:statCodeTemplates.slotErrors.unknownParamType` · `unknown Parameter type` · capitalization differs from `strayParam`.
+- 21 · `game:statCodeVariableTree.empty.currenciesInWorld` · `No currencies in this world` · lowercase beside `No Effects in this world`.
+- 21 · `game:promptPresetShare.droppedFields_one` · `unrecognized field(s) were ignored` · a "(s)" plural inside a plural key.
+- 21 · `game:narrationRevealConfig.easing.*`, `direction.*`, `scaleMode.*` · sentence case beside Title Case controls.
+- 21 · `game:reasoningEffort.budgetReadoutTokens`, `roomReadout` · the abbreviation "tok".
+- 21 · `game:useComponentFileImport.addToWorldFailed` · straight quotes; its siblings use curly quotes.
+- 21 · `shared:serverEvents.chipDaysLeft` · `{{days, number}}d` · a unit with no plural key.
+- 21 · `shared:useDownscalePrompt.scan.allLossless` · `{{count}} lossless image Downscale would shrink` · "that" is missing.
+- 21 · `shared:useDownscalePrompt.*.someOfIt` · `{{n}} of it` · counts with no plural keys.
+- 21 · `game:useWorldExport.linkedImages_one` · `1 image as links … them` · plural words for one image.
+- 21 · `game:utilityComponents.uploadedAlt` · `Uploaded` · alt text that says nothing.
+- 21 · `editor:worldSearch.customPrompt.*` · `Custom Prompt (Narration)` · does not match the field caption.
+- 26 · `game:conditionClause.comparison.*` · `above`, `at least` · note for translators: the comparison phrase cannot agree with its shape (ticket 26 ruling).
+- 26 · `game:conditionClause.pick.*` · `it is pick a time` · an empty set reads inside the sentence.
+- 26 · `game:usedBy.nameOnly` and its siblings · `makes Gold Name Only` · a capitalized mode name in mid-sentence.
+- 23 · `site:login.failed` · `Login failed` · the UI says Sign In everywhere else.
+- 23 · `site:register.registrationFailed` · `Registration failed` · a bare noun phrase; the page says Create Account.
+- 23 · `site:ageGate.unavailableTitle`, `site:community.unavailableTitle`, `site:layout.deletionCanceledTitle` · `Content warning unavailable`, `Creation unavailable`, `Account deletion canceled` · titles in sentence case.
+- 23 · `site:ageGate.unavailableSubtitle` · `We need to check your account before showing this profile.` · the gate also guards sign-in, Create Account, Community and Feedback.
+- 23 · `site:community.openInApp` · `Open in app` · a button label in sentence case.
+- 23 · `site:common.backToSignIn`, `site:register.haveAccount`, `site:verifyEmail.signInToSend`, `site:verifyEmail.yourAccount` · `Back to sign in`, `Sign in`, `Your account` · link text in sentence case where the button says Sign In.
+- 23 · `site:resetPassword.accountRequired` · `Username or email is required` · other checks on the site say "Enter …".
+- 24 · `shell:engine.serverStopped` · `llama-server stopped unexpectedly (exit code {{code}}).` · a failed spawn reads `exit code null`.
+- 24 · `shell:engine.serverRefusedLoad` · `llama-server refused the load: {{reply}}` · shows raw JSON.
+- 24 · `shell:modelFolders.downloadFolderNotFolder` · `Download folder isn't a folder: {{dir}}` · reads as a contradiction.
+- 24 · `shell:modelFolders.chooseFolder` · `Choose a folder` · sentence case beside Title Case titles.
+- 24 · `shell:modelMove.*` · `It isn’t a model file`, `Destination unavailable`, `Could not be moved` · no final period, unlike the sibling reasons.
+- 24 · `shell:updates.noDmg`, `shell:updates.noWindowsPayload`, `shell:updates.githubStatus` · `No .dmg asset found for this release` · no final period; developer words (`asset`, `payload`).
+- 24 · `shell:updates.checksumMismatch` · `Update checksum mismatch — download discarded.` · a fragment with a dash.
+- 24 · `shell:launcherHandoff.message` · `Start Formamorph from the main Formamorph.exe` · no final period.
+- 24 · `shell:profileMerge.windowClosed` · `The window closed` · no final period.
+- 25 · `game:aiRequest.noBody` · `Response has no body to stream` · developer wording that a player can read.
+- 25 · `shared:workerClient.failedToLoad`, `shared:workerClient.unreadableMessage` · `Worker failed to load`, `Worker message could not be deserialized` · developer wording that a player can read.
+- 25 · `play:choices.continueStory` · `[Continue the Story]` · brackets in a button label.

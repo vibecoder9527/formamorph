@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { bodyFixture } from '@/test/bodyFixture';
+import { traitRows } from '@/test/traitRows';
 import type {
   Daypart, Dictionary, DictionaryEntry, Entity, GameLocation, Placeholder, PlaceholderPin, Stat, Trait, TraitGroup, TraitLink,
   GalleryImage, Item, Script, StatRequirement, Tool, TraitRequirement, TraitRequirementRow, WorldOverview,
@@ -19,7 +20,8 @@ import { placeholderSelection } from '@/lib/placeholderTree';
 import { boxScripts } from '@/test/scriptFixtures';
 import { scriptEntryKey } from '@/lib/worldScripts';
 import { routinePlaces, startsOf, applyingRoutine } from '@/lib/entityKind';
-import { PLAYER_START, type EntityStart, type ScheduleRow } from '@/types';
+import type { EntityStart, ScheduleRow } from '@/types';
+import { PLAYER_START } from '@/lib/playerStart';
 import { oneRoutine } from '@/test/routines';
 import { entityImages } from '@/lib/entityImages';
 import { coverData } from '@/lib/mediaImages';
@@ -58,8 +60,11 @@ const stat = (overrides: Partial<Stat> & { id: string; name: string }): Stat => 
   type: 'number', description: '', min: 0, max: 100, regen: 0, descriptors: [], ...overrides,
 });
 
+/** An Enabled gate that never holds: an empty Opening list. */
+const OFF: Pick<Stat, 'enabledWhen'> = { enabledWhen: [{ all: [{ kind: 'opening', openings: [] }] }] };
+
 const trait = (overrides: Partial<Trait> & { id: string; name: string }): Trait =>
-  ({ statChanges: [], ...overrides });
+  ({ modifiers: [], ...overrides });
 
 const entry = (overrides: Partial<DictionaryEntry> & { id: string; name: string }): DictionaryEntry =>
   ({ key: [], value: 'Some lore.', ...overrides });
@@ -281,23 +286,11 @@ describe('reference-integrity rules', () => {
     expect(found.map((f) => f.items[0].id)).toEqual(['resident']);
   });
 
-  it('flags a trait toggling a stat that doesn’t exist, and quiets when it points at a real one', () => {
-    const toggled = (statId: string) => base({
-      stats: [stat({ id: 's1', name: 'Mana' })],
-      traits: [trait({ id: 't1', name: 'Blessed', statToggles: [{ statId, enabled: true }] })],
-    });
-    const found = only(toggled('gone'), 'trait-toggle-missing-stat');
-    expect(found).toHaveLength(1);
-    expect(found[0].severity).toBe('error');
-    expect(found[0].items.map((i) => i.id)).toEqual(['t1']);
-    expect(runRules(toggled('s1'))).toEqual([]);
-  });
-
   it('flags an item that becomes a deleted item when used up, and quiets when the target exists or Uses is blank', () => {
     const becomes = (itemId: string, uses?: number) => base({
       items: [
-        { id: 'potion', name: 'Potion', statEffects: [], traitEffects: [], equipRequires: [], uses, whenEmpty: { kind: 'becomes', itemId } },
-        { id: 'bottle', name: 'Empty Bottle', statEffects: [], traitEffects: [], equipRequires: [] },
+        { id: 'potion', name: 'Potion', modifiers: [], equipRequires: [], uses, whenEmpty: { kind: 'becomes', itemId } },
+        { id: 'bottle', name: 'Empty Bottle', modifiers: [], equipRequires: [] },
       ],
     });
     const found = only(becomes('gone', 1), 'item-becomes-missing-item');
@@ -308,30 +301,19 @@ describe('reference-integrity rules', () => {
     expect(only(becomes('gone'), 'item-becomes-missing-item')).toEqual([]);
   });
 
-  it('leaves an owned trait’s toggles to the owner rule', () => {
-    const w = base({
-      stats: [stat({ id: 's1', name: 'Mana' })],
-      entities: [resident, { id: 'e-you', name: 'Wanderer', customPersona: true, traits: [
-        trait({ id: 't1', name: 'Blessed', statToggles: [{ statId: 'gone', enabled: true }] }),
-      ] }],
-    });
-    expect(only(w, 'trait-toggle-missing-stat')).toEqual([]);
-    expect(only(w, 'trait-stat-no-target').map((f) => f.items[0].id)).toEqual(['t1']);
-  });
-
   describe('entity trait stat changes with no target', () => {
     const rule = 'trait-stat-no-target';
     const hp = stat({ id: 'hp', name: 'Health' });
     const vigor = stat({ id: 'vigor', name: 'Vigor' });
-    const raise = (statId: string) => [{ statId, value: 5, type: 'max' as const }];
+    const raise = (statId: string) => traitRows([{ statId, value: 5, type: 'max' as const }]);
     const bram = (traits: Trait[], over: Partial<Entity> = {}): Entity => ({ ...resident, id: 'bram', name: 'Bram', stats: [vigor], traits, ...over });
 
-    it('flags a cast entity’s trait that changes or toggles a stat that neither the entity nor the world has', () => {
+    it('flags a cast entity’s trait that changes a stat that neither the entity nor the world has', () => {
       const found = only(base({ stats: [hp], entities: [bram([
-        trait({ id: 'boast', name: 'Boast', statChanges: raise('hp') }),
-        trait({ id: 'grim', name: 'Grim', statToggles: [{ statId: 'gone', enabled: false }] }),
-        trait({ id: 'hardy', name: 'Hardy', statChanges: raise('vigor'), statToggles: [{ statId: 'vigor', enabled: true }] }),
-        trait({ id: 'draft', name: 'Draft', statChanges: raise('') }),
+        trait({ id: 'boast', name: 'Boast', modifiers: raise('hp') }),
+        trait({ id: 'grim', name: 'Grim', modifiers: raise('gone') }),
+        trait({ id: 'hardy', name: 'Hardy', modifiers: raise('vigor') }),
+        trait({ id: 'draft', name: 'Draft', modifiers: raise('') }),
       ])] }), rule);
       expect(found.map((f) => f.message)).toEqual(['“Grim” on “Bram” changes a stat that “Bram” doesn’t own']);
       expect(found.map((f) => [f.severity, f.section, f.items[0].id])).toEqual([['warning', 'traits', 'grim']]);
@@ -339,14 +321,14 @@ describe('reference-integrity rules', () => {
 
     it('lets a trait on any entity name a global stat (Q18, Q30)', () => {
       for (const mark of [{}, { persona: true }, { customPersona: true }]) {
-        const w = base({ stats: [hp], entities: [bram([trait({ id: 'boast', name: 'Boast', statChanges: raise('hp') })], mark)] });
+        const w = base({ stats: [hp], entities: [bram([trait({ id: 'boast', name: 'Boast', modifiers: raise('hp') })], mark)] });
         expect(only(w, rule)).toEqual([]);
       }
     });
 
     it('reads a row with the global target as the global stat alone, even past an own stat with its id', () => {
-      const playerRow = (statId: string) => [{ statId, value: 5, type: 'max' as const, target: 'global' as const }];
-      const persona = (statId: string) => base({ stats: [hp], entities: [bram([trait({ id: 'oath', name: 'Oath', statChanges: playerRow(statId) })], { persona: true })] });
+      const playerRow = (statId: string) => traitRows([{ statId, value: 5, type: 'max' as const, target: 'global' as const }]);
+      const persona = (statId: string) => base({ stats: [hp], entities: [bram([trait({ id: 'oath', name: 'Oath', modifiers: playerRow(statId) })], { persona: true })] });
       expect(only(persona('hp'), rule)).toEqual([]);
       expect(only(persona('vigor'), rule).map((f) => f.items[0].id)).toEqual(['oath']);
     });
@@ -356,17 +338,17 @@ describe('reference-integrity rules', () => {
         id: 'l-boast', originalId: 'boast', kind: 'trait', originalName: 'Boast', groupId: null, order: 0, ...(overrides ? { overrides } : {}),
       });
       const blueprints: TraitGroup = { id: 'bp', name: 'Blueprints', parentId: null, system: 'blueprints' };
-      const shared = { stats: [hp], traitGroups: [blueprints], traits: [trait({ id: 'boast', name: 'Boast', groupId: 'bp', statChanges: raise('ghost') })] };
+      const shared = { stats: [hp], traitGroups: [blueprints], traits: [trait({ id: 'boast', name: 'Boast', groupId: 'bp', modifiers: raise('ghost') })] };
       const found = only(base({ ...shared, entities: [bram([], { traitLinks: [linkTo()] })] }), rule);
       expect(found.map((f) => f.items[0].id)).toEqual(['l-boast']);
-      const retargeted = { boast: { statChanges: { value: raise('vigor'), blueprint: raise('ghost') } } };
+      const retargeted = { boast: { modifiers: { value: raise('vigor'), blueprint: raise('ghost') } } };
       expect(only(base({ ...shared, entities: [bram([], { traitLinks: [linkTo(retargeted)] })] }), rule)).toEqual([]);
     });
 
     it('reads a linked Blueprint stat as the entity’s own, and a Blueprint as no player stat', () => {
       const trust = stat({ id: 'trust', name: 'Trust', groupId: 'sbp' });
       const shared = { stats: [hp, trust], statGroups: [{ id: 'sbp', name: 'Blueprints', parentId: null, system: 'blueprints' as const }] };
-      const boast = trait({ id: 'boast', name: 'Boast', statChanges: raise('trust') });
+      const boast = trait({ id: 'boast', name: 'Boast', modifiers: raise('trust') });
       const statLinks = [{ id: 'l-trust', originalId: 'trust', kind: 'stat' as const, originalName: 'Trust', groupId: null }];
       expect(only(base({ ...shared, entities: [bram([boast], { statLinks })] }), rule)).toEqual([]);
       const persona = bram([boast], { persona: true });
@@ -1010,7 +992,7 @@ describe('script two writers rule', () => {
     const found = only(base({
       scripts: [{ id: 'w1', timing: 'after', code: 'stats.Health.value = 1;' }],
       stats: [stat({ id: 'h', name: 'Health' })],
-      traits: [{ id: 't1', name: 'Brave', statChanges: [], scripts: [{ id: 'ts', timing: 'after', code: 'stats.Health.value = 2;' }] }],
+      traits: [{ id: 't1', name: 'Brave', modifiers: [], scripts: [{ id: 'ts', timing: 'after', code: 'stats.Health.value = 2;' }] }],
     }), RULE);
     expect(found.map((f) => f.message)).toEqual([
       'Two scripts write the value of “Health”, in this order: “World · After the AI”, then “Brave · After the AI”. Each reads what the one before it wrote.',
@@ -1089,27 +1071,28 @@ describe('script two writers rule', () => {
     ])).toEqual([]);
   });
 
-  it('resolves a shared name as the sandbox does: the later stat wins, a live one over one authored off', () => {
+  // A static rule can't tell when an Enabled gate holds, so a gated stat reads as one that can be live.
+  it('resolves a shared name as the sandbox does: the later stat wins, gated or not', () => {
     const writers = [
       stat({ id: 'a', name: 'Fate', scripts: boxScripts({ after: 'stats.Health.value = 1;' }) }),
       stat({ id: 'b', name: 'Luck', scripts: boxScripts({ after: 'stats.Health.value = 2;' }) }),
     ];
     const later = coded([stat({ id: 'h1', name: 'Health' }), stat({ id: 'h2', name: 'Health' }), ...writers]);
     expect(later.map((f) => f.items[0].id)).toEqual(['h2']);
-    const live = coded([stat({ id: 'h1', name: 'Health' }), stat({ id: 'h2', name: 'Health', enabled: false }), ...writers]);
-    expect(live.map((f) => f.items[0].id)).toEqual(['h1']);
+    const gated = coded([stat({ id: 'h1', name: 'Health' }), stat({ id: 'h2', name: 'Health', ...OFF }), ...writers]);
+    expect(gated.map((f) => f.items[0].id)).toEqual(['h2']);
   });
 
-  it('counts no box of a stat authored off as a writer, and no stat authored off as a target', () => {
+  it('counts a gated stat’s box as a writer, and a gated stat as a target', () => {
     expect(coded([
       stat({ id: 'h', name: 'Health', scripts: boxScripts({ after: 'self.value = 1;' }) }),
-      stat({ id: 'a', name: 'Fate', enabled: false, scripts: boxScripts({ after: 'stats.Health.value = 2;' }) }),
-    ])).toEqual([]);
+      stat({ id: 'a', name: 'Fate', ...OFF, scripts: boxScripts({ after: 'stats.Health.value = 2;' }) }),
+    ]).map((f) => f.items[0].id)).toEqual(['h']);
     expect(coded([
-      stat({ id: 'h', name: 'Health', enabled: false }),
+      stat({ id: 'h', name: 'Health', ...OFF }),
       stat({ id: 'a', name: 'Fate', scripts: boxScripts({ after: 'stats.Health.value = 1;' }) }),
       stat({ id: 'b', name: 'Luck', scripts: boxScripts({ after: 'stats.Health.value = 2;' }) }),
-    ])).toEqual([]);
+    ]).map((f) => f.items[0].id)).toEqual(['h']);
   });
 
   it('reads a stat by its code name when the name carries a chip', () => {
@@ -1378,33 +1361,6 @@ describe('reachability rules', () => {
     expect(only(coded('', ''), 'entity-no-code-name')).toEqual([]);
   });
 
-  it('flags a disabled stat no trait ever enables, and quiets when one does', () => {
-    const disabled = (toggles: Trait[]) => base({
-      stats: [stat({ id: 's1', name: 'Corruption', enabled: false })],
-      traits: toggles,
-    });
-    const found = only(disabled([]), 'stat-disabled-forever');
-    expect(found).toHaveLength(1);
-    expect(found[0].severity).toBe('warning');
-
-    // A toggle that switches it OFF is not an enable.
-    const offOnly = disabled([trait({ id: 't1', name: 'Pure', statToggles: [{ statId: 's1', enabled: false }] })]);
-    expect(only(offOnly, 'stat-disabled-forever')).toHaveLength(1);
-
-    expect(runRules(disabled([trait({ id: 't1', name: 'Cursed', statToggles: [{ statId: 's1', enabled: true }] })]))).toEqual([]);
-  });
-
-  it('counts a persona entity’s owned trait as enabling a disabled stat, and a cast entity’s as not', () => {
-    const cursed = trait({ id: 't1', name: 'Cursed', statToggles: [{ statId: 's1', enabled: true }] });
-    const ownedBy = (entity: Partial<Entity>) => base({
-      stats: [stat({ id: 's1', name: 'Corruption', enabled: false })],
-      entities: [resident, { id: 'e-you', name: 'Wanderer', ...entity, traits: [cursed] }],
-    });
-    expect(only(ownedBy({ customPersona: true }), 'stat-disabled-forever')).toEqual([]);
-    expect(only(ownedBy({ persona: true }), 'stat-disabled-forever')).toEqual([]);
-    expect(only(ownedBy({}), 'stat-disabled-forever')).toHaveLength(1);
-  });
-
   it('catches the Centaur Breeder class of defects together', () => {
     // The real pre-sweep shape: a legacy start flag standing in for isStarting, and a cast member in no location.
     const w = base({
@@ -1610,7 +1566,7 @@ describe('stat sanity rules', () => {
     // The Centaur Breeder shape: a race penalty written against a stat that opens at zero, so the clamp
     // eats the whole thing and every race starts identical.
     const found = only(
-      oneStat({ value: 0 }, [trait({ id: 't1', name: 'Ashen', statChanges: [{ statId: 's1', type: 'starting', value: -10 }] })]),
+      oneStat({ value: 0 }, [trait({ id: 't1', name: 'Ashen', modifiers: [{ id: 'r0', kind: 'stat', statId: 's1', facet: 'value', amount: -10 }] })]),
       'stat-trait-delta-clamped',
     );
     expect(found).toHaveLength(1);
@@ -1620,7 +1576,7 @@ describe('stat sanity rules', () => {
   });
 
   it('reads a persona entity’s owned trait for a clamped starting delta', () => {
-    const ashen = trait({ id: 't1', name: 'Ashen', statChanges: [{ statId: 's1', type: 'starting', value: -10 }] });
+    const ashen = trait({ id: 't1', name: 'Ashen', modifiers: [{ id: 'r0', kind: 'stat', statId: 's1', facet: 'value', amount: -10 }] });
     const w = { ...oneStat({ value: 0 }), entities: [resident, { id: 'e-you', name: 'Wanderer', customPersona: true, traits: [ashen] }] };
     expect(only(w, 'stat-trait-delta-clamped').map((f) => f.items.map((i) => i.id))).toEqual([['s1', 't1']]);
   });
@@ -1630,7 +1586,7 @@ describe('stat sanity rules', () => {
     const raises = trait({
       id: 't1',
       name: 'Ashen',
-      statChanges: [{ statId: 's1', type: 'min', value: 10 }, { statId: 's1', type: 'starting', value: -5 }],
+      modifiers: [{ id: 'r0', kind: 'stat', statId: 's1', facet: 'min', amount: 10 }, { id: 'r1', kind: 'stat', statId: 's1', facet: 'value', amount: -5 }],
     });
     expect(only(oneStat({ value: 10 }, [raises]), 'stat-trait-delta-clamped')).toHaveLength(1);
   });
@@ -1638,19 +1594,19 @@ describe('stat sanity rules', () => {
   it('says nothing when part of the delta actually lands', () => {
     // 12 − 5 clamps to the floor at 10, so 2 points moved: the penalty is real, just smaller than written.
     // Only a delta that moves nothing at all is the defect.
-    const partial = trait({ id: 't1', name: 'Ashen', statChanges: [{ statId: 's1', type: 'starting', value: -5 }] });
+    const partial = trait({ id: 't1', name: 'Ashen', modifiers: [{ id: 'r0', kind: 'stat', statId: 's1', facet: 'value', amount: -5 }] });
     expect(runRules(oneStat({ min: 10, value: 12 }, [partial]))).toEqual([]);
     expect(runRules(oneStat({ value: 40 }, [partial]))).toEqual([]);
   });
 
   it('says nothing about a positive delta, or one on a stat the trait leaves room under', () => {
-    const bonus = trait({ id: 't1', name: 'Blessed', statChanges: [{ statId: 's1', type: 'starting', value: 10 }] });
+    const bonus = trait({ id: 't1', name: 'Blessed', modifiers: [{ id: 'r0', kind: 'stat', statId: 's1', facet: 'value', amount: 10 }] });
     expect(runRules(oneStat({ value: 0 }, [bonus]))).toEqual([]);
   });
 
   it('flags a trait’s starting delta on a stat whose code recomputes it from scratch', () => {
     // Fertility's code recovers toward a fixed number, healing every race's penalty away within two turns.
-    const ashen = trait({ id: 't1', name: 'Ashen', statChanges: [{ statId: 's1', type: 'starting', value: -10 }] });
+    const ashen = trait({ id: 't1', name: 'Ashen', modifiers: [{ id: 'r0', kind: 'stat', statId: 's1', facet: 'value', amount: -10 }] });
     const found = only(oneStat({ value: 40, scripts: boxScripts({ after: 'return Math.round((stats.find(s => s.name === "Vigor")?.value ?? 0) / 2);' }) }, [ashen]), 'script-overrides-trait');
     expect(found).toHaveLength(1);
     expect(found[0].severity).toBe('warning');
@@ -1659,7 +1615,7 @@ describe('stat sanity rules', () => {
   });
 
   it('judges each box on its own and names the one that recomputes', () => {
-    const ashen = trait({ id: 't1', name: 'Ashen', statChanges: [{ statId: 's1', type: 'starting', value: -10 }] });
+    const ashen = trait({ id: 't1', name: 'Ashen', modifiers: [{ id: 'r0', kind: 'stat', statId: 's1', facet: 'value', amount: -10 }] });
     const reads = 'return self.value + 1;';
     const recomputes = 'return 25;';
     // The after box reads the stat, so only the before box erases what the trait set.
@@ -1683,7 +1639,7 @@ describe('stat sanity rules', () => {
   });
 
   it('says nothing when the code builds on the stat’s own value, which is what the trait moved', () => {
-    const ashen = trait({ id: 't1', name: 'Ashen', statChanges: [{ statId: 's1', type: 'starting', value: -10 }] });
+    const ashen = trait({ id: 't1', name: 'Ashen', modifiers: [{ id: 'r0', kind: 'stat', statId: 's1', facet: 'value', amount: -10 }] });
     // Both ways code can find itself by a literal: its own id, and its own name.
     const byId = 'const me = Object.values(stats).find(s => s.id === "s1"); return Math.min(me.value + 1, me.max);';
     const byName = 'const me = stats.find(s => s.name === "Fertility"); return me.value + 1;';
@@ -1692,7 +1648,7 @@ describe('stat sanity rules', () => {
   });
 
   it('says nothing when the code reads the self map entry, by bare self or by its own name', () => {
-    const ashen = trait({ id: 't1', name: 'Ashen', statChanges: [{ statId: 's1', type: 'starting', value: -10 }] });
+    const ashen = trait({ id: 't1', name: 'Ashen', modifiers: [{ id: 'r0', kind: 'stat', statId: 's1', facet: 'value', amount: -10 }] });
     const bareSelf = 'return Math.min(self.value + 1, self.max);';
     const dotName = 'return stats.Fertility.value + 1;';
     const bracketName = 'return stats["Fertility"].value + 1;';
@@ -1702,7 +1658,7 @@ describe('stat sanity rules', () => {
   });
 
   it('reads a chip-bearing stat’s own name as its code name, not as what the chip rolled', () => {
-    const ashen = trait({ id: 't1', name: 'Ashen', statChanges: [{ statId: 's1', type: 'starting', value: -10 }] });
+    const ashen = trait({ id: 't1', name: 'Ashen', modifiers: [{ id: 'r0', kind: 'stat', statId: 's1', facet: 'value', amount: -10 }] });
     const chipped = (code: string) => base({
       placeholders: [{ id: 'ph-beast', name: 'Beast', values: phValues(['Wolf', 'Bear']) }],
       stats: [stat({ id: 's1', name: '{{ph:ph-beast:world:p1}} Power', value: 40, scripts: boxScripts({ after: code }) })],
@@ -1713,7 +1669,7 @@ describe('stat sanity rules', () => {
   });
 
   it('still flags code that only reads another stat through the map', () => {
-    const ashen = trait({ id: 't1', name: 'Ashen', statChanges: [{ statId: 's1', type: 'starting', value: -10 }] });
+    const ashen = trait({ id: 't1', name: 'Ashen', modifiers: [{ id: 'r0', kind: 'stat', statId: 's1', facet: 'value', amount: -10 }] });
     const other = base({
       stats: [
         stat({ id: 's1', name: 'Fertility', value: 40, scripts: boxScripts({ after: 'return stats.Vigor.value;' }) }),
@@ -1726,7 +1682,7 @@ describe('stat sanity rules', () => {
 
   it('reads a stat’s own id as a lookup only where it is quoted', () => {
     // A short legacy id inside an ordinary number would otherwise read as a self-lookup and quiet the rule.
-    const ashen = trait({ id: 't1', name: 'Ashen', statChanges: [{ statId: '1', type: 'starting', value: -10 }] });
+    const ashen = trait({ id: 't1', name: 'Ashen', modifiers: [{ id: 'r0', kind: 'stat', statId: '1', facet: 'value', amount: -10 }] });
     const shortId = (code: string) => base({
       stats: [stat({ id: '1', name: 'Fertility', min: 0, max: 100, value: 40, scripts: boxScripts({ after: code }) })],
       traits: [ashen],
@@ -1736,7 +1692,7 @@ describe('stat sanity rules', () => {
   });
 
   it('says nothing when a trait moves a bound rather than the value', () => {
-    const wider = trait({ id: 't1', name: 'Ashen', statChanges: [{ statId: 's1', type: 'max', value: -10 }] });
+    const wider = trait({ id: 't1', name: 'Ashen', modifiers: [{ id: 'r0', kind: 'stat', statId: 's1', facet: 'max', amount: -10 }] });
     expect(only(oneStat({ value: 40, scripts: boxScripts({ after: 'return 25;' }) }, [wider]), 'script-overrides-trait')).toEqual([]);
   });
 
@@ -1756,7 +1712,7 @@ describe('stat sanity rules', () => {
     expect(only(oneStat({ ...locks, scripts: boxScripts({ before: 'return 25;' }), value: 25 }), 'stat-ai-lock-frozen')).toEqual([]);
     expect(runRules(oneStat(
       { ...locks, value: 40 },
-      [trait({ id: 't1', name: 'Ashen', statChanges: [{ statId: 's1', type: 'starting', value: -10 }] })],
+      [trait({ id: 't1', name: 'Ashen', modifiers: [{ id: 'r0', kind: 'stat', statId: 's1', facet: 'value', amount: -10 }] })],
     ))).toEqual([]);
     // And a lock in one direction only leaves the other direction open.
     expect(runRules(oneStat({ noIncrease: true }))).toEqual([]);
@@ -1773,7 +1729,7 @@ describe('stat sanity rules', () => {
         }),
         stat({ id: 's2', name: 'Vigor', type: 'percentage', min: 0, max: 100, value: 50 }),
       ],
-      traits: [trait({ id: 't1', name: 'Hardy', statChanges: [{ statId: 's2', type: 'starting', value: 10 }] })],
+      traits: [trait({ id: 't1', name: 'Hardy', modifiers: [{ id: 'r0', kind: 'stat', statId: 's2', facet: 'value', amount: 10 }] })],
     }))).toEqual([]);
   });
 });
@@ -2460,7 +2416,7 @@ describe('trait group rules', () => {
   it('flags defaults over any maximum, and passes defaults at the maximum', () => {
     const found = only(grouped({ max: 2, members: 3, defaults: 3 }), 'trait-group-defaults-over-max');
     expect(found).toHaveLength(1);
-    expect(found[0].message).toBe('“Origin” allows 2 active traits but marks Origin 1, Origin 2 and Origin 3 as defaults, so only 2 can apply');
+    expect(found[0].message).toBe('“Origin” allows 2 active traits but marks Origin 1, Origin 2, and Origin 3 as defaults, so only 2 can apply');
     expect(only(grouped({ max: 2, members: 3, defaults: 2 }), 'trait-group-defaults-over-max')).toEqual([]);
   });
 
@@ -2742,26 +2698,26 @@ describe('trait gate rules', () => {
       const found = only(gates([rowed('a', [{ all: [ref('paladin'), not(ref('paladin'))] }]), paladin], { traitGroups }), rule);
       expect(ids(found)).toEqual([['a']]);
       expect(found[0].severity).toBe('warning');
-      expect(found[0].message).toBe('“A” has a row that can never hold: “Paladin is active and Paladin is not active”');
+      expect(found[0].message).toBe('“A” has a requirement that can never be met: “Paladin is active and Paladin is not active”');
     });
 
     it('flags a trait plain and any group above it Not, under the same owner (Q34)', () => {
       const w = (group: string) => gates([rowed('a', [{ all: [ref('paladin'), not({ kind: 'group', id: group })] }]), paladin], { traitGroups });
-      expect(only(w('knights'), rule).map((f) => f.message)).toEqual(['“A” has a row that can never hold: “Paladin is active and no trait in Knights is active”']);
-      expect(only(w('class'), rule).map((f) => f.message)).toEqual(['“A” has a row that can never hold: “Paladin is active and no trait in Class is active”']);
+      expect(only(w('knights'), rule).map((f) => f.message)).toEqual(['“A” has a requirement that can never be met: “Paladin is active and no trait in Knights is active”']);
+      expect(only(w('class'), rule).map((f) => f.message)).toEqual(['“A” has a requirement that can never be met: “Paladin is active and no trait in Class is active”']);
     });
 
     it('flags "playing as" both plain and Not', () => {
       const asAsh = { kind: 'playingAs' as const, id: 'ash' };
       const found = only(gates([rowed('a', [{ all: [asAsh, not(asAsh)] }])], { entities: [resident, ash] }), rule);
-      expect(found.map((f) => f.message)).toEqual(['“A” has a row that can never hold: “the player is Ash and the player is not Ash”']);
+      expect(found.map((f) => f.message)).toEqual(['“A” has a requirement that can never be met: “the player is Ash and the player is not Ash”']);
     });
 
     it('flags a pair that names one owner two ways', () => {
       // On a global target, "You:" reads global scope, as no owner does (Q10).
       const youNot = { ...ref('paladin'), owner: { kind: 'you' as const }, not: true as const };
       const found = only(gates([rowed('a', [{ all: [ref('paladin'), youNot] }]), paladin], { traitGroups }), rule);
-      expect(found.map((f) => f.message)).toEqual(['“A” has a row that can never hold: “Paladin is active and the player doesn\'t have Paladin”']);
+      expect(found.map((f) => f.message)).toEqual(['“A” has a requirement that can never be met: “Paladin is active and the player doesn\'t have Paladin”']);
     });
 
     it('passes the same pair under two owners, or split across two rows', () => {
@@ -2855,11 +2811,10 @@ describe('trait gate rules', () => {
         expect(messages(gates([berserk(onAsh)], { stats: [rage], entities: [resident, ashOwns([])] }), rule)).toEqual([]);
       });
 
-      it('leaves a switched-off stat to the disabled-stat rule', () => {
-        const off = stat({ id: 'rage', name: 'Rage', enabled: false });
+      it('resolves a stat whose Enabled gate never holds', () => {
+        const off = stat({ id: 'rage', name: 'Rage', ...OFF });
         const w = gates([berserk(atLeast('rage', 80))], { stats: [off] });
         expect(only(w, rule)).toEqual([]);
-        expect(only(w, 'stat-disabled-forever')).toHaveLength(1);
       });
     });
 
@@ -2867,7 +2822,7 @@ describe('trait gate rules', () => {
       const rule = 'trait-gate-reads-own-stat';
       const gate = atLeast('rage', 80);
 
-      const regen = { statChanges: [{ statId: 'rage', value: -5, type: 'regen' as const }] };
+      const regen = { modifiers: [{ id: 'r0', kind: 'stat' as const, statId: 'rage', facet: 'regen' as const, amount: -5 }] };
 
       it('fires for a regen change', () => {
         const found = only(gates([berserk(gate, regen)], { stats: [rage] }), rule);
@@ -2877,16 +2832,15 @@ describe('trait gate rules', () => {
 
       // The gate leaves the trait's own rows out (Q32), so only regen can still move the value it reads.
       it.each([
-        ['a value change', { statChanges: [{ statId: 'rage', value: 5 }] }],
-        ['a max change', { statChanges: [{ statId: 'rage', value: 20, type: 'max' as const }] }],
-        ['a stat toggle', { statToggles: [{ statId: 'rage', enabled: true }] }],
+        ['a value change', { modifiers: [{ id: 'r0', kind: 'stat' as const, statId: 'rage', facet: 'value' as const, amount: 5 }] }],
+        ['a max change', { modifiers: [{ id: 'r0', kind: 'stat' as const, statId: 'rage', facet: 'max' as const, amount: 20 }] }],
       ])('stays silent for %s', (_, effect) => {
         expect(only(gates([berserk(gate, effect)], { stats: [rage] }), rule)).toEqual([]);
       });
 
       it('stays silent when the trait changes another stat, or no gate reads the stat', () => {
         const calm = stat({ id: 'calm', name: 'Calm' });
-        expect(only(gates([berserk(gate, { statChanges: [{ statId: 'calm', value: -5, type: 'regen' }] })], { stats: [rage, calm] }), rule)).toEqual([]);
+        expect(only(gates([berserk(gate, { modifiers: [{ id: 'r0', kind: 'stat' as const, statId: 'calm', facet: 'regen' as const, amount: -5 }] })], { stats: [rage, calm] }), rule)).toEqual([]);
         expect(only(gates([trait({ id: 'plain', name: 'Plain', ...regen })], { stats: [rage] }), rule)).toEqual([]);
       });
 
@@ -2942,7 +2896,7 @@ describe('trait gate rules', () => {
       const onBree = { kind: 'entity' as const, id: 'bree' };
 
       it('reads the stat of the owner the Condition names, not another owner’s with the same id', () => {
-        const effect = { statChanges: [{ statId: 'rage', value: -5, type: 'regen' as const }] };
+        const effect = { modifiers: [{ id: 'r0', kind: 'stat' as const, statId: 'rage', facet: 'regen' as const, amount: -5 }] };
         const ash = (req: StatRequirement): Entity => ({ ...resident, id: 'ash', name: 'Ash', stats: [rage], traits: [berserk(req, effect)] });
         const rule = 'trait-gate-reads-own-stat';
         // Ash's trait changes Ash's Rage; the Condition reads Bree's.
@@ -2961,14 +2915,14 @@ describe('trait gate rules', () => {
       });
 
       it('leaves a stat that is switched off on its owner to the stats rules', () => {
-        const off = stat({ id: 'rage', name: 'Rage', enabled: false });
+        const off = stat({ id: 'rage', name: 'Rage', ...OFF });
         const w = gates([berserk(atLeast('rage', 80, { owner: onBree }))], { stats: [rage], entities: [resident, bree({ stats: [off] })] });
         expect(only(w, 'trait-requirement-unresolved')).toEqual([]);
       });
 
       it('reports a link only for a Condition its own override adds', () => {
         const rule = 'trait-gate-reads-own-stat';
-        const smite = trait({ id: 'smite', name: 'Smite', groupId: 'blueprints', statChanges: [{ statId: 'rage', value: -5, type: 'regen' }] });
+        const smite = trait({ id: 'smite', name: 'Smite', groupId: 'blueprints', modifiers: [{ id: 'r0', kind: 'stat', statId: 'rage', facet: 'regen', amount: -5 }] });
         const link = (overrides?: TraitLink['overrides']): TraitLink =>
           ({ id: 'l-smite', originalId: 'smite', kind: 'trait', originalName: 'Smite', groupId: null, ...(overrides ? { overrides } : {}) });
         const w = (traitLink: TraitLink) => gates([smite], {
@@ -3107,7 +3061,7 @@ describe('trait gate rules', () => {
       });
 
       it('leaves a stat that is switched off to the stats rules', () => {
-        const off = stat({ id: 'rage', name: 'Rage', enabled: false });
+        const off = stat({ id: 'rage', name: 'Rage', ...OFF });
         // No global Rage, which Q10 would read in place of the entity's.
         const w = (stats: Stat[]) => crowd([owner([image([atLeast('rage', 80)])], { stats })], { stats: [] });
         expect(only(w([off]), rule)).toEqual([]);
@@ -3139,7 +3093,7 @@ describe('trait gate rules', () => {
         const w = (stats: Stat[]) => crowd([owner([image([you])], { stats: [] })], { stats });
         expect(only(w([rage]), rule)).toEqual([]);
         expect(ids(only(w([]), rule))).toEqual([['ash']]);
-        expect(only(w([stat({ id: 'rage', name: 'Rage', enabled: false })]), rule)).toEqual([]);
+        expect(only(w([stat({ id: 'rage', name: 'Rage', ...OFF })]), rule)).toEqual([]);
       });
 
       it('raises nothing for a gallery with no rules', () => {
@@ -3390,7 +3344,7 @@ describe('trait gate rules', () => {
       const luck = stat({ id: 'luck', name: 'Luck', min: 0, max: 10, starting: 0 });
       const needsLuck = (value: number): TraitRequirement =>
         ({ kind: 'stat', id: 'luck', operator: '>=', value, unit: 'raw' });
-      const blessed = trait({ id: 'blessed', name: 'Blessed', ...def, statChanges: [{ statId: 'luck', type: 'starting', value: 3 }] });
+      const blessed = trait({ id: 'blessed', name: 'Blessed', ...def, modifiers: [{ id: 'r0', kind: 'stat', statId: 'luck', facet: 'value', amount: 3 }] });
 
       it('passes a default that another default’s stat row opens', () => {
         const w = gates([blessed, gated('lucky', [needsLuck(3)], def)], { stats: [luck] });
@@ -3576,7 +3530,7 @@ describe('trait link rules', () => {
 
     it('flags a dead row a link override holds, and opens the link', () => {
       const found = run('trait-requirement-row-never-holds', albus({ traitLinks: [smiteRows([{ all: [{ kind: 'trait', id: 'faithful' }, notTrait('faithful')] }])] }));
-      expect(found.map((f) => f.message)).toEqual(['“Albus” links “Smite” with a row that can never hold: “Faithful is active and Faithful is not active”']);
+      expect(found.map((f) => f.message)).toEqual(['“Albus” links “Smite” with a requirement that can never be met: “Faithful is active and Faithful is not active”']);
       expect(opened(found)).toEqual([['l-smite']]);
     });
 
@@ -3629,7 +3583,7 @@ describe('trait link rules', () => {
         traitLinks: [link('l-paladin', 'paladin', 'trait', { groupId: 'order' }), link('l-smite', 'smite', 'trait')],
       })], { traits: [faithful, ...smite] });
       const found = only(w, 'trait-requirement-row-never-holds');
-      expect(found.map((f) => f.message)).toEqual(['“Albus” links “Smite” with a row that can never hold: “Albus has Paladin and Albus has no trait in Order”']);
+      expect(found.map((f) => f.message)).toEqual(['“Albus” links “Smite” with a requirement that can never be met: “Albus has Paladin and Albus has no trait in Order”']);
       expect(opened(found)).toEqual([['l-smite']]);
     });
 
@@ -4174,7 +4128,7 @@ describe('placeholder pin rules', () => {
         placeholders: [hue, { id: 'p2', name: 'Region', values: [{ id: 'v-n', text: 'Northern', pins: [pinTo('blue')] }] }],
       }), 'placeholder-pin-conflict');
       expect(found.message).toBe(
-        '“Hue” is pinned by “Trait: Sworn”, “Trait: Woven” and “Region = Northern”, and “Trait: Sworn” or “Trait: Woven” wins, whichever applies',
+        '“Hue” is pinned by “Trait: Sworn”, “Trait: Woven”, and “Region = Northern”, and “Trait: Sworn” or “Trait: Woven” wins, whichever applies',
       );
     });
   });
@@ -4879,7 +4833,7 @@ describe('dictionary visibility rules', () => {
 
   it('leaves a disabled entry alone when an item script switches it on', () => {
     const relic: Item = {
-      id: 'i1', name: 'Relic', statEffects: [], traitEffects: [], equipRequires: [],
+      id: 'i1', name: 'Relic', modifiers: [], equipRequires: [],
       scripts: [{ id: 'is1', timing: 'gained', code: 'dictionaries.Book.entries.Herbs.enabled = true;' }],
     };
     expect(flaggedIds(base({ dictionaries: [herbs()], items: [relic] }))).toEqual([]);
@@ -5123,7 +5077,7 @@ const STRIPPED = {
   }],
   locations: [{ id: 'harbor', name: 'Harbor Steps', isStarting: true }],
   entities: [{ id: 'e1', name: 'Maren', locations: ['harbor'] }],
-  // No statChanges, and a pin at a placeholder that carries no values.
+  // No modifiers, and a pin at a placeholder that carries no values.
   traits: [{ id: 't1', name: 'Hardy', placeholderPins: [{ placeholderId: 'p1', value: 'red' }] }],
   dictionaries: [{ id: 'b1', name: 'Book' }],
   statUpdates: [{ id: 'u1', name: 'Hourly' }],
@@ -5152,7 +5106,7 @@ describe('a world whose “required” arrays are absent', () => {
     const idless = {
       ...base(),
       stats: [{ name: 'Vigor', type: 'number', min: 0, max: 100, regen: 0, descriptors: [], scripts: boxScripts({ after: 'return 50;' }) }],
-      traits: [{ name: 'Hardy', statChanges: [{ value: 5, type: 'starting' }] }],
+      traits: [{ name: 'Hardy', modifiers: [{ id: 'r0', kind: 'stat', facet: 'value', amount: 5 }] }],
     } as unknown as RuleWorld;
     expect(only(idless, 'script-overrides-trait')).toHaveLength(1);
   });
@@ -5513,7 +5467,6 @@ const RULE_SCOPE: Record<string, 'simple' | 'advanced'> = {
   'stat-descriptor-out-of-range': 'advanced',
   'stat-start-no-descriptor': 'advanced',
   'stat-trait-delta-clamped': 'advanced',
-  'trait-toggle-missing-stat': 'advanced',
   'wildcard-single-value': 'advanced',
   // Names, placement, structure, stat bounds, lore keywords, the world itself.
   'connection-endpoint-orphan': 'simple',
@@ -5543,7 +5496,6 @@ const RULE_SCOPE: Record<string, 'simple' | 'advanced'> = {
   'location-no-entities': 'simple',
   'location-parent-orphan': 'simple',
   'no-starting-location': 'simple',
-  'stat-disabled-forever': 'simple',
   'stat-percentage-bounds': 'simple',
   'stat-starting-out-of-range': 'simple',
   'stat-update-unknown-stat': 'simple',

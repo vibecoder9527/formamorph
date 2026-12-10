@@ -46,7 +46,7 @@ const WORLD: World = benchEditorWorld({
       scripts: [{ id: 'w-after', timing: 'after', code: 'return 4;' }, { id: 'w-before', timing: 'before', code: 'return 1;' }],
     }),
   ],
-  traits: [{ id: 'brave', name: 'Brave', statChanges: [], scripts: [{ id: 'b-after', timing: 'after', code: 'return 0;', order: 1 }] }],
+  traits: [{ id: 'brave', name: 'Brave', modifiers: [], scripts: [{ id: 'b-after', timing: 'after', code: 'return 0;', order: 1 }] }],
 } as Partial<World>);
 
 type Ctx = ReturnType<ReturnType<typeof renderWorldEditorBench>['ctx']>;
@@ -180,7 +180,7 @@ describe.each([
 describe('Test Code on a world with an Items Currency', () => {
   const PRICED: World = {
     ...LINKED,
-    items: [{ id: 'copper', name: 'Copper', statEffects: [], traitEffects: [], equipRequires: [], stackable: true }],
+    items: [{ id: 'copper', name: 'Copper', modifiers: [], equipRequires: [], stackable: true }],
     placements: [{ id: 'p-copper', where: { kind: 'entity', id: 'ash' }, quantity: 3, source: { kind: 'item', itemId: 'copper' } }],
     currencies: [{ id: 'coin', name: 'Coin', backing: { kind: 'items', items: [{ itemId: 'copper', worth: 1 }] } }],
   };

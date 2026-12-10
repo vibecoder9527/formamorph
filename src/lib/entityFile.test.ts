@@ -3,6 +3,7 @@ import { buildEntityCardData, parseEntityCardData, importCharacterFile, ENTITY_F
 import { readLibraryDetails } from './contentAuthor';
 import { embedEntityCard, readEntityCard } from './entityCard';
 import { PLAYER_NAME } from './builtinPlaceholders';
+import { READABLE_FORMATS } from './contentFormat';
 import { SELF_ENTITY, adoptOwnedTraits } from './portableTraits';
 import type { Entity, Stat } from '@/types';
 
@@ -71,10 +72,12 @@ describe('entity card On Map', () => {
 });
 
 describe('buildEntityCardData', () => {
-  it('drops image/model/sound and stamps kind + version', () => {
+  it('drops image/model/sound and stamps the three standard fields', () => {
     const card = buildEntityCardData(entity);
     expect(card.formamorphKind).toBe(ENTITY_FILE_KIND);
-    expect(typeof card.version).toBe('string');
+    expect(Number.isInteger(card.format)).toBe(true);
+    expect(typeof card.appVersion).toBe('string');
+    expect(card).not.toHaveProperty('version');
     expect(card.name).toBe('Wren');
     expect(card.aiDescription).toBe('Wren knows every channel of the fen.');
     expect(card).not.toHaveProperty('image');
@@ -215,28 +218,20 @@ describe('parseEntityCardData', () => {
     expect(() => parseEntityCardData(null)).toThrow();
   });
 
-  it('loads a `player` row target as `global`, keeps `global`, and keeps a stored owner (Q5, Q19)', () => {
+  it('keeps a `global` row target and a stored owner (Q5, Q19)', () => {
     const owner = { kind: 'entity', id: 'w-ash', name: 'Ash' };
     const card = {
       formamorphKind: 'entity', name: 'Mara',
       traits: [{
         id: 't', name: 'Oath', requires: [{ all: [{ kind: 'trait', id: 'w-brave', owner }] }],
-        statChanges: [{ statId: 'rage', value: 2, target: 'player' }, { statId: 'rage', value: 1, target: 'global' }, { statId: 'rage', value: 3 }],
-        statToggles: [{ statId: 'rage', enabled: false, target: 'player' }],
-      }],
-      traitLinks: [{
-        id: 'l', originalId: 'smite', kind: 'trait', originalName: 'Smite', groupId: null,
-        overrides: { smite: { statChanges: { value: [{ statId: 'rage', value: 1, target: 'player' }], blueprint: [] } } },
+        statChanges: [{ statId: 'rage', value: 1, type: 'max', target: 'global' }, { statId: 'rage', value: 3, type: 'max' }],
       }],
     };
     const parsed = parseEntityCardData(card);
-    expect(parsed.traits![0].statChanges).toEqual([
-      { statId: 'rage', value: 2, target: 'global' }, { statId: 'rage', value: 1, target: 'global' }, { statId: 'rage', value: 3 },
-    ]);
-    expect(parsed.traits![0].statToggles).toEqual([{ statId: 'rage', enabled: false, target: 'global' }]);
-    expect(parsed.traitLinks![0].overrides!.smite.statChanges).toEqual({ value: [{ statId: 'rage', value: 1, target: 'global' }], blueprint: [] });
+    const row = (n: number, amount: number) => ({ id: `t:${n}`, kind: 'stat', statId: 'rage', facet: 'max', amount });
+    expect(parsed.traits![0].modifiers).toEqual([{ ...row(0, 1), target: 'global' }, row(1, 3)]);
     expect(parsed.traits![0].requires).toEqual([{ all: [{ kind: 'trait', id: 'w-brave', owner }] }]);
-    expect(parseEntityCardData(JSON.parse(JSON.stringify(buildEntityCardData(parsed)))).traits![0].statChanges[0].target).toBe('global');
+    expect(parseEntityCardData(JSON.parse(JSON.stringify(buildEntityCardData(parsed)))).traits![0].modifiers[0]).toMatchObject({ target: 'global' });
   });
 
   it('defaults a missing name', () => {
@@ -254,6 +249,22 @@ describe('embed → read → parse chain', () => {
     expect(parsed.aiSummary).toBe('marsh guide');
     expect(parsed.type).toBe('guide');
     expect(parsed.id).not.toBe('orig-id');
+  });
+});
+
+describe('importing a character card from a newer Formamorph', () => {
+  const cardFile = (data: object) =>
+    new File([embedEntityCard(fakeWebp(), JSON.stringify(data), { w: 4, h: 4 })], 'Wren.webp', { type: 'image/webp' });
+
+  it('refuses a card in a newer format', async () => {
+    const newer = { ...buildEntityCardData(entity), format: READABLE_FORMATS.entity + 1 };
+    await expect(importCharacterFile(cardFile(newer))).rejects.toThrow('This entity requires a Formamorph update.');
+  });
+
+  it("opens a newer app's card whose shape this app reads, and a released card with only `version`", async () => {
+    const { formamorphKind, name } = buildEntityCardData(entity);
+    expect((await importCharacterFile(cardFile({ ...buildEntityCardData(entity), appVersion: '9.0.0' }))).entity.name).toBe('Wren');
+    expect((await importCharacterFile(cardFile({ formamorphKind, version: '3.9.0', name }))).entity.name).toBe('Wren');
   });
 });
 
@@ -457,9 +468,9 @@ describe('a character card’s owned traits', () => {
     id: 'ash', name: 'Ash', persona: true,
     traitGroups: [{ id: 'g-bond', name: 'Bond', parentId: null, maxPicks: 1 }],
     traits: [
-      { id: 't-tamed', name: 'Tamed', groupId: 'g-bond', statChanges: [], isDefault: true },
+      { id: 't-tamed', name: 'Tamed', groupId: 'g-bond', modifiers: [], isDefault: true },
       {
-        id: 't-oath', name: 'Oath', statChanges: [],
+        id: 't-oath', name: 'Oath', modifiers: [],
         requires: [
           { all: [{ kind: 'trait', id: 't-tamed' }, { kind: 'trait', id: 'w-paladin' }] },
           { all: [{ kind: 'playingAs', id: 'ash' }] },
@@ -467,7 +478,7 @@ describe('a character card’s owned traits', () => {
       },
     ],
   };
-  const origin = { traits: [{ id: 'w-paladin', name: 'Paladin', statChanges: [] }], traitGroups: [], entities: [tamer] };
+  const origin = { traits: [{ id: 'w-paladin', name: 'Paladin', modifiers: [] }], traitGroups: [], entities: [tamer] };
   const roundTrip = (card: unknown) => parseEntityCardData(JSON.parse(JSON.stringify(card)));
 
   it('keeps inward ids and outward names through the card', () => {
@@ -489,7 +500,7 @@ describe('a character card’s owned traits', () => {
 
   it('binds on import to the one trait in the new world carrying the name', () => {
     const parsed = roundTrip(buildEntityCardData(tamer, undefined, {}, undefined, origin));
-    const world = { traits: [{ id: 'n-paladin', name: 'Paladin', statChanges: [] }], traitGroups: [], entities: [] };
+    const world = { traits: [{ id: 'n-paladin', name: 'Paladin', modifiers: [] }], traitGroups: [], entities: [] };
     const adopted = adoptOwnedTraits(parsed, world);
     expect(adopted.traits![1].requires).toEqual([
       { all: [{ kind: 'trait', id: 't-tamed' }, { kind: 'trait', id: 'n-paladin', name: 'Paladin' }] },
@@ -501,7 +512,7 @@ describe('a character card’s owned traits', () => {
     const paladin = { kind: 'trait', id: 'w-paladin', name: 'Paladin' };
     const parsed = parseEntityCardData({
       formamorphKind: 'entity', name: 'Old',
-      traits: [{ id: 'o', name: 'Oath', statChanges: [], requires: [paladin, { kind: 'playingAs', id: 'ash' }] }],
+      traits: [{ id: 'o', name: 'Oath', modifiers: [], requires: [paladin, { kind: 'playingAs', id: 'ash' }] }],
       traitLinks: [{
         id: 'l', originalId: 'smite', kind: 'trait', originalName: 'Smite', groupId: null,
         overrides: { smite: { requires: { value: [paladin], blueprint: [] } } },
@@ -517,7 +528,7 @@ describe('a character card’s owned traits', () => {
       traits: [
         {
           id: 'a', name: 'A',
-          statChanges: [{ statId: 's', value: 5, type: 'min' }, { statId: 7, value: 1 }],
+          modifiers: [{ id: 'r0', kind: 'stat', statId: 's', facet: 'min', amount: 5 }, { id: 'r1', kind: 'stat', statId: 7, facet: 'min', amount: 1 }, { id: 'r2', kind: 'stat', statId: 's', facet: 'sideways', amount: 1 }],
           statToggles: [{ statId: 's', enabled: true }, { statId: 's' }],
         },
         { id: 7, name: 'B' }, 'junk',
@@ -526,10 +537,36 @@ describe('a character card’s owned traits', () => {
       traitGroups: [{ id: 'g', name: 'G', parentId: 5 }, null],
     });
     expect(parsed.traits).toEqual([
-      { id: 'a', name: 'A', statChanges: [{ statId: 's', value: 5, type: 'min' }], statToggles: [{ statId: 's', enabled: true }] },
-      { id: 'c', name: 'C', statChanges: [], requires: [{ all: [{ kind: 'group', id: 'g' }] }] },
+      // The card holds no stat `s`, so its toggle drops (spec ruling Q5).
+      { id: 'a', name: 'A', modifiers: [{ id: 'r0', kind: 'stat', statId: 's', facet: 'min', amount: 5 }] },
+      { id: 'c', name: 'C', modifiers: [], requires: [{ all: [{ kind: 'group', id: 'g' }] }] },
     ]);
     expect(parsed.traitGroups).toEqual([{ id: 'g', name: 'G', parentId: null }]);
+  });
+
+  it("keeps a Regen row's unit, and drops a unit that is unknown or on another facet", () => {
+    const row = (id: string, facet: string, regenUnit?: string) => ({ id, kind: 'stat', statId: 's', facet, amount: -300, ...(regenUnit && { regenUnit }) });
+    const parsed = parseEntityCardData({
+      formamorphKind: 'entity', name: 'X',
+      traits: [{ id: 'a', name: 'A', modifiers: [row('r0', 'regen', 'minutes'), row('r1', 'regen', 'fortnights'), row('r2', 'max', 'days')] }],
+    });
+    expect(parsed.traits![0].modifiers).toEqual([row('r0', 'regen', 'minutes'), row('r1', 'regen'), row('r2', 'max')]);
+  });
+
+  it('reads trait and Apply Effect rows and drops their junk', () => {
+    const parsed = parseEntityCardData({
+      formamorphKind: 'entity', name: 'X',
+      traits: [{
+        id: 'a', name: 'A',
+        modifiers: [
+          { id: 'r0', kind: 'trait', traitId: 'b' }, { id: 'r1', kind: 'trait', traitId: 3 },
+          { id: 'r2', kind: 'effect', effectId: 'e', power: 2 }, { id: 'r3', kind: 'effect', effectId: 'e', power: -1 }, { id: 'r4', kind: 'effect' },
+        ],
+      }],
+    });
+    expect(parsed.traits![0].modifiers).toEqual([
+      { id: 'r0', kind: 'trait', traitId: 'b' }, { id: 'r2', kind: 'effect', effectId: 'e', power: 2 }, { id: 'r3', kind: 'effect', effectId: 'e' },
+    ]);
   });
 
   it('are absent, with no error, on a card written before owned traits', () => {
@@ -540,13 +577,75 @@ describe('a character card’s owned traits', () => {
   });
 });
 
+describe('a character card’s trait mode, scripts and avatar pins', () => {
+  const smiteScripts = [{ id: 'ls', name: 'Strike', timing: 'before', code: 'return 1;', order: 2 }] as const;
+  const shaper: Entity = {
+    id: 'ash', name: 'Ash',
+    traits: [{
+      id: 't-wolf', name: 'Wolf', modifiers: [], mode: 'hidden',
+      scripts: [{ id: 'sc', name: 'Howl', timing: 'after', code: 'return 2;', order: 1 }, { id: 'sd', timing: 'start', code: '' }],
+      morphPins: [{ name: 'Ears', value: 0.8 }],
+      colorPins: [{ channel: 'eye', color: '#ffaa00' }, { channel: 'hair', color: '#222222' }],
+    }],
+    traitLinks: [{
+      id: 'l', originalId: 'w-smite', kind: 'trait', originalName: 'Smite', groupId: null,
+      overrides: { 'w-smite': { scripts: { value: [...smiteScripts], blueprint: [] } } },
+    }],
+  };
+  const origin = { traits: [{ id: 'w-smite', name: 'Smite', modifiers: [] }], traitGroups: [], entities: [shaper] };
+  const card = (traits: unknown[], traitLinks: unknown[] = []) => parseEntityCardData({ formamorphKind: 'entity', name: 'X', traits, traitLinks });
+
+  it('keeps each field through an export and an import', () => {
+    const parsed = parseEntityCardData(JSON.parse(JSON.stringify(buildEntityCardData(shaper, undefined, {}, undefined, origin))));
+    expect(parsed.traits).toEqual(shaper.traits);
+    expect(parsed.traitLinks![0].overrides).toEqual(shaper.traitLinks![0].overrides);
+  });
+
+  it('drops a field or an element with a wrong shape and imports the rest of the trait', () => {
+    const parsed = card([
+      {
+        id: 'a', name: 'A', modifiers: [], mode: 'sometimes',
+        scripts: [{ id: 's', timing: 'after', code: 'x;' }, { id: 's2', timing: 'gained', code: 'x;' }, { id: '', timing: 'after', code: 'x;' }, { id: 's3', timing: 'after' }, { id: 's4', timing: 'start', code: 'y;', name: 3, order: 'first' }],
+        morphPins: [{ name: 'Ears', value: 1 }, { name: '', value: 1 }, { name: 'Tail', value: Infinity }, { name: 'Horn' }],
+        colorPins: [{ channel: 'skin', color: '#00ff00' }, { channel: 'skin', color: '#0000ff' }, { channel: 'fur', color: '#000000' }, { channel: 'eye', color: 'red' }],
+        aiDescription: 'kept',
+      },
+      { id: 'b', name: 'B', modifiers: [], mode: 'alwaysOn', scripts: 'none', morphPins: [{ name: 7, value: 1 }], colorPins: {} },
+    ], [{
+      id: 'l', originalId: 'o', kind: 'trait', originalName: 'O', groupId: null,
+      overrides: { o: { scripts: { value: [{ id: 'z', timing: 'output', code: 'z;' }, 'junk'], blueprint: [] } }, p: { scripts: { value: [], blueprint: 'junk' } } },
+    }]);
+    expect(parsed.traits).toEqual([
+      {
+        id: 'a', name: 'A', modifiers: [], aiDescription: 'kept',
+        scripts: [{ id: 's', timing: 'after', code: 'x;' }, { id: 's4', timing: 'start', code: 'y;' }],
+        morphPins: [{ name: 'Ears', value: 1 }],
+        colorPins: [{ channel: 'skin', color: '#00ff00' }],
+      },
+      { id: 'b', name: 'B', modifiers: [], mode: 'alwaysOn' },
+    ]);
+    expect(parsed.traitLinks![0].overrides).toEqual({ o: { scripts: { value: [{ id: 'z', timing: 'output', code: 'z;' }], blueprint: [] } } });
+  });
+
+  it('rewrites old script text on a trait and on a link scripts override, as on a stat', () => {
+    const old = { id: 's', timing: 'after', code: 'diary("Tor", "Hm.");' };
+    const parsed = card([{ id: 'a', name: 'A', modifiers: [], scripts: [old] }], [{
+      id: 'l', originalId: 'o', kind: 'trait', originalName: 'O', groupId: null,
+      overrides: { o: { scripts: { value: [old], blueprint: [old] } } },
+    }]);
+    const current = 'entities.Tor.diary("Hm.");';
+    expect(parsed.traits![0].scripts![0].code).toBe(current);
+    expect(parsed.traitLinks![0].overrides!.o.scripts).toEqual({ value: [{ ...old, code: current }], blueprint: [{ ...old, code: current }] });
+  });
+});
+
 describe('Not Conditions on a character card', () => {
   it('carries the Not flag on owned traits and link overrides, and drops a flag that is not true', () => {
     const not = { kind: 'trait', id: 'w-paladin', name: 'Paladin', not: true } as const;
     const parsed = parseEntityCardData(JSON.parse(JSON.stringify({
       formamorphKind: 'entity', name: 'Rebel',
       traits: [{
-        id: 'o', name: 'Oath', statChanges: [],
+        id: 'o', name: 'Oath', modifiers: [],
         requires: [{ all: [not, { kind: 'playingAs', id: 'ash', not: true }] }, { all: [{ kind: 'group', id: 'g', not: 'yes' }] }],
       }],
       traitLinks: [{

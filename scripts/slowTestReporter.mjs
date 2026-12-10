@@ -15,6 +15,8 @@ export const BUDGET_MS = { unit: 250, script: 2000, scan: 2000, component: 1200,
 
 const SAMPLE_EVERY_MS = 250;
 const HISTORY_RUNS = 5;
+/** Per-test lines each list prints before it counts the rest, so a failure verdict stays in view. */
+const LINE_CAP = 10;
 /** Idle cost past this multiple of the test's own recent median is a regression, not load. */
 export const REGRESSION = 2;
 const CACHE_FILE = path.resolve('node_modules/.cache/formamorph-slow-tests.json');
@@ -78,6 +80,17 @@ export function overBudget(tests, samples, reference, alwaysRun = ALWAYS_RUN) {
     const idle = t.duration / loadFactor(samples, t.startTime, t.startTime + t.duration, reference);
     return idle >= BUDGET_MS[level] ? [{ ...t, level, idle, budget: BUDGET_MS[level] }] : [];
   });
+}
+
+const hundredths = (value) => Math.round(value * 100) / 100;
+
+/** The run's load, and each failed test's duration and the load over its own window, keyed like the rerun log. */
+export function loadReport(failed, samples, reference) {
+  const tests = {};
+  for (const t of failed) {
+    tests[t.key] = { durationMs: Math.round(t.duration), load: hundredths(loadFactor(samples, t.startTime, t.startTime + t.duration, reference)) };
+  }
+  return { load: hundredths(loadFactor(samples, -Infinity, Infinity, reference)), tests };
 }
 
 /**
@@ -153,9 +166,15 @@ function writeCache(cache) {
 
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 
+function printCapped(lines) {
+  for (const line of lines.slice(0, LINE_CAP)) console.log(line);
+  if (lines.length > LINE_CAP) console.log(`  … and ${lines.length - LINE_CAP} more`);
+}
+
 export default class SlowTestReporter {
   samples = [];
   tests = [];
+  failed = [];
   threshold = 2000;
   timer;
 
@@ -168,9 +187,11 @@ export default class SlowTestReporter {
 
   onTestCaseResult(testCase) {
     const { duration, startTime } = testCase.diagnostic() ?? {};
-    if (typeof duration !== 'number' || testCase.result().state !== 'passed') return;
+    const { state } = testCase.result();
+    if (typeof duration !== 'number' || (state !== 'passed' && state !== 'failed')) return;
     const file = path.relative(process.cwd(), testCase.module.moduleId).replace(/\\/g, '/');
-    this.tests.push({ key: testKey(file, testCase.fullName), file, title: testCase.name, duration, startTime });
+    const row = { key: testKey(file, testCase.fullName), file, title: testCase.name, duration, startTime };
+    (state === 'passed' ? this.tests : this.failed).push(row);
   }
 
   /** Warns about each new test past its level's budget; reads git only when some test is past one. */
@@ -181,7 +202,7 @@ export default class SlowTestReporter {
     const named = baseText ? newTests(over, baseText) : [];
     if (!named.length) return;
     console.log(`\n⚠ New tests over budget: ${named.length}`);
-    for (const t of named) console.log(`  ⚠ ${seconds(t.idle)} idle, ${t.level} budget ${seconds(t.budget)}  ${t.key}`);
+    printCapped(named.map((t) => `  ⚠ ${seconds(t.idle)} idle, ${t.level} budget ${seconds(t.budget)}  ${t.key}`));
   }
 
   onTestRunEnd() {
@@ -191,6 +212,8 @@ export default class SlowTestReporter {
     const reference = cache.calibrationMs === undefined ? fastest : Math.min(cache.calibrationMs, fastest);
     const { regressed, loaded, heavy } = classify(this.tests, this.samples, reference, this.threshold, cache.tests);
     writeCache({ calibrationMs: reference, tests: recordRun(cache.tests, this.tests, this.samples, reference) });
+    // scripts/runTests.mjs names this file and copies it into the rerun log.
+    if (process.env.RUN_TESTS_LOAD) writeFileSync(process.env.RUN_TESTS_LOAD, JSON.stringify(loadReport(this.failed, this.samples, reference)));
     this.reportNewOverBudget(reference);
 
     const total = regressed.length + loaded.length + heavy;
@@ -198,11 +221,9 @@ export default class SlowTestReporter {
     const runLoad = loadFactor(this.samples, -Infinity, Infinity, reference);
     console.log(`\nSlow tests: ${total} over ${seconds(this.threshold)} at load ${runLoad.toFixed(1)}×. ` +
       `${regressed.length} slower than their recent runs, ${loaded.length} slow from load, ${heavy} as usual.`);
-    for (const t of regressed) {
-      console.log(`  ⚠ ${seconds(t.idle)} idle vs ${seconds(t.usual)} usual (${(t.idle / t.usual).toFixed(1)}×)  ${t.key}`);
-    }
-    for (const t of loaded) {
-      console.log(`  · ${seconds(t.duration)} at load ${t.load.toFixed(1)}× (${seconds(t.idle)} idle)  ${t.key}`);
-    }
+    printCapped([
+      ...regressed.map((t) => `  ⚠ ${seconds(t.idle)} idle vs ${seconds(t.usual)} usual (${(t.idle / t.usual).toFixed(1)}×)  ${t.key}`),
+      ...loaded.map((t) => `  · ${seconds(t.duration)} at load ${t.load.toFixed(1)}× (${seconds(t.idle)} idle)  ${t.key}`),
+    ]);
   }
 }

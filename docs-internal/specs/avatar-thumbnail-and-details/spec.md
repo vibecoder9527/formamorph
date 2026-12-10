@@ -1,8 +1,9 @@
 # Avatar Thumbnail Source and Details Panel — Spec
 
-Status: ready-for-agent
+Status: done
+Status note: 2026-12-01, tickets 01–02, last change 3eb325547. Closed without review or gates (user ruling 2026-12-01: close specs idle over a week).
+Earlier note: (2026-09-29) Grilled and confirmed, Q1–Q15. Ticketed: 01 thumbnail source, 02 details panel layout.
 Spec session: avatar-thumbnail-and-details — spec
-Status note: (2026-09-29) Grilled and confirmed, Q1–Q15. Ticketed: 01 thumbnail source, 02 details panel layout.
 
 ## Problem Statement
 
@@ -113,5 +114,5 @@ The Avatar details panel collapses its details table by default and remembers th
 ## Further Notes
 
 - The tilted case that started this is the alternate Avatar used in release builds. Its embedded image is a three-quarter profile. The renderer draws it straight.
-- `CONTEXT.md` defines **Avatar** as the copy term and `model` as the code kind id. Copy never says "model" or "VRM".
+- `GLOSSARY.md` defines **Avatar** as the copy term and `model` as the code kind id. Copy never says "model" or "VRM".
 - Every new menu item and control needs a dev-route check through `verify-ui`, in both themes.

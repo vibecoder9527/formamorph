@@ -10,7 +10,7 @@ import { scriptWorldTool } from '@/test/worldToolFixtures';
 
 const stat = (id: string, name: string, extra: Partial<Stat> = {}): Stat =>
   ({ id, name, type: 'number', description: '', min: 0, max: 100, value: 0, regen: 0, descriptors: [], ...extra });
-const trait = (id: string, name: string, extra: Partial<Trait> = {}): Trait => ({ id, name, statChanges: [], ...extra });
+const trait = (id: string, name: string, extra: Partial<Trait> = {}): Trait => ({ id, name, modifiers: [], ...extra });
 
 // Ann and Tom can be played: Ann owns a Brave of her own, Tom links the world's. Bram owns a third Brave.
 // Mara and Bram each own a Copy of Look and have Howl. Bram's Link of Echo overrides its code.
@@ -135,6 +135,20 @@ describe('Find All Uses for other kinds', () => {
     const uses = statBoxLookup(owners, { owner: null, timing: 'after', self: courage }, at).uses({ kind: 'trait', traitId: 'brave' });
     expect(uses.filter((use) => use.world)).toEqual([
       { entityId: null, rowId: 'weather', world: true, timing: 'start', scriptId: 'weather', name: 'World', line: 2, noOwners: false },
+    ]);
+  });
+
+  it('lists an item’s and an Effect’s uses at their lines, reading each script with no owner', () => {
+    const at: CodeCardWorld = {
+      ...world,
+      items: [{ id: 'tonic', name: 'Tonic', scripts: [{ id: 'drink', timing: 'used', code: '// sip\nif (traits.Brave.enabled) memories.append("Bold.");' }] }],
+      effects: [{ id: 'poison', name: 'Poison', scripts: [{ id: 'tick', timing: 'eachTurn', code: 'const b = traits.Brave;' }] }],
+    };
+    const owners = statCodeOwners({ ...at, placeholders });
+    const uses = statBoxLookup(owners, { owner: null, timing: 'after', self: courage }, at).uses({ kind: 'trait', traitId: 'brave' });
+    expect(uses.filter((use) => use.item || use.effect)).toEqual([
+      { entityId: null, rowId: 'tonic', item: true, timing: 'used', scriptId: 'drink', name: 'Tonic', line: 2, noOwners: false },
+      { entityId: null, rowId: 'poison', effect: true, timing: 'eachTurn', scriptId: 'tick', name: 'Poison', line: 1, noOwners: false },
     ]);
   });
 

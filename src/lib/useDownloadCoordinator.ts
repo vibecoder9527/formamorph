@@ -1,10 +1,15 @@
 import { useState, useMemo, useRef, type Dispatch, type SetStateAction } from "react";
 import { toast } from "react-toastify";
+import { i18n } from "@/i18n/instance";
+import { formatList } from "@/i18n/formatLocale";
 import { toastError } from "@/lib/linkToast";
 import { toastDownloadFailure } from "@/lib/saveFailureToast";
 import { withImportedWorldTools } from "@/lib/tools/worldTools";
+import { API_BASE_URL } from "@/lib/apiBase";
 import WorldStorageService from "@/services/WorldStorageService";
 import { migrateWorld } from "@/lib/version";
+import { assertReadable } from "@/lib/contentFormat";
+import { offerNewerContentUpdate } from "@/lib/needsVersion";
 import { fetchCatalogContent } from "@/lib/fetchCatalogContent";
 import { randomUUID } from "@/lib/uuid";
 import { getDownloadState, type DownloadState } from "@/lib/downloadState";
@@ -122,9 +127,10 @@ interface WorldContent {
 }
 
 /** A source the player cannot be given, by why. Each reads as the reason a retry would hit again. */
-const MISSING_SOURCE = 'This required source is no longer on the server.';
-const UNSUPPORTED_SOURCE = "This source isn't an entity or a dictionary, so it can't be installed.";
-const WITHDRAWN_ADDON = 'This world no longer offers this add-on.';
+const missingSource = (): string => i18n.t(($) => $.shared.useDownloadCoordinator.missingSource);
+const unsupportedSource = (): string => i18n.t(($) => $.shared.useDownloadCoordinator.unsupportedSource);
+const withdrawnAddon = (): string => i18n.t(($) => $.shared.useDownloadCoordinator.withdrawnAddon);
+const notDownloadedYet = (): string => i18n.t(($) => $.shared.useDownloadCoordinator.notDownloadedYet);
 
 /**
  * Owns the "download a community world to the local library" flow: per-world progress, the contextual
@@ -202,7 +208,8 @@ export function useDownloadCoordinator(
         setDownloadProgress((p) => ({ ...p, [worldId]: fraction })));
     }
 
-    const migrated = migrateWorld(contentData);
+    // Refused here, before the run installs any required source or add-on.
+    const migrated = migrateWorld(assertReadable('world', contentData));
 
     // An author who never filled the field still made the world, so credit the uploader's account name.
     // Only when it is genuinely blank — any authored text, including a pen name, is left alone.
@@ -220,7 +227,7 @@ export function useDownloadCoordinator(
     if (embeddedCover) {
       thumbnailUrl = embeddedCover;
     } else if (world.thumbnail_file) {
-      thumbnailUrl = `${WorldStorageService.API_URL}/thumbnails/${world.thumbnail_file}`;
+      thumbnailUrl = `${API_BASE_URL}/thumbnails/${world.thumbnail_file}`;
     } else if (world.thumbnail) {
       thumbnailUrl = world.thumbnail;
     }
@@ -233,7 +240,7 @@ export function useDownloadCoordinator(
     listing: WorldRecord, load: () => Promise<unknown>,
   ): Promise<InstalledSource> => {
     const kind = componentKind(listing);
-    if (!kind) throw new Error(UNSUPPORTED_SOURCE);
+    if (!kind) throw new Error(unsupportedSource());
     const content = await load();
     return saveDownloadToLibrary(kind, content as LinkableContent, {
       sourceId: listingId(listing),
@@ -258,14 +265,16 @@ export function useDownloadCoordinator(
   ): Promise<DownloadFailure[]> => {
     const failures: DownloadFailure[] = [];
     const worldId = listingId(run.world);
+    const fetched: Array<{ dependency: DependencyRow; listing: WorldRecord; content: unknown; fail: (message: string) => void }> = [];
 
+    // Every source is fetched and gated before any installs: one this app cannot read refuses the world (Q53).
     for (const dependency of dependencies) {
       if (run.installed.some((source) => source.sourceId === dependency.id)) continue;
       const listing = dependency.listing;
       const name = listing?.name || dependency.id;
       if (only && !only.has(dependency.id)) {
         const held = run.requiredFailures[dependency.id];
-        failures.push(held ?? { id: dependency.id, name, message: 'Not downloaded yet.' });
+        failures.push(held ?? { id: dependency.id, name, message: notDownloadedYet() });
         continue;
       }
       const fail = (message: string) => {
@@ -274,20 +283,31 @@ export function useDownloadCoordinator(
         failures.push(failure);
       };
       if (dependency.status !== 'ok' || !listing) {
-        fail(MISSING_SOURCE);
+        fail(missingSource());
         continue;
       }
       if (isSupporterOnly(run.world) && isSupporterOnly(listing)) {
         noteSkipped(run, name);
         continue;
       }
+      let content: unknown;
       try {
-        run.installed.push(await installComponent(
-          listing, () => WorldStorageService.fetchDependencyContent(worldId, dependency.id),
-        ));
+        content = await WorldStorageService.fetchDependencyContent(worldId, dependency.id);
+      } catch (error) {
+        fail((error as Error).message || i18n.t(($) => $.shared.useDownloadCoordinator.sourceFailed));
+        continue;
+      }
+      const kind = componentKind(listing);
+      if (kind) assertReadable(kind, content);
+      fetched.push({ dependency, listing, content, fail });
+    }
+
+    for (const { dependency, listing, content, fail } of fetched) {
+      try {
+        run.installed.push(await installComponent(listing, async () => content));
         delete run.requiredFailures[dependency.id];
       } catch (error) {
-        fail((error as Error).message || 'Failed to download this source.');
+        fail((error as Error).message || i18n.t(($) => $.shared.useDownloadCoordinator.sourceFailed));
       }
     }
 
@@ -310,7 +330,7 @@ export function useDownloadCoordinator(
       const id = listingId(listing);
       if (run.addonsDone.has(id)) continue;
       if (only && !only.has(id)) {
-        failures.push({ id, name: listing.name || id, message: run.addonMessages[id] ?? 'Not downloaded yet.' });
+        failures.push({ id, name: listing.name || id, message: run.addonMessages[id] ?? notDownloadedYet() });
         continue;
       }
       if (isSupporterOnly(run.world) && isSupporterOnly(listing)) {
@@ -323,7 +343,7 @@ export function useDownloadCoordinator(
         run.addonsDone.add(id);
         delete run.addonMessages[id];
       } catch (error) {
-        const message = (error as Error).message || 'Failed to download this add-on.';
+        const message = (error as Error).message || i18n.t(($) => $.shared.useDownloadCoordinator.addonFailed);
         run.addonMessages[id] = message;
         failures.push({ id, name: listing.name || id, message });
       }
@@ -344,8 +364,8 @@ export function useDownloadCoordinator(
   /** Store the world under its local id and put it in the caller's list. */
   const storeWorld = async (run: DownloadRun, content: WorldContent) => {
     const world = run.world;
-    const name = world.name || 'Downloaded World';
-    const description = world.description || 'Downloaded from server';
+    const name = world.name || i18n.t(($) => $.shared.useDownloadCoordinator.defaultWorldName);
+    const description = world.description || i18n.t(($) => $.shared.useDownloadCoordinator.defaultDescription);
     const author = world.author?.username || '';
     const now = new Date().toISOString();
     // Link back to the community catalog entry so the "Downloaded" state survives reloads; record the
@@ -396,12 +416,15 @@ export function useDownloadCoordinator(
       }
     }
 
-    const record: WorldRecord = { id: run.localId, ...meta, tags: finalData.worldOverview?.tags || [], lastAccessed: now };
+    // The stored content passed the gate, so an overwritten locked copy opens again.
+    const record: WorldRecord = { id: run.localId, ...meta, tags: finalData.worldOverview?.tags || [], lastAccessed: now, lockedFormat: undefined };
     if (run.overwrite) setWorlds((prev) => prev.map((w) => (w.id === run.localId ? { ...w, ...record } : w)));
     else setWorlds((prev) => [...prev, { ...record, isLoading: false }]);
-    toast.success(`"${name}" ${run.overwrite ? 'updated' : 'downloaded'}`);
+    toast.success(run.overwrite
+      ? i18n.t(($) => $.shared.useDownloadCoordinator.worldUpdated, { name })
+      : i18n.t(($) => $.shared.useDownloadCoordinator.worldDownloaded, { name }));
     if (toolWarning) toast.warning(toolWarning);
-    if (run.skipped.length) toast.warning(`Left out ${run.skipped.join(', ')}. Supporter-only sources can't come with a world.`);
+    if (run.skipped.length) toast.warning(i18n.t(($) => $.shared.useDownloadCoordinator.leftOut, { names: formatList(run.skipped, 'unit') }));
   };
 
   /**
@@ -412,7 +435,7 @@ export function useDownloadCoordinator(
    */
   const runDownload = async (run: DownloadRun, only?: Set<string>) => {
     const worldId = listingId(run.world);
-    const worldName = run.world.name || 'This world';
+    const worldName = run.world.name || i18n.t(($) => $.shared.useDownloadCoordinator.thisWorld);
     // Mark this world as in-flight (indeterminate until we know the size) so the card swaps to a bar.
     setDownloadProgress((p) => ({ ...p, [worldId]: -1 }));
     setPendingDownload(null);
@@ -435,7 +458,7 @@ export function useDownloadCoordinator(
           setPendingDownload({ worldName, worldReady: run.worldReady, failures: [...outstanding(run), {
             id: REQUIRED_READ,
             name: worldName,
-            message: (error as Error).message || 'Could not read what this world requires.',
+            message: (error as Error).message || i18n.t(($) => $.shared.useDownloadCoordinator.requiredReadFailed),
           }] });
           return;
         }
@@ -463,8 +486,8 @@ export function useDownloadCoordinator(
         // the player's selections in silence, which is the one thing this must never do.
         setPendingDownload({ worldName, worldReady: true, failures: [...requiredFailures, {
           id: ADDON_READ,
-          name: 'Add-ons',
-          message: (error as Error).message || 'Could not read this world\'s add-ons.',
+          name: i18n.t(($) => $.shared.useDownloadCoordinator.addons),
+          message: (error as Error).message || i18n.t(($) => $.shared.useDownloadCoordinator.addonsReadFailed),
         }] });
         return;
       }
@@ -475,14 +498,14 @@ export function useDownloadCoordinator(
       const offered = new Set(wanted.map(listingId));
       const withdrawn: DownloadFailure[] = run.addons
         .filter((addon) => !offered.has(addon.id) && !run.addonsDone.has(addon.id))
-        .map((addon) => ({ id: addon.id, name: addon.name || addon.id, message: WITHDRAWN_ADDON }));
+        .map((addon) => ({ id: addon.id, name: addon.name || addon.id, message: withdrawnAddon() }));
       const failures = [...requiredFailures, ...await installAddons(run, wanted, only), ...withdrawn];
       if (failures.length) {
         setPendingDownload({ worldName, worldReady: true, failures });
       }
     } catch (error) {
       console.error('Error downloading world:', error);
-      await toastDownloadFailure(error);
+      if (!offerNewerContentUpdate(error)) await toastDownloadFailure(error);
     } finally {
       // Clear the in-flight bar whether it succeeded or failed.
       setDownloadProgress((p) => { const next = { ...p }; delete next[worldId]; return next; });
@@ -519,7 +542,16 @@ export function useDownloadCoordinator(
    * they keep.
    */
   const openWorldUpdateReview = async (world: WorldRecord, localId: string) => {
-    const localName = worlds.find((copy) => copy.id === localId)?.name || world.name || 'This world';
+    const local = worlds.find((copy) => copy.id === localId);
+    // A locked copy has no content this app can review. Its own edits came from a newer app, so an
+    // edited one is kept and the update lands beside it.
+    if (local?.lockedFormat !== undefined) {
+      if (local.dirty) void handleDownloadWorld(world);
+      else void overwriteWorld(world, localId);
+      return;
+    }
+    const ownName = local?.name || world.name;
+    const localName = ownName || i18n.t(($) => $.shared.useDownloadCoordinator.thisWorld);
     let previous: WorldContentSlices;
     let rows: WorldUpdateRow[];
     try {
@@ -537,7 +569,9 @@ export function useDownloadCoordinator(
     } catch (error) {
       // What the update would do to this copy's components is unknown, and writing anyway could discard
       // the player's own edits. Nothing is written.
-      toastError(error, `Couldn't read what "${localName}" holds, so it wasn't updated.`);
+      toastError(error, ownName
+        ? i18n.t(($) => $.shared.useDownloadCoordinator.couldNotReadHeld, { name: ownName })
+        : i18n.t(($) => $.shared.useDownloadCoordinator.couldNotReadHeldUnnamed));
       return;
     }
 

@@ -1,7 +1,7 @@
+import { useTranslation } from 'react-i18next';
 import { Label } from '@/components/ui/label';
 import { TokenAutocomplete } from '@/components/TokenAutocomplete';
 import { useDanbooruTags } from '@/lib/useDanbooruTags';
-import { Hint } from '@/components/ui/typography';
 
 /**
  * Listing tags, as the World Editor's Overview edits them.
@@ -10,17 +10,17 @@ import { Hint } from '@/components/ui/typography';
  * is — the catalog filters across every kind at once, and two tag inputs offering different suggestions
  * would quietly split it into separate tag spaces.
  */
-export function TagsField({ values, onChange, label = 'Tags' }: {
+export function TagsField({ values, onChange, label }: {
   values: string[] | undefined;
   onChange: (tags: string[]) => void;
   label?: string;
 }) {
+  const { t } = useTranslation('game');
   const tagOptions = useDanbooruTags();
 
   return (
     <div className="space-y-2">
-      <Label>{label}</Label>
-      <Hint>Shows on your Community Creations listing, where players filter by tags</Hint>
+      <Label>{label ?? t(($) => $.game.tagsField.label)}</Label>
       <TokenAutocomplete
         values={values || []}
         onChange={onChange}
@@ -28,7 +28,7 @@ export function TagsField({ values, onChange, label = 'Tags' }: {
         preserveOrder
         reorderable
         editable
-        placeholder="Add tags"
+        placeholder={t(($) => $.game.tagsField.placeholder)}
       />
     </div>
   );

@@ -156,7 +156,7 @@ describe('the Routine list', () => {
   it('writes the Requires rows of the shown Routine only', async () => {
     const bench = mount(mira([day, night]));
     await userEvent.click(routineButton('Night Life'));
-    await userEvent.click(screen.getByRole('button', { name: /Delete row|Remove row/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Delete requirement:/ }));
     expect(stored(bench).routines?.[1]).not.toHaveProperty('requires');
     expect(stored(bench).routines?.[0]).toEqual(day);
   });
@@ -173,6 +173,21 @@ describe('the Routine list', () => {
 
 describe('the empty-Routine warning', () => {
   const warning = 'This Routine has no starts, so it never applies.';
+
+  it('takes the place of the empty label, which a Routine with Starts shows', async () => {
+    mount(mira([day, { ...night, requires: undefined, starts: [] }]));
+    const add = () => screen.getByRole('button', { name: 'Add a requirement…' });
+    await userEvent.click(routineButton('Day Job'));
+    expect(add()).toHaveAccessibleDescription('Always applies');
+    expect(screen.getByRole('group', { name: 'Requires' }).querySelector('p')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'More about Requires' }));
+    expect(await screen.findByText(/earliest in the list wins/)).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(routineButton('Night Life'));
+    expect(screen.getByText(warning, { selector: 'p' })).toBeInTheDocument();
+    expect(add()).not.toHaveAccessibleDescription();
+    expect(document.querySelector('[data-requirement-empty]')).toBeNull();
+  });
 
   it('shows on a Routine with no Starts while there are two, and clears once it has one', async () => {
     mount(mira([day, { ...night, starts: [] }]));

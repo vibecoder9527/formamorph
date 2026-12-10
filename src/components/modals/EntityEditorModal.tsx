@@ -1,5 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type SetStateAction } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
+import { i18n, type LazyNamespace } from '@/i18n/instance';
+import { LazyNamespaceGate } from '@/i18n/LazyNamespaces';
 import { toastError } from '@/lib/linkToast';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import EditorModalShell from './EditorModalShell';
@@ -8,8 +11,10 @@ import { DETAIL_PALETTE_CLASS, LIBRARY_EDITOR_CONTENT_CLASS } from './libraryEdi
 import { EntityDescriptionFields, EntityProfileFields } from '@/managers/EntityFields';
 import { EntityOpenings } from '@/managers/OpeningsPanel';
 import {
-  ENTITY_EDITOR_SUBTABS, ENTITY_EDITOR_TABS, entityEditorTabForField, type EntityEditorSubTab, type EntityEditorTab,
+  ENTITY_EDITOR_SUBTABS, ENTITY_EDITOR_TABS, entityEditorTabForField, entityEditorTabLabel, entityPanelTabLabel,
+  type EntityEditorSubTab, type EntityEditorTab,
 } from '@/views/entityPanelTabs';
+import { withTabLabels } from '@/views/tabLabels';
 import { PanelTabContent, PanelTabs } from '@/components/ui/panel-tabs';
 import { useIsMobile } from '@/lib/useIsMobile';
 import { TagsField } from '@/components/TagsField';
@@ -38,6 +43,8 @@ import { EditorModeContext, type EditorModeValue } from '@/lib/editorMode';
 import type { Entity, EntityMetadata, LibraryDetails, FocusFieldHint, Placeholder } from '@/types';
 import { supporterCopyBlock } from '@/lib/supporterCopy';
 
+const editorNamespace: readonly LazyNamespace[] = ['editor'];
+
 /** The baseline in the same canonical form the live value is compared in — a fresh cache each time, since
  *  a baseline is taken once and the graph it describes is about to be edited. */
 const canon = (v: unknown) => canonicalStringify(v, new WeakMap()) ?? '';
@@ -56,6 +63,7 @@ const ALWAYS_ADVANCED: EditorModeValue = { mode: 'advanced', advanced: true, set
  * sub-tab that hold a field. `traitWorld` is the world the editor was opened from, which the links read.
  */
 const EntityEditorModal = ({
+  // eslint-disable-next-line no-restricted-syntax -- tab ids
   entityId, draft, onClose, onPublish, initialTab = 'entity', initialSubTab = 'profile', focusField, traitWorld,
 }: {
   entityId: string | null;
@@ -67,6 +75,7 @@ const EntityEditorModal = ({
   focusField?: FocusFieldHint | null;
   traitWorld?: LibraryEditorWorld;
 }) => {
+  const { t } = useTranslation('game');
   const [entity, setEntity] = useState<Entity | null>(null);
   const [libraryDetails, setLibraryDetails] = useState<LibraryDetails | undefined>();
   // The stored item's marker, read with its metadata. A draft has none.
@@ -115,7 +124,7 @@ const EntityEditorModal = ({
         baselineRef.current = canon(e);
       })
       .catch((error: unknown) => {
-        if (!cancelled) { toastError(error, { headline: 'Could not load character.' }); onCloseRef.current(); }
+        if (!cancelled) { toastError(error, { headline: i18n.t(($) => $.game.entityEditor.loadFailed) }); onCloseRef.current(); }
       });
     return () => { cancelled = true; };
   }, [entityId, draft]);
@@ -129,6 +138,7 @@ const EntityEditorModal = ({
 
   const handleTags = (tags: string[]) => {
     if (libraryDetails?.tags !== undefined) setLibraryDetails({ ...libraryDetails, tags });
+    // eslint-disable-next-line i18next/no-literal-string -- entity field key
     else handleChange('tags', tags);
   };
 
@@ -181,10 +191,10 @@ const EntityEditorModal = ({
       setEntity(normalized);
       baselineRef.current = canon(normalized);
       detailsBaselineRef.current = canon(libraryDetails);
-      toast.success('Entity saved');
+      toast.success(t(($) => $.game.entityEditor.saved));
       return true;
     } catch (error) {
-      toastError(error, { headline: 'Could not save the entity.' });
+      toastError(error, { headline: t(($) => $.game.entityEditor.saveFailed) });
       return false;
     }
   };
@@ -198,9 +208,9 @@ const EntityEditorModal = ({
       // A library item is its own source, so the card names it and the worlds that hold a linked copy.
       const blob = await exportEntityCard(entity, undefined, await exportedLibraryLinks('entity', entity.id), libraryDetails);
       // A chip in the name would otherwise put a raw placement id in the filename.
-      downloadBlob(blob, `${labelPlaceholders(entity.name, pool, { letters }) || 'Entity'}.webp`);
+      downloadBlob(blob, `${labelPlaceholders(entity.name, pool, { letters }) || t(($) => $.game.entityEditor.untitledName)}.webp`);
     } catch (error) {
-      toastError(error, 'Could not export the entity.');
+      toastError(error, t(($) => $.game.entityEditor.exportFailed));
     }
   };
 
@@ -218,10 +228,10 @@ const EntityEditorModal = ({
         open={isOpen}
         // A library entity has no world behind it, so its own carried defs render the chips — the same
         // treatment its card and its listing get.
-        title={labelPlaceholders(entity?.name ?? '', pool, { letters }) || 'Entity'}
+        title={labelPlaceholders(entity?.name ?? '', pool, { letters }) || t(($) => $.game.entityEditor.untitledName)}
         contentClassName={LIBRARY_EDITOR_CONTENT_CLASS}
         loading={!entity}
-        tabs={ENTITY_EDITOR_TABS}
+        tabs={withTabLabels(ENTITY_EDITOR_TABS, entityEditorTabLabel)}
         tab={tab}
         onTabChange={(v) => setTab(v as EntityEditorTab)}
         hasUnsavedChanges={hasUnsavedChanges}
@@ -246,10 +256,10 @@ const EntityEditorModal = ({
               <PanelTabs
                 surfaceTabs="entityEditorEntity"
                 focus={{ kind: 'entity', id: entity.id, name: entity.name }}
-                tabs={ENTITY_EDITOR_SUBTABS}
+                tabs={withTabLabels(ENTITY_EDITOR_SUBTABS, entityPanelTabLabel)}
                 value={subTab}
                 onValueChange={setSubTab}
-                stripLabel="Entity Fields"
+                stripLabel={t(($) => $.game.entityEditor.entityFields)}
               >
                 <ChipInsertTargetProvider>
                   <PlaceholderPaletteBar placeholders={pool} />
@@ -266,6 +276,7 @@ const EntityEditorModal = ({
                       placeholders={pool}
                       home="library"
                       // Two columns need ~570px, which the field column has from `lg`.
+                      // eslint-disable-next-line i18next/no-literal-string -- class list
                       columnsClassName="lg:grid-cols-[18rem_minmax(0,1fr)]"
                     />
                   </PanelTabContent>
@@ -290,6 +301,7 @@ const EntityEditorModal = ({
           <ChipInsertTargetProvider>
             <LibraryTraitsEditor
               entity={entity} setEntity={setEntity} placeholders={pool} onOpenEntity={() => setTab('entity')} world={traitWorld}
+              // eslint-disable-next-line i18next/no-literal-string -- fold-state key
               collapse={treeCollapse.stateFor('traits')}
               detailHeader={<PlaceholderPaletteBar placeholders={pool} className={DETAIL_PALETTE_CLASS} />}
             />
@@ -298,6 +310,7 @@ const EntityEditorModal = ({
           <ChipInsertTargetProvider>
             <LibraryStatsEditor
               entity={entity} setEntity={setEntity} placeholders={pool} world={traitWorld}
+              // eslint-disable-next-line i18next/no-literal-string -- fold-state key
               collapse={treeCollapse.stateFor('stats')}
               detailHeader={<PlaceholderPaletteBar placeholders={pool} className={DETAIL_PALETTE_CLASS} />}
             />
@@ -309,6 +322,7 @@ const EntityEditorModal = ({
             <LibraryPlaceholdersEditor
               ownerName={labelPlaceholders(entity?.name ?? '', pool, { letters })}
               carriedBlueprints={entity?.blueprints ?? NO_BLUEPRINTS}
+              // eslint-disable-next-line i18next/no-literal-string -- fold-state key
               collapse={treeCollapse.stateFor('placeholders')}
               detailHeader={<PlaceholderPaletteBar placeholders={pool} className={DETAIL_PALETTE_CLASS} />}
             />
@@ -324,4 +338,11 @@ const EntityEditorModal = ({
   );
 };
 
-export default EntityEditorModal;
+/** Opens once the editor's text is in: the managers inside read the `editor` namespace. */
+const GatedEntityEditorModal = (props: ComponentProps<typeof EntityEditorModal>) => (
+  <LazyNamespaceGate namespaces={editorNamespace}>
+    <EntityEditorModal {...props} />
+  </LazyNamespaceGate>
+);
+
+export default GatedEntityEditorModal;

@@ -1,6 +1,7 @@
 import type { WorldMetadata } from './world';
-import type { InventoryOwner, InventoryPassOp } from './gameplay';
-import type { SavedScriptWrites } from '@/lib/statCodeTurn';
+import type { EntityPositions, GenericStates, InventoryOwner, InventoryPassOp, UniqueStates } from './gameplay';
+import type { TurnScriptMemory } from '@/lib/scriptMemory';
+import type { ReplayedTrigger, SavedScriptWrites } from '@/lib/statCodeTurn';
 
 /** Sender role of a chat message, matching the OpenAI chat-completion roles. */
 export type ChatRole = 'system' | 'user' | 'assistant';
@@ -213,6 +214,9 @@ export interface AITurnResult {
   /** The lines scripts added to entities' diaries with `diary`, by entity name, in call order. Read after
    *  that name's `diaries` entry. */
   codeDiaries?: Record<string, string[]>;
+  /** What the turn's scripts wrote to memory, as a stat re-roll needs it to make that memory again. On every
+   *  turn from its first stored text. Absent on saves written before the record, whose re-rolls keep the turn's memory. */
+  scriptMemory?: TurnScriptMemory;
   /** The location this turn took place at, so a runtime-discovered character joins the right roster. */
   locationId?: string;
   /** The player's notes as they were for this turn — frozen from the live scratchpad when the turn commits,
@@ -223,6 +227,10 @@ export interface AITurnResult {
    *  written before the clock, and whenever the pass was off or failed — absent reads as the flat one
    *  hour the game has always charged, never as zero. */
   timeDelta?: number;
+  /** The hours the turn's After the AI stat code ran with, before During AI Output and After the AI scripts
+   *  moved the clock, which a re-roll charges. Absent when it equals `timeDelta`, and on saves written before
+   *  the field; absent reads as `timeDelta`. */
+  timeDeltaBeforeCode?: number;
   /** The booru tag line this turn's scene images were generated from, kept so the player's edits survive a
    *  reload and a saved scene stays reproducible without carrying its pixels. Absent until a scene image is
    *  made. The images themselves are deliberately NOT here — see lib/sceneImages. */
@@ -236,12 +244,32 @@ export interface AITurnResult {
   /** The turn's Script World Tool calls, in call order, which a stat re-roll replays (Q39). Absent when the
    *  AI called none. */
   toolCalls?: TurnToolCall[];
+  /** What each During AI Output script and Tool call wrote, in run order, which a stat re-roll lays on again in place
+   *  of a run (Q10). Absent when none wrote, and on saves written before the field, whose re-rolls land no such write. */
+  outputWrites?: ReplayedTrigger[];
   /** What the Inventory pass returned, which a stat re-roll replays. Absent when it changed nothing. */
   inventoryOps?: InventoryPassOp[];
   /** The owners present when the pass landed (Q62), which the re-roll validates against. Set with `inventoryOps`. */
   inventoryOwners?: InventoryOwner[];
   /** Where the pass landed, which the re-roll validates against. Set with `inventoryOps`; absent when it had no location. */
   inventoryLocationId?: string;
+  /** Where the player stood when the turn was sent, which a re-roll's before box reads. Absent when it equals
+   *  `locationId`, and on saves written before the field. */
+  startLocationId?: string;
+  /** Where the turn's After the AI scripts stood, when a script's own move then set `locationId`. Absent when it
+   *  equals `locationId`, and on saves written before the field. */
+  scriptLocationId?: string;
+  /** The cast the After the AI and item scripts read, as its difference from the cast in the page's snapshot.
+   *  Absent when there is none, and on saves written before the field. */
+  scriptBook?: SavedScriptBook;
+}
+
+/** The entries of a cast book that differ from a snapshot's, null for an entry the book lacks. Each part is absent
+ *  when nothing in it differs. */
+export interface SavedScriptBook {
+  positions?: { [id: string]: EntityPositions[string] | null };
+  uniques?: { [id: string]: UniqueStates[string] | null };
+  generics?: { [id: string]: GenericStates[string] | null };
 }
 
 /** One Script World Tool call a turn made. */

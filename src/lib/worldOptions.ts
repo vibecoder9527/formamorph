@@ -1,12 +1,16 @@
 // World Options: setup switches that act through placeholder pins and stat rows, and never add text to the AI.
 
 import type { ActionRef } from './actionList';
+import { i18n } from '@/i18n/instance';
+import { fixedEnglish } from './fixedEnglish';
 import type {
   BooleanWorldOption, OptionStatRows, Placement, PlaceholderPin, PresetWorldOption, Trait, ValuedWorldOption, WorldOption, WorldOptionType, WorldOptionValueOf, WorldOptionValues,
 } from '@/types';
 
 /** The value ids a boolean Option's pin lists sit under. */
+// eslint-disable-next-line no-restricted-syntax -- option value id
 export const BOOLEAN_ON = 'on';
+// eslint-disable-next-line no-restricted-syntax -- option value id
 export const BOOLEAN_OFF = 'off';
 
 export const NO_WORLD_OPTION_VALUES: WorldOptionValues = {};
@@ -147,9 +151,8 @@ export function optionStatRowLists(options: readonly WorldOption[] | undefined, 
       rows = booleanRows(option, value === true);
       valueId = value ? BOOLEAN_ON : BOOLEAN_OFF;
     }
-    const statChanges = rows?.statChanges ?? [];
-    const statToggles = rows?.statToggles ?? [];
-    if (statChanges.length || statToggles.length) out.push({ optionId: option.id, valueId, statChanges, statToggles });
+    const modifiers = rows?.modifiers ?? [];
+    if (modifiers.length) out.push({ optionId: option.id, valueId, modifiers });
   }
   return out;
 }
@@ -161,7 +164,11 @@ export interface OptionStatWorld {
 }
 
 /** The id prefix of an Option value's stat source, which no authored trait carries. */
+// eslint-disable-next-line no-restricted-syntax -- source id prefix
 const OPTION_SOURCE = 'option:';
+
+/** The Option id an Option value's stat source id names, or null for any other id. */
+export const optionOfSource = (id: string): string | null => (id.startsWith(OPTION_SOURCE) ? id.slice(OPTION_SOURCE.length).split(':')[0] : null);
 
 /** An Option's rows that move `ownerId`'s stats (undefined = the global stats), with the owner field dropped. */
 const ownerOptionRows = <R extends { ownerId?: string }>(rows: readonly R[], ownerId: string | undefined): Omit<R, 'ownerId'>[] =>
@@ -170,23 +177,21 @@ const ownerOptionRows = <R extends { ownerId?: string }>(rows: readonly R[], own
 /** Each current Option value's stat rows on one scope as one stat source, in Options-tab order: the global stats,
  *  or with `ownerId` that entity's own stats. Only the stat sets read it, never a trait list. */
 export function optionStatTraits(world: OptionStatWorld, ownerId?: string): Trait[] {
-  return optionStatRowLists(world.options, world.optionValues).flatMap(({ optionId, valueId, statChanges, statToggles }) => {
-    const changes = ownerOptionRows(statChanges, ownerId);
-    const toggles = ownerOptionRows(statToggles, ownerId);
-    if (!changes.length && !toggles.length) return [];
-    return [{ id: `${OPTION_SOURCE}${optionId}:${valueId}`, name: '', statChanges: changes, ...(toggles.length ? { statToggles: toggles } : {}) }];
+  return optionStatRowLists(world.options, world.optionValues).flatMap(({ optionId, valueId, modifiers }) => {
+    const rows = ownerOptionRows(modifiers, ownerId);
+    return rows.length ? [{ id: `${OPTION_SOURCE}${optionId}:${valueId}`, name: '', modifiers: rows }] : [];
   });
 }
 
 /** A boolean Option's rows for one state, as the Options panel edits them. */
 export const booleanRows = (option: BooleanWorldOption, on: boolean): OptionStatRows => (on
-  ? { statChanges: option.onStatChanges, statToggles: option.onStatToggles }
-  : { statChanges: option.offStatChanges, statToggles: option.offStatToggles });
+  ? { modifiers: option.onModifiers }
+  : { modifiers: option.offModifiers });
 
 /** `option` with one state's rows replaced. */
 export const withBooleanRows = (option: BooleanWorldOption, on: boolean, rows: OptionStatRows): BooleanWorldOption => (on
-  ? { ...option, onStatChanges: rows.statChanges, onStatToggles: rows.statToggles }
-  : { ...option, offStatChanges: rows.statChanges, offStatToggles: rows.statToggles });
+  ? { ...option, onModifiers: rows.modifiers }
+  : { ...option, offModifiers: rows.modifiers });
 
 /** The Options the player sees at new game. A Preset always shows there. */
 export const shownOptions = (options: readonly WorldOption[] | undefined): WorldOption[] =>
@@ -204,9 +209,17 @@ export const midGameOptions = (options: readonly WorldOption[] | undefined): Val
 export function optionValueRef(option: ValuedWorldOption, value: WorldOptionValueOf): ActionRef {
   switch (option.type) {
     case 'choice': return { id: String(value), name: option.values.find((v) => v.id === value)?.name ?? String(value) };
-    case 'boolean': return value ? { id: BOOLEAN_ON, name: 'On' } : { id: BOOLEAN_OFF, name: 'Off' };
+    // The facts' names stay English: the Listed Action facts can reach the AI. Screens read `booleanValueLabel`.
+    case 'boolean': return value ? { id: BOOLEAN_ON, name: fixedEnglish('On') } : { id: BOOLEAN_OFF, name: fixedEnglish('Off') };
     case 'number': return { id: String(value), name: String(value) };
   }
+}
+
+/** A Boolean Option value's id as a screen shows it, or undefined for any other id. */
+export function booleanValueLabel(id: string): string | undefined {
+  if (id === BOOLEAN_ON) return i18n.t(($) => $.game.worldOptions.on);
+  if (id === BOOLEAN_OFF) return i18n.t(($) => $.game.worldOptions.off);
+  return undefined;
 }
 
 /** A new Option of `type`: shown, set at new game only. `newId` mints a choice's or a Preset's first values. */
@@ -214,11 +227,11 @@ export function blankOption(type: WorldOptionType, id: string, name: string, new
   const base = { id, name, shownToPlayer: true, midGame: false };
   switch (type) {
     case 'preset': {
-      const values = [1, 2].map((n) => ({ id: newId(), name: `Value ${n}`, description: '', rows: [] }));
+      const values = [1, 2].map((n) => ({ id: newId(), name: i18n.t(($) => $.game.worldOptions.valueName, { n }), description: '', rows: [] }));
       return { id, name, type, mode: 'snapshot', values };
     }
     case 'choice': {
-      const values = [{ id: newId(), name: 'Value 1' }, { id: newId(), name: 'Value 2' }];
+      const values = [1, 2].map((n) => ({ id: newId(), name: i18n.t(($) => $.game.worldOptions.valueName, { n }) }));
       return { ...base, type, values, default: values[0].id };
     }
     case 'boolean': return { ...base, type, default: false };

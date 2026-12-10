@@ -4,7 +4,6 @@ import { benchEditorWorld, renderWorldEditorBench } from '@/test/worldEditorBenc
 import { AUTHORING_TOUR_SAVE_NOTE_ID, markTutorialSeen, resetTutorials } from '@/lib/tutorials';
 import { reloadTourProgress, writeTourRecord } from '@/lib/authoringTour/progress';
 import { TOUR_STEPS, replayTourSteps } from '@/lib/authoringTour/steps';
-import { NEW_TRAIT_NAME } from '@/lib/blankWorld';
 import WorldStorageService from '../services/WorldStorageService';
 import type { Stat, Trait, World } from '@/types';
 
@@ -132,7 +131,7 @@ describe('Authoring Tour — Traits steps', () => {
       playerDescription: TIDE_TOUCHED_PLAYER,
       aiDescription: TIDE_TOUCHED_AI,
       groupId: null,
-      statChanges: [{ statId: seaChange.id, value: 15, type: 'starting' }],
+      modifiers: [{ id: expect.any(String), kind: 'stat', statId: seaChange.id, facet: 'value', amount: 15 }],
     });
     expect(storeWorld.mock.calls.at(-1)![0]).toMatchObject({
       data: { traits: [expect.objectContaining({ name: 'Tide-Touched', aiDescription: TIDE_TOUCHED_AI })] },
@@ -153,7 +152,7 @@ describe('Authoring Tour — Traits steps', () => {
   it('completes the Name step once the trait has a name and a Player-Facing Description', async () => {
     const { ctx } = await resumeAt('add-trait');
     await addTourTrait();
-    expect(onlyTrait(ctx).name).toBe(NEW_TRAIT_NAME);
+    expect(onlyTrait(ctx).name).toBe('New Trait');
     expect(noteButton('Next')).toBeDisabled();
 
     // The name Add gives never satisfies the name half, even with a description.
@@ -167,7 +166,7 @@ describe('Authoring Tour — Traits steps', () => {
     await waitFor(() => expect(noteButton('Next')).toBeDisabled());
     ctx().updateTrait({ ...onlyTrait(ctx), name: 'Brine-Blooded' });
     await waitFor(() => expect(noteButton('Next')).toBeEnabled());
-    ctx().updateTrait({ ...onlyTrait(ctx), name: NEW_TRAIT_NAME });
+    ctx().updateTrait({ ...onlyTrait(ctx), name: 'New Trait' });
     await waitFor(() => expect(noteButton('Next')).toBeDisabled());
     fireEvent.click(noteButton('Use Example')!);
     await waitFor(() => expect(noteButton('Next')).toBeEnabled());
@@ -187,13 +186,13 @@ describe('Authoring Tour — Traits steps', () => {
     expect(noteButton('Next')).toBeDisabled();
 
     ctx().addStat({ id: 'other', name: 'Grit', type: 'number', description: '', min: 0, max: 10, value: 0, regen: 0 });
-    ctx().updateTrait({ ...onlyTrait(ctx), statChanges: [{ statId: 'other', value: 2, type: 'starting' }] });
-    await waitFor(() => expect(onlyTrait(ctx).statChanges).toHaveLength(1));
+    ctx().updateTrait({ ...onlyTrait(ctx), modifiers: [{ id: 'r0', kind: 'stat', statId: 'other', facet: 'value', amount: 2 }] });
+    await waitFor(() => expect(onlyTrait(ctx).modifiers).toHaveLength(1));
     expect(noteButton('Next')).toBeDisabled();
 
     const tourStat = ctx().stats[0];
     ctx().updateTrait({
-      ...onlyTrait(ctx), statChanges: [...onlyTrait(ctx).statChanges, { statId: tourStat.id, value: 5, type: 'min' }],
+      ...onlyTrait(ctx), modifiers: [...onlyTrait(ctx).modifiers, { id: 'r1', kind: 'stat', statId: tourStat.id, facet: 'min', amount: 5 }],
     });
     await waitFor(() => expect(noteButton('Next')).toBeEnabled());
   });
@@ -256,7 +255,7 @@ describe('In Game — Traits', () => {
     fireEvent.click(noteButton('Use Example')!);
     const sees = playerSees()!;
     await waitFor(() => expect(within(sees).getByText('15 / 100')).toBeInTheDocument());
-    expect(within(sees).getByRole('listitem')).toHaveTextContent('Sea Change: +15');
+    expect(within(sees).getByRole('listitem')).toHaveTextContent('Sea Change +15');
     // The traits block never lists stat changes, so nothing in it is marked.
     const narration = reader('Narration Prompt')!;
     expect(readText(narration)).toBe(`## Global Traits\n- **Tide-Touched:** ${TIDE_TOUCHED_AI}`);

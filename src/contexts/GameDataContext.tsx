@@ -47,6 +47,8 @@ import {
 } from '@/lib/items';
 import { parseBodies, withoutBodyRows, withoutEntityBodyRefs, withoutSlotEntries } from '@/lib/bodies';
 import { parseCurrencies } from '@/lib/currency/parse';
+import { parseEffects, withoutEffectApplies, withoutEntityEffectApplies, withoutTraitEffectApplies } from '@/lib/effects';
+import { removeEffectGroupNode } from '@/lib/effectGroupTree';
 import {
   bodyWithoutMedia, entityWithoutMedia, itemWithoutMedia, locationWithoutMedia, overviewWithoutMedia, renameMediaEntry,
 } from '@/lib/mediaUnlink';
@@ -65,6 +67,7 @@ import type {
   Entity,
   EntityGroup,
   ItemGroup,
+  EffectGroup,
   Trait,
   TraitGroup,
   StatUpdate,
@@ -75,6 +78,7 @@ import type {
   Placement,
   Slot,
   Currency,
+  Effect,
   WorldOption,
   Placeholder,
   PlaceholderGroup,
@@ -83,20 +87,25 @@ import type {
   World,
   SupporterCopyMarker,
 } from '@/types';
+import { i18n } from '@/i18n/instance';
 
 /** What a world save answers: done, or the error that stopped it with the world it could not store. */
 export type SaveResult = { ok: true } | { ok: false; error: unknown; world: World };
 
 type WorldData = Omit<World, 'id' | 'version'>;
 
+/** A world's Supporter Copy marker. The world loaded from the same store, so a failed read means a plain world. */
+const readSupporterCopy = (worldId: string): Promise<SupporterCopyMarker | null> =>
+  Promise.resolve().then(() => WorldStorageService.getSupporterCopy(worldId)).then((marker) => marker, () => null);
+
 /** A fresh, empty "Default" book — the ≥1-book invariant's seed. */
-const makeDefaultBook = (): Dictionary => ({ id: randomUUID(), name: 'Default', enabled: true, entries: [] });
+const makeDefaultBook = (): Dictionary => ({ id: randomUUID(), name: i18n.t(($) => $.game.dictionaryStore.defaultBookName), enabled: true, entries: [] });
 
 // The canonical world payload: the single field list every serialize/save/export path shares. Add a new
 // world field to the slices and it flows to dirty-detection, save, and download at once. An empty optional
 // list stays absent, so a world without it reads unchanged.
 function buildWorldData(slices: WorldSlices): WorldData {
-  const { scripts, tools, items, itemGroups, slots, bodies, placements, currencies, options, ...rest } = slices;
+  const { scripts, tools, items, itemGroups, slots, bodies, placements, currencies, effects, effectGroups, options, ...rest } = slices;
   return {
     ...rest,
     ...(scripts.length ? { scripts } : {}),
@@ -107,6 +116,8 @@ function buildWorldData(slices: WorldSlices): WorldData {
     ...(bodies.length ? { bodies } : {}),
     ...(placements.length ? { placements } : {}),
     ...(currencies.length ? { currencies } : {}),
+    ...(effects.length ? { effects } : {}),
+    ...(effectGroups.length ? { effectGroups } : {}),
     ...(options.length ? { options } : {}),
   };
 }
@@ -143,6 +154,8 @@ function useProvideGameData() {
   const [bodies, setBodies] = useState<Body[]>([]);
   const [placements, setPlacements] = useState<Placement[]>([]);
   const [currencies, setCurrencies] = useState<Currency[]>([]);
+  const [effects, setEffects] = useState<Effect[]>([]);
+  const [effectGroups, setEffectGroups] = useState<EffectGroup[]>([]);
   const [worldOptions, setWorldOptions] = useState<WorldOption[]>([]);
   // The world's own shared placeholders. Entities and books carry lists of their own; `placeholders` below
   // is the combined view every reader takes.
@@ -169,16 +182,14 @@ function useProvideGameData() {
   const [markerRead, setMarkerRead] = useState<{ worldId: string; marker: SupporterCopyMarker | null } | null>(null);
   // The open world's Supporter Copy marker: undefined until read, null for a plain or unsaved world.
   const supporterCopy = !worldId ? null : markerRead?.worldId === worldId ? markerRead.marker : undefined;
-  // Read at save time, so a save started before the marker arrives still sees the newest answer.
-  const supporterCopyRef = useRef(supporterCopy);
-  supporterCopyRef.current = supporterCopy;
+  // The open world's marker read, so a save started before it lands waits on it instead of reading again.
+  const markerFetch = useRef<{ worldId: string; read: Promise<SupporterCopyMarker | null> } | null>(null);
   useEffect(() => {
     if (!worldId) return;
     let live = true;
-    // A world whose metadata can't be read loaded from the same store, so a failed read means a plain world.
-    Promise.resolve().then(() => WorldStorageService.getSupporterCopy(worldId))
-      .then((marker) => marker, () => null)
-      .then((marker) => { if (live) setMarkerRead({ worldId, marker }); });
+    const read = readSupporterCopy(worldId);
+    markerFetch.current = { worldId, read };
+    void read.then((marker) => { if (live) setMarkerRead({ worldId, marker }); });
     return () => { live = false; };
   }, [worldId]);
   // The last saved or loaded world, compared against current data to flag pending edits. It shares every
@@ -208,10 +219,10 @@ function useProvideGameData() {
   const slices = useMemo<WorldSlices>(() => ({
     worldOverview, stats, statGroups, locations, connections, entities, entityGroups, traits, traitGroups, statUpdates, dictionaries,
     placeholders: worldPlaceholders, placeholderGroups, scripts: worldScripts, tools: worldTools, items, itemGroups, slots, bodies, placements, currencies,
-    options: worldOptions,
+    effects, effectGroups, options: worldOptions,
   }), [
     worldOverview, stats, statGroups, locations, connections, entities, entityGroups, traits, traitGroups, statUpdates, dictionaries,
-    worldPlaceholders, placeholderGroups, worldScripts, worldTools, items, itemGroups, slots, bodies, placements, currencies, worldOptions,
+    worldPlaceholders, placeholderGroups, worldScripts, worldTools, items, itemGroups, slots, bodies, placements, currencies, effects, effectGroups, worldOptions,
   ]);
   const sliceSetters = useMemo(() => ({
     worldOverview: setWorldOverview, stats: setStats, statGroups: setStatGroups, locations: setLocations, connections: setConnections,
@@ -219,7 +230,7 @@ function useProvideGameData() {
     statUpdates: setStatUpdates, dictionaries: setDictionaries, placeholders: setWorldPlaceholders,
     placeholderGroups: setPlaceholderGroups, scripts: setWorldScripts, tools: setWorldTools,
     items: setItems, itemGroups: setItemGroups, slots: setSlots, bodies: setBodies, placements: setPlacements, currencies: setCurrencies,
-    options: setWorldOptions,
+    effects: setEffects, effectGroups: setEffectGroups, options: setWorldOptions,
   }), [setDictionaries]);
   const { intent: writeIntent, controls: history, disarm: disarmHistory, beginSave: beginHistorySave } = useWorldRecorder(
     slices, worldId, sliceSetters, savedWorld,
@@ -284,6 +295,8 @@ function useProvideGameData() {
       updateWorldTool: keyedTo('tools', replaceIn(setWorldTools)),
       updateSlot: keyedTo('slots', replaceIn(setSlots)),
       updateCurrency: keyedTo('currencies', replaceIn(setCurrencies)),
+      updateEffect: keyedTo('effects', replaceIn(setEffects)),
+      updateEffectGroup: keyedTo('effectGroups', replaceIn(setEffectGroups)),
       updateWorldOption: keyedTo('options', replaceIn(setWorldOptions)),
       updateWorldOverview: keyedTo('worldOverview', (updates: Partial<WorldOverview>) =>
         setWorldOverview((prev) => ({ ...prev, ...updates }))),
@@ -298,7 +311,7 @@ function useProvideGameData() {
   }, [keyNext, updateBookUnkeyed, updateEntryUnkeyed, dropBackings]);
   const {
     keyedTo, updateDictionary, updateDictionaryEntry, updateStat, updateStatGroup, updateLocation, updateConnection, updateEntity, editEntity,
-    updateEntityGroup, updateTrait, updateTraitGroup, updatePlaceholderGroup, updateWorldOverview, updateWorldScript, updateItem, updateItemGroup, updateSlot, updateCurrency, updateWorldOption,
+    updateEntityGroup, updateTrait, updateTraitGroup, updatePlaceholderGroup, updateWorldOverview, updateWorldScript, updateItem, updateItemGroup, updateSlot, updateCurrency, updateEffect, updateEffectGroup, updateWorldOption,
     updateWorldTool, addMedia, renameMedia,
   } = keyed;
   const dictStore = useMemo(() => ({
@@ -472,6 +485,26 @@ function useProvideGameData() {
     setItems(prev => withoutCurrencyRefs(prev, currencyId));
   }, []);
 
+  // Items and traits applying a removed Effect lose those rows.
+  const removeEffect = useCallback((effectId: string) => {
+    setEffects(prev => prev.filter(effect => effect.id !== effectId));
+    setItems(prev => withoutEffectApplies(prev, effectId));
+    setTraits(prev => withoutTraitEffectApplies(prev, effectId));
+    setEntities(prev => withoutEntityEffectApplies(prev, effectId));
+  }, []);
+
+  const addEffectGroup = useCallback((newGroup: EffectGroup) => {
+    setEffectGroups(prev => [...prev, newGroup]);
+  }, []);
+
+  // Like an item group: its subgroups and Effects take its slot in the parent.
+  const removeEffectGroup = useCallback((groupId: string) => {
+    const { effectGroups: groups, effects: held } = latest.current;
+    const next = removeEffectGroupNode(groups, held, groupId);
+    if (next.groups !== groups) setEffectGroups(next.groups);
+    if (next.effects !== held) setEffects(next.effects);
+  }, []);
+
   // Items equipping into a removed slot lose the slot; Bodies lose its entries.
   const removeSlot = useCallback((slotId: string) => {
     setSlots(prev => prev.filter(slot => slot.id !== slotId));
@@ -479,12 +512,14 @@ function useProvideGameData() {
     setBodies(prev => withoutSlotEntries(prev, slotId));
   }, []);
 
-  // Entities that picked a removed Body fall back to the Default, and trait Body rows naming it go blank.
+  // Entities that picked a removed Body fall back to the Default, and Body rows naming it go blank.
   const removeBody = useCallback((bodyId: string) => {
     const next = latest.current.bodies.filter(body => body.id !== bodyId);
     setBodies(next);
     setEntities(prev => withoutEntityBodyRefs(prev, bodyId));
     setTraits(prev => withoutBodyRows(prev, bodyId));
+    setItems(prev => withoutBodyRows(prev, bodyId));
+    setEffects(prev => withoutBodyRows(prev, bodyId));
   }, []);
 
   const loadWorldMetadata = useCallback(async () => {
@@ -572,6 +607,8 @@ function useProvideGameData() {
     const nextBodies = parseBodies(worldData.bodies);
     const nextPlacements = parsePlacements(worldData.placements);
     const nextCurrencies = parseCurrencies(worldData.currencies);
+    const nextEffects = parseEffects(worldData.effects);
+    const nextEffectGroups = Array.isArray(worldData.effectGroups) ? worldData.effectGroups : [];
     const nextOptions = parseWorldOptions(worldData.options);
     // Every owner holds the copies its traits need before the baseline is taken, so a world that arrives
     // without them opens clean.
@@ -608,6 +645,8 @@ function useProvideGameData() {
     setBodies(nextBodies);
     setPlacements(nextPlacements);
     setCurrencies(nextCurrencies);
+    setEffects(nextEffects);
+    setEffectGroups(nextEffectGroups);
     setWorldOptions(nextOptions);
 
     // Baseline for dirty detection: a freshly loaded world has no pending changes.
@@ -616,7 +655,7 @@ function useProvideGameData() {
       entities: nextEntities, entityGroups: nextEntityGroups, traits: nextTraits, traitGroups: nextTraitGroups, statUpdates: nextStatUpdates,
       dictionaries: nextDictionaries, placeholders: nextPlaceholders, placeholderGroups: nextPlaceholderGroups, scripts: nextScripts,
       tools: nextTools, items: nextItems, itemGroups: nextItemGroups, slots: nextSlots, bodies: nextBodies, placements: nextPlacements, currencies: nextCurrencies,
-      options: nextOptions,
+      effects: nextEffects, effectGroups: nextEffectGroups, options: nextOptions,
     }));
     setWorldStored(stored);
 
@@ -658,7 +697,7 @@ function useProvideGameData() {
   const placeholderOwnerIndex = ownersRef.current;
 
   // The committed state, which every action reads at call time so it keeps one identity.
-  const committed = { stats, statGroups, entities, entityGroups, items, itemGroups, currencies, traits, traitGroups, locations, bodies, placeholders, worldOverview, worldId, savedWorld, worldStored, getWorldData };
+  const committed = { stats, statGroups, entities, entityGroups, items, itemGroups, effects, effectGroups, currencies, traits, traitGroups, locations, bodies, placeholders, worldOverview, worldId, savedWorld, worldStored, getWorldData };
   const latest = useRef(committed);
   useLayoutEffect(() => { latest.current = committed; });
 
@@ -794,13 +833,17 @@ function useProvideGameData() {
     // A write heard while this one runs may have landed after it, so only the ones heard before count as answered.
     const heardBefore = elsewhere.current.heard;
     try {
+      // The marker of the world this save started with; an unread one would drop every owned write.
+      const pending = markerFetch.current;
+      const ownRead = !worldId ? null : pending?.worldId === worldId ? pending.read : readSupporterCopy(worldId);
+      const markerAtSave = await ownRead;
       const writeBack = await planOwnedWriteBack({
         worldId: worldId ?? '',
         entities: data.entities, dictionaries: data.dictionaries, placeholders, locations,
         traits: data.traits, traitGroups: data.traitGroups ?? [], stats: data.stats, statGroups: data.statGroups ?? [],
         vrmStore: worldOverview.vrmStore,
         mediaList: worldOverview.mediaList,
-        supporterCopy: supporterCopyRef.current,
+        supporterCopy: markerAtSave,
       });
       const stamped = (stamps: LinkStamp[]) => (stamps.length
         ? { ...data, entities: stampLinks(data.entities, stamps), dictionaries: stampLinks(data.dictionaries, stamps) }
@@ -883,6 +926,10 @@ function useProvideGameData() {
 
   // One identity for the provider's life, so a component that only writes never re-renders on an edit.
   const actions = useMemo(() => ({
+    /** The committed world, read at call time, for a caller that must not re-render on every edit. */
+    readWorldData: () => latest.current.getWorldData(),
+    /** The open world's id and its last loaded or saved state, current before the next render. */
+    readSavedWorld: () => ({ worldId: latest.current.worldId, data: latest.current.savedWorld }),
     updateWorldOverview, addMedia, renameMedia, removeMedia, loadWorldMetadata,
     addStat, updateStat, removeStat,
     addStatGroup, updateStatGroup, removeStatGroup,
@@ -899,6 +946,7 @@ function useProvideGameData() {
     setStats, setStatGroups, setLocations, setConnections, setEntities, setEntityGroups, setTraits, setTraitGroups, setStatUpdates,
     setDictionaries, setWorldPlaceholders, setWorldScripts, updateWorldScript, setWorldTools, updateWorldTool,
     setItems, updateItem, removeItem, setItemGroups, addItemGroup, updateItemGroup, removeItemGroup, setSlots, updateSlot, removeSlot, setBodies, removeBody, setPlacements, setCurrencies, updateCurrency, removeCurrency,
+    setEffects, updateEffect, removeEffect, setEffectGroups, addEffectGroup, updateEffectGroup, removeEffectGroup,
     setWorldOptions, updateOption: updateWorldOption,
     loadWorldData, setWorldId, saveWorld, discardChanges, setOwnedLibraryIds, reloadWorld, keepWorldCopy,
   }), [
@@ -914,7 +962,7 @@ function useProvideGameData() {
     addDictionary, updateDictionary, removeDictionary,
     addDictionaryEntry, updateDictionaryEntry, removeDictionaryEntry,
     addPlaceholder, updatePlaceholder, removePlaceholder,
-    addPlaceholderGroup, updatePlaceholderGroup, updateWorldScript, updateWorldTool, updateItem, removeItem, addItemGroup, updateItemGroup, removeItemGroup, updateSlot, removeSlot, removeBody, updateCurrency, removeCurrency, updateWorldOption,
+    addPlaceholderGroup, updatePlaceholderGroup, updateWorldScript, updateWorldTool, updateItem, removeItem, addItemGroup, updateItemGroup, removeItemGroup, updateSlot, removeSlot, removeBody, updateCurrency, removeCurrency, updateEffect, removeEffect, addEffectGroup, updateEffectGroup, removeEffectGroup, updateWorldOption,
     setDictionaries, loadWorldData, saveWorld, discardChanges, setOwnedLibraryIds, reloadWorld, keepWorldCopy,
   ]);
 
@@ -946,6 +994,8 @@ function useProvideGameData() {
     bodies,
     placements,
     currencies,
+    effects,
+    effectGroups,
     options: worldOptions,
     // The combined view: shared placeholders, then every entity's and book's own.
     placeholders,
@@ -972,7 +1022,7 @@ function useProvideGameData() {
     placeholderOwners: placeholderOwnerIndex,
   }), [
     actions, worldMetadata, worldOverview, stats, statGroups, locations, connections, entities, entityGroups, playWorld, traits, traitGroups,
-    statUpdates, dictionaries, worldScripts, worldTools, items, itemGroups, slots, bodies, placements, currencies, worldOptions, placeholders, worldPlaceholders, placeholderGroups, getWorldData, worldId, supporterCopy, worldLoaded,
+    statUpdates, dictionaries, worldScripts, worldTools, items, itemGroups, slots, bodies, placements, currencies, effects, effectGroups, worldOptions, placeholders, worldPlaceholders, placeholderGroups, getWorldData, worldId, supporterCopy, worldLoaded,
     isWorldDirty, worldStored, worldChangedElsewhere, dictStore, phStore, placementLetters, placeholderOwnerIndex,
   ]);
 
@@ -989,7 +1039,7 @@ const GameDataActionsContext = createContext<GameDataActions | null>(null);
 /** Access the editor's world-definition store (overview, stats, locations, entities, traits, trait groups,
  *  stat updates, dictionary) plus their CRUD callbacks, load/save, and the `isWorldDirty` flag. Throws
  *  if called outside a `GameDataProvider`. */
-// eslint-disable-next-line react-refresh/only-export-components
+// eslint-disable-next-line react-refresh/only-export-components -- the hook ships beside its provider
 export const useGameData = () => {
   const context = useContext(GameDataContext);
   if (!context) {
@@ -1000,12 +1050,12 @@ export const useGameData = () => {
 
 /** The same store, or null outside a `GameDataProvider` — for a widget the library's editors mount with
  *  no world behind it. */
-// eslint-disable-next-line react-refresh/only-export-components
+// eslint-disable-next-line react-refresh/only-export-components -- the hook ships beside its provider
 export const useGameDataOptional = () => useContext(GameDataContext);
 
 /** Only the store's actions. A component that reads nothing else does not re-render when the world changes.
  *  Throws if called outside a `GameDataProvider`. */
-// eslint-disable-next-line react-refresh/only-export-components
+// eslint-disable-next-line react-refresh/only-export-components -- the hook ships beside its provider
 export const useGameDataActions = (): GameDataActions => {
   const actions = useContext(GameDataActionsContext);
   if (!actions) throw new Error('useGameDataActions must be used within a GameDataProvider');

@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { i18n } from '@/i18n/instance';
 import { Maximize2, Megaphone, X } from 'lucide-react';
 import { LocationIcon } from '@/lib/elementIcons';
 import { Button } from '@/components/ui/button';
@@ -5,11 +7,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tip } from '@/components/ui/tooltip';
 import { Hint } from '@/components/ui/typography';
+import { cn } from '@/lib/utils';
 import { knownInOf } from '@/lib/entityPresence';
 import { isGeneric } from '@/lib/entityKind';
 import type { PickMode } from '@/lib/entityPicking';
 import {
-  PICK_MODE_HELP, PICKED_IN_FULL_SCREEN_HELP, ROUTINE_MAP_HELP, type KnownInChoice,
+  PICK_MODE_HELP, pickedInFullScreenHelp, routineMapHelp, type KnownInChoice,
 } from '@/lib/entityPresenceCopy';
 import { KnownInField } from '@/managers/KnownInField';
 import PersonaPresenceHint from '@/managers/PersonaPresenceHint';
@@ -26,8 +29,8 @@ export interface PickState {
 }
 
 const MODES = [
-  { value: 'locations', label: 'Routine', Icon: LocationIcon },
-  { value: 'knownIn', label: 'Known In', Icon: Megaphone },
+  { value: 'locations', get label() { return i18n.t(($) => $.editor.entityPickCard.routine); }, Icon: LocationIcon },
+  { value: 'knownIn', get label() { return i18n.t(($) => $.editor.entityPickCard.knownIn); }, Icon: Megaphone },
 ] as const;
 
 const knownInChoiceOf = (entity: Entity, pickedPending: boolean): KnownInChoice => {
@@ -48,6 +51,7 @@ export default function EntityPickCard({
   onPickingChange: (next: PickState | null) => void;
   onChange: (next: Entity) => void;
 }) {
+  const { t } = useTranslation('editor');
   const entity = picking ? entities.find((e) => e.id === picking.entityId) : undefined;
   return (
     <div data-testid="entity-pick-card" className="space-y-3 rounded-md border bg-card p-3 shadow-md">
@@ -56,15 +60,15 @@ export default function EntityPickCard({
           value={entity?.id ?? ''}
           onValueChange={(id) => onPickingChange({ entityId: id, mode: picking?.mode ?? 'locations' })}
         >
-          <SelectTrigger aria-label="Entity" className="min-w-0 flex-1">
-            <SelectValue placeholder="Choose an entity" />
+          <SelectTrigger aria-label={t(($) => $.editor.entityPickCard.entity)} className="min-w-0 flex-1">
+            <SelectValue placeholder={t(($) => $.editor.entityPickCard.chooseEntity)} />
           </SelectTrigger>
           <SelectContent>
             {entities.map((e) => <SelectItem key={e.id} value={e.id}>{entityLabel(e)}</SelectItem>)}
           </SelectContent>
         </Select>
         {entity && (
-          <Tip tip="Close Entity">
+          <Tip tip={t(($) => $.editor.entityPickCard.closeEntity)}>
             <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => onPickingChange(null)}>
               <X className="h-5 w-5" />
             </Button>
@@ -84,19 +88,28 @@ function ModeHint({ entity, mode, pickedPending, besidePanel, onEditFullScreen }
   besidePanel: boolean;
   onEditFullScreen?: () => void;
 }) {
+  const { t } = useTranslation('editor');
   if (mode === 'locations') {
-    const clicks = (isGeneric(entity) || holdsStartList(entity)) && !besidePanel;
-    return <Hint>{clicks ? PICK_MODE_HELP.locations : ROUTINE_MAP_HELP}</Hint>;
+    if (besidePanel) return <Hint>{routineMapHelp()}</Hint>;
+    const clicks = isGeneric(entity) || holdsStartList(entity);
+    // Both lines share one cell, so a Placement choice moves nothing.
+    return (
+      <div className="grid">
+        <Hint className={cn('col-start-1 row-start-1', !clicks && 'invisible')}>{PICK_MODE_HELP.locations}</Hint>
+        <Hint className={cn('col-start-1 row-start-1', clicks && 'invisible')}>{routineMapHelp()}</Hint>
+      </div>
+    );
   }
   if (!besidePanel) return <Hint>{PICK_MODE_HELP.knownIn}</Hint>;
-  if (knownInChoiceOf(entity, pickedPending) !== 'picked') return null;
+  // Outside Picked Locations the row keeps its space, so a Known In choice moves nothing.
+  const picked = knownInChoiceOf(entity, pickedPending) === 'picked';
   return (
-    <div className="flex items-center gap-2">
-      <Hint className="min-w-0 flex-1">{PICKED_IN_FULL_SCREEN_HELP}</Hint>
+    <div className={cn('flex items-center gap-2', !picked && 'invisible')}>
+      <Hint className="min-w-0 flex-1">{pickedInFullScreenHelp()}</Hint>
       {onEditFullScreen && (
         <Button variant="secondary" size="xs" className="shrink-0 gap-1.5" onClick={onEditFullScreen}>
           <Maximize2 className="h-4 w-4" aria-hidden />
-          Edit Full Screen
+          {t(($) => $.editor.entityPickCard.editFullScreen)}
         </Button>
       )}
     </div>
@@ -114,6 +127,7 @@ export function EntityPickBody({ entity, picking, onPickingChange, onChange, her
   /** Beside the panel: opens the Locations Canvas in full screen with this pick. */
   onEditFullScreen?: () => void;
 }) {
+  const { t } = useTranslation('editor');
   const mode = picking?.mode ?? 'locations';
   const persona = holdsStartList(entity);
   return (
@@ -123,7 +137,7 @@ export function EntityPickBody({ entity, picking, onPickingChange, onChange, her
           type="single"
           className="grid w-full grid-cols-2"
           value={mode}
-          aria-label="Pick Mode"
+          aria-label={t(($) => $.editor.entityPickCard.pickMode)}
           // A single group clears its value when the active item is clicked again; one mode is always on.
           onValueChange={(v) => { if (v) onPickingChange({ entityId: entity.id, mode: v as PickMode }); }}
         >

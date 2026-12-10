@@ -1,3 +1,4 @@
+import type { AIRequestType } from '@/types';
 import AuthService from '@/services/AuthService';
 import type { ReasoningCapability } from '@/lib/reasoningEffort';
 import { hostedReasoningCapability, parseHostedState, recordOf, type HostedState, type HostedUsage } from './hostedState';
@@ -101,6 +102,16 @@ export class HostedSession {
   claimAnnouncement(state: HostedPresetState): boolean {
     if (this.announced === state) return false;
     this.announced = state;
+    return true;
+  }
+
+  /** Request types whose can't-fit message a background pass already showed, for the page's lifetime. */
+  private readonly cantFitShown = new Set<AIRequestType>();
+
+  /** True once per request type, so a background pass that can't fit says so once. */
+  claimCantFitNotice(requestType: AIRequestType): boolean {
+    if (this.cantFitShown.has(requestType)) return false;
+    this.cantFitShown.add(requestType);
     return true;
   }
 
@@ -245,7 +256,7 @@ export class HostedSession {
   settleTurn() {
     const hosted = this.hosted;
     if (!hosted || (hosted.state !== 'ready' && hosted.state !== 'warned') || hosted.percentUsed === null) return;
-    const state = hosted.percentUsed >= 100 ? 'exhausted'
+    const state: HostedState['state'] = hosted.percentUsed >= 100 ? 'exhausted'
       : hosted.warnThresholds && hosted.percentUsed >= hosted.warnThresholds[0] ? 'warned' : hosted.state;
     if (state === hosted.state) return;
     this.hosted = { ...hosted, state };
@@ -266,6 +277,7 @@ export class HostedSession {
 
   /** True once per reset date, so the exhausted notice shows once per week. */
   claimExhaustedNotice(): boolean {
+    // eslint-disable-next-line i18next/no-literal-string -- a lookup key, never shown
     const key = this.hosted?.resetAt ?? 'unknown';
     if (this.exhaustedShownFor === key) return false;
     this.exhaustedShownFor = key;

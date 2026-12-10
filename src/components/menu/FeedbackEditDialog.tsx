@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { i18n } from "@/i18n/instance";
 import { useMountedRef } from "@/lib/useMountedRef";
 import { Pencil } from "lucide-react";
 import {
@@ -18,11 +20,16 @@ import { categoryForType, changedFields, type EditDraft } from "@/lib/feedbackEd
 import FeedbackService from "@/services/FeedbackService";
 import { DetailedError } from "@/lib/errorDetails";
 import type { FeedbackNotify } from "@/lib/feedbackCapabilities";
-import { FEEDBACK_TYPES, type FeedbackCategory, type FeedbackThread, type FeedbackType } from "@/types";
+import type { FeedbackCategory, FeedbackThread, FeedbackType } from "@/types";
+import { FEEDBACK_TYPES } from "@/lib/feedbackLists";
 
 /** Mirrors the server's caps so the fields agree with what it will accept. */
 const TITLE_MAX = 120;
 const BODY_MAX = 4000;
+
+/** Each type with its article, in the staff-only move warning (Q9). */
+// eslint-disable-next-line no-restricted-syntax -- staff-only text (Q9): the move warning's nouns
+const MOVE_TO: Record<FeedbackType, string> = { bug: 'a bug report', suggestion: 'a suggestion', question: 'a question' };
 
 interface FeedbackEditDialogProps {
   open: boolean;
@@ -51,6 +58,7 @@ interface FeedbackEditDialogProps {
 export function FeedbackEditDialog({
   open, onOpenChange, thread, mayEditProse, mayRefile, onSaved, notify, inlineNote = false, threadSearchTypes,
 }: FeedbackEditDialogProps) {
+  const { t } = useTranslation('shared');
   const [failure, setFailure] = useState<string | null>(null);
   const [draft, setDraft] = useState<EditDraft>({
     title: thread.title, body: thread.body, category: thread.category, type: thread.type,
@@ -88,11 +96,11 @@ export function FeedbackEditDialog({
         title?: string; body?: string; category?: FeedbackCategory; type?: FeedbackType;
       }));
       onOpenChange(false);
-      notify('Saved', 'success');
+      notify(i18n.t(($) => $.shared.feedback.edit.saved), 'success');
     } catch (error) {
       if (inlineNote && !(error instanceof DetailedError && error.status === 401)) {
-        if (mounted.current) setFailure('Failed to save the changes');
-      } else notify('Failed to save the changes', 'error', error);
+        if (mounted.current) setFailure(i18n.t(($) => $.shared.feedback.edit.saveFailed));
+      } else notify(i18n.t(($) => $.shared.feedback.edit.saveFailed), 'error', error);
     } finally {
       if (mounted.current) setSaving(false);
     }
@@ -102,13 +110,15 @@ export function FeedbackEditDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[640px] max-h-[90dvh] flex flex-col">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Pencil className="h-4 w-4" /> Edit This Thread</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><Pencil className="h-4 w-4" /> {t(($) => $.shared.feedback.edit.title)}</DialogTitle>
           <DialogDescription>
+            {/* eslint-disable i18next/no-literal-string -- staff-only text (Q9): refiling is staff's */}
             {mayEditProse && mayRefile
               ? 'Edit the text, or change its “Kind” or “Category”.'
               : mayEditProse
-                ? 'Edit your text. Readers see that it was edited.'
+                ? t(($) => $.shared.feedback.edit.ownTextDescription)
                 : 'Change its “Kind” or “Category”. Its text stays as its author wrote it.'}
+            {/* eslint-enable i18next/no-literal-string */}
           </DialogDescription>
         </DialogHeader>
 
@@ -117,7 +127,7 @@ export function FeedbackEditDialog({
             {mayEditProse && (
               <>
                 <div className="space-y-2">
-                  <label htmlFor="feedback-edit-title" className="text-label font-medium">Title</label>
+                  <label htmlFor="feedback-edit-title" className="text-label font-medium">{t(($) => $.shared.feedback.edit.titleLabel)}</label>
                   <Input
                     id="feedback-edit-title"
                     value={draft.title}
@@ -128,8 +138,8 @@ export function FeedbackEditDialog({
 
                 <div className="space-y-2">
                   <div className="flex items-baseline justify-between">
-                    <span className="text-label font-medium">Description</span>
-                    <Meta>{draft.body.length} / {BODY_MAX}</Meta>
+                    <span className="text-label font-medium">{t(($) => $.shared.feedback.edit.description)}</span>
+                    <Meta>{t(($) => $.shared.feedback.edit.characterCount, { length: draft.body.length, max: BODY_MAX })}</Meta>
                   </div>
                   <PromptField
                     value={draft.body}
@@ -137,7 +147,7 @@ export function FeedbackEditDialog({
                     vocabulary={plainVocab}
                     markdown
                     markdownPreview={FeedbackPreview}
-                    ariaLabel="Description"
+                    ariaLabel={t(($) => $.shared.feedback.edit.description)}
                     className="h-[240px]"
                   >
                     <FeedbackSuggestPlugin thread={thread.id} threadTypes={threadSearchTypes} />
@@ -146,6 +156,7 @@ export function FeedbackEditDialog({
               </>
             )}
 
+            {/* eslint-disable i18next/no-literal-string -- staff-only text (Q9): refiling is staff's */}
             {mayRefile && (
               <div className="flex flex-wrap gap-4">
                 <div className="space-y-2 min-w-[160px] flex-1">
@@ -181,20 +192,21 @@ export function FeedbackEditDialog({
                 and puts the thread back at the start of triage. */}
             {draft.type !== thread.type && (
               <Meta as="p" className="rounded-md border border-warning/40 bg-warning/5 p-3">
-                Moving this to a {FEEDBACK_TYPE_LABELS[draft.type as FeedbackType].one.toLowerCase()} sets its status
+                Moving this to {MOVE_TO[draft.type as FeedbackType]} sets its status
                 back to Open{thread.acceptedAnswer ? ' and clears the accepted answer' : ''}{thread.type === 'bug' ? ', and deletes the Version, Platform and System it was filed with' : ''}.
                 Its replies and votes stay.{draft.type === 'bug' && ' Only the reporter and staff can reply to a bug.'}
               </Meta>
             )}
+            {/* eslint-enable i18next/no-literal-string */}
           </div>
         </ScrollArea>
 
         {failure && <FieldError role="alert">{failure}</FieldError>}
 
         <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>{t(($) => $.shared.buttons.cancel)}</Button>
           <Button onClick={save} disabled={saving || nothingToSave || incomplete}>
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? t(($) => $.shared.feedback.edit.saving) : t(($) => $.shared.feedback.edit.save)}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -24,8 +24,8 @@ Additional setting detail belongs behind the information control. Do not repeat 
 
 Copy takes on the words and the order of whatever its writer read last. A spec, a glossary, or the code gives copy that explains the design, not the screen.
 
-1. **List the facts in the user's words first.** Write what the user sees, clicks, and fills in. Then write the copy from that list, not from the spec, `CONTEXT.md`, or the code.
-2. **Glossary words aren't UI words.** A `CONTEXT.md` term goes into copy only when a visible label uses it, or when the copy defines it first. Pipeline words (planner, cast, pass) never go in.
+1. **List the facts in the user's words first.** Write what the user sees, clicks, and fills in. Then write the copy from that list, not from the spec, `GLOSSARY.md`, or the code.
+2. **Glossary words aren't UI words.** A `GLOSSARY.md` term goes into copy only when a visible label uses it, or when the copy defines it first. Pipeline words (planner, cast, pass) never go in.
 3. **Read it aloud. Would you say this?** A line that no one would say to a colleague fails, however well it scores on the other rules.
 4. **Natural means plain, not colorful.** A changelog or list lead names the feature: `Money and items`, not `Things to buy`. Say what changes and what drives it; don't give a mechanic intent (`Descriptions change with stats`, not `A world that notices`). Vary the shape of the leads; one template on every bullet reads as a formula.
 
@@ -60,7 +60,7 @@ These entries preserve established concepts. A familiar word is not automaticall
 | embedded image, linked image | An embedded image is stored in the world file. A linked image is stored as its URL only. | [entityImages.ts](../src/lib/entityImages.ts) |
 | publish, Publish Size, publish limit | Publishing sends a world, entity, dictionary, or avatar to Community Creations. Publish Size is the byte size of the content that publishing sends. The publish limit is the largest Publish Size the server accepts for that kind. | [publishLimits.ts](../src/lib/publishLimits.ts) |
 | script, code box | A script is one box of JavaScript with a timing, on a stat, a trait or the world. A code box is the editor that holds it. Never write "stat code" for it: that was the old name. | [ScriptBox.tsx](../src/managers/ScriptBox.tsx) |
-| timing, Before the AI, After the AI, During AI Output, At Game Start, When a Trait Switches | A script's timing is when it runs. Before the AI runs before the prompt is built. After the AI runs after the AI's changes and Regen apply. During AI Output runs on each completed narration sentence. At Game Start runs once on a new game's opening turn. When a Trait Switches runs when a trait turns on or off during the game. | [scripts.ts](../src/lib/scripts.ts) |
+| timing, Before the AI, After the AI, During AI Output, At Game Start, When a Trait Switches, Each Turn | A script's timing is when it runs. Before the AI runs before the prompt is built. After the AI runs after the AI's changes and Regen apply. During AI Output runs on each completed narration sentence. At Game Start runs once on a new game's opening turn. When a Trait Switches runs when a trait turns on or off during the game. Each Turn runs once a turn for each copy of an Effect. | [scripts.ts](../src/lib/scripts.ts) |
 | narration, player (in a script) | `narration` is the sentence and its context in a During AI Output script. `player` is the human who plays, with the calls `tell`, `toast`, `show`, `confirm`, `ask` and `input`. `persona` stays the entity the player plays. | [statCodeSurface.ts](../src/lib/statCodeSurface.ts) |
 | Test Code, Templates | The button under a code box that runs that box alone, and the menu that inserts a code template into it. | [ScriptBox.tsx](../src/managers/ScriptBox.tsx) |
 | pin (verb), unpin (verb) | Code or the author fixes a placeholder to one value until the pin is removed. `pin(x)` in code; Pin in the editor. | [statCodeSurface.ts](../src/lib/statCodeSurface.ts) |
@@ -100,7 +100,7 @@ More checks:
 - **No definition cadence.** Never `A [noun with a packed clause] is [noun]`. Write the action, with you as the subject or no subject.
 - **Named controls are bold**, in their on-screen casing, with their element type on first mention when the label is a common word: `The **Chips** tab shows your template`. Bare bold after that. Never quotation marks, never code font. A slot that renders plain text, such as a row description, keeps quotation marks, because bold can't render there.
 
-**Two layers.** The brief line serves a reader who knows the concept: it helps them decide what to set. The ⓘ serves a reader who doesn't: it defines the concept first, then gives guidance (typical values, trade-offs, failure modes). A ⓘ that only restates the line or the control's readout gets cut.
+**Two layers.** The brief line serves a reader who knows the concept: it helps them decide what to set. The ⓘ serves a reader who doesn't: it defines the concept first, then gives guidance (typical values, trade-offs, failure modes). A ⓘ that only restates the line or the control's readout gets cut. A ⓘ with no brief line beside it opens with what the field does instead, then defines the concept.
 
 Labels keep Title Case. The brief line stays within 12 words. A ⓘ popover may run longer and takes periods wherever it has two or more sentences. It opens with a lead line, then bullets or short paragraphs. No paragraph runs past three sentences. World text, narration, and readme prose keep their own voice; this test does not apply to them.
 

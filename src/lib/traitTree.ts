@@ -2,6 +2,7 @@
 // machinery to Trait/TraitGroup, plus the trait-only `buildTraitContext` that renders the selected traits into
 // the block sent to the AI. The editor and selection screen build/walk the tree from the two flat world arrays.
 
+import { fixedEnglish } from '@/lib/fixedEnglish';
 import {
   buildTree, flattenTree, getDropProjection, applyDrop, duplicateNode, aiVisibleTree, projectionPastBlocked,
   removeChildrenOf as removeChildrenOfGeneric, isDescendantGroup as isDescendantGroupGeneric,
@@ -18,6 +19,7 @@ import {
 } from './ownerTree';
 import { traitReaderOutsideBlueprints, type TraitReader, type TraitReaderWorld } from './traitMoveReaders';
 import { randomUUID } from './uuid';
+import { traitStatRows } from '@/lib/traitRows';
 
 export type TraitTreeNode = GroupTreeNode<TraitGroup, Trait>;
 export type FlatTraitNode = FlatTreeNode<TraitGroup, Trait>;
@@ -236,7 +238,7 @@ export function entityRootTraitTree(entity: Entity, world: Pick<WorldTraitLists,
       pushLinkRows(tree, world, entity.id, link, original, parent);
       continue;
     }
-    tree.traits.push({ id: link.id, name: link.originalName, statChanges: [], groupId: parent(link.groupId), order: link.order ?? 0 });
+    tree.traits.push({ id: link.id, name: link.originalName, modifiers: [], groupId: parent(link.groupId), order: link.order ?? 0 });
     tree.linkRows.set(link.id, { entityId: entity.id, link, originalId: link.originalId, root: true, unbound: true });
     tree.ownerOf.set(link.id, entity.id);
   }
@@ -266,13 +268,13 @@ export type OwnedTraitDrop =
   | { kind: 'moved'; world?: { traits: Trait[]; groups: TraitGroup[] }; entities: Entity[] }
   | { kind: 'refused'; refusal: TraitDropRefusal };
 
-/** Whether the trait changes stats: stat changes or stat toggles. */
-export const hasStatEffects = (t: Trait): boolean => t.statChanges.length > 0 || (t.statToggles?.length ?? 0) > 0;
+/** Whether the trait changes stats. */
+export const hasStatEffects = (t: Trait): boolean => traitStatRows(t).length > 0;
 
-/** The trait's stat changes and stat toggles, each naming one stat. */
-export const statRows = (t: Trait): readonly StatRow[] => [...t.statChanges, ...(t.statToggles ?? [])];
+/** The trait's stat rows, each naming one stat. */
+export const statRows = (t: Trait): readonly StatRow[] => traitStatRows(t);
 
-/** One stat change or stat toggle, as routing reads it. */
+/** One stat row, as routing reads it. */
 export type StatRow = Pick<StatChange, 'statId' | 'target'>;
 
 /** Whose stat an owner's trait row moves; null when it names neither. */
@@ -475,8 +477,10 @@ export function buildTraitContext(
   selectedIds: Iterable<string>,
   traits: Trait[],
   groups: TraitGroup[],
+  /* eslint-disable no-restricted-syntax -- format and content ids */
   format: 'simple' | 'markdown' | 'xml' = 'simple',
   content: TraitContent = 'description',
+  /* eslint-enable no-restricted-syntax */
 ): string {
   const sel = new Set(selectedIds);
   const namesOnly = content === 'name';
@@ -524,9 +528,9 @@ function buildTraitContextXml(sel: Set<string>, traits: Trait[], groups: TraitGr
 
   const traitXml = (t: Trait, pad: string): string => {
     const desc = namesOnly ? undefined : t.aiDescription?.trim();
-    let inner = `\n${pad}  <name>${xmlEscape(t.name)}</name>`;
-    if (desc) inner += `\n${pad}  <description>${xmlEscape(desc)}</description>`;
-    return `${pad}<trait>${inner}\n${pad}</trait>`;
+    let inner = fixedEnglish(`\n${pad}  <name>${xmlEscape(t.name)}</name>`);
+    if (desc) inner += fixedEnglish(`\n${pad}  <description>${xmlEscape(desc)}</description>`);
+    return fixedEnglish(`${pad}<trait>${inner}\n${pad}</trait>`);
   };
 
   const walk = (nodes: TraitTreeNode[], pad: string): string[] => {
@@ -540,11 +544,11 @@ function buildTraitContextXml(sel: Set<string>, traits: Trait[], groups: TraitGr
         continue;
       }
       const desc = node.group.aiDescription?.trim();
-      let inner = `\n${pad}  <name>${xmlEscape(node.group.name)}</name>`;
-      if (desc) inner += `\n${pad}  <description>${xmlEscape(desc)}</description>`;
+      let inner = fixedEnglish(`\n${pad}  <name>${xmlEscape(node.group.name)}</name>`);
+      if (desc) inner += fixedEnglish(`\n${pad}  <description>${xmlEscape(desc)}</description>`);
       for (const t of groupTraits) inner += `\n${traitXml(t, `${pad}  `)}`;
       for (const cb of childBlocks) inner += `\n${cb}`;
-      out.push(`${pad}<group>${inner}\n${pad}</group>`);
+      out.push(fixedEnglish(`${pad}<group>${inner}\n${pad}</group>`));
     }
     return out;
   };

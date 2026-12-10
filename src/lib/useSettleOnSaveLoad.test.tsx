@@ -8,7 +8,7 @@ import type { GameState, LegacyCodeBoundsStat, PlayerStat, Trait } from '@/types
 
 const stat: PlayerStat = {
   id: 'h', name: 'h', type: 'number', description: '', min: 0, max: 100, value: 50, regen: 0, descriptors: [],
-  baseMin: 0, baseMax: 100, baseRegen: 0, aiMaxDelta: 0,
+  baseMin: 0, baseMax: 100, baseRegen: 0,
 };
 const saved = (over: Partial<TraitRuntimeState> = {}): TraitRuntimeState => ({
   stats: [stat], traits: [], disabledTraitIds: [], appliedValues: {}, ...over,
@@ -18,11 +18,11 @@ const valueOf = (s: TraitRuntimeState) => s.stats.find((x) => x.id === 'h')!.val
 const nameOf = (t: Trait) => t.name;
 
 // The save was written before the author added the Sworn oath; the ring's Ward outlived its ring.
-const sworn: Trait = { id: 'sworn', name: 'Sworn', mode: 'alwaysOn', statChanges: [{ statId: 'h', value: 10, type: 'starting' }] };
-const ring: Trait = { id: 'ring', name: 'Ring', statChanges: [], playerToggle: true };
+const sworn: Trait = { id: 'sworn', name: 'Sworn', mode: 'alwaysOn', modifiers: [{ id: 'r0', kind: 'stat', statId: 'h', facet: 'value', amount: 10 }] };
+const ring: Trait = { id: 'ring', name: 'Ring', modifiers: [], playerToggle: true };
 const ward: Trait = {
   id: 'ward', name: 'Ward', playerToggle: true, requires: [{ all: [{ kind: 'trait', id: 'ring' }] }],
-  statChanges: [{ statId: 'h', value: 20, type: 'starting' }],
+  modifiers: [{ id: 'r0', kind: 'stat', statId: 'h', facet: 'value', amount: 20 }],
 };
 
 /** Mount the hook on `state` at load count 0, then report what a load to count 1 commits. */
@@ -84,15 +84,15 @@ describe('settling traits on save load', () => {
 
   it('derives the max from the traits in force, frozen copies included, and clamps the value under it (Q30)', () => {
     // The save holds Frail at -30 max; the author has since softened it to -10. The save's copy is what holds.
-    const frail = (value: number): Trait => ({ id: 'frail', name: 'Frail', playerToggle: true, statChanges: [{ statId: 'h', value, type: 'max' }] });
+    const frail = (value: number): Trait => ({ id: 'frail', name: 'Frail', playerToggle: true, modifiers: [{ id: 'r0', kind: 'stat', statId: 'h', facet: 'max', amount: value }] });
     const state = saved({ traits: [frail(-30)], stats: [{ ...stat, value: 90 }], appliedValues: { frail: {} } });
     const commit = loadInto(state, { traits: [frail(-10)], groups: [] });
     expect(commit).toHaveBeenCalledTimes(1);
     expect(commit.mock.calls[0][0].state.stats[0]).toMatchObject({ max: 70, value: 70 });
   });
 
-  it('keeps the AI, item and code deltas when it re-derives (Q30)', () => {
-    const held: PlayerStat = { ...stat, max: 100, value: 100, aiMaxDelta: 5, itemDelta: { max: 7 }, codeDelta: { max: -2 } };
+  it('keeps an AI-raised base and the Modifier and code deltas when it re-derives (Q30)', () => {
+    const held: PlayerStat = { ...stat, max: 100, value: 100, baseMax: 105, modifierDelta: { max: 7 }, codeDelta: { max: -2 } };
     const commit = loadInto(saved({ stats: [held] }), { traits: [], groups: [] });
     expect(commit.mock.calls[0][0].state.stats[0]).toMatchObject({ max: 110, value: 100 });
   });
@@ -116,7 +116,7 @@ describe('settling traits on save load', () => {
 
   describe('an older save’s code bounds', () => {
     // Albus is played and his linked Paladin trait raises Health's max by 10.
-    const paladin: Trait = { id: 'paladin', name: 'Paladin', playerToggle: true, statChanges: [{ statId: 'h', value: 10, type: 'max' }] };
+    const paladin: Trait = { id: 'paladin', name: 'Paladin', playerToggle: true, modifiers: [{ id: 'r0', kind: 'stat', statId: 'h', facet: 'max', amount: 10 }] };
     const asAlbus: TraitWorld = {
       traits: [], groups: [], entities: [{ id: 'albus', name: 'Albus', persona: true }], persona: { source: 'world', entityId: 'albus' },
       global: { traits: [], groups: [] }, owners: [{ id: 'albus', name: 'Albus', traits: [paladin], groups: [] }],

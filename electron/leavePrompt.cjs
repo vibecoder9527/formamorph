@@ -2,23 +2,28 @@
 // shows its own prompt for that; Electron shows nothing, and with no listener the window silently refuses to
 // close. This handler asks, and lets the unload through when the author confirms.
 
+/** The prompt's message box options, in the shell's current language. */
+function leavePromptOptions(text) {
+  return {
+    type: 'question',
+    title: text.t(($) => $.shell.leavePrompt.title),
+    message: text.t(($) => $.shell.leavePrompt.message),
+    detail: text.t(($) => $.shell.leavePrompt.detail),
+    buttons: [text.t(($) => $.shell.leavePrompt.leave), text.t(($) => $.shell.leavePrompt.stay)],
+    defaultId: 1,
+    cancelId: 1,
+  };
+}
+
 /**
  * `will-prevent-unload` listener. The event needs a synchronous answer, so the dialog is the sync form.
  * `preventDefault` ignores the page's cancel and lets the window close; Stay leaves it alone.
  */
-function confirmLeave(win, dialog) {
+function confirmLeave(win, dialog, text) {
   return (event) => {
-    const choice = dialog.showMessageBoxSync(win, {
-      type: 'question',
-      title: '尚未儲存的變更',
-      message: '要離開且不儲存嗎？',
-      detail: '這個世界有尚未儲存的變更。離開會失去這些變更。',
-      buttons: ['離開', '留下'],
-      defaultId: 1,
-      cancelId: 1,
-    });
+    const choice = dialog.showMessageBoxSync(win, leavePromptOptions(text));
     if (choice === 0) event.preventDefault();
   };
 }
 
-module.exports = { confirmLeave };
+module.exports = { confirmLeave, leavePromptOptions };

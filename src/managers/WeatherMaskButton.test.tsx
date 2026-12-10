@@ -8,6 +8,7 @@ import type { EditorMode } from '@/lib/editorMode';
 import type { GameLocation, MediaList, World } from '@/types';
 import { LocationImageField } from './LocationImageField';
 import { EntityGalleryField } from './EntityFields';
+import { drawTint } from './weatherMaskEditor/maskCanvas';
 
 vi.mock('react-toastify', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() }, ToastContainer: () => null }));
 // jsdom has no canvas: an upload stores this PNG.
@@ -25,8 +26,8 @@ const canvasFake = vi.hoisted(() => ({ saved: [] as { width: number; height: num
 vi.mock('./weatherMaskEditor/maskCanvas', () => ({
   readMaskRaster: vi.fn(async (_data: string, width: number, height: number) => new Uint8ClampedArray(width * height)),
   drawTint: vi.fn(),
-  // Names the preview mask for its painted pixels, so a test reads whether it followed a stroke.
-  previewMaskPng: vi.fn((raster: Uint8ClampedArray) => `data:image/png;base64,lit${raster.reduce((n, v) => n + (v > 0 ? 1 : 0), 0)}`),
+  // Names the preview mask for its painted pixels and its size, so a test reads what it followed and how much of it.
+  previewMaskPng: vi.fn((raster: Uint8ClampedArray, width: number, height: number) => `data:image/png;base64,lit${raster.reduce((n, v) => n + (v > 0 ? 1 : 0), 0)}@${width}x${height}`),
   encodeMaskRaster: vi.fn((raster: Uint8ClampedArray, width: number, height: number) => {
     canvasFake.saved.push({ width, height, raster: raster.slice() });
     return `data:image/png;base64,${width}x${height}`;
@@ -148,7 +149,75 @@ describe('Weather Mask control', () => {
   it('names the shared count and the Mask at the top of the menu when two images link it', async () => {
     await mount(world([{ mediaId: 'day', weatherMask: 'win' }, { mediaId: 'night', weatherMask: 'win' }]));
     expect(control().getAttribute('data-weather-mask')).toBe('win');
-    expect(await openMenu()).toEqual(['Shared by 2 images · Dock Window', '---', 'Edit', 'Replace', 'Choose', 'Show Mask', '---', 'Remove']);
+    expect(await openMenu()).toEqual(['Shared by 2 images · Dock Window', '---', 'Edit', 'Replace', 'Choose', 'Copy for This Image', 'Show Mask', '---', 'Remove']);
+  });
+
+  describe('Copy for This Image', () => {
+    const shedLoc: GameLocation = { id: 'shedLoc', name: 'Shed', images: [{ mediaId: 'shed', weatherMask: 'win' }] };
+    const shedImages = (ctx: () => { locations: GameLocation[] }) => ctx().locations.find((l) => l.id === 'shedLoc')!.images;
+    /** Splits the framed slot and closes the brush editor it opens, unpainted. */
+    const split = async () => {
+      await pick('Copy for This Image');
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Weather Mask' })).not.toBeNull());
+      await act(async () => { fireEvent.click(within(editor()).getByRole('button', { name: 'Cancel' })); });
+      expect(screen.queryByRole('dialog', { name: 'Weather Mask' })).toBeNull();
+    };
+
+    it('links this slot to a new Mask with the same pixels, and every other slot keeps the original', async () => {
+      const { ctx, stored } = await mount(world([{ mediaId: 'day', weatherMask: 'win' }, { mediaId: 'night', weatherMask: 'win' }], [shedLoc]));
+      await split();
+      const copyId = stored()[0].weatherMask!;
+      expect(copyId).not.toBe('win');
+      const list = ctx().worldOverview.mediaList!;
+      expect(list[copyId]).toMatchObject({ kind: 'mask', data: WINDOW, name: 'Dock Window (Copy)' });
+      expect(list.win).toEqual(LIST.win);
+      expect(stored()[1].weatherMask).toBe('win');
+      expect(shedImages(ctx)).toEqual([{ mediaId: 'shed', weatherMask: 'win' }]);
+      expect(masks(list)).toHaveLength(2);
+      expect(maskButton().getAttribute('aria-label')).toBe('Weather Mask: Dock Window (Copy)');
+    });
+
+    it('drops the shared count: the copy is unshared, the original names one image fewer', async () => {
+      await mount(world([{ mediaId: 'day', weatherMask: 'win' }, { mediaId: 'night', weatherMask: 'win' }], [shedLoc]));
+      expect((await openMenu())[0]).toBe('Shared by 3 images · Dock Window');
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+      await split();
+      expect(await openMenu()).toEqual(['Edit', 'Replace', 'Choose', 'Show Mask', '---', 'Remove']);
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+      frameTile('Image 2');
+      expect((await openMenu())[0]).toBe('Shared by 2 images · Dock Window');
+    });
+
+    it('undoes in one step: the shared link comes back and the copy goes', async () => {
+      const { ctx, history, stored } = await mount(world([{ mediaId: 'day', weatherMask: 'win' }, { mediaId: 'night', weatherMask: 'win' }]));
+      await split();
+      const copyId = stored()[0].weatherMask!;
+      expect(ctx().worldOverview.mediaList![copyId]).toBeDefined();
+      await act(async () => { history().undo(); });
+      expect(stored().map((s) => s.weatherMask)).toEqual(['win', 'win']);
+      expect(ctx().worldOverview.mediaList![copyId]).toBeUndefined();
+      expect(masks(ctx().worldOverview.mediaList!)).toEqual([LIST.win]);
+    });
+
+    it('opens the brush editor on the copy, and Save changes the copy only', async () => {
+      const { ctx, stored } = await mount(world([{ mediaId: 'day', weatherMask: 'win' }, { mediaId: 'night', weatherMask: 'win' }]));
+      await pick('Copy for This Image');
+      await waitFor(() => expect(document.querySelector('[data-mask-scene] img')).not.toBeNull());
+      const picture = document.querySelector<HTMLImageElement>('[data-mask-scene] img')!;
+      expect(document.querySelector('[data-mask-shared]')).toBeNull();
+      Object.defineProperty(picture, 'naturalWidth', { value: 3840 });
+      Object.defineProperty(picture, 'naturalHeight', { value: 2160 });
+      await act(async () => { fireEvent.load(picture); });
+      await waitFor(() => expect(document.querySelector('[data-mask-paint]')).not.toBeNull());
+      const paint = document.querySelector<HTMLElement>('[data-mask-paint]')!;
+      paint.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1280, height: 720, right: 1280, bottom: 720, x: 0, y: 0, toJSON: () => ({}) });
+      stroke(paint);
+      await press('Save');
+      const copyId = stored()[0].weatherMask!;
+      await waitFor(() => expect(ctx().worldOverview.mediaList![copyId]).toMatchObject({ data: 'data:image/png;base64,1920x1080' }));
+      expect(ctx().worldOverview.mediaList!.win).toEqual(LIST.win);
+      expect(stored()[1].weatherMask).toBe('win');
+    });
   });
 
   it('opens the file picker inside the Upload click, which a browser needs to show it', async () => {
@@ -260,7 +329,7 @@ describe('Weather Mask control', () => {
     expect(shown.getAttribute('data-weather-mask-tint')).toBe('win');
     expect(shown.closest('[data-slot-frame]')).toBe(control().closest('[data-slot-frame]'));
     const layer = shown.firstElementChild as HTMLElement;
-    expect(layer.style.backgroundColor).toBe('rgba(56, 189, 248, 0.45)');
+    expect(layer.style.backgroundColor).toBe('rgba(255, 0, 255, 0.45)');
     expect(layer.style.maskImage).toBe(`url("${WINDOW}")`);
     expect(await openMenu()).toContain('Hide Mask');
     fireEvent.click(screen.getByRole('menuitem', { name: 'Hide Mask' }));
@@ -505,16 +574,63 @@ describe('Weather Mask brush editor preview', () => {
     expect(weather()).toBe(canvas);
   });
 
-  it('follows the mask as strokes land, without rebuilding the canvas', async () => {
+  const previewMask = () => weather().dataset.weatherMask ?? '';
+
+  it('shows the whole mask, and while a stroke paints, the part under the view on a grid of at most 256 cells', async () => {
     await mount(world([{ mediaId: 'day' }]));
     const paint = await openEditor('Paint', 1280, 720);
     const canvas = weather();
-    expect(canvas.dataset.weatherMask).toBe('data:image/png;base64,lit0');
-    stroke(paint);
-    await waitFor(() => expect(weather().dataset.weatherMask).not.toBe('data:image/png;base64,lit0'));
-    expect(weather()).toBe(canvas);
+    expect(previewMask()).toBe('data:image/png;base64,lit0@1280x720');
+    fireEvent.pointerDown(paint, { button: 0, pointerId: 1, clientX: 600, clientY: 300 });
+    fireEvent.pointerMove(paint, { pointerId: 1, clientX: 700, clientY: 320 });
+    // At fit the view is the whole mask: 5 px cells, 256 by 144.
+    await waitFor(() => expect(previewMask()).toMatch(/lit[1-9]\d*@256x144$/));
+    fireEvent.pointerUp(paint, { pointerId: 1, clientX: 700, clientY: 320 });
+    expect(previewMask()).toMatch(/lit[1-9]\d*@1280x720$/);
     await press('Invert');
-    expect(weather().dataset.weatherMask).toMatch(/lit\d{6,}/);
+    expect(previewMask()).toMatch(/lit\d{6,}@1280x720$/);
+    expect(weather()).toBe(canvas);
+  });
+
+  it('shows the whole mask with the stroke when it ends before its frame draws', async () => {
+    await mount(world([{ mediaId: 'day' }]));
+    stroke(await openEditor('Paint', 1280, 720));
+    expect(previewMask()).toMatch(/lit[1-9]\d*@1280x720$/);
+  });
+});
+
+describe('Weather Mask brush editor mask display', () => {
+  const tintShades = () => vi.mocked(drawTint).mock.calls.map(([, , shade, rect]) => ({ shade, rect }));
+  const tintCanvas = () => document.querySelector<HTMLCanvasElement>('[data-mask-tint]')!;
+  /** Picks a color from the mask color select by keyboard: jsdom has no pointer capture for a click. */
+  const pickShade = async (name: string) => {
+    fireEvent.keyDown(within(editor()).getByRole('combobox', { name: 'Mask Color' }), { key: 'Enter' });
+    await act(async () => { fireEvent.keyDown(screen.getByRole('option', { name }), { key: 'Enter' }); });
+  };
+
+  it('tints in magenta at first, and redraws the whole tint in each picked color', async () => {
+    vi.mocked(drawTint).mockClear();
+    await mount(world([{ mediaId: 'day' }]));
+    const paint = await openEditor('Paint', 1280, 720);
+    expect(within(editor()).getByRole('combobox', { name: 'Mask Color' })).toHaveTextContent('Magenta');
+    expect(tintShades().at(-1)).toEqual({ shade: 'magenta', rect: undefined });
+    await pickShade('Cyan');
+    expect(tintShades().at(-1)).toEqual({ shade: 'cyan', rect: undefined });
+    stroke(paint);
+    expect(tintShades().at(-1)!.shade).toBe('cyan');
+    expect(tintShades().at(-1)!.rect).toBeDefined();
+    await pickShade('Black and White');
+    expect(tintShades().at(-1)).toEqual({ shade: 'blackWhite', rect: undefined });
+  });
+
+  it('the eye button hides the mask and shows it again', async () => {
+    await mount(world([{ mediaId: 'day' }]));
+    await openEditor('Paint');
+    expect(tintCanvas().className).not.toContain('invisible');
+    await press('Hide Mask');
+    expect(tintCanvas().className).toContain('invisible');
+    await press('Show Mask');
+    expect(tintCanvas().className).not.toContain('invisible');
   });
 });
 

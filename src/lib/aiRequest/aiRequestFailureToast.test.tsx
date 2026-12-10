@@ -1,15 +1,24 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, onTestFinished } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { toast } from 'react-toastify';
 
 vi.mock('@/components/theme-provider', () => ({ useTheme: () => ({ resolvedTheme: 'dark' }) }));
+const openExternal = vi.fn();
+vi.mock('@/lib/openExternal', () => ({ openExternal: (url: string) => openExternal(url) }));
 import { ThemedToastContainer } from '@/components/ThemedToastContainer';
+import { PATREON_PAGE_URL } from '@/components/PatreonSection';
+import { HostedSession } from '@/lib/hostedAi/hostedSession';
+import { HOSTED_CHAT_URL, HOSTED_STATE_URL } from '@/lib/hostedAi/hostedUrls';
 import { closeErrorDetails } from '@/lib/errorDetails';
 import { defaultEndpointSamplerOverrides } from '@/lib/endpointSamplers';
 import { UNKNOWN_REASONING_CAPABILITY } from '@/lib/reasoningEffort';
 import type { AiRequestSpec } from './aiRequestSpec';
-import { streamAiRequest } from './aiStream';
+import { isCantFit, streamAiRequest } from './aiStream';
+import { hostedPromptEstimate } from '@/lib/hostedAi/hostedPromptCount';
+import { CANT_FIT_TURN_TOAST_ID, type CantFitTurn } from '@/lib/hostedAi/cantFitTurn';
 import { toastAiRequestFailure } from './aiRequestFailureToast';
+import { onOutsideSurfaceRequest } from '@/lib/surface/outsideSurfaceRequest';
+import type { SurfaceRoute } from '@/lib/surface/surfaceRoute';
 import { rejectedEndpointOverride } from './rejectedOverride';
 import { surfaceRejectedEndpointOverride } from './rejectedOverrideNotice';
 
@@ -80,5 +89,198 @@ describe('rejected endpoint override after a stream failure', () => {
     expect(disable).toHaveBeenCalledWith('rejected', 'topP');
     await screen.findByText('top_p is not supported');
     await screen.findByText('Top P override disabled for Rejected.');
+  });
+});
+
+describe('toastAiRequestFailure for a request over the Formamorph AI window', () => {
+  // The margin is the server's tolerance, never part of the window the message names.
+  const WINDOW = 5;
+  const MARGIN = 3;
+
+  /** The error the real stream throws for a hosted call no window holds. */
+  async function cantFit(largerTier: boolean): Promise<unknown> {
+    const state = {
+      tier: 'supporter', state: 'ready', window: WINDOW, maxTokens: 800, tokenMargin: MARGIN, tokenRatio: 4, largerTier,
+      model: { id: 'entry-1', capabilities: {} }, percentUsed: 10, turnsLeft: 90, resetAt: '2026-11-01T00:00:00.000Z', acknowledged: [], warnThresholds: [75],
+    };
+    const fetchImpl = (async (url: string) => {
+      if (url === HOSTED_STATE_URL) return new Response(JSON.stringify({ success: true, data: state }));
+      throw new Error('A request over the window was sent');
+    }) as unknown as typeof fetch;
+    const hostedSession = new HostedSession({ credential: () => 'token-a', fetchImpl });
+    await hostedSession.refresh();
+    const hostedSpec: AiRequestSpec = { ...spec, url: HOSTED_CHAT_URL, target: { ...spec.target, url: HOSTED_CHAT_URL, hosted: true } };
+    try {
+      for await (const _event of streamAiRequest(hostedSpec, { fetchImpl, hostedSession })) { /* drain */ }
+    } catch (error) {
+      return error;
+    }
+    throw new Error('The stream did not fail');
+  }
+
+  const estimate = hostedPromptEstimate(spec.body, 4);
+  const turn = (subject: CantFitTurn['subject']) => ({ subject, openEditor: vi.fn() });
+
+  it('names a prompt’s estimate and the window, with the tier link and no World Editor or Error Details', async () => {
+    const error = await cantFit(true);
+    // The toast's number is the one the pre-send check compared.
+    expect(isCantFit(error) && error.cantFit.estimate).toBe(estimate);
+    render(<ThemedToastContainer />);
+    act(() => toastAiRequestFailure(error, vi.fn()));
+
+    await screen.findByText(`This prompt needs ~${estimate} tokens. Your Formamorph AI context window holds ${WINDOW} tokens.`);
+    fireEvent.click(screen.getByRole('button', { name: 'See Tiers on Patreon' }));
+    expect(openExternal).toHaveBeenCalledWith(PATREON_PAGE_URL);
+    expect(screen.queryByRole('button', { name: 'Open in World Editor' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open Engine Settings' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'View Details →' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Report/ })).toBeNull();
+  });
+
+  it('shows no tier link on the largest window', async () => {
+    const error = await cantFit(false);
+    render(<ThemedToastContainer />);
+    act(() => toastAiRequestFailure(error, vi.fn(), turn({ kind: 'opening' })));
+
+    await screen.findByText(/^The opening turn/);
+    expect(screen.queryByRole('button', { name: 'See Tiers on Patreon' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'View Details →' })).toBeNull();
+  });
+
+  it('names the opening turn on turn one and opens the World Editor', async () => {
+    const error = await cantFit(true);
+    const opening = turn({ kind: 'opening' });
+    render(<ThemedToastContainer />);
+    act(() => toastAiRequestFailure(error, vi.fn(), opening));
+
+    await screen.findByText(`The opening turn for this world needs ~${estimate} tokens. Your Formamorph AI context window holds ${WINDOW} tokens.`);
+    expect(screen.getByRole('button', { name: 'See Tiers on Patreon' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open Engine Settings' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open in World Editor' }));
+    expect(opening.openEditor).toHaveBeenCalledOnce();
+  });
+
+  it('replaces an open turn toast with the newer turn, so its numbers and landing are current', async () => {
+    const error = await cantFit(true);
+    render(<ThemedToastContainer />);
+    act(() => toastAiRequestFailure(error, vi.fn(), turn({ kind: 'opening' })));
+    await screen.findByText(/^The opening turn/);
+    const later = turn({ kind: 'location', name: 'Old Mill' });
+    act(() => toastAiRequestFailure(error, vi.fn(), later));
+
+    await screen.findByText(/^A turn at Old Mill/);
+    expect(screen.queryByText(/^The opening turn/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open in World Editor' }));
+    expect(later.openEditor).toHaveBeenCalledOnce();
+  });
+
+  it('names the player’s location on a later turn', async () => {
+    const error = await cantFit(true);
+    render(<ThemedToastContainer />);
+    act(() => toastAiRequestFailure(error, vi.fn(), turn({ kind: 'location', name: 'Old Mill' })));
+
+    await screen.findByText(`A turn at Old Mill needs ~${estimate} tokens. Your Formamorph AI context window holds ${WINDOW} tokens.`);
+    expect(screen.getByRole('button', { name: 'Open in World Editor' })).toBeTruthy();
+  });
+});
+
+describe('toastAiRequestFailure for a prompt an endpoint refused for its context', () => {
+  /** llama-server's context refusal; the engine proxy adds the room and the kept count. */
+  const contextRefusal = (fields: Record<string, unknown>) => new Response(JSON.stringify({
+    error: { code: 400, message: 'the request exceeds the available context size', type: 'exceed_context_size_error', ...fields },
+  }), { status: 400 });
+  const ENGINE_FIELDS = { n_prompt_tokens: 9400, n_ctx: 8192, n_prompt_room: 5632, n_kept_tokens: 6787 };
+  const ENGINE_ROOM = 'With your “Context Size” and “Max Output Tokens”, the built-in engine has room for 5,632 tokens.';
+
+  async function refused(localEngine: boolean, fields: Record<string, unknown>): Promise<unknown> {
+    const target = { ...spec.target, localEngine };
+    const fetchImpl = (async () => contextRefusal(fields)) as unknown as typeof fetch;
+    try {
+      for await (const _event of streamAiRequest({ ...spec, target }, { fetchImpl })) { /* drain */ }
+    } catch (error) {
+      return error;
+    }
+    throw new Error('The stream did not fail');
+  }
+  const turn = (subject: CantFitTurn['subject']) => ({ subject, openEditor: vi.fn() });
+
+  it('names the opening turn with the kept count and the engine’s room, and opens the World Editor', async () => {
+    const error = await refused(true, ENGINE_FIELDS);
+    const opening = turn({ kind: 'opening' });
+    render(<ThemedToastContainer />);
+    act(() => toastAiRequestFailure(error, vi.fn(), opening));
+
+    await screen.findByText(`The opening turn for this world needs 6,787 tokens. ${ENGINE_ROOM}`);
+    const buttons = screen.getAllByRole('button').map((b) => b.textContent);
+    expect(buttons.indexOf('Open in World Editor')).toBeLessThan(buttons.indexOf('Open Engine Settings'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open in World Editor' }));
+    expect(opening.openEditor).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: 'See Tiers on Patreon' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Report/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'View Details →' })).toBeNull();
+  });
+
+  it('names the player’s location on a later turn', async () => {
+    const error = await refused(true, ENGINE_FIELDS);
+    render(<ThemedToastContainer />);
+    act(() => toastAiRequestFailure(error, vi.fn(), turn({ kind: 'location', name: 'Old Mill' })));
+
+    await screen.findByText(`A turn at Old Mill needs 6,787 tokens. ${ENGINE_ROOM}`);
+  });
+
+  it('reads as a prompt in Help, with no World Editor', async () => {
+    const error = await refused(true, ENGINE_FIELDS);
+    render(<ThemedToastContainer />);
+    act(() => toastAiRequestFailure(error, vi.fn()));
+
+    await screen.findByText(`This prompt needs 6,787 tokens. ${ENGINE_ROOM}`);
+    expect(screen.queryByRole('button', { name: 'Open in World Editor' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open Engine Settings' })).toBeTruthy();
+  });
+
+  it('opens the engine’s panel with Context Size, and closes the toast', async () => {
+    const error = await refused(true, ENGINE_FIELDS);
+    const routes: SurfaceRoute[] = [];
+    const stop = onOutsideSurfaceRequest((route) => routes.push(route));
+    onTestFinished(stop);
+    render(<ThemedToastContainer />);
+    act(() => toastAiRequestFailure(error, vi.fn(), turn({ kind: 'opening' })));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Engine Settings' }));
+    expect(routes).toEqual([{ id: 'settingsEndpoints.engine', target: 'context-size' }]);
+    expect(toast.isActive(CANT_FIT_TURN_TOAST_ID)).toBe(false);
+  });
+
+  it('names a plain llama-server’s context and its whole prompt', async () => {
+    const error = await refused(false, { n_prompt_tokens: 9400, n_ctx: 8192 });
+    expect(isCantFit(error) && error.details).toContain('Prompt tokens: 9400\nContext size: 8192\nStatus: 400');
+    render(<ThemedToastContainer />);
+    act(() => toastAiRequestFailure(error, vi.fn(), turn({ kind: 'opening' })));
+
+    await screen.findByText('The opening turn for this world needs 9,400 tokens. Your endpoint\'s context holds 8,192 tokens.');
+    expect(screen.getByRole('button', { name: 'Open in World Editor' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'See Tiers on Patreon' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open Engine Settings' })).toBeNull();
+  });
+
+  it('puts the engine’s exact counts and the server’s reason in the details', async () => {
+    const error = await refused(true, ENGINE_FIELDS);
+    expect(isCantFit(error) && error.details).toContain(
+      'Prompt tokens to keep: 6787\nPrompt room: 5632\nStatus: 400\nMessage: the request exceeds the available context size',
+    );
+  });
+
+  it('reads a refusal of a body the engine proxy cut as a can\'t-fit with its numbers', async () => {
+    const error = await refused(true, { ...ENGINE_FIELDS, body_cut: true });
+    expect(isCantFit(error) && error.cantFit).toEqual({ source: 'engine', estimate: 6787, window: 5632 });
+  });
+
+  it('keeps a context refusal without its counts a plain HTTP failure', async () => {
+    const error = await refused(true, { n_ctx: 8192 });
+    expect(isCantFit(error)).toBe(false);
+    render(<ThemedToastContainer />);
+    act(() => toastAiRequestFailure(error, vi.fn()));
+
+    await screen.findByText('Failed to process AI request');
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ITEM_WHEN_LABEL, ITEM_WHEN_PROMPT_LABEL, WHEN_EMPTY_LABEL, WHEN_EMPTY_PROMPT_LABEL,
   blankItem, duplicateItem, itemStackable, itemTraitOptions, itemsInSlot, parseItems, parsePlacements, wholeCount,
   withoutItemPlacements, withoutSlotRefs,
 } from './items';
@@ -39,7 +40,7 @@ describe('itemStackable', () => {
 describe('parseItems', () => {
   it('fills the lists a hand-edited item leaves out and drops records with no id', () => {
     const parsed = parseItems([{ id: 'a', name: 'Lamp' }, { name: 'No Id' }, 'junk']);
-    expect(parsed).toEqual([{ id: 'a', name: 'Lamp', statEffects: [], traitEffects: [], equipRequires: [] }]);
+    expect(parsed).toEqual([{ id: 'a', name: 'Lamp', modifiers: [], equipRequires: [] }]);
   });
 
   it('reads a missing list as no items', () => {
@@ -51,16 +52,16 @@ describe('duplicateItem', () => {
   it('puts a renamed copy right after the source, with fresh ids for it and its rows', () => {
     const source = item({
       id: 'lamp', name: 'Lamp',
-      statEffects: [{ id: 'fx', statId: 's', facet: 'value', timing: 'owned', amount: 1, op: 'add' }],
-      traitEffects: [{ id: 'tx', traitId: 't', timing: 'equipped' }],
+      modifiers: [{ id: 'fx', kind: 'stat', statId: 's', facet: 'value', when: 'owned', amount: 1 }, { id: 'tx', kind: 'trait', traitId: 't', when: 'equipped' }],
     });
     const { items, newId } = duplicateItem([source, item({ id: 'key' })], 'lamp');
     expect(items.map((i) => i.name)).toEqual(['Lamp', 'Lamp (Copy)', 'key']);
     const copy = items[1];
     expect(copy.id).toBe(newId);
     expect(newId).not.toBe('lamp');
-    expect(copy.statEffects[0].id).not.toBe('fx');
-    expect(copy.traitEffects[0].id).not.toBe('tx');
+    expect(copy.modifiers.map((row) => row.id)).not.toContain('fx');
+    expect(copy.modifiers.map((row) => row.id)).not.toContain('tx');
+    expect(copy.modifiers).toHaveLength(2);
     expect(items[0]).toBe(source);
   });
 
@@ -147,12 +148,23 @@ describe('wholeCount', () => {
 
 describe('itemTraitOptions', () => {
   it('lists each owner trait once under its owner and leaves out Automatic traits', () => {
-    const t = (id: string, mode?: 'alwaysOn' | 'hidden') => ({ id, name: id, statChanges: [], ...(mode && { mode }) });
+    const t = (id: string, mode?: 'alwaysOn' | 'hidden') => ({ id, name: id, modifiers: [], ...(mode && { mode }) });
     const options = itemTraitOptions([
       { id: 'bram', name: 'Bram', traits: [t('brave'), t('fated', 'alwaysOn'), t('veiled', 'hidden')] },
       { id: 'mira', name: 'Mira', traits: [t('brave'), t('sly')] },
       { id: 'tom', name: 'Tom', traits: [t('fated', 'alwaysOn')] },
     ]);
     expect(options.map((o) => [o.name, o.traits.map((x) => x.id)])).toEqual([['Bram', ['brave']], ['Mira', ['sly']]]);
+  });
+});
+
+describe('the item labels Formaquestion reads', () => {
+  it('equal the editor labels in English', () => {
+    for (const when of ['equipped', 'owned', 'firstObtain', 'used'] as const) {
+      expect(ITEM_WHEN_PROMPT_LABEL[when]).toBe(ITEM_WHEN_LABEL[when]);
+    }
+    for (const kind of ['stays', 'gone', 'becomes', 'changesState'] as const) {
+      expect(WHEN_EMPTY_PROMPT_LABEL[kind]).toBe(WHEN_EMPTY_LABEL[kind]);
+    }
   });
 });

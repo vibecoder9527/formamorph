@@ -1,10 +1,10 @@
-import { LibraryStore, type StoredRecord } from './LibraryStore';
-import { migrateEntityImages } from '@/lib/entityImages';
+import { LibraryStore, lockedRecordRow, type StoredRecord } from './LibraryStore';
+import { assertReadable, gateContent, withStoredFormat } from '@/lib/contentFormat';
+import { withoutStamp } from '@/lib/contentStamp';
 import { entityPicture } from '@/lib/entityLook';
 import { describePlaceholders } from '@/lib/placeholders';
 import { EMPTY_LETTERS, entityPlacementLetters, labelPlaceholders } from '@/lib/placementLetters';
-import { migrateEntityScriptText } from '@/lib/scriptTextMigration';
-import { migrateCarriedPlaceholders, migrateEntityGlobalTargets, migrateEntityRoutine, migrateEntityMorphBindings, migrateEntityRequirementRows, migrateEntityStatFields, migrateEntityStatScripts } from '@/lib/version';
+import { migrateCarriedPlaceholders, migrateLibraryEntity } from '@/lib/version';
 import { carriedPlaceholders } from '@/lib/placeholderHomes';
 import type { Entity, EntityMetadata } from '@/types';
 
@@ -18,13 +18,18 @@ class EntityStorageService {
   private readonly listeners = new Set<(id: string) => void>();
   private readonly store = new LibraryStore<Entity, EntityMetadata>({
     dbName: 'entitiesDB',
+    // eslint-disable-next-line i18next/no-literal-string -- an IndexedDB store name
     storeName: 'entities',
+    // eslint-disable-next-line i18next/no-literal-string -- the display noun of developer error messages
     noun: 'Entity',
+    stamp: (data) => withStoredFormat('entity', data),
     // Library cards have no world or playthrough behind them, so chips render display-only against the
     // defs the standalone character carries — same treatment its community listing gets. The name goes
     // through it too: a card titled with a chip would otherwise read as a raw placement id. Converted once
     // per record, since both fields read the same defs and the whole library runs this on every render.
     toMetadata: (record) => {
+      const verdict = gateContent('entity', record.data ?? {});
+      if (!verdict.readable) return lockedRecordRow(record, verdict.format);
       const placeholders = carriedPlaceholders({
         placeholders: migrateCarriedPlaceholders(record.data?.placeholders),
         sharedPlaceholders: migrateCarriedPlaceholders(record.data?.sharedPlaceholders),
@@ -70,18 +75,11 @@ class EntityStorageService {
     return (await this.store.count()) > 0;
   }
 
-  /** Load one character's full entity; rejects if missing. A library character never passes through
-   *  `migrateWorld`, so its carried defs take the value-record conversion, its trait gates take
-   *  Requirement Rows and Global row targets, its gallery takes image objects, its stats' code boxes become scripts, its stat bindings take the object form, its script
-   *  text takes the current surface, its old Presence and Movement go and its stat lists keep to the records they can hold here — the single read boundary the editor and
-   *  add-to-world both go through. */
+  /** Load one character's full entity, through the Library entity migration; rejects if missing. The single read
+   *  boundary the editor and add-to-world both go through. */
   async getEntityData(id: string): Promise<Entity> {
-    const entity = migrateEntityRoutine(migrateEntityImages(migrateEntityScriptText(migrateEntityMorphBindings(migrateEntityStatScripts(migrateEntityStatFields(migrateEntityGlobalTargets(migrateEntityRequirementRows(await this.store.getData(id)))))))));
-    return {
-      ...entity,
-      ...(entity.placeholders ? { placeholders: migrateCarriedPlaceholders(entity.placeholders) } : {}),
-      ...(entity.sharedPlaceholders ? { sharedPlaceholders: migrateCarriedPlaceholders(entity.sharedPlaceholders) } : {}),
-    };
+    // Stored data is untyped JSON; the gate has refused any shape this app cannot read.
+    return migrateLibraryEntity(withoutStamp(assertReadable('entity', await this.store.getData(id)))) as unknown as Entity;
   }
 
   /** Upsert a character by `id`; `createdAt` is sticky (stamped once), `lastAccessed` bumped each store. */

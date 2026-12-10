@@ -39,8 +39,7 @@ const following = (ids: string[], positions: Record<string, string>) => ({
 const vigor: PlayerStat = { id: 'vigor', name: 'Vigor', type: 'number', description: '', min: 0, max: 100, value: 50, regen: 0, descriptors: [] };
 // Lies in the store; its stat effect puts its name in the stat request where it is present.
 const ledger: Item = {
-  id: 'ledger', name: 'Shop Ledger', stackable: false, traitEffects: [], equipRequires: [],
-  statEffects: [{ id: 'r1', statId: 'vigor', amount: 1, timing: 'owned', facet: 'value', op: 'add' }],
+  id: 'ledger', name: 'Shop Ledger', stackable: false, modifiers: [{ id: 'r1', kind: 'stat', statId: 'vigor', amount: 1, when: 'owned', facet: 'value' }], equipRequires: [],
 };
 
 // Partial world: harborWorld supplies the rest, and the item and placement fields are the ones the passes read.
@@ -73,8 +72,8 @@ beforeEach(resetMoveTurnStorage);
 const playTurn = (action: string) => playOneTurn(() => play, action);
 
 /** Mounts the world and plays the opening turn in the barn. */
-async function openInBarn(world = worldWith()) {
-  renderGameViewer(world, { inGameplay: <Probe /> });
+async function openInBarn(world = worldWith(), options: { realRevealTiming?: boolean } = {}) {
+  renderGameViewer(world, { inGameplay: <Probe />, ...options });
   await screen.findByPlaceholderText(/Type your action/);
   stubEndpoint('The barn smells of hay.', { narrated: 'Barn' });
   await playTurn('Begin.');
@@ -180,7 +179,8 @@ describe('a move of more than one step in Suggest mode', () => {
 
   it('brings the character who agreed to come along when Go is clicked before the turn finishes', async () => {
     localStorage.setItem('FORMAMORPH_locationAutoApply', 'false');
-    await openInBarn();
+    // The offer shows while the narration still reveals.
+    await openInBarn(worldWith(), { realRevealTiming: true });
     stubEndpoint('You walk down the lane into town and step into the store, Maela at your side.', {
       narrated: 'Store', entities: { Maela: 'Come along' },
     });

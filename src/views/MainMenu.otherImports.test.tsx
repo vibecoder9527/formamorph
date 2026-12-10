@@ -8,6 +8,7 @@ import { acceptAgeGate } from '@/lib/ageGate';
 import { toastTexts } from '@/test/toastText';
 import { closeErrorDetails, getErrorDetailsState } from '@/lib/errorDetails';
 import { embedEntityCard } from '@/lib/entityCard';
+import { textPng } from '@/test/textPng';
 import DictionaryStorageService from '@/services/DictionaryStorageService';
 import EntityStorageService from '@/services/EntityStorageService';
 import ModelStorageService from '@/services/ModelStorageService';
@@ -53,6 +54,18 @@ const tavernCard = (name: string, withBook = false) => json(`${name}.json`, {
     ...(withBook ? { character_book: { entries: [{ keys: ['gate'], content: 'The gate sticks.', enabled: true, insertion_order: 1 }] } } : {}),
   },
 });
+
+/** A SillyTavern-exported book with one setting Formamorph cannot apply and one outlet entry. */
+const lossyBook = {
+  name: 'Dock Lore',
+  entries: [
+    { keys: ['ship'], content: 'Ships wait.', enabled: true, insertion_order: 1, extensions: { position: 1, group: 'harbor' } },
+    { keys: ['tide'], comment: 'Tide', content: 'The tide is low.', enabled: true, insertion_order: 2, extensions: { position: 7 } },
+  ],
+};
+const lossyCard = (name: string) => json(`${name}.json`, { spec: 'chara_card_v2', data: { name, character_book: lossyBook } });
+
+const pngFile = (name: string, keyword: string, text: string) => new File([textPng(keyword, text)], name, { type: 'image/png' });
 
 /** A card image whose payload is a file of another kind. */
 const cardImageOf = (kind: string) => new File(
@@ -119,6 +132,20 @@ describe('importing dictionaries from the Main Menu', () => {
     expect(report.details).toMatch(/JSON/);
   });
 
+  it('stores the lorebook inside a NovelAI PNG, and names why another PNG was refused', async () => {
+    await open();
+    const store = vi.spyOn(DictionaryStorageService, 'storeDictionary');
+    const lorebook = btoa(JSON.stringify({ lorebookVersion: 5, entries: [{ keys: ['gate'], text: 'The gate sticks.', enabled: true }] }));
+
+    pickDictionaries(pngFile('Picture Lore.png', 'naidata', lorebook), pngFile('Portrait.png', 'Comment', 'hello'));
+
+    const report = await toastReport(toast.warning);
+    expect(report.lines.join(' ')).toContain('This PNG has no readable NovelAI lorebook.');
+    expect(report.lines.join(' ')).toContain('Portrait.png');
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(store.mock.calls[0][0]).toMatchObject({ name: 'Picture Lore', data: { entries: [{ value: 'The gate sticks.' }] } });
+  });
+
   it('names the file when storage is full', async () => {
     await open();
     vi.spyOn(DictionaryStorageService, 'storeDictionary').mockRejectedValue(quotaError());
@@ -128,6 +155,45 @@ describe('importing dictionaries from the Main Menu', () => {
     const report = await toastReport(toast.error);
     expect(report.lines).toEqual(["Couldn't import Gatehouse Lore.json.", 'The storage is full.']);
     expect(report.details).toContain('Encountered full disk');
+  });
+
+  it('stores native, World Info and card-shaped files, and keeps one row for a listing picked twice', async () => {
+    await open();
+    const listed = { ...JSON.parse(await dictionaryFile('Listed Lore').text()), source: { sourceId: 'listing-lore' } };
+
+    pickDictionaries(
+      dictionaryFile('Native Lore'),
+      json('Info Lore.json', { entries: { 0: { uid: 0, key: ['well'], content: 'The well is dry.' } } }),
+      json('Card Lore.json', { spec: 'chara_card_v2', data: { name: 'Wren', character_book: { entries: [{ keys: ['gate'], content: '{{char}} waits.' }] } } }),
+      json('Listed Lore.json', listed),
+      json('Listed Lore again.json', listed),
+    );
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Imported 5 dictionaries.'));
+    const names = (await DictionaryStorageService.getDictionaryMetadata()).map((meta) => meta.name);
+    expect(names.filter((name) => ['Native Lore', 'Info Lore', 'Wren', 'Listed Lore'].includes(name)).sort())
+      .toEqual(['Info Lore', 'Listed Lore', 'Native Lore', 'Wren']);
+  });
+
+  it('warns about a lossy file by name, and lists what it lost in View Details', async () => {
+    await open();
+
+    pickDictionaries(dictionaryFile('Native Lore'), json('Dock Lore.json', lossyBook));
+
+    const report = await toastReport(toast.warning);
+    expect(report.lines).toEqual(['Imported 2 dictionaries.', "Parts of Dock Lore.json didn't import: group, outlet entries."]);
+    expect(report.details).toBe("Dock Lore.json\nSettings that don't apply: group\nOutlet entries, turned off: Tide");
+    expect(toast.success).not.toHaveBeenCalledWith('Imported 2 dictionaries.');
+  });
+
+  it('counts several lossy files, and lists each in View Details', async () => {
+    await open();
+
+    pickDictionaries(json('Dock Lore.json', lossyBook), json('Pier Lore.json', { ...lossyBook, name: 'Pier Lore' }));
+
+    const report = await toastReport(toast.warning);
+    expect(report.lines).toEqual(['Imported 2 dictionaries.', "Parts of 2 files didn't import."]);
+    expect(report.details.split('\n\n').map((file) => file.split('\n')[0])).toEqual(['Dock Lore.json', 'Pier Lore.json']);
   });
 });
 
@@ -179,15 +245,72 @@ describe('importing entities from the Main Menu', () => {
     expect(report.details).toContain('Transaction aborted');
   });
 
-  it('keeps a card that stored when its lorebook fails', async () => {
+  it('keeps a card that stored when its lorebook fails, and names the lorebook as skipped', async () => {
     await open();
-    vi.spyOn(DictionaryStorageService, 'storeDictionary').mockRejectedValue(new Error('Transaction aborted'));
+    vi.spyOn(DictionaryStorageService, 'storeDictionary').mockRejectedValue(quotaError());
 
     pickEntities(tavernCard('Wren Watcher', true));
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Imported 1 entity.'));
-    expect(toast.warning).not.toHaveBeenCalled();
+    const report = await toastReport(toast.warning);
+    expect(report.lines).toEqual(['Imported 1 entity.', "Couldn't import the lorebook in Wren Watcher.json.", 'The storage is full.']);
+    expect(report.details).toContain('Encountered full disk');
+    expect((await EntityStorageService.getEntityMetadata()).map((meta) => meta.name)).toContain('Wren Watcher');
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("credits a card's lorebook to the card's creator in the library", async () => {
+    await open();
+
+    pickEntities(json('Wren Watcher.json', {
+      spec: 'chara_card_v2',
+      data: { name: 'Wren Watcher', creator: 'Rowan', character_book: { name: 'Gate Lore', entries: [{ keys: ['gate'], content: 'The gate sticks.' }] } },
+    }));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Imported 1 entity, 1 lorebook.'));
+    const book = (await DictionaryStorageService.getDictionaryMetadata()).find((meta) => meta.name === 'Gate Lore');
+    expect(book?.author).toBe('Rowan');
+  });
+
+  it("warns about the card whose lorebook lost settings, and lists them in View Details", async () => {
+    await open();
+
+    pickEntities(tavernCard('Wren Watcher'), lossyCard('Dock Hand'));
+
+    const report = await toastReport(toast.warning);
+    expect(report.lines).toEqual(['Imported 2 entities, 1 lorebook.', "Parts of Dock Hand.json didn't import: group, outlet entries."]);
+    expect(report.details).toBe("Dock Hand.json\nSettings that don't apply: group\nOutlet entries, turned off: Tide");
+  });
+
+  it("names a card's dropped fields, and shows their text in View Details", async () => {
+    await open();
+
+    pickEntities(json('Dock Hand.json', { spec: 'chara_card_v2', data: { name: 'Dock Hand', system_prompt: 'Stay terse.' } }));
+
+    const report = await toastReport(toast.warning);
+    expect(report.lines).toEqual(['Imported 1 entity.', "Parts of Dock Hand.json didn't import: system_prompt."]);
+    expect(report.details).toBe('Dock Hand.json\nNot imported, system_prompt:\nStay terse.');
+  });
+
+  it('reports nothing lost for a card that failed to store', async () => {
+    await open();
+    vi.spyOn(EntityStorageService, 'storeEntity').mockRejectedValueOnce(new Error('Transaction aborted'));
+
+    pickEntities(lossyCard('Dock Hand'), tavernCard('Wren Watcher'));
+
+    const report = await toastReport(toast.warning);
+    expect(report.lines).toEqual(['Imported 1 entity.', "Couldn't import Dock Hand.json.", 'Formamorph cannot save the entity.']);
+    expect(report.details).not.toContain("Settings that don't apply");
+  });
+
+  it("reports nothing lost for a card's lorebook that failed to store", async () => {
+    await open();
+    vi.spyOn(DictionaryStorageService, 'storeDictionary').mockRejectedValue(quotaError());
+
+    pickEntities(lossyCard('Dock Hand'));
+
+    const report = await toastReport(toast.warning);
+    expect(report.lines).toEqual(['Imported 1 entity.', "Couldn't import the lorebook in Dock Hand.json.", 'The storage is full.']);
+    expect(report.details).not.toContain("Settings that don't apply");
   });
 });
 

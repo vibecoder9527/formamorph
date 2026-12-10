@@ -7,6 +7,7 @@
 // author sets precedence by dragging rows in the editor rather than by learning a rule.
 
 import { buildTree, flattenTree } from './groupTree';
+import { partOf, type OwnerId, type Scoped } from './scope';
 import type { ColorChannel, PlaceholderValue, PlayerStat, Stat, Trait, TraitGroup } from '@/types';
 
 /** Trait id → its position in the authored tree, depth-first. Ids missing from the world sort last. */
@@ -30,7 +31,7 @@ export function inAuthoredOrder(active: readonly Trait[], order: ReadonlyMap<str
  * edit still gets them — a trait made switchable, renamed, re-described, or given stat toggles and pins.
  * A save stores whole trait objects, which makes its copy a snapshot of the world as it stood on turn 1.
  *
- * `statChanges` deliberately stay the saved copy: they are the authoring the player's numbers were settled
+ * `modifiers` deliberately stay the saved copy: they are the authoring the player's numbers were settled
  * against, so re-deriving bounds from a later edit would rebalance a character mid-playthrough.
  * A trait the world no longer has keeps its saved copy and stays active — deleting and re-creating a trait
  * mints a new id, so dropping unmatched traits would strip them from every existing save.
@@ -39,7 +40,7 @@ export function refreshChosenTraits(chosen: Trait[], authored: Trait[]): Trait[]
   const byId = new Map(authored.map((t) => [t.id, t]));
   return chosen.map((t) => {
     const current = byId.get(t.id);
-    return current ? { ...current, statChanges: t.statChanges } : t;
+    return current ? { ...current, modifiers: t.modifiers } : t;
   });
 }
 
@@ -88,22 +89,18 @@ export function refreshSavedBindings<S extends Pick<Stat, 'id'> & StatBindings>(
   });
 }
 
-/**
- * Which stats are live, given the world's defaults and the active traits. A stat is on unless its author set
- * `enabled: false`; each active trait's `statToggles` then override that, later traits winning.
- */
-export function activeStatEnabled(
-  stats: ReadonlyArray<Pick<Stat, 'id' | 'enabled'>>,
-  activeInOrder: readonly Trait[],
-): Record<string, boolean> {
-  const out: Record<string, boolean> = {};
-  for (const s of stats) out[s.id] = s.enabled !== false;
-  for (const t of activeInOrder) {
-    for (const toggle of t.statToggles ?? []) {
-      if (toggle.statId in out) out[toggle.statId] = toggle.enabled;
-    }
-  }
-  return out;
+/** Each holder's stats whose Enabled gate does not hold: the global stats', then each entity's by id. */
+export type StatGatesOff = Scoped<ReadonlySet<string>>;
+
+const NO_STATS_OFF: ReadonlySet<string> = new Set();
+
+/** One holder's stats whose Enabled gate fails; none with no gate input. */
+export const statsOffFor = (gates: StatGatesOff | undefined, ownerId: OwnerId): ReadonlySet<string> =>
+  (gates && partOf(gates, ownerId)) ?? NO_STATS_OFF;
+
+/** Which stats are live: each one but those whose Enabled gate fails. */
+export function activeStatEnabled(stats: ReadonlyArray<Pick<Stat, 'id'>>, off: ReadonlySet<string> = NO_STATS_OFF): Record<string, boolean> {
+  return Object.fromEntries(stats.map((s) => [s.id, !off.has(s.id)]));
 }
 
 /** Only the stats that are currently live — what the player panel, the AI context, regen and stat code see. */
@@ -180,44 +177,6 @@ export function defaultPicks(
   alwaysOn: readonly string[] = traits.filter((t) => isAlwaysOn(t) && !t.requires?.length).map((t) => t.id),
 ): string[] {
   return capDefaults(traits.filter((t) => t.isDefault && !isAlwaysOn(t)).map((t) => t.id), traits, groups, alwaysOn);
-}
-
-/** Another trait claiming the same target, and which of the two the precedence rule picks. */
-export interface TraitConflict {
-  /** The other traits targeting this, in authored order — id so the note can navigate to one. */
-  others: Array<{ id: string; name: string }>;
-  /** Whether the trait being edited is the one that wins. */
-  winsHere: boolean;
-}
-
-/**
- * For one trait, the stats another trait also switches — what the editor shows as a precedence note.
- * Placeholder pins have their own note, read across every source by `pinConflict`.
- *
- * Traits that can never be active together are not a conflict, so exclusive siblings are excluded: a group
- * of mutually exclusive traits all switching one stat is the intended shape, not a mistake.
- */
-export function traitConflicts(
-  trait: Trait,
-  traits: Trait[],
-  groups: TraitGroup[],
-): { stats: Record<string, TraitConflict> } {
-  const order = traitOrderIndex(traits, groups);
-  const impossible = new Set(exclusiveSiblings(trait, traits, groups));
-  const rivals = traits.filter((t) => t.id !== trait.id && !impossible.has(t.id));
-  const rank = (t: Trait) => order.get(t.id) ?? Number.MAX_SAFE_INTEGER;
-  const claims = (t: Trait) => (t.statToggles ?? []).map((s) => s.statId);
-
-  const stats: Record<string, TraitConflict> = {};
-  for (const id of claims(trait).filter(Boolean)) {
-    const others = inAuthoredOrder(rivals.filter((t) => claims(t).includes(id)), order);
-    if (!others.length) continue;
-    stats[id] = {
-      others: others.map((t) => ({ id: t.id, name: t.name })),
-      winsHere: others.every((t) => rank(t) < rank(trait)),
-    };
-  }
-  return { stats };
 }
 
 /** A trait as a note names it. */

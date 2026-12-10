@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowUp, Coffee, LockOpen, Plus, Trash2, TriangleAlert, X } from 'lucide-react';
+import { i18n } from '@/i18n/instance';
 import { LocationIcon } from '@/lib/elementIcons';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { InfoLabel } from '@/components/editor/InfoLabel';
 import { Label } from '@/components/ui/label';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -28,7 +31,7 @@ import { holderOf, locationRows } from '@/lib/locationTree';
 import { labelPlaceholders } from '@/lib/placementLetters';
 import { startReach } from '@/lib/positionEngine';
 import {
-  rowPlaceOf, withLockedRest, withNewRow, withoutRow, withoutStart, withRow, withRowAt, withStart,
+  rowPlaceOf, withLockedRest, withNewRow, withoutRow, withoutStart, withRow, withRowAt, withStart, type ActionKind,
 } from '@/lib/routineEditing';
 import {
   routineLabel, routinesOf, shownRoutine, shownStart, showsRoutineLevel, warnsEmpty, withNewRoutine, withoutRoutine, withRoutineMoved,
@@ -41,28 +44,40 @@ import {
 import { cn } from '@/lib/utils';
 import { randomUUID } from '@/lib/uuid';
 import { MINUTES_PER_DAY } from '@/lib/gameClock';
-import { PLAYER_START, type Connection, type Entity, type EntityKind, type EntityRoutine, type EntityStart, type GameLocation, type ScheduleRow, type Traversable } from '@/types';
+import type { Connection, Entity, EntityKind, EntityRoutine, EntityStart, GameLocation, ScheduleRow, Traversable } from '@/types';
+import { PLAYER_START } from '@/lib/playerStart';
 import { OnMapField } from '@/managers/OnMapField';
 import { DayStrip, STRIP_PART } from './DayStrip';
 import { RoutineRow } from './RoutineRow';
 import { ACTIONS } from './routineActions';
-import { LocationPicker, PLAYER_START_NAME, type PlaceBook } from './RoutineFields';
+import { LocationPicker, playerStartName, type PlaceBook } from './RoutineFields';
 
-const KIND_OPTIONS = [
-  { value: 'unique', label: 'Unique' },
-  { value: 'generic', label: 'Generic' },
-] as const;
+const kindOptions = (): readonly { value: EntityKind; label: string }[] => [
+  { value: 'unique', label: i18n.t(($) => $.editor.routineTab.unique) },
+  { value: 'generic', label: i18n.t(($) => $.editor.routineTab.generic) },
+];
 
-const KIND_HINTS: Record<EntityKind, string> = {
-  unique: 'Places one character at one of the starts below',
-  generic: 'Places one of this type of character at every start below',
-};
+/** The ⓘ body beside Placement. */
+// eslint-disable-next-line react-refresh/only-export-components -- text read at call time beside the components that show it
+export const placementInfo = (): string => i18n.t(($) => $.editor.routineTab.placementInfo);
 
-/** What several Starts mean, by kind. */
-const STARTS_HINTS: Record<EntityKind, string> = {
-  unique: 'Picks one start at random in each new game',
-  generic: 'Runs every start at the same time, each on its own routine',
-};
+/** The ⓘ body beside a persona's Start Locations. */
+// eslint-disable-next-line react-refresh/only-export-components -- text read at call time beside the components that show it
+export const startLocationsInfo = (): string => i18n.t(($) => $.editor.routineTab.startLocationsInfo);
+
+/** The ⓘ body beside Can Also Go. */
+// eslint-disable-next-line react-refresh/only-export-components -- text read at call time beside the components that show it
+export const canAlsoGoInfo = (): string => i18n.t(($) => $.editor.routineTab.canAlsoGoInfo);
+
+/** The Add button's name for a row of `kind`. */
+function addActionLabel(kind: ActionKind): string {
+  switch (kind) {
+    case 'stay': return i18n.t(($) => $.editor.routineTab.addAction.stay);
+    case 'wander': return i18n.t(($) => $.editor.routineTab.addAction.wander);
+    case 'patrol': return i18n.t(($) => $.editor.routineTab.addAction.patrol);
+    case 'away': return i18n.t(($) => $.editor.routineTab.addAction.away);
+  }
+}
 
 /** The fields a kind edits. A Generic entity keeps weight, Strict and Traversable in its data but hides them. */
 type KindFields = { chance: boolean; locks: boolean; canAlsoGo: boolean };
@@ -72,6 +87,7 @@ const KIND_FIELDS: Record<EntityKind, KindFields> = {
 };
 
 /** What a press may land on and keep the row selection: a sentence, the strip, an open editor, or the map. */
+// eslint-disable-next-line no-restricted-syntax -- a CSS selector, not text
 const KEEPS_SELECTION = `[data-routine-row], [${STRIP_PART}], [data-radix-popper-content-wrapper], [role="listbox"], [${KEEPS_ROUTINE_SELECTION}]`;
 
 /** The parent locations of `location`, outermost first. */
@@ -98,8 +114,8 @@ export function usePlaceBook(): PlaceBook {
   return useMemo<PlaceBook>(() => {
     const names = { letters: placementLetters, owners: placeholderOwners };
     const nameOf = (id: string) => (id === PLAYER_START
-      ? PLAYER_START_NAME
-      : labelPlaceholders(locations.find((l) => l.id === id)?.name ?? '', placeholders, names) || 'Unnamed Location');
+      ? playerStartName()
+      : labelPlaceholders(locations.find((l) => l.id === id)?.name ?? '', placeholders, names) || i18n.t(($) => $.editor.routineTab.unnamedLocation));
     const ordered = locationRows(locations).map(({ location }) => location.id);
     return {
       nameOf,
@@ -120,6 +136,7 @@ export function RoutineTab({ entity, onChange, hereMark }: {
   /** The location whose Presence tab hosts this editor: what names it gets a mark. Without it nothing is marked. */
   hereMark?: string;
 }) {
+  const { t } = useTranslation('editor');
   const { locations, connections } = useGameData();
   const step = useWorldHistoryStep(KEEP_ORIGIN);
   const commit = (label: string, next: Entity) => step(label, () => onChange(next));
@@ -133,13 +150,16 @@ export function RoutineTab({ entity, onChange, hereMark }: {
 
   return (
     <div className="space-y-4" data-tour-anchor="entity-locations">
-      <div className="space-y-1.5" {...fieldFrame('kind')}>
-        <Label>Placement</Label>
+      <div
+        className="space-y-1.5"
+        // eslint-disable-next-line i18next/no-literal-string -- history field path, not text
+        {...fieldFrame('kind')}
+      >
+        <InfoLabel field={t(($) => $.editor.routineTab.placement)} info={placementInfo()} />
         <OptionSwitcher
-          ariaLabel="Placement" value={kind} options={KIND_OPTIONS}
-          onChange={(next) => commit('Change Placement', withKind(entity, next, randomUUID))}
+          ariaLabel={t(($) => $.editor.routineTab.placement)} value={kind} options={kindOptions()}
+          onChange={(next) => commit(i18n.t(($) => $.editor.routineTab.history.changePlacement), withKind(entity, next, randomUUID))}
         />
-        <Hint>{KIND_HINTS[kind]}</Hint>
       </div>
       <OnMapField entity={entity} commit={commit} />
       <EntityRoutine
@@ -154,14 +174,18 @@ export function RoutineTab({ entity, onChange, hereMark }: {
 function PlaceList({ entity, book, selected, onChange }: {
   entity: Entity; book: PlaceBook; selected: string[]; onChange: (ids: string[]) => void;
 }) {
+  const { t } = useTranslation('editor');
   const options = book.rowsOf(book.all).map((r) => ({ label: r.name, value: r.value, depth: r.breadcrumb?.length ?? 0 }));
   return (
-    <div className="space-y-1.5" {...fieldFrame('locations')}>
-      <Label>Start Locations</Label>
-      <Hint>Adds places the player can start at as this persona</Hint>
+    <div
+      className="space-y-1.5"
+      // eslint-disable-next-line i18next/no-literal-string -- history field path, not text
+      {...fieldFrame('locations')}
+    >
+      <InfoLabel field={t(($) => $.editor.routineTab.startLocations)} info={startLocationsInfo()} />
       <MultiSelect
         key={entity.id} options={options} defaultValue={selected.filter((id) => book.all.includes(id))}
-        placeholder="Select locations" onValueChange={onChange}
+        placeholder={t(($) => $.editor.routineTab.selectLocations)} onValueChange={onChange}
       />
     </div>
   );
@@ -171,7 +195,7 @@ function PersonaLocations({ entity, book, commit }: { entity: Entity; book: Plac
   return (
     <PlaceList
       entity={entity} book={book} selected={namedPlacesOf(entity)}
-      onChange={(ids) => commit('Change Start Locations', withMembership(entity, ids))}
+      onChange={(ids) => commit(i18n.t(($) => $.editor.routineTab.history.changeStartLocations), withMembership(entity, ids))}
     />
   );
 }
@@ -182,6 +206,7 @@ function EntityRoutine({ entity, kind, book, locations, connections, commit, onC
   entity: Entity; kind: EntityKind; book: PlaceBook; locations: readonly GameLocation[]; connections: readonly Connection[];
   commit: (label: string, next: Entity) => void; onChange: (next: Entity) => void; hereMark?: string;
 }) {
+  const { t } = useTranslation('editor');
   const fields = KIND_FIELDS[kind];
   const selection = useRoutineSelection(entity.id);
   const { showStart, showRoutine } = selection;
@@ -192,42 +217,50 @@ function EntityRoutine({ entity, kind, book, locations, connections, commit, onC
   const level = showsRoutineLevel(entity);
   const addStart = (place: string) => {
     const startId = randomUUID();
-    commit('Add Start', withRoutineStartAdded(entity, routine.id, place, () => startId));
+    commit(i18n.t(($) => $.editor.routineTab.history.addStart), withRoutineStartAdded(entity, routine.id, place, () => startId));
     showStart(startId);
   };
   const addTrigger = (label: string) => (
-    <Button variant="ghost" size="sm" className="h-8 gap-1 px-2" aria-label="Add Start"><Plus className="h-4 w-4" aria-hidden />{label}</Button>
+    <Button variant="ghost" size="sm" className="h-8 gap-1 px-2" aria-label={t(($) => $.editor.routineTab.addStart)}><Plus className="h-4 w-4" aria-hidden />{label}</Button>
   );
   const canAlsoGo = fields.canAlsoGo && (
     <TraversableField
       value={routine.traversable ?? []} book={book} hereMark={hereMark}
-      onChange={(traversable) => commit('Change Can Also Go', withRoutineTraversable(entity, routine.id, traversable))}
+      onChange={(traversable) => commit(i18n.t(($) => $.editor.routineTab.history.changeCanAlsoGo), withRoutineTraversable(entity, routine.id, traversable))}
     />
   );
 
   return (
     <>
       <RoutineLevel entity={entity} routine={routine} level={level} book={book} commit={commit} onChange={onChange} hereMark={hereMark} onShow={showRoutine} />
-      <div className="space-y-2" {...fieldFrame('starts')}>
-        <div className="flex flex-wrap items-center gap-1 border-b pb-2" role="group" aria-label="Starts">
+      <div
+        className="space-y-2"
+        // eslint-disable-next-line i18next/no-literal-string -- history field path, not text
+        {...fieldFrame('starts')}
+      >
+        <div className="flex flex-wrap items-center gap-1 border-b pb-2" role="group" aria-label={t(($) => $.editor.routineTab.starts)}>
           {starts.map((s, i) => (
             <button
               key={s.id} type="button" aria-pressed={s.id === start?.id} onClick={() => showStart(s.id)}
               className={cn('flex items-center gap-1.5 rounded-md border px-2 py-1 text-label',
                 s.id === start?.id ? 'border-primary bg-accent' : 'border-transparent hover:bg-muted')}
             >
-              Start {i + 1}
+              {t(($) => $.editor.routineTab.startNumber, { index: i + 1 })}
               {hereMark && startNamesLocation(s, hereMark) && <HereMark locationName={book.nameOf(hereMark)} />}
               {fields.chance && starts.length > 1 && (
-                <span className={CHIP_BASE} style={chanceChipStyle(relativeChance(s.weight, weights))}>{chancePercent(s.weight, weights)}%</span>
+                <span className={CHIP_BASE} style={chanceChipStyle(relativeChance(s.weight, weights))}>
+                  {t(($) => $.editor.routineTab.chance, { percent: chancePercent(s.weight, weights) })}
+                </span>
               )}
             </button>
           ))}
-          <LocationPicker book={book} places={book.all} playerStart onPick={addStart} trigger={addTrigger(starts.length ? '' : 'Add Start')} />
+          <LocationPicker
+            book={book} places={book.all} playerStart onPick={addStart}
+            trigger={addTrigger(starts.length ? '' : t(($) => $.editor.routineTab.addStart))}
+          />
         </div>
-        {starts.length > 1 && <Hint>{STARTS_HINTS[kind]}</Hint>}
-        {entity.persona === true && <Hint>Lets the player start at any start location as this entity</Hint>}
-        {!start && <Hint>Pick the location it starts at</Hint>}
+        {entity.persona === true && <Hint>{t(($) => $.editor.routineTab.personaStartsAnywhere)}</Hint>}
+        {!start && <Hint>{t(($) => $.editor.routineTab.pickStartLocation)}</Hint>}
       </div>
       {start && (
         <StartRoutine
@@ -241,8 +274,10 @@ function EntityRoutine({ entity, kind, book, locations, connections, commit, onC
   );
 }
 
-const REQUIRES_HINT = 'Applies while any row holds. With no rows, it always applies.';
-const EMPTY_WARNING = 'This Routine has no starts, so it never applies.';
+/** The ⓘ body beside a Routine's Requires. */
+// eslint-disable-next-line react-refresh/only-export-components -- text read at call time beside the components that show it
+export const routineRequiresInfo = (): string => i18n.t(($) => $.editor.routineTab.routineRequiresInfo);
+const emptyWarning = (): string => i18n.t(($) => $.editor.routineTab.emptyWarning);
 
 const ROUTINE_KEYS: Record<string, (at: number, count: number) => number> = {
   ArrowDown: (at, count) => Math.min(at + 1, count - 1),
@@ -258,19 +293,22 @@ function RoutineLevel({ entity, routine, level, book, commit, onChange, onShow, 
   commit: (label: string, next: Entity) => void; onChange: (next: Entity) => void; onShow: (routineId: string | null) => void;
   hereMark?: string;
 }) {
+  const { t } = useTranslation('editor');
   const host = useEntityRuleHost(entity.id);
   const routines = routinesOf(entity);
   const at = routines.findIndex((r) => r.id === routine.id);
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const add = () => {
     const added = withNewRoutine(entity, randomUUID);
-    commit('Add Routine', added.entity);
+    commit(i18n.t(($) => $.editor.routineTab.history.addRoutine), added.entity);
     onShow(added.routineId);
   };
   const addButton = (
-    <Button variant="ghost" size="sm" className="h-8 gap-1 px-2" onClick={add}><Plus className="h-4 w-4" aria-hidden />Add Routine</Button>
+    <Button variant="ghost" size="sm" className="h-8 gap-1 px-2" onClick={add}>
+      <Plus className="h-4 w-4" aria-hidden />{t(($) => $.editor.routineTab.addRoutine)}
+    </Button>
   );
-  if (!level) return <div role="group" aria-label="Routines">{addButton}</div>;
+  if (!level) return <div role="group" aria-label={t(($) => $.editor.routineTab.routines)}>{addButton}</div>;
 
   const moveFocus = (event: KeyboardEvent, from: number) => {
     const to = ROUTINE_KEYS[event.key]?.(from, routines.length);
@@ -281,10 +319,14 @@ function RoutineLevel({ entity, routine, level, book, commit, onChange, onShow, 
   const empty = warnsEmpty(entity, routine);
 
   return (
-    <div className="space-y-3" {...fieldFrame('routines')}>
+    <div
+      className="space-y-3"
+      // eslint-disable-next-line i18next/no-literal-string -- history field path, not text
+      {...fieldFrame('routines')}
+    >
       <div className="space-y-2">
-        <Label className="block">Routines</Label>
-        <ul aria-label="Routines" className="divide-y divide-border overflow-hidden rounded-md border border-border">
+        <Label className="block">{t(($) => $.editor.routineTab.routines)}</Label>
+        <ul aria-label={t(($) => $.editor.routineTab.routines)} className="divide-y divide-border overflow-hidden rounded-md border border-border">
           {routines.map((r, i) => (
             <RoutineListRow
               key={r.id} entity={entity} routine={r} index={i} count={routines.length} selected={r.id === routine.id}
@@ -295,18 +337,26 @@ function RoutineLevel({ entity, routine, level, book, commit, onChange, onShow, 
         </ul>
         {addButton}
       </div>
-      <div className="space-y-1.5" {...fieldFrame('routines', routine.id, 'name')}>
-        <Label htmlFor={`routine-name-${routine.id}`}>Name</Label>
+      <div
+        className="space-y-1.5"
+        // eslint-disable-next-line i18next/no-literal-string -- history field path, not text
+        {...fieldFrame('routines', routine.id, 'name')}
+      >
+        <Label htmlFor={`routine-name-${routine.id}`}>{t(($) => $.editor.routineTab.name)}</Label>
         <WorldInput
           id={`routine-name-${routine.id}`} value={routine.name} placeholder={routineName(at + 1)}
           onChange={(e) => onChange(withRoutineName(entity, routine.id, e.target.value))}
         />
       </div>
       {host && (
-        <div {...fieldFrame('routines', routine.id, 'requires')}>
+        <div
+          // eslint-disable-next-line i18next/no-literal-string -- history field path, not text
+          {...fieldFrame('routines', routine.id, 'requires')}
+        >
           <HostGateField
-            host={host} rows={routine.requires ?? []} label="Requires" hint={REQUIRES_HINT} warning={empty && EMPTY_WARNING}
-            onChange={(rows) => commit('Change Requires', withRoutineRequires(entity, routine.id, rows))}
+            host={host} rows={routine.requires ?? []} label={t(($) => $.editor.routineTab.requires)} info={routineRequiresInfo()}
+            emptyLabel={empty ? undefined : t(($) => $.editor.routineTab.alwaysApplies)} warning={empty && emptyWarning()}
+            onChange={(rows) => commit(i18n.t(($) => $.editor.routineTab.history.changeRequires), withRoutineRequires(entity, routine.id, rows))}
           />
         </div>
       )}
@@ -320,13 +370,17 @@ function RoutineListRow({ entity, routine, index, count, selected, tabbable, boo
   hereMark?: string; commit: (label: string, next: Entity) => void; onShow: (routineId: string | null) => void;
   buttonRef: (el: HTMLButtonElement | null) => void; onKeyDown: (event: KeyboardEvent) => void;
 }) {
+  const { t } = useTranslation('editor');
   const host = useEntityRuleHost(entity.id);
   const rule = useHostRuleText(host, routine.requires ?? []);
   const label = routineLabel(routine, index);
-  const reason = rule ? `Applies while ${rule}` : 'Always applies';
+  const reason = rule ? t(($) => $.editor.routineTab.appliesWhile, { rule }) : t(($) => $.editor.routineTab.alwaysApplies);
   const action = (tip: string, Icon: typeof ArrowUp, disabled: boolean, onClick: () => void, className?: string) => (
     <Tip tip={tip}>
-      <Button variant="ghost" size="icon" className={cn('h-8 w-8 shrink-0', className)} aria-label={`${tip}: ${label}`} disabled={disabled} onClick={onClick}>
+      <Button
+        variant="ghost" size="icon" className={cn('h-8 w-8 shrink-0', className)}
+        aria-label={t(($) => $.editor.routineTab.routineAction, { action: tip, name: label })} disabled={disabled} onClick={onClick}
+      >
         <Icon className="h-4 w-4" />
       </Button>
     </Tip>
@@ -334,7 +388,7 @@ function RoutineListRow({ entity, routine, index, count, selected, tabbable, boo
   return (
     <li data-testid="routine-row" className={cn('flex items-center gap-1 pr-1', selected ? 'bg-accent' : 'hover:bg-accent/60')}>
       <button
-        ref={buttonRef} type="button" aria-current={selected ? 'true' : undefined} aria-label={`${label}, ${reason}`}
+        ref={buttonRef} type="button" aria-current={selected ? 'true' : undefined} aria-label={t(($) => $.editor.routineTab.routineReason, { name: label, reason })}
         tabIndex={tabbable ? 0 : -1} onClick={() => onShow(routine.id)} onKeyDown={onKeyDown}
         className={cn(
           'flex min-w-0 flex-1 items-baseline gap-2 py-2 pl-3 text-left outline-none',
@@ -345,11 +399,15 @@ function RoutineListRow({ entity, routine, index, count, selected, tabbable, boo
         <Meta className="min-w-0 flex-1 truncate">{reason}</Meta>
       </button>
       {hereMark && routine.starts.some((s) => startNamesLocation(s, hereMark)) && <HereMark locationName={book.nameOf(hereMark)} />}
-      {warnsEmpty(entity, routine) && <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-warning" role="img" aria-label={EMPTY_WARNING} />}
-      {action('Move Earlier', ArrowUp, index === 0, () => commit('Move Routine', withRoutineMoved(entity, routine.id, -1)))}
-      {action('Move Later', ArrowDown, index === count - 1, () => commit('Move Routine', withRoutineMoved(entity, routine.id, 1)))}
-      {count > 1 && action('Delete Routine', Trash2, false, () => {
-        commit('Delete Routine', withoutRoutine(entity, routine.id));
+      {warnsEmpty(entity, routine) && <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-warning" role="img" aria-label={emptyWarning()} />}
+      {action(t(($) => $.editor.routineTab.moveEarlier), ArrowUp, index === 0, () => (
+        commit(i18n.t(($) => $.editor.routineTab.history.moveRoutine), withRoutineMoved(entity, routine.id, -1))
+      ))}
+      {action(t(($) => $.editor.routineTab.moveLater), ArrowDown, index === count - 1, () => (
+        commit(i18n.t(($) => $.editor.routineTab.history.moveRoutine), withRoutineMoved(entity, routine.id, 1))
+      ))}
+      {count > 1 && action(t(($) => $.editor.routineTab.deleteRoutine), Trash2, false, () => {
+        commit(i18n.t(($) => $.editor.routineTab.history.deleteRoutine), withoutRoutine(entity, routine.id));
         if (selected) onShow(null);
       }, DESTRUCTIVE_ROW_ACTION_HOVER)}
     </li>
@@ -360,6 +418,7 @@ function StartRoutine({ entity, kind, start, many, weights, book, connected, com
   entity: Entity; kind: EntityKind; start: EntityStart; many: boolean; weights: number[]; book: PlaceBook; connected: string[];
   commit: (label: string, next: Entity) => void; onChange: (next: Entity) => void; onDeleted: () => void; hereMark?: string;
 }) {
+  const { t } = useTranslation('editor');
   const fields = KIND_FIELDS[kind];
   const percent = chancePercent(start.weight, weights);
   const free = freeRanges(start.schedule);
@@ -409,7 +468,7 @@ function StartRoutine({ entity, kind, start, many, weights, book, connected, com
   const fill = (time: ScheduleRow['time']) => {
     const added = withRowAt(entity, start.id, time, randomUUID, firstPlace);
     if (!added.rowId) return;
-    commit('Add Routine Row', added.entity);
+    commit(i18n.t(($) => $.editor.routineTab.history.addRoutineRow), added.entity);
     scrollTo.current = added.rowId;
     selectRow(added.rowId);
   };
@@ -417,46 +476,52 @@ function StartRoutine({ entity, kind, start, many, weights, book, connected, com
     // The row keeps its format through a drag, All Day included, so it snaps the same way on the way back.
     setFormats((f) => (id in f ? f : { ...f, [id]: asHoursOf(start.schedule.find((r) => r.id === id)!) }));
     const write = withRow(entity, start.id, id, (r) => ({ ...r, time }));
-    if (gesture) onChange(write); else commit('Move Routine Time', write);
+    if (gesture) onChange(write); else commit(i18n.t(($) => $.editor.routineTab.history.moveRoutineTime), write);
+  };
+
+  const startParts = {
+    place: (
+      <LocationPicker
+        book={book} places={book.all} value={start.place} playerStart
+        onPick={(place) => commit(i18n.t(($) => $.editor.routineTab.history.changeStartLocation), withStart(entity, start.id, (s) => withStartPlace(s, place)))}
+        trigger={(
+          <button type="button" aria-label={t(($) => $.editor.routineTab.startLocationLabel, { name: startName })} className={SENTENCE_TOKEN_CLASS}>
+            {startName}
+          </button>
+        )}
+      />
+    ),
+    chance: (
+      <SentenceToken label={t(($) => $.editor.routineTab.chanceLabel, { percent })} editor={(
+        <div
+          className="space-y-1.5"
+          // eslint-disable-next-line i18next/no-literal-string -- history field path, not text
+          {...fieldFrame('starts', start.id, 'weight')}
+        >
+          <Label htmlFor={`weight-${start.id}`}>{t(($) => $.editor.routineTab.weight)}</Label>
+          <WorldInput
+            id={`weight-${start.id}`} type="number" min={1} step={1} inputMode="numeric" value={start.weight}
+            onChange={(e) => onChange(withStart(entity, start.id, (s) => ({ ...s, weight: toWeight(e.target.value) })))}
+          />
+          <Meta as="p">{t(($) => $.editor.routineTab.pickedIn, { percent })}</Meta>
+        </div>
+      )}>{t(($) => $.editor.routineTab.chance, { percent })}</SentenceToken>
+    ),
   };
 
   return (
     <div className="space-y-3">
       <p className="text-label leading-7">
         <LocationIcon className="mr-1 inline h-4 w-4 text-muted-foreground" aria-hidden />
-        {'Starts at '}
-        <LocationPicker
-          book={book} places={book.all} value={start.place} playerStart
-          onPick={(place) => commit('Change Start Location', withStart(entity, start.id, (s) => withStartPlace(s, place)))}
-          trigger={(
-            <button type="button" aria-label={`Start location: ${startName}`} className={SENTENCE_TOKEN_CLASS}>
-              {startName}
-            </button>
-          )}
-        />
-        {many && fields.chance && (
-          <>
-            {' in '}
-            <SentenceToken label={`Chance: ${percent}%`} editor={(
-              <div className="space-y-1.5" {...fieldFrame('starts', start.id, 'weight')}>
-                <Label htmlFor={`weight-${start.id}`}>Weight</Label>
-                <WorldInput
-                  id={`weight-${start.id}`} type="number" min={1} step={1} inputMode="numeric" value={start.weight}
-                  onChange={(e) => onChange(withStart(entity, start.id, (s) => ({ ...s, weight: toWeight(e.target.value) })))}
-                />
-                <Meta as="p">Picked in {percent}% of new games</Meta>
-              </div>
-            )}>{percent}%</SentenceToken>
-            {' of new games'}
-          </>
-        )}
-        .
+        {many && fields.chance
+          ? <Trans t={t} i18nKey={($) => $.editor.routineTab.startsAtChance} components={startParts} />
+          : <Trans t={t} i18nKey={($) => $.editor.routineTab.startsAt} components={startParts} />}
         {many && (
-          <Tip tip="Delete Start">
+          <Tip tip={t(($) => $.editor.routineTab.deleteStart)}>
             <Button
-              variant="ghost" size="icon" className="ml-1 h-7 w-7 align-middle text-muted-foreground" aria-label="Delete Start"
+              variant="ghost" size="icon" className="ml-1 h-7 w-7 align-middle text-muted-foreground" aria-label={t(($) => $.editor.routineTab.deleteStart)}
               onClick={() => {
-                commit('Delete Start', withoutStart(entity, start.id));
+                commit(i18n.t(($) => $.editor.routineTab.history.deleteStart), withoutStart(entity, start.id));
                 onDeleted();
               }}
             >
@@ -466,15 +531,20 @@ function StartRoutine({ entity, kind, start, many, weights, book, connected, com
         )}
       </p>
       {kind === 'unique' && start.place === PLAYER_START && (
-        <div className="space-y-0.5" {...fieldFrame('starts', start.id, 'beginsFollowing')}>
+        <div
+          className="space-y-0.5"
+          // eslint-disable-next-line i18next/no-literal-string -- history field path, not text
+          {...fieldFrame('starts', start.id, 'beginsFollowing')}
+        >
           <div className="flex items-center gap-2">
             <Checkbox
               id={`follows-${start.id}`} checked={!!start.beginsFollowing}
-              onCheckedChange={(on) => commit('Change Follows the Player', withStart(entity, start.id, (s) => withBeginsFollowing(s, on === true)))}
+              onCheckedChange={(on) => commit(
+                i18n.t(($) => $.editor.routineTab.history.changeFollowsPlayer), withStart(entity, start.id, (s) => withBeginsFollowing(s, on === true)),
+              )}
             />
-            <Label htmlFor={`follows-${start.id}`}>Follows the Player</Label>
+            <Label htmlFor={`follows-${start.id}`}>{t(($) => $.editor.routineTab.followsPlayer)}</Label>
           </div>
-          <Hint>Travels with the player from the first turn</Hint>
         </div>
       )}
 
@@ -483,7 +553,7 @@ function StartRoutine({ entity, kind, start, many, weights, book, connected, com
         onSelect={showRow} onFill={fill} onMove={move}
       />
 
-      <ol className="space-y-0.5 border-l pl-2" aria-label="Routine">
+      <ol className="space-y-0.5 border-l pl-2" aria-label={t(($) => $.editor.routineTab.routine)}>
         {lines.map((line) => line.row ? (
           <RoutineRow
             key={line.row.id} row={line.row} startPlace={rowPlaceOf(start, firstPlace) ?? start.place} book={book} connected={connected} lockable={fields.locks}
@@ -494,23 +564,23 @@ function StartRoutine({ entity, kind, start, many, weights, book, connected, com
             others={start.schedule.filter((r) => r.id !== line.row.id)}
             onChange={(next, typed) => {
               const write = withRow(entity, start.id, line.row.id, () => next);
-              if (typed) onChange(write); else commit('Edit Routine', write);
+              if (typed) onChange(write); else commit(i18n.t(($) => $.editor.routineTab.history.editRoutine), write);
             }}
-            onDelete={() => commit('Delete Routine Row', withoutRow(entity, start.id, line.row.id))}
+            onDelete={() => commit(i18n.t(($) => $.editor.routineTab.history.deleteRoutineRow), withoutRow(entity, start.id, line.row.id))}
           />
         ) : (
           <li key={`free-${line.free.start}`} className="flex items-center gap-1 px-1 text-label leading-7 text-muted-foreground">
             <Coffee className="h-4 w-4 shrink-0" aria-hidden />
             {/* Free time has no row to lock, so locking it writes one: a locked All-day Stay under the timed rows. */}
             {fields.locks && (
-              <Tip tip="Unlocked: can be called over and follow the player">
+              <Tip tip={t(($) => $.editor.routineTab.unlockedTip)}>
                 <button
                   type="button" className="shrink-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  aria-label="Lock Free Time"
+                  aria-label={t(($) => $.editor.routineTab.lockFreeTime)}
                   onClick={() => {
                     const added = withLockedRest(entity, start.id, randomUUID, firstPlace);
                     if (!added.rowId) return;
-                    commit('Lock Free Time', added.entity);
+                    commit(i18n.t(($) => $.editor.routineTab.history.lockFreeTime), added.entity);
                     scrollTo.current = added.rowId;
                     selectRow(added.rowId);
                   }}
@@ -519,22 +589,28 @@ function StartRoutine({ entity, kind, start, many, weights, book, connected, com
                 </button>
               </Tip>
             )}
-            <span>{line.free.wholeDay ? 'All day' : rangeText({ start: line.free.start, end: line.free.end % MINUTES_PER_DAY })}, stays at {startName}.</span>
+            <span>
+              {line.free.wholeDay
+                ? t(($) => $.editor.routineTab.freeAllDay, { place: startName })
+                : t(($) => $.editor.routineTab.freeTime, {
+                  time: rangeText({ start: line.free.start, end: line.free.end % MINUTES_PER_DAY }), place: startName,
+                })}
+            </span>
           </li>
         ))}
-        {free.length === 0 && <li className="px-1 text-label italic leading-7 text-muted-foreground">Busy all day.</li>}
+        {free.length === 0 && <li className="px-1 text-label italic leading-7 text-muted-foreground">{t(($) => $.editor.routineTab.busyAllDay)}</li>}
       </ol>
 
       <div className="flex flex-wrap items-center gap-1">
         {ACTIONS.map(({ value, label, Icon }) => (
           <Button
-            key={value} variant="outline" size="sm" className="gap-1" disabled={full} aria-label={`Add ${label}`}
-            onClick={() => commit('Add Routine Row', withNewRow(entity, start.id, value, randomUUID, firstPlace))}
+            key={value} variant="outline" size="sm" className="gap-1" disabled={full} aria-label={addActionLabel(value)}
+            onClick={() => commit(i18n.t(($) => $.editor.routineTab.history.addRoutineRow), withNewRow(entity, start.id, value, randomUUID, firstPlace))}
           >
             <Plus className="h-3.5 w-3.5" aria-hidden /><Icon className="h-4 w-4" aria-hidden />{label}
           </Button>
         ))}
-        {full && <Meta>Shorten a row to add another</Meta>}
+        {full && <Meta>{t(($) => $.editor.routineTab.shortenRow)}</Meta>}
       </div>
     </div>
   );
@@ -543,16 +619,21 @@ function StartRoutine({ entity, kind, start, many, weights, book, connected, com
 function TraversableField({ value, book, onChange, hereMark }: {
   value: Traversable; book: PlaceBook; onChange: (next: Traversable) => void; hereMark?: string;
 }) {
+  const { t } = useTranslation('editor');
   const anywhere = value === 'anywhere';
   const list = anywhere ? [] : value;
   return (
-    <div className="space-y-1.5 border-t pt-3" {...fieldFrame('traversable')}>
-      <Label>Can Also Go</Label>
+    <div
+      className="space-y-1.5 border-t pt-3"
+      // eslint-disable-next-line i18next/no-literal-string -- history field path, not text
+      {...fieldFrame('traversable')}
+    >
+      <InfoLabel field={t(($) => $.editor.routineTab.canAlsoGo)} info={canAlsoGoInfo()} />
       <Select value={anywhere ? 'anywhere' : 'listed'} onValueChange={(v) => onChange(v === 'anywhere' ? 'anywhere' : [])}>
-        <SelectTrigger className="h-9 w-56" aria-label="Can Also Go"><SelectValue /></SelectTrigger>
+        <SelectTrigger className="h-9 w-56" aria-label={t(($) => $.editor.routineTab.canAlsoGo)}><SelectValue /></SelectTrigger>
         <SelectContent>
-          <SelectItem value="anywhere">Anywhere</SelectItem>
-          <SelectItem value="listed">Only Listed Locations</SelectItem>
+          <SelectItem value="anywhere">{t(($) => $.editor.routineTab.anywhere)}</SelectItem>
+          <SelectItem value="listed">{t(($) => $.editor.routineTab.onlyListed)}</SelectItem>
         </SelectContent>
       </Select>
       {!anywhere && (
@@ -561,22 +642,17 @@ function TraversableField({ value, book, onChange, hereMark }: {
             <span key={id} className={cn(CHIP_BASE, 'bg-secondary text-secondary-foreground')}>
               {book.nameOf(id)}
               {id === hereMark && <HereMark locationName={book.nameOf(id)} />}
-              <button type="button" aria-label={`Remove ${book.nameOf(id)}`} onClick={() => onChange(list.filter((x) => x !== id))}>
+              <button type="button" aria-label={t(($) => $.editor.routineTab.remove, { name: book.nameOf(id) })} onClick={() => onChange(list.filter((x) => x !== id))}>
                 <X className="h-3 w-3" />
               </button>
             </span>
           ))}
           <LocationPicker
             book={book} places={book.all.filter((id) => !list.includes(id))} onPick={(id) => onChange([...list, id])}
-            trigger={<Button variant="ghost" size="sm" className="h-7 gap-1 px-1.5"><Plus className="h-4 w-4" aria-hidden />Add Location</Button>}
+            trigger={<Button variant="ghost" size="sm" className="h-7 gap-1 px-1.5"><Plus className="h-4 w-4" aria-hidden />{t(($) => $.editor.routineTab.addLocation)}</Button>}
           />
         </div>
       )}
-      <Hint>
-        {anywhere
-          ? 'Can follow the player or be called over to any location'
-          : 'Follows or comes over only to its routine and listed locations'}
-      </Hint>
     </div>
   );
 }

@@ -10,6 +10,10 @@ import {
 } from '@/lib/defaultAvatar';
 import { LibraryStore, type StoredRecord } from './LibraryStore';
 import type { AvatarThumbnailSource, LibrarySupporterCopyMarker, ModelMetadata, VrmData, VrmLicense } from '@/types';
+import { i18n } from '@/i18n/instance';
+
+// eslint-disable-next-line no-restricted-syntax -- an IndexedDB store name
+const MODELS_STORE = 'models';
 
 /** A locally-stored VRM plus its library timestamps. Local-only, like `StoredEntityRecord`. */
 export type StoredModelRecord = StoredRecord<VrmData>;
@@ -97,7 +101,8 @@ const toMetadata = (record: StoredModelRecord): ModelMetadata => ({
 class ModelStorageService {
   private readonly store = new LibraryStore<VrmData, ModelMetadata>({
     dbName: 'FORMAMORPH_MODELS_DB',
-    storeName: 'models',
+    storeName: MODELS_STORE,
+    // eslint-disable-next-line i18next/no-literal-string -- the display noun of developer error messages
     noun: 'Model',
     // Presence, not `instanceof Blob`: structured-clone round-trips don't guarantee the constructor
     // identity of this realm, and a missing payload is the failure actually worth catching.
@@ -121,8 +126,7 @@ class ModelStorageService {
 
   /** Every stored record, wrapper included — `LibraryStore` only exposes projected metadata or bare payloads. */
   private async allRecords(): Promise<StoredModelRecord[]> {
-    await this.store.ensureInitialized();
-    return getAllReadable<StoredModelRecord>(this.store.db!, 'models');
+    return this.store.withDb((db) => getAllReadable<StoredModelRecord>(db, MODELS_STORE));
   }
 
   /**
@@ -132,23 +136,23 @@ class ModelStorageService {
    * the write can't interleave. Resolves to whether the record was still there.
    */
   private async updateDataIfPresent(id: string, data: VrmData): Promise<boolean> {
-    await this.store.ensureInitialized();
-    const store = this.store.db!.transaction(['models'], 'readwrite').objectStore('models');
-    let present = false;
-    await writeAfterRead(store.transaction, store.get(id), (existing: StoredModelRecord | undefined) => {
-      if (!existing) return; // deleted meanwhile — leave it gone
-      present = true;
-      store.put({ ...existing, data });
+    return this.store.withDb(async (db) => {
+      const store = db.transaction([MODELS_STORE], 'readwrite').objectStore(MODELS_STORE);
+      let present = false;
+      await writeAfterRead(store.transaction, store.get(id), (existing: StoredModelRecord | undefined) => {
+        if (!existing) return; // deleted meanwhile — leave it gone
+        present = true;
+        store.put({ ...existing, data });
+      });
+      return present;
     });
-    return present;
   }
 
   /** One stored record with its wrapper, or null when it is absent or can't be read. */
   private async getRecord(id: string): Promise<StoredModelRecord | null> {
-    await this.store.ensureInitialized();
-    const record = await readOrNull<StoredModelRecord | undefined>(
-      this.store.db!.transaction(['models'], 'readonly').objectStore('models').get(id),
-    );
+    const record = await this.store.withDb((db) => readOrNull<StoredModelRecord | undefined>(
+      db.transaction([MODELS_STORE], 'readonly').objectStore(MODELS_STORE).get(id),
+    ));
     return record ?? null;
   }
 
@@ -158,28 +162,32 @@ class ModelStorageService {
    * missing, and because a save migrated to the new default id must find a record waiting under it.
    */
   private async ensureMigrated(): Promise<void> {
-    this.migration ??= (async () => {
-      await this.store.ensureInitialized();
-      const db = this.store.db!;
-      const flat = (await getAllReadable<object>(db, 'models')).filter(isFlat);
-      if (flat.length) {
-        const write = db.transaction(['models'], 'readwrite').objectStore('models');
-        await Promise.all(
-          flat.map((record) =>
-            promisifyRequest(
-              write.put({
-                id: record.id,
-                name: record.name,
-                createdAt: record.addedAt,
-                lastAccessed: record.addedAt,
-                data: { type: record.type ?? 'model/vrm', blob: record.blob!, size: record.size ?? 0 },
-              } satisfies StoredModelRecord),
+    if (!this.migration) {
+      const pass = (async () => {
+        await this.store.withDb(async (db) => {
+          const flat = (await getAllReadable<object>(db, MODELS_STORE)).filter(isFlat);
+          if (!flat.length) return;
+          const write = db.transaction([MODELS_STORE], 'readwrite').objectStore(MODELS_STORE);
+          await Promise.all(
+            flat.map((record) =>
+              promisifyRequest(
+                write.put({
+                  id: record.id,
+                  name: record.name,
+                  createdAt: record.addedAt,
+                  lastAccessed: record.addedAt,
+                  data: { type: record.type ?? 'model/vrm', blob: record.blob!, size: record.size ?? 0 },
+                } satisfies StoredModelRecord),
+              ),
             ),
-          ),
-        );
-      }
-      await this.rekeyLegacyDefault();
-    })();
+          );
+        });
+        await this.rekeyLegacyDefault();
+      })();
+      this.migration = pass;
+      // A failed pass runs again on the next operation.
+      pass.catch(() => { if (this.migration === pass) this.migration = null; });
+    }
     return this.migration;
   }
 
@@ -193,11 +201,12 @@ class ModelStorageService {
     const legacy = await this.getRecord(LEGACY_DEFAULT_AVATAR_ID);
     if (!legacy) return;
     const occupied = !!(await this.getRecord(DEFAULT_AVATAR_ID));
-    await this.store.ensureInitialized();
-    const store = this.store.db!.transaction(['models'], 'readwrite').objectStore('models');
-    store.delete(LEGACY_DEFAULT_AVATAR_ID);
-    if (!occupied) store.put({ ...legacy, id: DEFAULT_AVATAR_ID });
-    await transactionDone(store.transaction);
+    await this.store.withDb(async (db) => {
+      const store = db.transaction([MODELS_STORE], 'readwrite').objectStore(MODELS_STORE);
+      store.delete(LEGACY_DEFAULT_AVATAR_ID);
+      if (!occupied) store.put({ ...legacy, id: DEFAULT_AVATAR_ID });
+      await transactionDone(store.transaction);
+    });
   }
 
   /**
@@ -465,7 +474,7 @@ class ModelStorageService {
     const data: VrmData = { ...record.data, thumbnailSource: source };
     if (source === 'generated' && !data.generatedThumbnail) {
       data.generatedThumbnail = await renderVrmThumbnail(data.blob, data.license?.metaVersion ?? null);
-      if (!data.generatedThumbnail) throw new Error(`The portrait of ${record.name} rendered no image.`);
+      if (!data.generatedThumbnail) throw new Error(i18n.t(($) => $.shared.services.models.portraitRenderedNoImage, { name: record.name }));
     }
     data.thumbnail = shownThumbnail(data);
     if (data.thumbnail) data.thumbnailFailed = undefined;
@@ -487,10 +496,11 @@ class ModelStorageService {
   /** Remove a model from the library by `id`. Any model deletes, the last one included. */
   async deleteModel(id: string): Promise<void> {
     await this.ensureMigrated();
-    await this.store.ensureInitialized();
-    const transaction = this.store.db!.transaction(['models'], 'readwrite');
-    transaction.objectStore('models').delete(id);
-    await transactionDone(transaction);
+    await this.store.withDb(async (db) => {
+      const transaction = db.transaction([MODELS_STORE], 'readwrite');
+      transaction.objectStore(MODELS_STORE).delete(id);
+      await transactionDone(transaction);
+    });
   }
 }
 

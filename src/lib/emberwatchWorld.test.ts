@@ -193,10 +193,10 @@ describe('owners on Emberwatch', () => {
 
   it("gives Albus's Paladin more Faith than the blueprint's, and nobody else's", () => {
     const faith = (persona: PersonaRef, owner: string) => resolveOwners(ownerWorld(world), persona).owners
-      .find((b) => b.name === owner)!.traits.find((t) => t.name === 'Paladin')!.statChanges;
-    expect(faith(NONE, 'Albus')).toEqual([{ statId: 'faith', value: 40, type: 'max' }]);
-    expect(faith(NONE, 'Sylvie Thornwhistle')).toEqual([{ statId: 'faith', value: 30, type: 'max' }]);
-    expect(faith(NONE, 'Wanderer')).toEqual([{ statId: 'faith', value: 30, type: 'max' }]);
+      .find((b) => b.name === owner)!.traits.find((t) => t.name === 'Paladin')!.modifiers;
+    expect(faith(NONE, 'Albus')).toEqual([{ id: '6289a54c-9886-5693-a0e2-0ef61f735109:0', kind: 'stat', statId: 'faith', facet: 'max', amount: 40 }]);
+    expect(faith(NONE, 'Sylvie Thornwhistle')).toEqual([{ id: '6289a54c-9886-5693-a0e2-0ef61f735109:0', kind: 'stat', statId: 'faith', facet: 'max', amount: 30 }]);
+    expect(faith(NONE, 'Wanderer')).toEqual([{ id: '6289a54c-9886-5693-a0e2-0ef61f735109:0', kind: 'stat', statId: 'faith', facet: 'max', amount: 30 }]);
   });
 
   it('starts Albus as a Human Paladin with his racial ability on', () => {
@@ -449,8 +449,11 @@ describe('the Emberwatch items', () => {
     for (const item of items) {
       for (const slotId of item.slotRule?.slotIds ?? []) expect(slotIds).toContain(slotId);
       if (item.currencyId !== undefined) expect((world.currencies ?? []).map((currency) => currency.id)).toContain(item.currencyId);
-      for (const row of item.statEffects) expect(statIds).toContain(row.statId);
-      for (const row of item.traitEffects) expect(traitIds).toContain(row.traitId);
+      for (const row of item.modifiers) {
+        if (row.kind === 'stat') expect(statIds).toContain(row.statId);
+        if (row.kind === 'trait') expect(traitIds).toContain(row.traitId);
+        if (row.kind === 'effect') expect((world.effects ?? []).map((effect) => effect.id)).toContain(row.effectId);
+      }
       for (const row of item.equipRequires) for (const condition of row.all) expect(traitIds).toContain(condition.id);
     }
     const placed = new Set([...world.entities, ...world.locations].map((owner) => owner.id));

@@ -4,23 +4,28 @@
  */
 import { BUILTIN_PLACEHOLDERS, builtinLabel } from '@/lib/builtinPlaceholders';
 import { worthText } from '@/lib/currency';
+import { FACET_LABEL } from '@/lib/inventory/effects';
 import { createDocsIndex, type DocSection, type DocsIndex } from '@/lib/docs/docsIndex';
 import { presenceOf, type PlacesWorld } from '@/lib/entityPlaces';
 import { PANEL_TRAVEL_LABELS, travelLabelText } from '@/components/editor/connectionTravel';
 import { isGeneric, isUnique, traversableOf, startsOf } from '@/lib/entityKind';
-import { WHEN_EMPTY_LABEL, stateWord, whenEmptyOf } from '@/lib/items';
+import { ITEM_WHEN_PROMPT_LABEL, WHEN_EMPTY_PROMPT_LABEL, stateWord, whenEmptyOf } from '@/lib/items';
+import { rowAmountShown, rowPerText } from '@/lib/regenUnits';
+import { durationText } from '@/lib/timedRowMigration';
 import { isFar, isTwoWay } from '@/lib/locationGraph';
 import { presenceLines, timeText } from '@/lib/locationPresenceReasons';
 import { allPlaceholders } from '@/lib/placeholderHomes';
 import { decodePlaceholderToken, encodePlaceholderToken, parsePlaceholderText } from '@/lib/placeholders';
 import { chancePercent } from '@/lib/routineTime';
 import { randomUUID } from '@/lib/uuid';
-import { PLAYER_START, PLAYER_START_LABEL, type Connection, type DictionaryEntry, type Entity, type Item, type Placeholder, type ScheduleAction, type Script, type Stat, type Tool, type Trait, type World, type WorldOption } from '@/types';
+import type { BodyPick, Connection, DictionaryEntry, Entity, Item, Placeholder, ScheduleAction, Script, Stat, Tool, Trait, World, WorldOption } from '@/types';
+import { PLAYER_START } from '@/lib/playerStart';
 import { sourceKey, type WorldItemKind, type WorldSource } from './helpWorldSource';
+import { traitStatRows } from '@/lib/traitRows';
 
 /** The world slices the index reads: an editor's live world. */
 export type WorldIndexInput = Pick<World, 'worldOverview' | 'stats' | 'locations' | 'entities' | 'traits' | 'dictionaries'>
-  & Partial<Pick<World, 'scripts' | 'tools' | 'items' | 'currencies' | 'placeholders' | 'connections' | 'entityGroups' | 'options'>>;
+  & Partial<Pick<World, 'scripts' | 'tools' | 'items' | 'effects' | 'bodies' | 'currencies' | 'placeholders' | 'connections' | 'entityGroups' | 'options'>>;
 
 export interface WorldIndex {
   /** The world's sections, searched like the guide's. */
@@ -39,6 +44,9 @@ export const WORLD_KIND_NAMES: Record<WorldItemKind, string> = {
 };
 
 /** The world prompts, by source id: the AI-Facing Description, then the overrides. */
+/** The help prompt's copy of the editor's name for `PLAYER_START`; a test pins it to the English catalog text. */
+export const PLAYER_START_LABEL = "Player's Starting Location";
+
 const PROMPT_NAMES = { systemPrompt: 'AI-Facing Description', narration: 'Narration Prompt', choices: 'Choices Prompt', statUpdates: 'Stat Updates Prompt' } as const;
 
 /** One item's page of a World Index. */
@@ -122,6 +130,18 @@ export function buildWorldIndex(world: WorldIndexInput): WorldIndex {
   const placeholders = placeholdersOf(world);
   const text = (value: string | undefined) => chipText(value ?? '', placeholders);
   const statName = (id: string, own: readonly Stat[] = []) => [...own, ...world.stats].find((stat) => stat.id === id)?.name ?? id;
+  const effectName = (id: string) => world.effects?.find((effect) => effect.id === id)?.name ?? id;
+  const bodyName = (pick: BodyPick | undefined) => (!pick ? 'not set' : pick.kind === 'none' ? 'None' : world.bodies?.find((body) => body.id === pick.id)?.name ?? pick.id);
+  /** A stat row's amount as a page lists it: "+30", "-5 per minute". */
+  const signed = (row: Parameters<typeof rowAmountShown>[0]) => `${rowAmountShown(row) > 0 ? '+' : ''}${rowAmountShown(row)}${rowPerText(row)}`;
+  /** One item row as the page lists it: "Health (value) +30 for 8 hours", "Trait Warded", "Effect Poison". */
+  const rowText = (row: Item['modifiers'][number]): string => {
+    const span = row.kind !== 'effect' && row.duration && (row.when === 'used' || row.when === 'firstObtain') ? ` for ${durationText(row.duration.hours)}` : '';
+    if (row.kind === 'stat') return `${statName(row.statId)} (${row.facet}) ${signed(row)}${span}`;
+    if (row.kind === 'trait') return `Trait ${traitName(row.traitId)}${span}`;
+    if (row.kind === 'body') return `Body ${bodyName(row.pick)}${span}`;
+    return `Effect ${effectName(row.effectId)}${row.power !== undefined ? ` at power ${row.power}` : ''}`;
+  };
   const traitName = (id: string) => world.traits.find((trait) => trait.id === id)?.name ?? world.entities.flatMap((entity) => entity.traits ?? []).find((trait) => trait.id === id)?.name ?? id;
   const locationName = (id: string) => world.locations.find((location) => location.id === id)?.name ?? id;
   const pages: WorldPage[] = [];
@@ -131,7 +151,7 @@ export function buildWorldIndex(world: WorldIndexInput): WorldIndex {
   const statPage = (stat: Stat, owner?: string) => add('stat', stat.id, stat.name, owner ? [owner] : [], lines(
     `# ${stat.name}`,
     facts(owner && `Stat of ${owner}`, `Type: ${stat.type}`, `Min: ${stat.min}`, `Max: ${stat.max}`, `Base Value: ${stat.starting ?? stat.value ?? stat.min}`,
-      stat.regen ? `Regen: ${stat.regen}${stat.regenUnit ? ` per ${stat.regenUnit}` : ''}` : undefined, stat.hidden && 'Hidden', stat.enabled === false && 'Disabled'),
+      stat.regen ? `Regen: ${stat.regen}${stat.regenUnit ? ` per ${stat.regenUnit}` : ''}` : undefined, stat.hidden && 'Hidden'),
     field('Description', text(stat.description)),
     // Live editor state can hold a stat with no descriptors yet.
     (stat.descriptors?.length ?? 0) > 0 && `**Stat Descriptors:**\n${stat.descriptors.map((band) => `- From ${band.threshold}: ${text(band.description)}`).join('\n')}`,
@@ -156,7 +176,7 @@ export function buildWorldIndex(world: WorldIndexInput): WorldIndex {
     facts(owner && `Trait of ${owner}`, trait.isDefault && 'On by default', trait.playerToggle && 'Player can switch it', trait.mode === 'alwaysOn' && 'Always on', trait.mode === 'hidden' && 'Hidden'),
     field('Player Description', text(trait.playerDescription)),
     field('AI Description', text(trait.aiDescription)),
-    trait.statChanges.length > 0 && `**Stat Changes:**\n${trait.statChanges.map((change) => `- ${statName(change.statId, own)}${change.type ? ` (${change.type})` : ''}: ${change.value > 0 ? '+' : ''}${change.value}`).join('\n')}`,
+    traitStatRows(trait).length > 0 && `**Modifiers:**\n${traitStatRows(trait).map((row) => `- ${FACET_LABEL[row.facet](statName(row.statId, own))}: ${signed(row)}`).join('\n')}`,
     scriptsBlock(trait.scripts, text),
   ));
 
@@ -240,10 +260,10 @@ export function buildWorldIndex(world: WorldIndexInput): WorldIndex {
   // A Becomes target outside this world, such as an unmet item in the player view, goes unnamed.
   const whenEmptyText = (item: Item): string => {
     const empty = whenEmptyOf(item);
-    if (empty.kind === 'changesState') return `${WHEN_EMPTY_LABEL.changesState} to ${empty.state.trim() || 'none'}`;
-    if (empty.kind !== 'becomes') return WHEN_EMPTY_LABEL[empty.kind];
+    if (empty.kind === 'changesState') return `${WHEN_EMPTY_PROMPT_LABEL.changesState} to ${empty.state.trim() || 'none'}`;
+    if (empty.kind !== 'becomes') return WHEN_EMPTY_PROMPT_LABEL[empty.kind];
     const target = world.items?.find((i) => i.id === empty.itemId);
-    return `${WHEN_EMPTY_LABEL.becomes} ${target?.name ?? 'another item'}`;
+    return `${WHEN_EMPTY_PROMPT_LABEL.becomes} ${target?.name ?? 'another item'}`;
   };
   const stateLine = (item: Item): string | false => { const word = stateWord(item.state); return !!word && `State: ${word}`; };
   for (const item of world.items ?? []) {
@@ -255,8 +275,7 @@ export function buildWorldIndex(world: WorldIndexInput): WorldIndex {
       field('Unidentified Description', text(item.unidentifiedDescription)),
       field('AI Description', text(item.aiDescription)),
       field('AI Summary', text(item.aiSummary)),
-      item.statEffects.length > 0 && `**Stat Effects:**\n${item.statEffects.map((effect) => `- ${statName(effect.statId)} (${effect.facet}, ${effect.timing}): ${effect.amount > 0 ? '+' : ''}${effect.amount}`).join('\n')}`,
-      item.traitEffects.length > 0 && `**Trait Effects:**\n${item.traitEffects.map((effect) => `- ${traitName(effect.traitId)} (${effect.timing})`).join('\n')}`,
+      item.modifiers.length > 0 && `**Effects:**\n${item.modifiers.map((row) => `- ${ITEM_WHEN_PROMPT_LABEL[row.when]}: ${rowText(row)}`).join('\n')}`,
       scriptsBlock(item.scripts, text),
     ));
   }

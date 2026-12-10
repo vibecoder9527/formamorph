@@ -19,7 +19,7 @@ const number = (id: string, name: string, value: number): PlayerStat =>
 
 // Calm holds while Rage is under 60 and raises Focus by 10.
 const calm: Trait = {
-  id: 'calm', name: 'Calm', mode: 'alwaysOn', statChanges: [{ statId: 'focus', value: 10, type: 'starting' }],
+  id: 'calm', name: 'Calm', mode: 'alwaysOn', modifiers: [{ id: 'r0', kind: 'stat', statId: 'focus', facet: 'value', amount: 10 }],
   requires: [{ all: [{ kind: 'stat', id: 'rage', operator: '<', value: 60, unit: 'raw' }] }],
 };
 const WORLD: World = { ...harborWorld({ stats: [number('rage', 'Rage', 50), number('focus', 'Focus', 50)] }), traits: [calm] };
@@ -97,9 +97,12 @@ describe('the per-turn settle in play', () => {
 
     await playTurn(endpoint);
     await waitFor(() => expect(seen).toEqual(turnHeld(['calm'], 45, 60)));
-    // The re-roll's line follows the turn's with the same text, so the log counts it as a repeat.
-    expect(log.filter(({ text }) => text.startsWith('Trait switched'))).toEqual([
-      { text: 'Trait switched on: Calm', repeat: 0 }, { text: 'Trait switched off: Calm', repeat: 1 }, { text: 'Trait switched on: Calm', repeat: 0 },
+    // The re-roll applied new changes, so it logs its AI line and its trait line again, as any turn does.
+    expect(log.filter(({ text }) => text.startsWith('Trait switched') || text.startsWith('Narration:')).map(({ text }) => text)).toEqual([
+      'Trait switched on: Calm', 'Narration: Rage +5',
+      'Narration: Rage +20', 'Trait switched off: Calm',
+      'Narration: Rage +20', 'Trait switched off: Calm',
+      'Narration: Rage -30', 'Trait switched on: Calm',
     ]);
   });
 });

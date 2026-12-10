@@ -1,8 +1,10 @@
 import { API_BASE_URL } from '@/lib/apiBase';
-import { USERNAME_RENAME_FAILED_MESSAGE, USERNAME_RULE_HELP, USERNAME_TAKEN_MESSAGE, checkUsername } from '@/lib/usernameRule';
+import { usernameRenameFailedMessage, usernameRuleHelp, usernameTakenMessage, checkUsername } from '@/lib/usernameRule';
 import type { AuthUser, EmailMarker } from '@/types';
 import { DetailedError } from '@/lib/errorDetails';
 import { codedResponseError, readFailure, responseError } from './responseError';
+import { i18n, UI_LANGUAGE_SET_EVENT } from '@/i18n/instance';
+import { whenUiLanguageApplied } from '@/i18n/uiLanguage';
 
 /** The code the server returns when a flagged account's write is refused until it renames. */
 export const USERNAME_RENAME_REQUIRED = 'USERNAME_RENAME_REQUIRED';
@@ -10,8 +12,8 @@ export const USERNAME_RENAME_REQUIRED = 'USERNAME_RENAME_REQUIRED';
 /** A refused registration or rename, with the rule module's text for the two username codes. */
 async function usernameRefusal(response: Response, fallback: string) {
   const failure = await codedResponseError(response, fallback);
-  if (failure.code === 'USERNAME_TAKEN') failure.message = USERNAME_TAKEN_MESSAGE;
-  if (failure.code === 'USERNAME_INVALID') failure.message = USERNAME_RULE_HELP;
+  if (failure.code === 'USERNAME_TAKEN') failure.message = usernameTakenMessage();
+  if (failure.code === 'USERNAME_INVALID') failure.message = usernameRuleHelp();
   return failure;
 }
 
@@ -96,7 +98,8 @@ class AuthService {
     this.token = stored.token;
     this.currentUser = stored.user;
 
-    // Never removed: the singleton lives as long as the document does.
+    // Never removed: the singleton lives as long as the document does. A signed-out change sends nothing.
+    i18n.on(UI_LANGUAGE_SET_EVENT, (tag: string) => { void this.reportUiLanguage(tag); });
     if (typeof window !== 'undefined') {
       window.addEventListener('storage', this.handleStorage);
     }
@@ -197,7 +200,7 @@ class AuthService {
         body: JSON.stringify({ username, password })
       });
 
-      if (!response.ok) throw await responseError(response, 'Login failed');
+      if (!response.ok) throw await responseError(response, i18n.t(($) => $.shared.services.auth.loginFailed));
 
       const data = await response.json();
 
@@ -209,9 +212,10 @@ class AuthService {
         this.adoptUser(data.user);
       } else {
         // Otherwise, fetch user profile
-        await this.fetchUserProfile();
+        await this.loadProfile();
       }
 
+      void this.reportUiLanguage();
       return { deletionCancelled: data.deletionCancelled === true };
     } catch (error) {
       console.error('Login error:', error);
@@ -229,12 +233,12 @@ class AuthService {
       const username = verdict.username;
 
       if (!password || password.length < 6) {
-        throw new Error('Use a password of at least 6 characters');
+        throw new Error(i18n.t(($) => $.shared.services.auth.passwordTooShort));
       }
 
       // Validate email format if provided
       if (email && !this.isValidEmail(email)) {
-        throw new Error('Enter a valid email address');
+        throw new Error(i18n.t(($) => $.shared.services.auth.enterValidEmail));
       }
 
       const requestBody: { username: string; password: string; email?: string } = { username, password };
@@ -251,7 +255,7 @@ class AuthService {
       // A taken name and a taken address are two sentences with two different fixes — pick another name,
       // or recover the account holding the address — so the server's text is shown, except for a name refusal.
       if (!response.ok) {
-        throw await usernameRefusal(response, 'Registration failed');
+        throw await usernameRefusal(response, i18n.t(($) => $.shared.services.auth.registrationFailed));
       }
 
       const data = await response.json();
@@ -264,7 +268,7 @@ class AuthService {
         this.adoptUser(data.user);
       } else {
         // Otherwise, fetch user profile
-        await this.fetchUserProfile();
+        await this.loadProfile();
       }
 
       // If we still don't have a username, create a basic user object with the username
@@ -272,6 +276,7 @@ class AuthService {
         this.adoptUser({ username });
       }
 
+      void this.reportUiLanguage();
       return true;
     } catch (error) {
       console.error('Registration error:', error);
@@ -279,9 +284,47 @@ class AuthService {
     }
   }
 
-  /** Fetch and cache the profile for the held token; a `401` triggers `logout()` and returns `null`.
+  /**
+   * Tell the account the UI Language this device shows. The last report wins on the server.
+   *
+   * Never throws and shows nothing on failure: the next sign-in, change, or restored session retries.
+   *
+   * @param tag - The applied UI Language; defaults to it once the first apply finishes
+   */
+  async reportUiLanguage(tag?: string): Promise<void> {
+    tag ??= await whenUiLanguageApplied();
+    if (!this.token || !tag) return;
+    try {
+      await fetch(`${this.API_URL}/users/me/language`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${this.token}`
+        },
+        body: JSON.stringify({ language: tag })
+      });
+    } catch {
+      // Silent by design.
+    }
+  }
+
+  /** Fetch and cache the profile for the held token, then report the UI Language when the account's
+   *  stored one differs (a restored session). A `401` triggers `logout()` and returns `null`.
    *  On other errors falls back to any stored/known user rather than clearing it. */
   async fetchUserProfile() {
+    const user = await this.loadProfile();
+    if (user) void this.reportIfAccountDiffers(user.language);
+    return user;
+  }
+
+  /** Reports the applied UI Language once it applies, when the account holds another. */
+  private async reportIfAccountDiffers(accountLanguage: string | null | undefined): Promise<void> {
+    const applied = await whenUiLanguageApplied();
+    if (accountLanguage !== applied) await this.reportUiLanguage(applied);
+  }
+
+  /** The profile read behind `fetchUserProfile`, without the language report. */
+  private async loadProfile() {
     try {
       if (!this.token) return null;
 
@@ -297,7 +340,7 @@ class AuthService {
           this.logout();
           return null;
         }
-        throw await responseError(response, 'Failed to fetch user profile');
+        throw await responseError(response, i18n.t(($) => $.shared.services.auth.failedFetchUserProfile));
       }
 
       const userData = await response.json();
@@ -336,7 +379,7 @@ class AuthService {
    *  one, this session's included — without adopting the replacement the next request would 401. */
   async changePassword(currentPassword: string, newPassword: string) {
     try {
-      if (!this.token) throw new Error('Not authenticated');
+      if (!this.token) throw new Error(i18n.t(($) => $.shared.services.auth.notAuthenticated));
 
       const response = await fetch(`${this.API_URL}/auth/change-password`, {
         method: 'POST',
@@ -348,7 +391,7 @@ class AuthService {
       });
 
       // A suspended account's rejection lands here and is worth showing verbatim.
-      if (!response.ok) throw await responseError(response, 'Failed to change password');
+      if (!response.ok) throw await responseError(response, i18n.t(($) => $.shared.services.auth.failedChangePassword));
 
       // Tolerated as absent so an app pointed at a server predating the replacement token keeps working:
       // that session stays valid there, because nothing retired it.
@@ -373,7 +416,7 @@ class AuthService {
       body: JSON.stringify({ account })
     });
 
-    if (!response.ok) throw await responseError(response, 'Failed to request a password reset');
+    if (!response.ok) throw await responseError(response, i18n.t(($) => $.shared.services.auth.failedRequestPasswordReset));
   }
 
   /** Replace the password named by a reset token. */
@@ -385,7 +428,7 @@ class AuthService {
     });
 
     if (!response.ok) {
-      const failure = await codedResponseError(response, 'Failed to reset the password');
+      const failure = await codedResponseError(response, i18n.t(($) => $.shared.services.auth.failedResetPassword));
       if (failure.code === 'TOKEN_INVALID') {
         return { reset: false, message: failure.message };
       }
@@ -406,7 +449,7 @@ class AuthService {
    * @returns Whether the address is proven, and whether the verification mail went out
    */
   async setEmail(email: string): Promise<EmailOutcome> {
-    if (!this.token) throw new Error('Not authenticated');
+    if (!this.token) throw new Error(i18n.t(($) => $.shared.services.auth.notAuthenticated));
 
     const response = await fetch(`${this.API_URL}/auth/email`, {
       method: 'POST',
@@ -420,7 +463,7 @@ class AuthService {
     // A taken address and a spent mail budget both land here, and each sentence is the one thing the
     // reader has to act on. A marked address is saved and answered with the account, so it is an outcome.
     if (!response.ok) {
-      const failure = await readFailure(response, 'Failed to save the email address');
+      const failure = await readFailure(response, i18n.t(($) => $.shared.services.auth.failedSaveEmailAddress));
       const user = (failure.body as { user?: AuthUser }).user;
       if (failure.body.code !== EMAIL_UNDELIVERABLE) throw new DetailedError(failure.message, failure.details, response.status);
       if (user) this.adoptUser(user);
@@ -445,7 +488,7 @@ class AuthService {
   async renameUsername(typed: string): Promise<AuthUser> {
     const verdict = checkUsername(typed);
     if (!verdict.ok) throw new Error(verdict.error);
-    if (!this.token) throw new Error('Not authenticated');
+    if (!this.token) throw new Error(i18n.t(($) => $.shared.services.auth.notAuthenticated));
 
     const response = await fetch(`${this.API_URL}/auth/username`, {
       method: 'POST',
@@ -457,7 +500,7 @@ class AuthService {
     });
 
     if (!response.ok) {
-      throw await usernameRefusal(response, USERNAME_RENAME_FAILED_MESSAGE);
+      throw await usernameRefusal(response, usernameRenameFailedMessage());
     }
 
     const data = await response.json();
@@ -499,7 +542,7 @@ class AuthService {
 
   /** Ask for the verification mail again, for one that never arrived. */
   async resendVerification(): Promise<EmailOutcome> {
-    if (!this.token) throw new Error('Not authenticated');
+    if (!this.token) throw new Error(i18n.t(($) => $.shared.services.auth.notAuthenticated));
 
     const response = await fetch(`${this.API_URL}/auth/resend-verification`, {
       method: 'POST',
@@ -507,7 +550,7 @@ class AuthService {
     });
 
     if (!response.ok) {
-      const failure = await codedResponseError(response, 'Failed to send the verification email');
+      const failure = await codedResponseError(response, i18n.t(($) => $.shared.services.auth.failedSendVerificationEmail));
       if (failure.code !== EMAIL_UNDELIVERABLE) throw failure;
       // This refusal names no reason, so the account read supplies it.
       const fresh = await this.fetchEmailState();
@@ -540,12 +583,12 @@ class AuthService {
         verified: false,
         spent: false,
         undeliverable: false,
-        message: (error as Error).message || 'Could not reach the server'
+        message: (error as Error).message || i18n.t(($) => $.shared.services.auth.couldNotReachServer)
       };
     }
 
     if (!response.ok) {
-      const { body, message } = await readFailure(response, 'That verification link could not be used');
+      const { body, message } = await readFailure(response, i18n.t(($) => $.shared.services.auth.verificationLinkCouldNotBeUsed));
       return { verified: false, spent: body.code === 'TOKEN_INVALID', undeliverable: body.code === EMAIL_UNDELIVERABLE, message };
     }
 
@@ -583,7 +626,7 @@ class AuthService {
    * @returns When the erasure runs, as an ISO timestamp
    */
   async requestAccountDeletion(password: string, deleteContent: boolean): Promise<string> {
-    if (!this.token) throw new Error('Not authenticated');
+    if (!this.token) throw new Error(i18n.t(($) => $.shared.services.auth.notAuthenticated));
 
     const response = await fetch(`${this.API_URL}/auth/delete-account`, {
       method: 'POST',
@@ -596,7 +639,7 @@ class AuthService {
 
     // A wrong password and a suspended account both answer here, and both sentences are worth
     // showing verbatim: they are the two things the user has to act on.
-    if (!response.ok) throw await responseError(response, 'Failed to request the deletion');
+    if (!response.ok) throw await responseError(response, i18n.t(($) => $.shared.services.auth.failedRequestDeletion));
 
     const data = await response.json().catch(() => ({}));
     return data.deletionScheduledFor as string;
@@ -612,7 +655,7 @@ class AuthService {
    * @returns The new avatar URL
    */
   async setAvatar(image: string): Promise<string | null> {
-    if (!this.token) throw new Error('Not authenticated');
+    if (!this.token) throw new Error(i18n.t(($) => $.shared.services.auth.notAuthenticated));
 
     const response = await fetch(`${this.API_URL}/users/me/avatar`, {
       method: 'PUT',
@@ -624,7 +667,7 @@ class AuthService {
     });
 
     // A suspended account's refusal lands here and is worth showing verbatim.
-    if (!response.ok) throw await responseError(response, 'Failed to save the profile image');
+    if (!response.ok) throw await responseError(response, i18n.t(($) => $.shared.services.auth.failedSaveProfileImage));
 
     const data = await response.json();
     const avatarUrl: string | null = data.data?.avatarUrl ?? null;
@@ -635,14 +678,14 @@ class AuthService {
 
   /** Remove the signed-in account's profile image. */
   async removeAvatar(): Promise<void> {
-    if (!this.token) throw new Error('Not authenticated');
+    if (!this.token) throw new Error(i18n.t(($) => $.shared.services.auth.notAuthenticated));
 
     const response = await fetch(`${this.API_URL}/users/me/avatar`, {
       method: 'DELETE',
       headers: { 'Authorization': `Bearer ${this.token}` }
     });
 
-    if (!response.ok) throw await responseError(response, 'Failed to remove the profile image');
+    if (!response.ok) throw await responseError(response, i18n.t(($) => $.shared.services.auth.failedRemoveProfileImage));
 
     this.applyAvatar(null);
   }
@@ -653,14 +696,14 @@ class AuthService {
    * @param userId - Whose image to remove
    */
   async removeUserAvatar(userId: string): Promise<void> {
-    if (!this.token) throw new Error('Not authenticated');
+    if (!this.token) throw new Error(i18n.t(($) => $.shared.services.auth.notAuthenticated));
 
     const response = await fetch(`${this.API_URL}/users/${userId}/avatar`, {
       method: 'DELETE',
       headers: { 'Authorization': `Bearer ${this.token}` }
     });
 
-    if (!response.ok) throw await responseError(response, 'Failed to remove the profile image');
+    if (!response.ok) throw await responseError(response, i18n.t(($) => $.shared.services.auth.failedRemoveProfileImage));
   }
 
   /** Write an avatar URL into the cached user, so the header changes without a round trip. */

@@ -32,7 +32,7 @@ export interface RevealTarget {
 }
 
 // Stat updates have no tab, so a Step that only touches them reveals nothing.
-const SLICE_TABS: Partial<Record<SliceName, RevealTab>> = {
+const sliceTabs: Partial<Record<SliceName, RevealTab>> = {
   worldOverview: 'overview',
   stats: 'stats',
   statGroups: 'stats',
@@ -40,6 +40,8 @@ const SLICE_TABS: Partial<Record<SliceName, RevealTab>> = {
   connections: 'locations',
   entities: 'entities',
   entityGroups: 'entities',
+  items: 'items',
+  itemGroups: 'items',
   traits: 'traits',
   traitGroups: 'traits',
   dictionaries: 'dictionary',
@@ -47,6 +49,8 @@ const SLICE_TABS: Partial<Record<SliceName, RevealTab>> = {
   placeholderGroups: 'placeholders',
   scripts: 'scripts',
   tools: 'tools',
+  effects: 'effects',
+  effectGroups: 'effects',
   options: 'options',
 };
 
@@ -78,7 +82,7 @@ function leadingEdits(step: Step): SliceEdit[] {
  */
 export function revealTarget(step: Step, world: WorldSlices): RevealTarget | null {
   for (const edit of leadingEdits(step)) {
-    const tab = SLICE_TABS[edit.slice];
+    const tab = sliceTabs[edit.slice];
     if (!tab) continue;
     if (edit.slice === 'worldOverview') return { tab };
     const [touched] = touchedIds(edit);
@@ -128,7 +132,8 @@ export interface RevealPlace {
 }
 
 // The Media and Openings tabs own no slice: their edits reveal them through their Origin.
-const REVEAL_TABS = new Set<string>([...Object.values(SLICE_TABS), 'media', 'openings']);
+// eslint-disable-next-line no-restricted-syntax -- tab ids
+const REVEAL_TABS = new Set<string>([...Object.values(sliceTabs), 'media', 'openings']);
 const isRevealTab = (tab: string): tab is RevealTab => REVEAL_TABS.has(tab);
 
 /** The Origin's sub-view and field, which belong to whichever target sits on the Origin's tab. */

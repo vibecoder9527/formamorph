@@ -3,30 +3,52 @@
  * and the writes that reorder or edit a script wherever its home keeps it.
  */
 
-import type { Entity, Placeholder, Script, ScriptTiming, Stat, StatGroup, Trait, TraitGroup } from '@/types';
+import type {
+  Effect, EffectGroup, Entity, Item, ItemGroup, ItemScriptTiming, Placeholder, Script, ScriptTiming, Stat, StatGroup, Tool, Trait,
+  TraitGroup,
+} from '@/types';
+import { blueprintsGroup } from './blueprintGroups';
+import { effectsInTabOrder } from './effectGroupTree';
+import { itemsInTabOrder } from './itemGroupTree';
 import { setTraitLinkScripts } from './blueprints';
 import type { UnitHome } from './sandboxSnapshot';
-import { rowIdOf, WORLD_SCRIPT_OWNER } from './codeUses';
+import { rowIdOf, worldScriptOwner } from './codeUses';
 import { updateOwnedStat } from './ownedStats';
 import { linksInTreeOrder } from './owners';
 import { updateOwnedTrait } from './ownedTraits';
-import { filledScripts, inRowOrder, SCRIPT_TIMINGS, scriptLabel, scriptsOf } from './scripts';
+import {
+  byOrder, EFFECT_SCRIPT_TIMINGS, eachTurnOrder, filledScripts, inRowOrder, inRunOrder, ITEM_SCRIPT_TIMINGS, SCRIPT_TIMINGS, scriptLabel,
+  scriptsOf,
+} from './scripts';
 import { setStatLinkScripts, withStatLinks } from './statLinks';
+import { SCRIPT_TIMING_OF_TOOL, toolTimingOf } from './tools/worldTools';
 import { traitOrderIndex } from './traitEffects';
 import {
   statCodeBoxes, statCodeOwners, traitCodeBoxes, worldScriptBoxes, type CodeHome, type CodeOwners, type ScriptPick,
   type StatCodeBox, type TraitCodeBox, type TraitCodeHome, type WorldScriptBox, type WorldScriptHome,
+  type WorldToolHome,
 } from './statCodeTargets';
 
 /** Where a script is stored: the world's own list, or a stat's or trait's home as Find All Uses names it. */
-export type ScriptHomeRef = WorldScriptHome | CodeHome | TraitCodeHome | ItemScriptHome;
+export type ScriptHomeRef = WorldScriptHome | CodeHome | TraitCodeHome | ItemScriptHome | EffectScriptHome;
 
 /** Where an item's scripts are authored: the item's own list. */
 export type ItemScriptHome = { kind: 'item'; itemId: string };
 
+/** Where an Effect's scripts are authored: the Effect's own list. */
+export type EffectScriptHome = { kind: 'effect'; effectId: string };
+
+/** Where any script the Scripts tab lists is stored: a Script home, or a World Tool's handler. */
+export type ScriptListHome = ScriptHomeRef | WorldToolHome;
+
 /** What the tree reads from a world. */
 export interface ScriptTreeWorld {
   scripts?: readonly Script[];
+  items?: readonly Item[];
+  itemGroups?: readonly ItemGroup[];
+  effects?: readonly Effect[];
+  effectGroups?: readonly EffectGroup[];
+  worldTools?: readonly Tool[];
   stats: readonly Stat[];
   statGroups: readonly StatGroup[];
   traits: readonly Trait[];
@@ -35,13 +57,13 @@ export interface ScriptTreeWorld {
   placeholders: readonly Placeholder[];
 }
 
-/** One row of the tree. */
-export interface ScriptEntry {
+/** One row of the tree, stored at a home of kind `H`. */
+export interface ScriptEntry<H extends ScriptListHome = ScriptListHome> {
   /** Unique among the rows: a link's copy of a Blueprint script shares the script's id. */
   key: string;
-  home: ScriptHomeRef;
+  home: H;
   script: Script;
-  /** The stat's or trait's authored name, chips and all; "World" for a world script. */
+  /** The authored name of what holds the script, chips and all; "World" for a world script. */
   ownerName: string;
   /** The script's name, or its owner and timing (Q6). */
   label: string;
@@ -51,9 +73,17 @@ export interface ScriptEntry {
   box?: StatCodeBox | TraitCodeBox;
 }
 
+/** Whether a home's scripts run at the turn timings; an item's run at its events, an Effect's each turn. */
+export const isTurnHome = (home: ScriptHomeRef): boolean => home.kind !== 'item' && home.kind !== 'effect';
+
+/** The timings a home's scripts run at, as its own panel offers them. */
+export const timingsOfHome = (home: ScriptHomeRef): readonly ScriptTiming[] =>
+  home.kind === 'item' ? ITEM_SCRIPT_TIMINGS : home.kind === 'effect' ? EFFECT_SCRIPT_TIMINGS : SCRIPT_TIMINGS;
+
 /** One key per stored script list. */
-export const homeKey = (home: ScriptHomeRef): string => {
+export const homeKey = (home: ScriptListHome): string => {
   switch (home.kind) {
+    /* eslint-disable i18next/no-literal-string -- script list keys */
     case 'world': return 'world';
     case 'stat': return `stat/${home.statId}`;
     case 'entity': return `entity/${home.entityId}/${home.statId}`;
@@ -62,11 +92,14 @@ export const homeKey = (home: ScriptHomeRef): string => {
     case 'entityTrait': return `entityTrait/${home.entityId}/${home.traitId}`;
     case 'traitLink': return `traitLink/${home.entityId}/${home.linkId}/${home.traitId}`;
     case 'item': return `item/${home.itemId}`;
+    case 'effect': return `effect/${home.effectId}`;
+    case 'tool': return `tool/${home.toolId}`;
+  /* eslint-enable i18next/no-literal-string */
   }
 };
 
 /** The row key of the script `scriptId` at `home`. */
-export const scriptEntryKey = (home: ScriptHomeRef, scriptId: string): string => `${homeKey(home)}|${scriptId}`;
+export const scriptEntryKey = (home: ScriptListHome, scriptId: string): string => `${homeKey(home)}|${scriptId}`;
 
 /** The editor tab whose row opens a script's home. */
 export type ScriptSection = 'scripts' | 'stats' | 'traits' | 'entities';
@@ -86,6 +119,7 @@ export type ListedScript = { key: string; section: ScriptSection } & (
 export function worldScriptList(
   world: ScriptTreeWorld, pick: ScriptPick = filledScripts, owners: CodeOwners = statCodeOwners(world),
 ): ListedScript[] {
+  // eslint-disable-next-line i18next/no-literal-string -- editor section ids
   const onEntity = (box: StatCodeBox | TraitCodeBox, own: ScriptSection) => (box.entity ? 'entities' : own);
   return [
     ...worldScriptBoxes({ worldScripts: world.scripts }, pick).map((box): ListedScript => ({
@@ -100,7 +134,7 @@ export function worldScriptList(
   ];
 }
 
-const entryOf = (home: ScriptHomeRef, script: Script, ownerName: string, entity: Entity | null, box?: StatCodeBox | TraitCodeBox): ScriptEntry => ({
+const entryOf = <H extends ScriptListHome>(home: H, script: Script, ownerName: string, entity: Entity | null, box?: StatCodeBox | TraitCodeBox): ScriptEntry<H> => ({
   key: scriptEntryKey(home, script.id), home, script, ownerName, label: scriptLabel(script, ownerName), entity, ...(box && { box }),
 });
 
@@ -113,7 +147,7 @@ export const ownerRowId = (entry: ScriptEntry): string | null => (entry.box ? ro
  * A Blueprint script runs under each owner that links it, so its one row comes last. Who plays doesn't change the
  * order.
  */
-export function worldScriptEntries(world: ScriptTreeWorld): ScriptEntry[] {
+export function worldScriptEntries(world: ScriptTreeWorld): ScriptEntry<ScriptHomeRef>[] {
   const listed = worldScriptList(world, scriptsOf);
   const stats = listed.flatMap((entry) => (entry.kind === 'stat' ? [entry.box] : []));
   const traits = listed.flatMap((entry) => (entry.kind === 'trait' ? [entry.box] : []));
@@ -134,7 +168,7 @@ export function worldScriptEntries(world: ScriptTreeWorld): ScriptEntry[] {
     return traits.filter(onEntity(entity.id)).sort((a, b) => at(a) - at(b));
   };
   return [
-    ...worldScripts.map((box) => entryOf(box.home, box.script, WORLD_SCRIPT_OWNER, null)),
+    ...worldScripts.map((box) => entryOf(box.home, box.script, worldScriptOwner(), null)),
     ...stats.filter(global).map(statEntry),
     ...globalTraits().map(traitEntry),
     ...world.entities.flatMap((entity) => [
@@ -146,6 +180,147 @@ export function worldScriptEntries(world: ScriptTreeWorld): ScriptEntry[] {
   ];
 }
 
+/** Every item's scripts, blank ones included: items in Items-tab order, each item's scripts in run order. */
+export function itemScriptEntries(world: Pick<ScriptTreeWorld, 'items' | 'itemGroups'>): ScriptEntry[] {
+  return itemsInTabOrder(world.itemGroups ?? [], world.items ?? []).flatMap((item) => {
+    const home: ItemScriptHome = { kind: 'item', itemId: item.id };
+    return inRunOrder(scriptsOf(item).map((script) => ({ script }))).map(({ script }) => entryOf(home, script, item.name, null));
+  });
+}
+
+/** Every Effect's Each Turn scripts, blank ones included, in run order: Effects by their Each Turn order, then
+ *  Effects-tab order; each Effect's scripts together, in run order (T04-2). */
+export function effectScriptEntries(world: Pick<ScriptTreeWorld, 'effects' | 'effectGroups'>): ScriptEntry[] {
+  return byOrder(effectsInTabOrder(world.effectGroups, world.effects ?? []), eachTurnOrder).flatMap((effect) => {
+    const home: EffectScriptHome = { kind: 'effect', effectId: effect.id };
+    return byOrder(scriptsOf(effect), (script) => script.order).map((script) => entryOf(home, script, effect.name, null));
+  });
+}
+
+/**
+ * The `order` writes that drop `activeKey` onto `overKey` in the Each Turn list. Within one Effect the script
+ * moves; onto another Effect's script, the dragged Effect's whole block moves past that Effect's, so an Effect's
+ * scripts stay together (T04-2). Every script takes its new index; only one whose `order` differs is written.
+ * Null when either row is not in `rows`.
+ */
+export function eachTurnMoveWrites(rows: readonly ScriptEntry[], activeKey: string, overKey: string): OrderWrite[] | null {
+  const active = rows.find((entry) => entry.key === activeKey);
+  const over = rows.find((entry) => entry.key === overKey);
+  if (!active || !over) return null;
+  const blocks: ScriptEntry[][] = [];
+  for (const entry of rows) {
+    const last = blocks.at(-1);
+    if (last && homeKey(last[0].home) === homeKey(entry.home)) last.push(entry);
+    else blocks.push([entry]);
+  }
+  const from = blocks.findIndex((block) => block.includes(active));
+  const to = blocks.findIndex((block) => block.includes(over));
+  if (from === to) blocks[from] = moveTo(blocks[from], blocks[from].indexOf(active), blocks[from].indexOf(over));
+  const placed = from === to ? blocks : moveTo(blocks, from, to);
+  return placed.flat().flatMap((entry, order) => (entry.script.order === order ? [] : [{ entry, order }]));
+}
+
+/** `list` with the item at `from` moved to `to`. */
+function moveTo<T>(list: readonly T[], from: number, to: number): T[] {
+  const moved = [...list];
+  const [item] = moved.splice(from, 1);
+  moved.splice(to, 0, item);
+  return moved;
+}
+
+/** Each World Tool with a Script handler, blank code included, in Tools-tab order. Its script's timing is the one
+ *  the Tool runs on, and its id the Tool's. */
+export function toolScriptEntries(world: Pick<ScriptTreeWorld, 'worldTools'>): ScriptEntry[] {
+  return (world.worldTools ?? []).flatMap((tool) => {
+    if (tool.handler.kind !== 'script') return [];
+    const script: Script = { id: tool.id, name: tool.name, timing: SCRIPT_TIMING_OF_TOOL[toolTimingOf(tool)], code: tool.handler.code };
+    return [entryOf({ kind: 'tool', toolId: tool.id }, script, tool.name, null)];
+  });
+}
+
+/** One item's scripts at one item timing. */
+export interface ItemScriptGroup {
+  itemId: string;
+  name: string;
+  entries: ScriptEntry[];
+}
+
+/** `entries` of items filed by item timing, then by item in the order given; an item sits only under its timings. */
+export function itemScriptsByTiming(entries: readonly ScriptEntry[]): Record<ItemScriptTiming, ItemScriptGroup[]> {
+  return Object.fromEntries(ITEM_SCRIPT_TIMINGS.map((timing) => {
+    const groups = new Map<string, ItemScriptGroup>();
+    for (const entry of entries) {
+      if (entry.home.kind !== 'item' || entry.script.timing !== timing) continue;
+      const group = groups.get(entry.home.itemId) ?? { itemId: entry.home.itemId, name: entry.ownerName, entries: [] };
+      groups.set(entry.home.itemId, group);
+      group.entries.push(entry);
+    }
+    return [timing, [...groups.values()]];
+  })) as Record<ItemScriptTiming, ItemScriptGroup[]>;
+}
+
+/** What holds a script, as the Owners view groups it, in the editor's tab order. */
+export type ScriptOwnerKind = 'world' | 'stat' | 'trait' | 'entity' | 'blueprint' | 'item' | 'effect' | 'tool';
+// eslint-disable-next-line no-restricted-syntax -- owner kind ids
+export const SCRIPT_OWNER_KINDS: readonly ScriptOwnerKind[] = ['world', 'stat', 'trait', 'entity', 'blueprint', 'item', 'effect', 'tool'];
+
+/** One owner's scripts: a stat, a trait, an entity, a Blueprint, an item, an Effect, a Tool, or the world. */
+export interface ScriptOwner {
+  /** Unique within its kind. */
+  id: string;
+  /** The authored name, chips and all. */
+  name: string;
+  entries: ScriptEntry[];
+}
+
+/** One kind's owners, each in the order its first script reaches the runner. */
+export interface ScriptOwnerGroup {
+  kind: ScriptOwnerKind;
+  owners: ScriptOwner[];
+}
+
+/** The Blueprint a Blueprint stat or trait belongs to: its own group, or itself directly under Blueprints. */
+function blueprintOf(world: ScriptTreeWorld, box: StatCodeBox | TraitCodeBox): { id: string; name: string } {
+  const [record, groups, prefix] = 'trait' in box
+    // eslint-disable-next-line i18next/no-literal-string -- owner key prefix
+    ? [box.trait, world.traitGroups, 'trait'] as const
+    // eslint-disable-next-line i18next/no-literal-string -- owner key prefix
+    : [box.stat, world.statGroups, 'stat'] as const;
+  const group = groups.find((g) => g.id === record.groupId);
+  return group && group.id !== blueprintsGroup(groups)?.id
+    ? { id: `${prefix}Group/${group.id}`, name: group.name }
+    : { id: `${prefix}/${record.id}`, name: record.name };
+}
+
+/** The kind and owner of one entry: an entity's own and linked scripts sit under the entity. */
+function ownerOf(world: ScriptTreeWorld, entry: ScriptEntry): { kind: ScriptOwnerKind; id: string; name: string } {
+  const { box, entity, home } = entry;
+  if (home.kind === 'item') return { kind: 'item', id: home.itemId, name: entry.ownerName };
+  if (home.kind === 'effect') return { kind: 'effect', id: home.effectId, name: entry.ownerName };
+  if (home.kind === 'tool') return { kind: 'tool', id: home.toolId, name: entry.ownerName };
+  if (!box) return { kind: 'world', id: 'world', name: entry.ownerName };
+  if (entity) return { kind: 'entity', id: entity.id, name: entity.name };
+  if (box.owner) return { kind: 'blueprint', ...blueprintOf(world, box) };
+  return 'trait' in box ? { kind: 'trait', id: box.trait.id, name: box.trait.name } : { kind: 'stat', id: box.stat.id, name: box.stat.name };
+}
+
+/** `entries` grouped by kind in tab order, then by owner; kinds with no script are left out. */
+export function scriptOwnerGroups(world: ScriptTreeWorld, entries: readonly ScriptEntry[]): ScriptOwnerGroup[] {
+  const byKind = new Map<ScriptOwnerKind, Map<string, ScriptOwner>>();
+  for (const entry of entries) {
+    const { kind, id, name } = ownerOf(world, entry);
+    const owners = byKind.get(kind) ?? new Map<string, ScriptOwner>();
+    byKind.set(kind, owners);
+    const owner = owners.get(id) ?? { id, name, entries: [] };
+    owners.set(id, owner);
+    owner.entries.push(entry);
+  }
+  return SCRIPT_OWNER_KINDS.flatMap((kind) => {
+    const owners = byKind.get(kind);
+    return owners ? [{ kind, owners: [...owners.values()] }] : [];
+  });
+}
+
 /** `entries` filed by timing, each timing in run order. */
 export function scriptsByTiming(entries: readonly ScriptEntry[]): Record<ScriptTiming, ScriptEntry[]> {
   return Object.fromEntries(SCRIPT_TIMINGS.map((timing) => [
@@ -154,7 +329,7 @@ export function scriptsByTiming(entries: readonly ScriptEntry[]): Record<ScriptT
 }
 
 /**
- * The key of the Scripts tab row a running script belongs to, or null where the tab lists none, such as an item's
+ * The key of the Turn view row a running script belongs to, or null where Turn lists none, such as an item's
  * script. `entities` are the authored entities by id: they tell an entity's own stat or trait from a link's
  * override and from a Blueprint's.
  */
@@ -183,8 +358,8 @@ export function rowKeyOf(home: UnitHome, scriptId: string, entities: ReadonlyMap
   }
 }
 
-/** The row keys of `world`'s scripts at `timing` in run order: where the Scripts tab lists them, and where the turn runs them.
- *  An item's timing has no row. */
+/** The row keys of `world`'s scripts at `timing` in run order: where the Turn view lists them, and where the turn runs them.
+ *  An item's timing has no Turn row. */
 export const runRowKeys = (world: ScriptTreeWorld, timing: ScriptTiming): string[] =>
   (scriptsByTiming(worldScriptEntries(world))[timing] ?? []).map((entry) => entry.key);
 
@@ -217,13 +392,13 @@ export function reorderWrites(rows: readonly ScriptEntry[], activeKey: string, o
 
 /** A rewrite of one home's scripts. */
 export interface ScriptEdit {
-  home: ScriptHomeRef;
+  home: ScriptListHome;
   edit: (scripts: Script[]) => Script[];
 }
 
 /** One edit per home, each setting the `order` of the scripts it moves. */
 export function orderEdits(writes: readonly OrderWrite[]): ScriptEdit[] {
-  const byHome = new Map<string, { home: ScriptHomeRef; orders: Map<string, number> }>();
+  const byHome = new Map<string, { home: ScriptListHome; orders: Map<string, number> }>();
   for (const { entry, order } of writes) {
     const key = homeKey(entry.home);
     const at = byHome.get(key) ?? { home: entry.home, orders: new Map() };
@@ -242,6 +417,21 @@ export interface ScriptSlices {
   stats: Stat[];
   traits: Trait[];
   entities: Entity[];
+  items: Item[];
+  effects: Effect[];
+  /** The World Tools. A Tool's handler holds one script: an edit rewrites its code alone. */
+  tools: Tool[];
+}
+
+/** What `editScripts` reads; a slice it is not given reads as empty. */
+export interface ScriptSlicesIn {
+  scripts?: readonly Script[];
+  stats: readonly Stat[];
+  traits: readonly Trait[];
+  entities: readonly Entity[];
+  items?: readonly Item[];
+  effects?: readonly Effect[];
+  tools?: readonly Tool[];
 }
 
 /** A stat or trait with `scripts` as its list; an empty list stores none. */
@@ -252,13 +442,16 @@ function withScripts<T extends { scripts?: Script[] }>(item: T, scripts: Script[
 
 /** The slices `edits` rewrite, each applied where its home stores the script; slices no edit touched are absent.
  *  A link's override takes the new list and keeps its Blueprint snapshot. */
-export function editScripts(world: Pick<ScriptTreeWorld, 'scripts' | 'stats' | 'traits' | 'entities'>, edits: readonly ScriptEdit[]): Partial<ScriptSlices> {
+export function editScripts(world: ScriptSlicesIn, edits: readonly ScriptEdit[]): Partial<ScriptSlices> {
   const out: Partial<ScriptSlices> = {};
   const read = {
     scripts: () => out.scripts ?? [...world.scripts ?? []],
     stats: () => out.stats ?? [...world.stats],
     traits: () => out.traits ?? [...world.traits],
     entities: () => out.entities ?? [...world.entities],
+    items: () => out.items ?? [...world.items ?? []],
+    effects: () => out.effects ?? [...world.effects ?? []],
+    tools: () => out.tools ?? [...world.tools ?? []],
   };
   const onEntity = (entityId: string, edit: (entity: Entity) => Entity) => {
     out.entities = read.entities().map((entity) => (entity.id === entityId ? edit(entity) : entity));
@@ -267,6 +460,20 @@ export function editScripts(world: Pick<ScriptTreeWorld, 'scripts' | 'stats' | '
     switch (home.kind) {
       case 'world':
         out.scripts = edit(read.scripts());
+        break;
+      case 'item':
+        out.items = read.items().map((item) => (item.id === home.itemId ? withScripts(item, edit([...scriptsOf(item)])) : item));
+        break;
+      case 'effect':
+        out.effects = read.effects().map((effect) => (effect.id === home.effectId ? withScripts(effect, edit([...scriptsOf(effect)])) : effect));
+        break;
+      case 'tool':
+        out.tools = read.tools().map((tool) => {
+          if (tool.id !== home.toolId || tool.handler.kind !== 'script') return tool;
+          const [{ script }] = toolScriptEntries({ worldTools: [tool] });
+          const code = edit([script]).find((each) => each.id === tool.id)?.code;
+          return code === undefined || code === tool.handler.code ? tool : { ...tool, handler: { ...tool.handler, code } };
+        });
         break;
       case 'stat':
         out.stats = read.stats().map((stat) => (stat.id === home.statId ? withScripts(stat, edit([...scriptsOf(stat)])) : stat));

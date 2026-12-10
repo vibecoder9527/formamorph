@@ -1,0 +1,41 @@
+import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import { Label } from "@/components/ui/label";
+import { HelpButton } from "@/components/HelpButton";
+import { EFFECT_SCRIPT_TIMINGS } from "@/lib/scripts";
+import type { CodeUseReveal } from "@/lib/codeUseReveal";
+import type { ScriptHomeRef } from "@/lib/worldScripts";
+import type { Effect, Script } from "@/types";
+import { ScriptsSection } from "./ScriptsSection";
+import { useScriptBoxContext } from "./useScriptBoxContext";
+
+/** An Effect's scripts. They run once per turn per Effect Copy, with `self` as the Effect and `owner` as its holder (R28). */
+export function EffectScripts({ effect, ownerName, reveal, onChange }: {
+  effect: Effect;
+  /** The Effect's name as the author reads it, which a script with a blank name reads as. */
+  ownerName: string;
+  /** A Find All Uses row bound for one of these scripts. */
+  reveal?: CodeUseReveal | null;
+  onChange: (scripts: Script[] | undefined) => void;
+}) {
+  const { t } = useTranslation('editor');
+  const home = useMemo<ScriptHomeRef>(() => ({ kind: 'effect', effectId: effect.id }), [effect.id]);
+  const context = useScriptBoxContext(home);
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <Label>{t(($) => $.editor.effectScripts.scripts)}</Label>
+        <HelpButton topicId="worldEditor.scriptBox" className="h-6 w-6" />
+      </div>
+      <ScriptsSection
+        scripts={effect.scripts ?? []}
+        onChange={onChange}
+        ownerName={ownerName}
+        context={context}
+        reveal={reveal}
+        timings={EFFECT_SCRIPT_TIMINGS}
+      />
+    </div>
+  );
+}

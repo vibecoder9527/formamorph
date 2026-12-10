@@ -1,12 +1,26 @@
 import { ExternalLink } from 'lucide-react';
-import { OWNER_ICONS, OWNER_LABEL } from '@/components/prompt/OwnerHeading';
+import { useTranslation } from 'react-i18next';
+import { OWNER_ICONS } from '@/components/prompt/OwnerHeading';
 import { Button } from '@/components/ui/button';
 import PlaceholderText from '@/components/prompt/PlaceholderText';
-import type { PlaceholderOwnerRef } from '@/lib/placeholderHomes';
-import { OWNER_NAME_SEPARATOR } from '@/lib/placementLetters';
+import type { PlaceholderOwnerKind, PlaceholderOwnerRef } from '@/lib/placeholderHomes';
 import type { Placeholder } from '@/types';
 import { ListDetailFirstRow } from '@/components/ui/list-detail';
-import { Hint } from '@/components/ui/typography';
+import { HintInfo } from '@/components/SettingsRows';
+import { i18n } from '@/i18n/instance';
+
+/** The ⓘ body beside the owner's name. */
+// eslint-disable-next-line react-refresh/only-export-components -- the ⓘ copy stays beside its panel; a reload costs nothing here
+export const ownerPlaceholdersInfo = (): string => i18n.t(($) => $.editor.placeholderOwnerPanel.ownerPlaceholdersInfo);
+
+/** The open button's text for an owner kind. */
+function openOwnerLabel(kind: PlaceholderOwnerKind): string {
+  switch (kind) {
+    case 'entity': return i18n.t(($) => $.editor.placeholderOwnerPanel.openEntity);
+    case 'item': return i18n.t(($) => $.editor.placeholderOwnerPanel.openItem);
+    case 'dictionary': return i18n.t(($) => $.editor.placeholderOwnerPanel.openDictionary);
+  }
+}
 
 /**
  * What the Placeholders tab shows for a selected owner node. The node is read off an entity or book, so
@@ -18,6 +32,7 @@ const PlaceholderOwnerPanel = ({ owner, placeholders, onOpen }: {
   placeholders: Placeholder[];
   onOpen: () => void;
 }) => {
+  const { t } = useTranslation('editor');
   const Icon = OWNER_ICONS[owner.kind];
   return (
     <div className="space-y-3">
@@ -25,16 +40,12 @@ const PlaceholderOwnerPanel = ({ owner, placeholders, onOpen }: {
         <div className="flex items-center gap-2 text-label font-medium">
           <Icon className="h-4 w-4 shrink-0" />
           <PlaceholderText text={owner.name} placeholders={placeholders} />
+          <HintInfo field={t(($) => $.editor.placeholderOwnerPanel.placeholdersField)}>{ownerPlaceholdersInfo()}</HintInfo>
         </div>
       </ListDetailFirstRow>
-      <Hint>
-        These placeholders belong to this {owner.kind}. Elsewhere in the world they read as{' '}
-        <PlaceholderText text={owner.name} placeholders={placeholders} />{OWNER_NAME_SEPARATOR}Name. Drag one to the top of the
-        list to share it with the whole world, or drag a shared one here to make it this {owner.kind}&apos;s own.
-      </Hint>
       <Button variant="outline" size="sm" onClick={onOpen}>
         <ExternalLink className="mr-2 h-4 w-4" />
-        Open {OWNER_LABEL[owner.kind]}
+        {openOwnerLabel(owner.kind)}
       </Button>
     </div>
   );

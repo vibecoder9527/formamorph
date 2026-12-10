@@ -22,6 +22,7 @@ const containBox = (ratio: number): CSSProperties => ({
 /** Each canvas's width over height once loaded, so a remounted picture places its stack on the first paint. */
 const CANVAS_RATIOS = new Map<string, number>();
 
+// eslint-disable-next-line no-restricted-syntax -- CSS mix-blend-mode values
 const BLEND_CSS ={ normal: undefined, multiply: 'multiply', screen: 'screen', add: 'plus-lighter' } as const;
 
 /** A filter that multiplies an image's color by `tint` in sRGB and leaves its alpha as it is. */
@@ -143,9 +144,11 @@ export const PictureImg = forwardRef<HTMLElement, ImgProps & {
   center?: boolean;
   /** With `crop`, fit the whole canvas inside the box, centered, rather than cover it. */
   contain?: boolean;
-}>(({ src, crop, center, contain, ...props }, ref) => (isLayeredPicture(src)
-  ? <LayeredImg ref={ref} picture={src} crop={crop} center={center} contain={contain} {...props} />
-  : <RemoteImg ref={ref as Ref<HTMLImageElement>} src={src} {...props} />));
+}>(({ src, crop, center, contain, ...props }, ref) => {
+  if (isLayeredPicture(src)) return <LayeredImg ref={ref} picture={src} crop={crop} center={center} contain={contain} {...props} />;
+  // Stored data can hold an object that is no picture; it draws nothing.
+  return typeof src === 'string' ? <RemoteImg ref={ref as Ref<HTMLImageElement>} src={src} {...props} /> : null;
+});
 PictureImg.displayName = 'PictureImg';
 
 /** A card or tile thumbnail: the picture covering its box, a portrait top-anchored as `thumbFit` sets it. */

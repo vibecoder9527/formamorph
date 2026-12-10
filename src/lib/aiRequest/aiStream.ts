@@ -1,9 +1,11 @@
 import type { WireMessage } from '@/types';
+import { i18n } from '@/i18n/instance';
+import { fixedEnglish } from '@/lib/fixedEnglish';
 import type { ReasoningDialect } from '@/lib/reasoningDialect';
 import { redactUrl } from '@/lib/redactUrl';
 import { describeResponseBody } from '@/lib/responseBody';
-import { reasoningLevelLabel } from '@/lib/reasoningEffort';
-import { REQUEST_LABELS } from '@/lib/promptGroups';
+import { fixedReasoningLevelLabel } from '@/lib/reasoningEffort';
+import { FIXED_REQUEST_LABELS, REQUEST_LABELS } from '@/lib/promptGroups';
 import { isMaxOutputKind } from '@/lib/promptMaxOutput';
 import type { AiRequestBody, AiRequestSpec } from './aiRequestSpec';
 import { noteImagesDropped } from './localEngineImageDrop';
@@ -13,13 +15,16 @@ import { hostedSession as appHostedSession, type HostedSession } from '@/lib/hos
 import { HostedTurn, type HostedTurnClaim } from '@/lib/hostedAi/hostedTurn';
 import { parseHostedUsage } from '@/lib/hostedAi/hostedState';
 import { TURN_HEADER } from '@/lib/hostedAi/hostedUrls';
-import { hostedStateCopy } from '@/lib/hostedAi/hostedCopy';
+import { cantFitText, hostedStateCopy } from '@/lib/hostedAi/hostedCopy';
+import { hostedPromptEstimate, overHostedWindow, type CantFit, type CountedBody, type OverWindow } from '@/lib/hostedAi/hostedPromptCount';
+import { LOCAL_CONTEXT_OVERFLOW_POLICIES, type LocalContextOverflow } from '@/contexts/settingsDefaults';
 import { hostedStateSends, readHostedRefusal, type HostedPresetState, type HostedRefusal } from '@/lib/hostedAi/refusals';
 
 /** Why a stream failed. `parse` is reported per bad line as a debug event, never thrown — a malformed
  *  frame is skipped so the rest of the stream still arrives. `cut-thought`: the server stopped the reply
- *  on its token limit before any answer or call. `hosted`: Formamorph AI's state refused the call unsent. */
-export type AiStreamErrorKind = 'http' | 'no-body' | 'parse' | 'cut-thought' | 'hosted';
+ *  on its token limit before any answer or call. `hosted`: Formamorph AI's state refused the call unsent.
+ *  `cant-fit`: the request is over its window: Formamorph AI's, unsent, or the one an endpoint refused it for. */
+export type AiStreamErrorKind = 'http' | 'no-body' | 'parse' | 'cut-thought' | 'hosted' | 'cant-fit';
 
 /** Structured detail an endpoint returned with an HTTP failure, when it supplied an OpenAI-style error body. */
 export interface AiServerError {
@@ -30,6 +35,7 @@ export interface AiServerError {
 }
 
 export class AiStreamError extends Error {
+  override name = 'AiStreamError';
   readonly kind: AiStreamErrorKind;
   readonly status?: number;
   readonly response?: Response;
@@ -38,20 +44,27 @@ export class AiStreamError extends Error {
   readonly details?: string;
   /** What Formamorph AI refused, on a call to it. */
   readonly hosted?: HostedRefusal;
+  /** `cant-fit`: how far over which window the request was. */
+  readonly cantFit?: CantFit;
 
   constructor(kind: AiStreamErrorKind, message: string, detail?: {
     status?: number; response?: Response; serverError?: AiServerError; details?: string; cause?: unknown; hosted?: HostedRefusal;
+    cantFit?: CantFit;
   }) {
     super(message, { cause: detail?.cause });
-    this.name = 'AiStreamError';
     this.kind = kind;
     this.status = detail?.status;
     this.response = detail?.response;
     this.serverError = detail?.serverError;
     this.details = detail?.details;
     this.hosted = detail?.hosted;
+    this.cantFit = detail?.cantFit;
   }
 }
+
+/** Whether `error` is a request too long for its window. */
+export const isCantFit = (error: unknown): error is AiStreamError & { cantFit: CantFit } =>
+  error instanceof AiStreamError && error.kind === 'cant-fit' && error.cantFit !== undefined;
 
 function recordOf(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -78,60 +91,73 @@ function parseServerError(raw: string): AiServerError | undefined {
   }
 }
 
-/** The Error Details lines that name the request. */
+/** The Error Details lines that name the request; staff read these field lines in English. */
 const requestLines = (spec: AiStreamSpec): string[] =>
-  [`Request: POST ${redactUrl(spec.url)}`, spec.body.model ? `Model: ${spec.body.model}` : ''].filter(Boolean);
+  [fixedEnglish(`Request: POST ${redactUrl(spec.url)}`), spec.body.model ? fixedEnglish(`Model: ${spec.body.model}`) : ''].filter(Boolean);
 
-/** Where the player raises the cap a request type sends, or `null` for a fixed cap. */
-function maxOutputWhere(requestType: AiStreamSpec['requestType'], prompt: string): string | null {
+/** The hint that says where the player raises the cap a request type sends, or `null` for a fixed cap. */
+function maxOutputHint(requestType: AiStreamSpec['requestType'], prompt: string): string | null {
   // Help requests take their cap from the help window's own prompt options.
-  if (requestType === 'help') return "under Options in the help window's Prompts settings";
-  return isMaxOutputKind(requestType) ? `for ${prompt}` : null;
+  if (requestType === 'help') return i18n.t(($) => $.game.aiRequest.raiseMaxOutputHelp);
+  return isMaxOutputKind(requestType) ? i18n.t(($) => $.game.aiRequest.raiseMaxOutput, { prompt }) : null;
 }
 
 /** The error for a reply the server stopped on its token limit before any answer or call. */
 export function cutThoughtFailure(spec: AiStreamSpec): AiStreamError {
-  const limit = spec.body.max_tokens === undefined ? [] : [`max_tokens: ${spec.body.max_tokens}`];
+  const limit = spec.body.max_tokens === undefined ? [] : [fixedEnglish(`max_tokens: ${spec.body.max_tokens}`)];
   const { thinkingRoom: room } = spec;
-  const roomLines = !room ? [] : [
-    `Thinking Room: ${room.tokens === null ? 'unlimited' : room.tokens}`,
-    `Thinking Room Strength: ${reasoningLevelLabel(room.strength)}`,
-  ];
+  const roomLines = room
+    ? [
+      fixedEnglish(`Thinking Room: ${room.tokens === null ? 'unlimited' : room.tokens}`),
+      fixedEnglish(`Thinking Room Strength: ${fixedReasoningLevelLabel(room.strength)}`),
+    ]
+    : [];
   const prompt = REQUEST_LABELS[spec.requestType] ?? spec.requestType;
   const message = room
-    ? `The model used all its Thinking Room before it wrote an answer for ${prompt}`
-    : `The model reached its token limit before it wrote an answer for ${prompt}`;
+    ? i18n.t(($) => $.game.aiRequest.cutThoughtRoom, { prompt })
+    : i18n.t(($) => $.game.aiRequest.cutThoughtLimit, { prompt });
   // With no room, the app didn't know the model thinks, so the cap held the thought too.
-  const where = room ? null : maxOutputWhere(spec.requestType, prompt);
-  const hint = where ? ['', `If this model thinks before it answers, raise Max Output ${where}.`] : [];
+  const hintLine = room ? null : maxOutputHint(spec.requestType, prompt);
+  const hint = hintLine ? ['', hintLine] : [];
   return new AiStreamError('cut-thought', message, {
-    details: [`Prompt: ${prompt}`, ...requestLines(spec), ...limit, ...roomLines, ...hint].join('\n'),
+    details: [fixedEnglish(`Prompt: ${FIXED_REQUEST_LABELS[spec.requestType] ?? spec.requestType}`), ...requestLines(spec), ...limit, ...roomLines, ...hint].join('\n'),
   });
 }
 
-/** The error for an HTTP failure. The body is read once; its raw text goes into the details beside the parsed fields. */
-async function httpFailure(response: Response, spec: AiStreamSpec): Promise<AiStreamError> {
+/** An HTTP failure, and the endpoint's context refusal when it was one. */
+interface HttpFailure {
+  failure: AiStreamError;
+  refusal: ContextRefusal | null;
+}
+
+/** The error for an HTTP failure, with its context refusal; the body is read once and its raw text joins the details. */
+async function httpFailure(response: Response, spec: AiStreamSpec): Promise<HttpFailure> {
   let raw = '';
   try {
     if (typeof response.text === 'function') raw = await response.text();
   } catch { /* An unreadable body leaves only the status. */ }
   const serverError = parseServerError(raw);
   const hosted = spec.target?.hosted ? readHostedRefusal(response.status, parseJson(raw)) : undefined;
+  const status = fixedEnglish(`Status: ${[response.status, response.statusText].filter(Boolean).join(' ')}`);
+  const message = serverError?.message ? fixedEnglish(`Message: ${serverError.message}`) : null;
+  const refusal = spec.target?.hosted ? null : contextRefusal(response.status, parseJson(raw), spec.target?.localEngine ? 'engine' : 'endpoint');
+  if (refusal) return { failure: exactCantFitFailure(spec, refusal.over, message ? [status, message] : [status]), refusal };
   const lines = [
     ...requestLines(spec),
-    `Status: ${[response.status, response.statusText].filter(Boolean).join(' ')}`,
-    serverError?.message && `Message: ${serverError.message}`,
-    serverError?.parameter && `Param: ${serverError.parameter}`,
-    serverError?.type && `Type: ${serverError.type}`,
-    serverError?.code && `Code: ${serverError.code}`,
+    status,
+    message,
+    serverError?.parameter && fixedEnglish(`Param: ${serverError.parameter}`),
+    serverError?.type && fixedEnglish(`Type: ${serverError.type}`),
+    serverError?.code && fixedEnglish(`Code: ${serverError.code}`),
   ].filter(Boolean);
-  return new AiStreamError('http', hosted?.message || `HTTP ${response.status}`, {
+  const failure = new AiStreamError('http', hosted?.message || `HTTP ${response.status}`, {
     status: response.status,
     response,
     serverError,
     hosted,
-    details: [...lines, '', 'Response:', describeResponseBody(raw)].join('\n'),
+    details: [...lines, '', fixedEnglish('Response:'), describeResponseBody(raw)].join('\n'),
   });
+  return { failure, refusal: null };
 }
 
 function parseJson(raw: string): unknown {
@@ -140,18 +166,114 @@ function parseJson(raw: string): unknown {
 
 /** The error for a Formamorph AI call its preset state refuses before it is sent. */
 function hostedStateFailure(spec: AiStreamSpec, state: HostedPresetState): AiStreamError {
-  return new AiStreamError('hosted', hostedStateCopy(state)?.reason ?? "Formamorph AI can't take this request", {
+  return new AiStreamError('hosted', hostedStateCopy(state)?.reason ?? i18n.t(($) => $.game.aiRequest.hostedCantTake), {
     hosted: { status: 0, code: null, message: '', presetState: state },
-    details: [...requestLines(spec), `Formamorph AI: ${state}`].join('\n'),
+    details: [...requestLines(spec), fixedEnglish(`Formamorph AI: ${state}`)].join('\n'),
   });
+}
+
+/** The error for a Formamorph AI call over its window, which is never sent. */
+function cantFitFailure(spec: AiStreamSpec, over: OverWindow): AiStreamError {
+  const cantFit: CantFit = { source: 'hosted', ...over };
+  return new AiStreamError('cant-fit', cantFitText({ kind: 'prompt' }, cantFit), {
+    cantFit,
+    details: [...requestLines(spec), fixedEnglish(`Estimated prompt tokens: ${over.estimate}`), fixedEnglish(`Window: ${over.window}`)].join('\n'),
+  });
+}
+
+const finiteNumber = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+
+/** A llama-server context refusal: the can't-fit numbers, the uncut total, and what the engine proxy adds. */
+interface ContextRefusal {
+  over: CantFit & { source: 'engine' | 'endpoint' };
+  total: number;
+  /** The policy that ran; absent from a plain llama-server. */
+  policy: LocalContextOverflow | null;
+  /** The server refused a body the proxy cut, so its count is not of the body sent. */
+  bodyCut: boolean;
+}
+
+/** A llama-server context refusal's numbers; a plain llama-server sends no room or kept count of the engine proxy's. */
+function contextRefusal(status: number, payload: unknown, source: 'engine' | 'endpoint'): ContextRefusal | null {
+  const error = recordOf(recordOf(payload)?.error);
+  if (status !== 400 || error?.type !== 'exceed_context_size_error') return null;
+  const total = finiteNumber(error.n_prompt_tokens);
+  const context = finiteNumber(error.n_ctx);
+  if (total === null || context === null) return null;
+  const policy = LOCAL_CONTEXT_OVERFLOW_POLICIES.find((p) => p.value === error.overflow_policy)?.value ?? null;
+  return {
+    over: { source, estimate: finiteNumber(error.n_kept_tokens) ?? total, window: finiteNumber(error.n_prompt_room) ?? context },
+    total,
+    policy,
+    bodyCut: error.body_cut === true,
+  };
+}
+
+/** The part of `body` the server keeps at its largest cut; mirrors the proxy's Context Overflow rule. */
+function keptPart(body: AiStreamSpec['body'], refusal: ContextRefusal): CountedBody {
+  const { messages, tools } = body;
+  const { policy } = refusal;
+  if (!policy || policy === 'stopAtLimit' || refusal.over.estimate >= refusal.total) return { messages, tools };
+  const lastUser = messages.findLastIndex((m) => m.role === 'user');
+  const sys = messages[0]?.role === 'system' ? 1 : 0;
+  let from = sys;
+  if (policy === 'truncateMiddle') {
+    const firstUser = messages.findIndex((m, i) => i >= sys && i < lastUser && m.role === 'user');
+    if (firstUser >= 0) from = firstUser + 1;
+  }
+  if (lastUser <= from) return { messages, tools };
+  return { messages: [...messages.slice(0, from), ...messages.slice(lastUser)], tools };
+}
+
+/** The reduced JSON characters the hosted count measures. */
+const countedChars = (body: CountedBody): number => hostedPromptEstimate(body, 1);
+
+/** The body to resend after a context refusal, fit until its kept part fits the room; null when a resend can't help. */
+function contextRetryBody(spec: AiStreamSpec, refusal: ContextRefusal): AiStreamSpec['body'] | null {
+  if (!spec.fit || refusal.bodyCut || refusal.total <= 0) return null;
+  const sent = spec.body;
+  const ratio = countedChars(sent) / refusal.total;
+  const sentKept = keptPart(sent, refusal);
+  const sentKeptChars = countedChars(sentKept);
+  const { estimate: keptTokens, window } = refusal.over;
+  let body = sent;
+  let estimate = keptTokens;
+  while (estimate > window) {
+    const next = spec.fit({ estimate, window, ratio, largerTier: false });
+    // A rebuild no smaller than the last can't make progress.
+    if (!next || countedChars(next) >= countedChars(body)) return null;
+    body = next;
+    estimate = keptTokens + Math.ceil((countedChars(keptPart(body, refusal)) - sentKeptChars) / ratio);
+  }
+  return body === sent ? null : body;
+}
+
+/** The error for a request an endpoint refused for its context, with the exact counts it sent. */
+function exactCantFitFailure(spec: AiStreamSpec, over: CantFit, serverLines: string[]): AiStreamError {
+  const counts = over.source === 'engine'
+    ? [fixedEnglish(`Prompt tokens to keep: ${over.estimate}`), fixedEnglish(`Prompt room: ${over.window}`)]
+    : [fixedEnglish(`Prompt tokens: ${over.estimate}`), fixedEnglish(`Context size: ${over.window}`)];
+  return new AiStreamError('cant-fit', cantFitText({ kind: 'prompt' }, over), {
+    cantFit: over,
+    details: [...requestLines(spec), ...counts, ...serverLines].join('\n'),
+  });
+}
+
+/** The body to resend after a window refusal, rebuilt to the server's own estimate; null unless it counts smaller. */
+function windowRetryBody(spec: AiStreamSpec, refusal: HostedRefusal | undefined, session: HostedSession | null): AiStreamSpec['body'] | null {
+  if (!spec.fit || refusal?.code !== 'window_exceeded') return null;
+  const { window, estimatedPromptTokens: estimate, tokenRatio: ratio } = refusal;
+  if (window === undefined || estimate === undefined || ratio === undefined) return null;
+  const body = spec.fit({ estimate, window, ratio, largerTier: session?.getSnapshot().hosted?.largerTier === true });
+  return body && hostedPromptEstimate(body, ratio) < hostedPromptEstimate(spec.body, ratio) ? body : null;
 }
 
 /** A mid-stream `event: error` from Formamorph AI. */
 function hostedStreamFailure(spec: AiStreamSpec, refusal: HostedRefusal): AiStreamError {
-  return new AiStreamError('http', refusal.message || 'Formamorph AI stopped the reply', {
+  return new AiStreamError('http', refusal.message || i18n.t(($) => $.game.aiRequest.hostedStopped), {
     status: refusal.status,
     hosted: refusal,
-    details: [...requestLines(spec), refusal.code && `Code: ${refusal.code}`, refusal.message && `Message: ${refusal.message}`]
+    details: [...requestLines(spec), refusal.code && fixedEnglish(`Code: ${refusal.code}`), refusal.message && fixedEnglish(`Message: ${refusal.message}`)]
       .filter(Boolean).join('\n'),
   });
 }
@@ -248,9 +370,11 @@ export const DEFAULT_REASONING_THROTTLE_MS = 80;
 
 /** The finish reason a caller-stopped turn ends with. Compared against by consumers, so it is a constant
  *  rather than a literal they can mistype. */
+// eslint-disable-next-line no-restricted-syntax -- a finish reason
 export const ABORTED_FINISH_REASON = 'aborted';
 
 /** The finish reason of a reply cut at a cap: the server's own, or the Answer Cap. */
+// eslint-disable-next-line no-restricted-syntax -- a finish reason
 export const LENGTH_FINISH_REASON = 'length';
 
 /** Reads one `data:` line. Returns null for a non-data line, the `[DONE]` sentinel, or a frame with nothing in it. */
@@ -313,7 +437,9 @@ export type AiStreamSpec = AiRequestSpec<WireMessage>;
  * the `done` event still carries everything received before the stop, with `aborted` as the finish reason.
  * HTTP failures and a missing body throw `AiStreamError`.
  */
-export async function* streamAiRequest(spec: AiStreamSpec, options: AiStreamOptions = {}): AsyncGenerator<AiStreamEvent, void, void> {
+export async function* streamAiRequest(built: AiStreamSpec, options: AiStreamOptions = {}): AsyncGenerator<AiStreamEvent, void, void> {
+  // A request over the Formamorph AI window is rebuilt smaller before it is sent.
+  let spec = built;
   const doFetch = options.fetchImpl ?? fetch;
   const now = options.now ?? (() => performance.now());
   const throttleMs = options.reasoningThrottleMs ?? DEFAULT_REASONING_THROTTLE_MS;
@@ -359,18 +485,17 @@ export async function* streamAiRequest(spec: AiStreamSpec, options: AiStreamOpti
 
   // Formamorph AI: its state may refuse at once; the token is read now, and the turn id joins the headers.
   const session = spec.target?.hosted ? options.hostedSession ?? appHostedSession : null;
-  let headers = spec.headers;
   let claim: HostedTurnClaim | null = null;
   const turn = options.hostedTurn ?? new HostedTurn();
+  // The live token alone decides signed-out; a held one is sent and the server judges it.
+  const blocked = (live: HostedSession): HostedPresetState | null => {
+    const state = live.getSnapshot().presetState;
+    // A spent allowance never stops a turn the server already admitted. A pause does.
+    if (state === 'exhausted' && turn.started) return null;
+    return !live.credential() ? 'signed-out' : state === 'signed-out' || hostedStateSends(state) ? null : state;
+  };
   if (session) {
-    // The live token alone decides signed-out; a held one is sent and the server judges it.
-    const blocked = (): HostedPresetState | null => {
-      const state = session.getSnapshot().presetState;
-      // A spent allowance never stops a turn the server already admitted. A pause does.
-      if (state === 'exhausted' && turn.started) return null;
-      return !session.credential() ? 'signed-out' : state === 'signed-out' || hostedStateSends(state) ? null : state;
-    };
-    let before = blocked();
+    let before = blocked(session);
     // A state that can end outside this page is read again before it refuses, so recovery needs no action.
     if (before === 'unconfirmed' || before === 'exhausted' || before === 'paused' || before === 'locked') {
       await session.rereadBlocked(signal);
@@ -379,56 +504,78 @@ export async function* streamAiRequest(spec: AiStreamSpec, options: AiStreamOpti
         yield* finish();
         return;
       }
-      before = blocked();
+      before = blocked(session);
     }
     if (before) throw hostedStateFailure(spec, before);
-    claim = await turn.claim(signal, session.getSnapshot().hosted?.turnLimitSeconds ?? null);
-    if (!claim) {
-      finishReason = ABORTED_FINISH_REASON;
-      yield* finish();
-      return;
+    // Checked before the turn claim, so a request that can't fit holds nothing.
+    const hosted = session.getSnapshot().hosted;
+    let over = overHostedWindow(spec.body, hosted);
+    while (over && spec.fit) {
+      const body = spec.fit(over);
+      if (!body) break;
+      spec = { ...spec, body };
+      over = overHostedWindow(body, hosted);
     }
-    // Read after the claim: a sign-out during the wait never sends the old token, and an expired turn reads as not started.
-    const token = session.credential();
-    const after = blocked();
-    if (after || !token) {
-      claim.failed();
-      throw hostedStateFailure(spec, after ?? 'signed-out');
-    }
-    headers = { ...spec.headers, Authorization: `Bearer ${token}`, ...(claim.turnId && { [TURN_HEADER]: claim.turnId }) };
+    if (over) throw cantFitFailure(spec, over);
+    if (spec !== built) yield { type: 'debug', debug: { kind: 'request', url: spec.url, body: spec.body, startedAt: now() } };
   }
 
+  // One send, and at most one resend after a window or context refusal.
   let response: Response;
-  try {
-    response = await doFetch(spec.url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(spec.body),
-      signal,
-    });
-  } catch (error) {
-    claim?.failed();
-    if (signal?.aborted || (error as Error).name === 'AbortError') {
-      finishReason = ABORTED_FINISH_REASON;
-      yield* finish();
-      return;
+  for (let retried = false; ; retried = true) {
+    let headers = spec.headers;
+    if (session) {
+      claim = await turn.claim(signal, session.getSnapshot().hosted?.turnLimitSeconds ?? null);
+      if (!claim) {
+        finishReason = ABORTED_FINISH_REASON;
+        yield* finish();
+        return;
+      }
+      // Read after the claim: a sign-out during the wait never sends the old token, and an expired turn reads as not started.
+      const token = session.credential();
+      const after = blocked(session);
+      if (after || !token) {
+        claim.failed();
+        throw hostedStateFailure(spec, after ?? 'signed-out');
+      }
+      headers = { ...spec.headers, Authorization: `Bearer ${token}`, ...(claim.turnId && { [TURN_HEADER]: claim.turnId }) };
     }
-    throw error;
-  }
 
-  if (!response.ok) {
-    // The refusal is noted before waiters wake, so they read the new state and send nothing.
     try {
-      const failure = await httpFailure(response, spec);
+      response = await doFetch(spec.url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(spec.body),
+        signal,
+      });
+    } catch (error) {
+      claim?.failed();
+      if (signal?.aborted || (error as Error).name === 'AbortError') {
+        finishReason = ABORTED_FINISH_REASON;
+        yield* finish();
+        return;
+      }
+      throw error;
+    }
+    if (response.ok) break;
+
+    // The refusal is noted before waiters wake, so they read the new state and send nothing.
+    let failure: AiStreamError;
+    let refusal: ContextRefusal | null;
+    try {
+      ({ failure, refusal } = await httpFailure(response, spec));
       if (failure.hosted) session?.noteRefusal(failure.hosted);
-      throw failure;
     } finally {
       claim?.failed();
     }
+    const smaller = retried ? null : refusal ? contextRetryBody(spec, refusal) : windowRetryBody(spec, failure.hosted, session);
+    if (!smaller) throw failure;
+    spec = { ...spec, body: smaller };
+    yield { type: 'debug', debug: { kind: 'request', url: spec.url, body: spec.body, startedAt: now() } };
   }
   claim?.opened(response.headers.get(TURN_HEADER));
   noteImagesDropped(response);
-  if (!response.body) throw new AiStreamError('no-body', 'Response has no body to stream');
+  if (!response.body) throw new AiStreamError('no-body', i18n.t(($) => $.game.aiRequest.noBody));
 
   yield { type: 'debug', debug: { kind: 'response', status: response.status, openedAt: now() } };
 
@@ -468,6 +615,7 @@ export async function* streamAiRequest(spec: AiStreamSpec, options: AiStreamOpti
     } catch (error) {
       pending.push({
         type: 'debug',
+        // eslint-disable-next-line i18next/no-literal-string -- a debug event's error, which only the console logs
         debug: { kind: 'parse', line, error: new AiStreamError('parse', 'Malformed stream frame', { cause: error }) },
       });
       return;

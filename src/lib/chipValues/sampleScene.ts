@@ -1,4 +1,4 @@
-import type { Currency, Entity, GameLocation, Item, ItemInstance, Placeholder, Stat, StatGroup, Trait, TraitGroup, WorldOverview } from '@/types';
+import type { Currency, Effect, ModifierLedger, Entity, GameLocation, Item, ItemInstance, Placeholder, Stat, StatGroup, Trait, TraitGroup, WorldOverview } from '@/types';
 import type { ResolvedPersona } from '../persona';
 import { authoredChipScene, type AuthoredWorld } from './authoredScene';
 import { ownerStatParts } from '../statContext';
@@ -54,7 +54,7 @@ const stat = (id: string, name: string, value: number, description: string, band
 });
 
 const trait = (id: string, name: string, aiDescription: string): Trait => ({
-  id, name, aiDescription, isDefault: true, statChanges: [],
+  id, name, aiDescription, isDefault: true, modifiers: [],
 });
 
 /** A Unique entity's routine: one Start at `place`, where it stays all day. */
@@ -103,13 +103,13 @@ const ossery: Entity = {
 };
 
 const item = (id: string, name: string, aiSummary?: string, value?: number): Item => ({
-  id, name, ...(aiSummary && { aiSummary }), ...(value !== undefined && { value, currencyId: 'tide-money' }), statEffects: [], traitEffects: [], equipRequires: [],
+  id, name, ...(aiSummary && { aiSummary }), ...(value !== undefined && { value, currencyId: 'tide-money' }), modifiers: [], equipRequires: [],
 });
 const compass = item('brass-compass', 'Brass Compass', 'Swings toward the nearest wreck, not north.', 150);
 // Wren carries a stack, and a charm lies hidden at the Landing, so the Inventory chip shows each kind of row.
 const ITEMS = [
   compass, item('rope', 'Coil of Rope', undefined, 12), item('lamp-oil', 'Flask of Lamp Oil', undefined, 5), item('nails', 'Bent Nail'), item('charm', 'Salt Glass Charm'),
-  item('tide-bit', 'Copper Bit'), item('tide-crown', 'Silver Crown'),
+  item('tide-bit', 'Copper Bit'), item('tide-crown', 'Silver Crown'), item('tonic', 'Kelp Tonic', 'A bitter draught that keeps the cold out.'),
 ];
 // The traveler and Wren hold Items and a gull doesn't, so the chip shows a balance on some owners only.
 const CURRENCIES: Currency[] = [{ id: 'tide-money', name: 'Coin', backing: { kind: 'items', items: [{ itemId: 'tide-bit', worth: 1 }, { itemId: 'tide-crown', worth: 10 }] } }];
@@ -117,6 +117,22 @@ const CURRENCIES: Currency[] = [{ id: 'tide-money', name: 'Coin', backing: { kin
 // One grouped and some top-level global stats and traits, so the Stats and Traits chips show both shapes.
 const STAT_GROUPS: StatGroup[] = [{ id: 'body', name: 'Body', aiDescription: 'What the coast has done to the traveler.', parentId: null }];
 const TRAIT_GROUPS: TraitGroup[] = [{ id: 'habits', name: 'Habits', aiDescription: 'Ways the traveler cannot help.', parentId: null }];
+
+const effect = (id: string, name: string, description: string, over: Partial<Effect> = {}): Effect => ({
+  id, name, description, duration: { kind: 'time', hours: 2 }, modifiers: [], ...over,
+});
+// Wren holds two copies and a Hidden Effect, so the Effects chip shows its count and its mark.
+const EFFECTS: Effect[] = [
+  effect('soaked', 'Soaked', 'Wet through from the drizzle.'),
+  effect('salt-sting', 'Salt Sting', 'Cuts that burn in the spray.'),
+  effect('tide-mark', 'Tide Mark', 'The sea has claimed it and will call it back.', { hidden: true }),
+];
+const copy = (copyId: string, effectId: string, endsAt?: number) => ({ copyId, origin: { kind: 'effect' as const, effectId }, startedAt: 57, ...(endsAt !== undefined && { endsAt }), values: {} });
+const SAMPLE_MODIFIER_LEDGER: ModifierLedger = {
+  // The tonic's timed row shows a plain Modifier's line.
+  traveler: [copy('c-soaked', 'soaked', 60), { copyId: 'c-tonic', origin: { kind: 'row', itemId: 'tonic', rowId: 'warm' }, startedAt: 57, endsAt: 63, values: {} }],
+  wren: [copy('c-sting-1', 'salt-sting', 59), copy('c-sting-2', 'salt-sting', 61), copy('c-tide', 'tide-mark')],
+};
 
 /** The sample world the Settings preview renders when no game runs. */
 const SAMPLE_WORLD: AuthoredWorld = {
@@ -204,9 +220,12 @@ export function sampleChipScene(): ChipScene {
     playedStats: ownerStatParts([persona.entity], { [persona.entity.id]: travelerStats }),
     inSceneIds: [wren.id],
     itemInstances: [...travelerItems, ...(authored.itemInstances ?? [])],
+    effects: EFFECTS,
+    modifierLedger: SAMPLE_MODIFIER_LEDGER,
     notes: 'Traveler is looking for the person who sold them a false map.',
     // Day 3, evening on the default calendar.
     time: { elapsed: 58 },
+    gameTime: 58,
     weather: 'rain',
   };
 }

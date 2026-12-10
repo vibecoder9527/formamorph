@@ -1,4 +1,4 @@
-import type { FeedItem, FollowedUser, LikeGiven, LinkedAccount, ProfileCreation, PublicProfile } from '@/types';
+import type { ActivePause, AddressPause, FeedItem, FollowedUser, LikeGiven, LinkedAccount, ProfileCreation, PublicProfile } from '@/types';
 import { kindOf, kindParam } from '@/lib/catalogKinds';
 import { likeCountOf } from '@/lib/likeCount';
 import { moderationStatus } from '@/lib/listingModeration';
@@ -7,6 +7,7 @@ import AuthService from '@/services/AuthService';
 import { authHeaders } from '@/services/authRequest';
 import { failureFromText, responseError } from '@/services/responseError';
 import { DetailedError } from '@/lib/errorDetails';
+import { i18n } from '@/i18n/instance';
 
 /**
  * A catalog row as the server sends it, narrowed to the fields a profile listing reads.
@@ -66,7 +67,7 @@ class UserService {
     const response = await fetch(`${this.apiUrl}/users/${encodeURIComponent(userId)}/profile`, {
       headers: authHeaders(),
     });
-    const body = await this.unwrap<{ data: PublicProfile }>(response, 'Failed to load this profile');
+    const body = await this.unwrap<{ data: PublicProfile }>(response, i18n.t(($) => $.shared.services.users.failedLoadProfile));
 
     return this.withCounts(body.data);
   }
@@ -106,7 +107,7 @@ class UserService {
 
     if (response.status === 404) return null;
 
-    const body = await this.unwrap<{ data: PublicProfile }>(response, 'Failed to load this profile');
+    const body = await this.unwrap<{ data: PublicProfile }>(response, i18n.t(($) => $.shared.services.users.failedLoadProfile));
 
     return this.withCounts(body.data);
   }
@@ -129,7 +130,7 @@ class UserService {
       `${this.apiUrl}/users/${encodeURIComponent(userId)}/worlds?kind=${encodeURIComponent(kindParam('all'))}`,
       { headers: authHeaders() }
     );
-    const body = await this.unwrap<{ data: RawCreation[] }>(response, 'Failed to load their creations');
+    const body = await this.unwrap<{ data: RawCreation[] }>(response, i18n.t(($) => $.shared.services.users.failedLoadTheirCreations));
 
     return body.data.map((row) => ({
       id: String(row._id ?? row.id ?? ''),
@@ -177,7 +178,7 @@ class UserService {
 
     const body = await this.unwrap<{ data: { following: boolean; followers: number } }>(
       response,
-      following ? 'Failed to follow them' : 'Failed to unfollow them'
+      following ? i18n.t(($) => $.shared.services.users.failedFollowThem) : i18n.t(($) => $.shared.services.users.failedUnfollowThem)
     );
 
     return body.data;
@@ -186,7 +187,7 @@ class UserService {
   /** Who the signed-in reader follows, newest first. Nobody sees anybody else's list. */
   async fetchFollowing(): Promise<FollowedUser[]> {
     const response = await fetch(`${this.apiUrl}/users/me/following`, { headers: authHeaders() });
-    const body = await this.unwrap<{ data: FollowedUser[] }>(response, 'Failed to load who you follow');
+    const body = await this.unwrap<{ data: FollowedUser[] }>(response, i18n.t(($) => $.shared.services.users.failedLoadWhoYouFollow));
 
     return body.data;
   }
@@ -201,7 +202,7 @@ class UserService {
    */
   async fetchNotifications(): Promise<{ items: FeedItem[]; unread: number }> {
     const response = await fetch(`${this.apiUrl}/users/me/notifications`, { headers: authHeaders() });
-    const body = await this.unwrap<{ data: FeedItem[]; unread: number }>(response, 'Failed to load your notifications');
+    const body = await this.unwrap<{ data: FeedItem[]; unread: number }>(response, i18n.t(($) => $.shared.services.users.failedLoadYourNotifications));
 
     return { items: body.data, unread: body.unread };
   }
@@ -235,6 +236,7 @@ class UserService {
     });
     const body = await this.unwrap<{ data: { total?: number; rows?: LikeGiven[] } }>(
       response,
+      // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): account moderation
       'Failed to load what they liked'
     );
 
@@ -256,6 +258,7 @@ class UserService {
     });
     const body = await this.unwrap<{ data: { accounts?: LinkedAccount[] } }>(
       response,
+      // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): account moderation
       'Failed to load their linked accounts'
     );
 
@@ -278,10 +281,74 @@ class UserService {
     });
     const body = await this.unwrap<{ data: { removed?: number } }>(
       response,
+      // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): account moderation
       'Failed to clear their likes'
     );
 
     return Number(body.data?.removed) || 0;
+  }
+
+  /**
+   * Pause new accounts, feedback and reports from the networks one account used in the last week. Staff only.
+   *
+   * @param userId - The account whose addresses to pause
+   * @param days - How long the pause lasts
+   * @returns The pause now in place
+   */
+  async pauseAddresses(userId: string, days: number): Promise<AddressPause> {
+    const response = await fetch(`${this.apiUrl}/users/${encodeURIComponent(userId)}/address-block`, {
+      method: 'PUT',
+      headers: authHeaders(true),
+      body: JSON.stringify({ days }),
+    });
+    // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): account moderation
+    const body = await this.unwrap<{ data: AddressPause }>(response, 'Failed to pause their addresses');
+
+    return body.data;
+  }
+
+  /**
+   * End every address pause placed from one account. Staff only.
+   *
+   * @param userId - The account
+   * @returns The pause after ending it, with a zero count
+   */
+  async endAddressPause(userId: string): Promise<AddressPause> {
+    const response = await fetch(`${this.apiUrl}/users/${encodeURIComponent(userId)}/address-block`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
+    // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): account moderation
+    const body = await this.unwrap<{ data: AddressPause }>(response, 'Failed to end the address pause');
+
+    return body.data;
+  }
+
+  /**
+   * Every active address pause, including those whose account was erased. Staff only.
+   *
+   * @returns The pauses, latest end first
+   */
+  async fetchActivePauses(): Promise<ActivePause[]> {
+    const response = await fetch(`${this.apiUrl}/address-pauses`, { headers: authHeaders() });
+    // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): account moderation
+    const body = await this.unwrap<{ data: ActivePause[] }>(response, 'Failed to load the paused networks');
+
+    return body.data ?? [];
+  }
+
+  /**
+   * End one address pause by its id. Staff only.
+   *
+   * @param pauseId - The pause
+   */
+  async endPauseById(pauseId: string): Promise<void> {
+    const response = await fetch(`${this.apiUrl}/address-pauses/${encodeURIComponent(pauseId)}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
+    // eslint-disable-next-line i18next/no-literal-string -- staff-only text (Q9): account moderation
+    await this.unwrap(response, 'Failed to end the pause');
   }
 }
 

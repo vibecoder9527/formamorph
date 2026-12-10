@@ -19,13 +19,9 @@ const origin: TraitGroup = {
 };
 const dockhand: Trait = {
   id: 'dockhand', name: 'Dockhand', groupId: 'origin', playerDescription: 'You hauled nets for years.',
-  statChanges: [
-    { statId: 'grit', value: 2, type: 'starting' },
-    { statId: 'grit', value: -1, type: 'max' },
-    { statId: 'secret', value: 3, type: 'starting' },
-  ],
+  modifiers: [{ id: 'r0', kind: 'stat', statId: 'grit', facet: 'value', amount: 2 }, { id: 'r1', kind: 'stat', statId: 'grit', facet: 'max', amount: -1 }, { id: 'r2', kind: 'stat', statId: 'secret', facet: 'value', amount: 3 }],
 } as Trait;
-const scholar: Trait = { id: 'scholar', name: 'Scholar', groupId: 'origin', statChanges: [] } as Trait;
+const scholar: Trait = { id: 'scholar', name: 'Scholar', groupId: 'origin', modifiers: [] } as Trait;
 
 const identity = (text: string) => text;
 const traitIdentity = (_trait: Trait, text: string) => text;
@@ -59,20 +55,17 @@ describe('SetupTraitList outside the setup dialog', () => {
     expect(screen.getByText('Dockhand')).toBeInTheDocument();
     expect(screen.getByText('You hauled nets for years.')).toBeInTheDocument();
     // A hidden stat's change still applies; the list just never names it.
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Grit: +2', 'Grit: -1 (max)']);
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Grit +2', 'Max Grit -1']);
   });
 
   it('shows an entity owner its own stat changes and the global ones, played or not (Q18, Q30)', () => {
     const resolve = { id: 'resolve', name: 'Resolve', min: 0, max: 10, value: 5 } as Stat;
     const sworn: Trait = {
-      id: 'sworn', name: 'Sworn', statChanges: [
-        { statId: 'resolve', value: 3, type: 'starting' },
-        { statId: 'grit', value: 1, type: 'starting' },
-      ],
+      id: 'sworn', name: 'Sworn', modifiers: [{ id: 'r0', kind: 'stat', statId: 'resolve', facet: 'value', amount: 3 }, { id: 'r1', kind: 'stat', statId: 'grit', facet: 'value', amount: 1 }],
     } as Trait;
     const owned = { traits: [sworn], groups: [], picks: null, ownerId: 'ent-1', ownStats: [resolve] };
     view(owned);
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Resolve: +3', 'Grit: +1']);
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Resolve +3', 'Grit +1']);
   });
 
   it('offers a max-one group as one choice at most', () => {
@@ -169,7 +162,7 @@ describe('SetupTraitList gates', () => {
 
   it('shows a dismissible banner naming what a change turned off and why', () => {
     const onDismissCascade = vi.fn();
-    view({ cascade: { off: ['Plate Armor', 'Shield'], because: 'Rogue' }, onDismissCascade });
+    view({ cascade: { off: ['Plate Armor', 'Shield'], because: { kind: 'name', name: 'Rogue' } }, onDismissCascade });
     expect(screen.getByRole('status')).toHaveTextContent('Turned off Plate Armor and Shield, because of Rogue.');
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(onDismissCascade).toHaveBeenCalled();
@@ -181,7 +174,7 @@ describe('SetupTraitList gates', () => {
   });
 
   describe('an Automatic trait', () => {
-    const marked: Trait = { id: 'marked', name: 'Marked', groupId: 'origin', mode: 'alwaysOn', statChanges: [] } as Trait;
+    const marked: Trait = { id: 'marked', name: 'Marked', groupId: 'origin', mode: 'alwaysOn', modifiers: [] } as Trait;
     const traits = [dockhand, scholar, marked];
 
     it('does not show while dormant', () => {
@@ -207,7 +200,7 @@ describe('SetupTraitList gates', () => {
   });
 
   describe('a Hidden trait', () => {
-    const secret: Trait = { id: 'secret-bond', name: 'Secret Bond', groupId: 'origin', mode: 'hidden', statChanges: [] } as Trait;
+    const secret: Trait = { id: 'secret-bond', name: 'Secret Bond', groupId: 'origin', mode: 'hidden', modifiers: [] } as Trait;
     const traits = [dockhand, scholar, secret];
 
     it('does not show while active, and still blocks the max-one group’s other picks', () => {

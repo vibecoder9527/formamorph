@@ -15,13 +15,13 @@ const NO_PERSONA: PersonaRef = { source: 'none' };
 
 const stat = (over: Partial<PlayerStat>): PlayerStat => ({
   id: 'x', name: 'Stat', type: 'number', description: '', min: 0, max: 100, value: 50, regen: 0, descriptors: [],
-  baseMin: 0, baseMax: 100, baseRegen: 0, aiMaxDelta: 0, ...over,
+  baseMin: 0, baseMax: 100, baseRegen: 0, ...over,
 });
 
 let scriptIds = 0;
 const script = (code: string, timing: Script['timing'] = 'switch'): Script => ({ id: `s-${scriptIds++}`, timing, code });
 
-const trait = (id: string, name: string, over: Partial<Trait> = {}): Trait => ({ id, name, statChanges: [], playerToggle: true, ...over });
+const trait = (id: string, name: string, over: Partial<Trait> = {}): Trait => ({ id, name, modifiers: [], playerToggle: true, ...over });
 
 const hp = () => stat({ id: 'hp', name: 'HP', value: 50 });
 

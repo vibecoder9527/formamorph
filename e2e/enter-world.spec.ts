@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { openApp } from './app';
 import { dragBy, editorGrip, IN_DIALOG, ROW_STEP, rowLabels } from './dragSampling';
 
+// Long flows on a fresh profile, which seeds the bundled worlds while the test runs.
+test.describe.configure({ timeout: 90_000 });
+
 const archiveDictionaryNames = Array.from({ length: 8 }, (_, index) => `Archive Volume ${index + 1}`);
 const loadedArtwork = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="320" height="240"%3E%3Crect width="320" height="240" fill="%236b4f9b"/%3E%3Ccircle cx="160" cy="120" r="64" fill="%23f4d58d"/%3E%3C/svg%3E';
 
@@ -206,7 +209,7 @@ test('filtered dictionary drag retains hidden slots and the draft enters the gam
   await workspace.getByRole('button', { name: 'Inspect Third Atlas from World' }).click();
   const details = workspace.getByRole('region', { name: 'Addition Details' });
   await expect(details.getByText('Position 1 of 12')).toBeVisible();
-  await expect(details.getByRole('button', { name: 'Move Third Atlas Up' })).toBeDisabled();
+  await expect(details.getByRole('button', { name: 'Move Third Atlas from World Up' })).toBeDisabled();
   await expect(workspace.getByRole('checkbox', { name: 'Enable Hidden Notes from World' })).not.toBeChecked();
 
   await workspace.getByRole('button', { name: 'Start Game' }).click();
@@ -239,7 +242,7 @@ test('container thresholds preserve the library draft and inspected pane through
   const heldScroll = await listViewport.evaluate((element) => element.scrollTop);
   await workspace.getByRole('button', { name: 'Inspect Archive Volume 6 from World' }).click();
   await expect(workspace.getByRole('heading', { name: 'Archive Volume 6' })).toBeFocused();
-  await workspace.getByRole('button', { name: 'Move Archive Volume 6 Down' }).click();
+  await workspace.getByRole('button', { name: 'Move Archive Volume 6 from World Down' }).click();
   const heldPosition = await workspace.getByText(/^Position /).innerText();
   await expect(layout).toHaveAttribute('data-pane-mode', 'split');
 
@@ -262,6 +265,10 @@ test('container thresholds preserve the library draft and inspected pane through
   await expect(workspace.getByRole('button', { name: /^(Start Game|Continue to Avatar)$/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   await workspace.getByRole('button', { name: /Categories/ }).click();
+  // The nav folds itself to fit its height, so at this width the layer can sit under a folded row.
+  await workspace.getByRole('navigation', { name: 'World setup categories' }).waitFor();
+  const expandAll = workspace.getByRole('button', { name: 'Expand All' });
+  if (await expandAll.isVisible()) await expandAll.click();
   await workspace.getByRole('button', { name: /Fifth Long Practice Layer/ }).click();
   await expect(workspace.getByRole('radio', { name: 'Alternate Fifth-Level Practice' })).toBeChecked();
 });

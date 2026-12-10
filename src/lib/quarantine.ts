@@ -1,5 +1,6 @@
 import { KIND_LABELS, kindOf, type CatalogKind } from '@/lib/catalogKinds';
 import { parseServerDate } from '@/lib/serverDate';
+import { formatDate } from '@/i18n/formatLocale';
 
 /** What the length dropdown offers. Seven is the default, and where the copy's promises are written. */
 export const QUARANTINE_DAY_OPTIONS = [3, 7, 14, 30] as const;
@@ -30,7 +31,8 @@ export const isQuarantined = (listing: ListingLike): boolean => Boolean(listing.
 export function quarantineDeadline(listing: ListingLike): string | null {
   if (typeof listing.quarantine_expires_at !== 'string') return null;
 
-  return parseServerDate(listing.quarantine_expires_at)?.toLocaleDateString() ?? null;
+  const deadline = parseServerDate(listing.quarantine_expires_at);
+  return deadline ? formatDate(deadline) : null;
 }
 
 /**
@@ -105,6 +107,7 @@ export function quarantineTargetFor(
  */
 export function quarantineTemplate(target: QuarantineTarget): { subject: string; body: string } {
   const noun = KIND_LABELS[target.kind].one.toLowerCase();
+  /* eslint-disable i18next/no-literal-string -- staff-only text (Q9): the staff message composer's prefill, which the server sends as written */
   const when = target.deadline ? ` It will be deleted on **${target.deadline}** unless it is fixed before then.` : '';
   const more = target.extended ? '' : ' Updating it buys you another week.';
 
@@ -113,4 +116,5 @@ export function quarantineTemplate(target: QuarantineTarget): { subject: string;
     body: `Your ${noun} **"${target.name}"** has been hidden from Community Creations while you fix it.${when}`
       + `${more}\n\n**What needs to change:** `,
   };
+  /* eslint-enable i18next/no-literal-string */
 }

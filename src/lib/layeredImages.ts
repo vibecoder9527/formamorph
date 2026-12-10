@@ -38,7 +38,7 @@ export interface LayeredPicture {
 export type Picture = Base64Data | LayeredPicture;
 
 export const isLayeredPicture = (picture: Picture | null | undefined): picture is LayeredPicture =>
-  typeof picture === 'object' && picture !== null;
+  typeof picture === 'object' && picture !== null && picture.kind === 'layered' && Array.isArray(picture.layers);
 
 /** What resolving reads for its subject. */
 export interface LayerReads {
@@ -160,4 +160,5 @@ export function layeredSizeMismatches(
 }
 
 /** Which picture this is, apart from its state: a stack keeps its key while its Layers change. */
+// eslint-disable-next-line i18next/no-literal-string -- picture key, not text
 export const pictureKey = (picture: Picture): string => (isLayeredPicture(picture) ? `layered:${picture.entryId}` : picture);

@@ -27,15 +27,17 @@ import {
 import { openingNameReferences, type OwnerGuard } from './openingNameCode';
 import { statCodeName } from './statCodeNames';
 import type { TraitOwnerMaps } from './statCodeTraits';
+import type { EffectScriptHome } from './worldScripts';
+import { effectsInTabOrder } from './effectGroupTree';
 import { filledScripts } from './scripts';
-import { WORLD_SCRIPT_OWNER } from './codeUses';
+import { worldScriptOwner } from './codeUses';
 import {
-  boxReferences, isItemScriptBox, itemScriptBoxes, nameHomeOf, statCodeBoxes, statCodeOwners, traitCodeBoxes, worldScriptBoxes, worldToolBoxes,
-  type CodeHome, type CodeOwners, type ItemScriptHome, type StatNameHome, type TraitCodeHome, type WorldScriptHome, type WorldToolHome,
+  boxReferences, effectScriptBoxes, isEffectScriptBox, isItemScriptBox, itemScriptBoxes, nameHomeOf, statCodeBoxes, statCodeOwners, traitCodeBoxes, worldScriptBoxes, worldToolBoxes,
+  type CodeHome, type CodeOwners, type EffectScriptsSource, type ItemScriptHome, type StatNameHome, type TraitCodeHome, type WorldScriptHome, type WorldToolHome,
 } from './statCodeTargets';
 
 /** The name-keyed maps a rename can reach. */
-export type RenameRoot = 'stats' | 'placeholders' | 'traits' | 'locations' | 'options' | 'media' | 'layers' | 'openings';
+export type RenameRoot = 'stats' | 'placeholders' | 'traits' | 'locations' | 'options' | 'effects' | 'media' | 'layers' | 'openings';
 
 /** The roots that are maps code looks a name up in; a location, a Media Entry and an Opening are named by a literal
  *  instead, and a Layer by a key under any media owner's `layers`. */
@@ -82,6 +84,7 @@ export const renameCodeReferences = (code: string, root: MapRoot, oldName: strin
   spliced(code, codeRenameReferences(code, root, oldName).map((key) => rewrittenKey(key, newName)));
 
 /** What identifies one node of the map across two readings of the tree. */
+// eslint-disable-next-line i18next/no-literal-string -- node keys, code
 const nodeKey = (node: PlaceholderPathNode) => (node.placeholder ? `p:${node.placeholder.id}` : `o:${node.owner?.id}`);
 
 /** The new key each node takes, by `nodeKey`, for the nodes a rename moves. */
@@ -150,6 +153,7 @@ function rewriteCode(code: string, rewrite: CodeRewrite): { code: string; refere
   if (rewrite.paths) {
     const { map, renames, owned } = rewrite.paths;
     for (const chain of codeRenameChains(code, 'placeholders')) edits.push(...pathSplices(map, chain, renames));
+    // eslint-disable-next-line i18next/no-literal-string -- script globals, code
     for (const [root, starts] of [['entities', owned.entities], ['dictionaries', owned.dictionaries]] as const) {
       for (const chain of codeRenameChains(code, root)) {
         const start = chain[1]?.name === 'placeholders' ? starts.get(chain[0].name) : undefined;
@@ -195,6 +199,7 @@ function rewriteCode(code: string, rewrite: CodeRewrite): { code: string; refere
  * An entity and a book are here because each owns placeholders, and so opens a path. Groups are absent on
  * purpose: a trait group and a placeholder folder are not entries of any map code reads.
  */
+/* eslint-disable no-restricted-syntax -- search target kinds and script roots, code */
 const TARGET_ROOTS: Record<string, { root: RenameRoot; kind?: CodeRenameSubject['kind'] }> = {
   stat: { root: 'stats' },
   trait: { root: 'traits' },
@@ -205,6 +210,7 @@ const TARGET_ROOTS: Record<string, { root: RenameRoot; kind?: CodeRenameSubject[
   // so what the offer says. The two spellings meet here.
   book: { root: 'placeholders', kind: 'dictionary' },
 };
+/* eslint-enable no-restricted-syntax */
 
 /** What a replaced search target renames: its map, and the tree node it moves. Null where the replace is
  *  not a rename. */
@@ -244,12 +250,15 @@ export const codeNameReader = (
 /** One stat's or trait's code, rewritten. A script the rename does not touch is absent rather than rewritten to itself. */
 export interface CodeRenameEdit {
   /** Where the code is authored: the world's own scripts, a World Tool, a stat or a trait, an entity's own, or a link's override. */
-  home: WorldScriptHome | WorldToolHome | ItemScriptHome | CodeHome | TraitCodeHome;
+  home: WorldScriptHome | WorldToolHome | ItemScriptHome | EffectScriptHome | CodeHome | TraitCodeHome;
   /** The stat's or trait's own name, so the offer can say whose code it is about. */
   name: string;
   /** The new code of each script the rename moved something in, by script id. */
   scripts: Record<string, string>;
 }
+
+/** What a rename offer calls a renamed Media Entry, by its kind. */
+export type MediaRenameNoun = 'image' | 'sound' | 'layeredImage';
 
 /** What a rename would do to the world's stat code. */
 export interface CodeRenamePlan {
@@ -257,7 +266,7 @@ export interface CodeRenamePlan {
   /** What was renamed, where the rename moved a node of the placeholder tree. The offer names it. */
   subject?: CodeRenameSubject;
   /** What the offer calls the renamed thing where the root alone does not say: a Media Entry's kind. */
-  noun?: string;
+  noun?: MediaRenameNoun;
   oldName: string;
   newName: string;
   /** The stats whose code changes: the world's in authored order, then each entity's. */
@@ -324,8 +333,8 @@ export interface CodeRenameInput {
   stat?: RenamedStat;
   /** The renamed Opening's owner. An Opening rename without it offers nothing. */
   opening?: OpeningRenameScope;
-  /** The noun the offer says for a renamed Media Entry: `image` or `sound`. */
-  noun?: string;
+  /** The noun the offer says for a renamed Media Entry. */
+  noun?: MediaRenameNoun;
   /** The Layered Image whose Layer was renamed. Absent, every key of the old name moves. */
   mediaId?: string;
   /** The world's Media List, for the Layered Images that share a Layer name. */
@@ -334,6 +343,9 @@ export interface CodeRenameInput {
   locations?: readonly ImageSlotOwner[];
   /** Every item, for the scripts it holds and the images its slots link. */
   items?: readonly (ImageSlotOwner & { id?: string; scripts?: Script[] })[];
+  /** Every Effect, for the Each Turn scripts it holds. */
+  effects?: EffectScriptsSource['effects'];
+  effectGroups?: EffectScriptsSource['effectGroups'];
 }
 
 /** A named owner of image slots, as a Layer rename reads it. */
@@ -369,6 +381,7 @@ function movedNodes(
   before: PlaceholderPathSource, after: PlaceholderPathSource, subject: CodeRenameSubject, newName: string,
 ): PathRenames {
   const moved = new Map<string, string>();
+  // eslint-disable-next-line i18next/no-literal-string -- node keys, code
   if (!isOwnerSubject(subject)) moved.set(`p:${subject.id}`, newName);
   const seen = new Set<string>();
   for (const [held, was] of before.owners ?? []) {
@@ -376,6 +389,7 @@ function movedNodes(
     if (!now || seen.has(was.id)) continue;
     seen.add(was.id);
     const to = statCodeName(now.name, after.list);
+    // eslint-disable-next-line i18next/no-literal-string -- node keys, code
     if (statCodeName(was.name, before.list) !== to) moved.set(`o:${was.id}`, to);
   }
   return moved;
@@ -417,12 +431,14 @@ function treeRewrite(
   const after = sourceNaming(source, subject, newName);
   const renames = movedNodes(before, after, subject, newName);
   const names = new Map<ChainRoot, NameRenames>();
+  // eslint-disable-next-line i18next/no-literal-string -- script globals, code
   for (const [root, entries] of [['stats', stats], ['traits', traits], ['entities', entities], ['dictionaries', dictionaries]] as const) {
     const moved = movedNames(entries, before, after);
     if (moved.size) names.set(root, moved);
   }
   // An entity or a book is keyed by its code name, which is what the rename carries.
   if (subject.kind === 'entity' || subject.kind === 'dictionary') {
+    // eslint-disable-next-line i18next/no-literal-string -- script globals, code
     const root = subject.kind === 'entity' ? 'entities' : 'dictionaries';
     names.set(root, new Map([...names.get(root) ?? [], [oldName, newName]]));
   }
@@ -443,7 +459,7 @@ function treeRewrite(
  *
  * Routes resolve against the world as it read before the edit, with the renamed stat under its old name. A
  * key that also reaches another stat of that name, such as `persona.stats.X` where two entities that can be
- * played both hold an X, is left alone. An item script's `owner` is any entity that can hold the item: its key
+ * played both hold an X, is left alone. An item's or Effect's script's `owner` is any entity that can hold it: its key
  * is sure where only the renamed stat answers, and the author's pick where another holder's stat does too.
  */
 function statRenameBoxes(input: CodeRenameInput, renamed: RenamedStat, from: string, to: string): PickBox[] {
@@ -461,7 +477,7 @@ function statRenameBoxes(input: CodeRenameInput, renamed: RenamedStat, from: str
   const picks = pickBoxes(input);
   return renameBoxes(input, owners).flatMap(({ box, name }) => {
     const found = picks.start(box, name);
-    const item = isItemScriptBox(box);
+    const item = isItemScriptBox(box) || isEffectScriptBox(box);
     for (const reference of boxReferences(owners, item ? { ...box, runs: holders } : box)) {
       const homes = reference.targets.map(nameHomeOf);
       if (!homes.some(isRenamed)) continue;
@@ -476,11 +492,12 @@ function statRenameBoxes(input: CodeRenameInput, renamed: RenamedStat, from: str
 /** Every box of code in the world once, each with the owner name the offer calls it by. */
 function renameBoxes(input: CodeRenameInput, owners: CodeOwners) {
   // Only traits with ids hold scripts a home can name.
-  const traits = (input.traits ?? []).flatMap((trait) => (trait.id === undefined ? [] : [{ statChanges: [], ...trait, id: trait.id }]));
+  const traits = (input.traits ?? []).flatMap((trait) => (trait.id === undefined ? [] : [{ modifiers: [], ...trait, id: trait.id }]));
   return [
-    ...worldScriptBoxes(input).map((box) => ({ box, name: WORLD_SCRIPT_OWNER })),
+    ...worldScriptBoxes(input).map((box) => ({ box, name: worldScriptOwner() })),
     ...worldToolBoxes(input).map((box) => ({ box, name: box.tool.name })),
     ...itemScriptBoxes(input).map((box) => ({ box, name: box.item.name })),
+    ...effectScriptBoxes(input).map((box) => ({ box, name: box.effect.name })),
     ...statCodeBoxes(owners).map((box) => ({ box, name: box.stat.name })),
     ...traitCodeBoxes(owners, { traits, traitGroups: input.traitGroups ?? [] }).map((box) => ({ box, name: box.trait.name })),
   ];
@@ -492,7 +509,8 @@ type RenameBox = ReturnType<typeof renameBoxes>[number]['box'];
 function pickBoxes(input: CodeRenameInput) {
   const entityNames = new Map((input.entities ?? []).map((entity) => [entity.id, entity.name]));
   const scriptIds = (home: RenameBox['home']) => (home.kind === 'world' ? (input.worldScripts ?? []).map((script) => script.id)
-    : home.kind === 'item' ? (input.items?.find((item) => item.id === home.itemId)?.scripts ?? []).map((script) => script.id) : []);
+    : home.kind === 'item' ? (input.items?.find((item) => item.id === home.itemId)?.scripts ?? []).map((script) => script.id)
+      : home.kind === 'effect' ? (input.effects?.find((effect) => effect.id === home.effectId)?.scripts ?? []).map((script) => script.id) : []);
   let picked = 0;
   return {
     start: (box: RenameBox, name: string): PickBox => {
@@ -581,9 +599,11 @@ function layerVerdicts(input: CodeRenameInput, boxes: ReturnType<typeof renameBo
     for (const id of ids) if (id && holding.has(id)) held.add(id);
     shows.set(key, held);
   };
+  /* eslint-disable i18next/no-literal-string -- owner kinds, code */
   for (const entity of input.entities ?? []) add('entity', entity.name, linkedIds(entity.images));
   for (const place of input.locations ?? []) add('location', place.name, linkedIds(place.images));
   for (const item of input.items ?? []) add('item', item.name, linkedIds(item.images));
+  /* eslint-enable i18next/no-literal-string */
   for (const { box } of boxes) {
     for (const { subject, name } of namedImageWrites(box.code)) add(subject.kind, subject.name, [idOfName.get(name)]);
   }
@@ -611,6 +631,7 @@ function layerRenameBoxes(input: CodeRenameInput, from: string, to: string): Pic
   const holding = new Set(Object.values(input.mediaList ?? {}).flatMap((entry) =>
     (entry.kind === 'layered' && (entry.id === input.mediaId || entry.layers.some((layer) => layer.name === from)) ? [entry.id] : [])));
   const shared = input.mediaId !== undefined && [...holding].some((id) => id !== input.mediaId);
+  // eslint-disable-next-line i18next/no-literal-string -- a verdict id
   const verdictOf = shared ? layerVerdicts(input, boxes, holding) : () => 'sure' as const;
   const picks = pickBoxes(input);
   return boxes.flatMap(({ box, name }) => {
@@ -678,7 +699,7 @@ export interface PickBox {
   name: string;
   /** The entity whose own or linked stat or trait holds the code. */
   entity?: string;
-  /** The script's place among the world's or the item's scripts, where it has several. */
+  /** The script's place among the world's, the item's or the Effect's scripts, where it has several. */
   scriptNumber?: number;
   /** The script's id. */
   id: string;
@@ -739,10 +760,11 @@ export function planCodeRename(input: CodeRenameInput): CodeRenamePlan | null {
   const edits: CodeRenameEdit[] = [];
   let references = 0;
   const homes: { home: CodeRenameEdit['home']; name: string; scripts: readonly Script[] }[] = [
-    { home: { kind: 'world' }, name: WORLD_SCRIPT_OWNER, scripts: filledScripts({ scripts: input.worldScripts }) },
+    { home: { kind: 'world' }, name: worldScriptOwner(), scripts: filledScripts({ scripts: input.worldScripts }) },
     ...worldToolBoxes(input).map(({ home, tool, id, timing, code }) => ({ home, name: tool.name, scripts: [{ id, timing, code }] })),
     ...(input.items ?? []).flatMap(({ id, name, scripts }) => (id === undefined ? []
       : [{ home: { kind: 'item' as const, itemId: id }, name, scripts: filledScripts({ scripts }) }])),
+    ...effectsInTabOrder(input.effectGroups, input.effects ?? []).map(({ id, name, scripts }) => ({ home: { kind: 'effect' as const, effectId: id }, name, scripts: filledScripts({ scripts }) })),
     ...stats.map((stat) => ({ home: { kind: 'stat' as const, statId: stat.id }, name: stat.name, scripts: filledScripts(stat) })),
     ...traits.flatMap((trait) => (trait.id === undefined ? []
       : [{ home: { kind: 'trait' as const, traitId: trait.id }, name: trait.name, scripts: filledScripts(trait) }])),

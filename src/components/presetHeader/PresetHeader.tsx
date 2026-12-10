@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Tip } from '@/components/ui/tooltip';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { cn } from '@/lib/utils';
+import { DESTRUCTIVE_ROW_ACTION_HOVER } from '@/components/EditorRow';
 import type { TargetAttribute } from '@/lib/surface/surfaceTargets';
 import type { PresetHeaderAction } from '@/lib/presetHeaderActions';
 import { PresetHeaderMenu } from './PresetHeaderMenu';
@@ -38,7 +39,9 @@ export function PresetHeader({ actions, testId, layout = 'auto', disabled, targe
   const showMenu = layout !== 'wide' && actions.length > 0;
   const iconButton = (action: PresetHeaderAction) => (
     <Tip key={action.key} tip={action.tip ?? action.label}>
-      <Button variant="ghost" size="icon" aria-label={action.label} className={cn('h-9 w-9 shrink-0', auto && 'hidden md:inline-flex')} disabled={disabled} onClick={action.run}>
+      <Button
+        variant="ghost" size="icon" aria-label={action.label} data-view-fullscreen={action.key === 'fullscreen' ? '' : undefined}
+        className={cn('shrink-0', action.key === 'delete' && cn('text-destructive', DESTRUCTIVE_ROW_ACTION_HOVER), auto && 'hidden md:inline-flex')} disabled={disabled} onClick={action.run}>
         <action.icon className="h-4 w-4" aria-hidden />
       </Button>
     </Tip>
@@ -48,7 +51,7 @@ export function PresetHeader({ actions, testId, layout = 'auto', disabled, targe
     <div className={cn('flex flex-shrink-0 items-center gap-2', className)} data-testid={testId} {...target}>
       {lead.heading === undefined
         ? <span className="shrink-0 text-helper text-muted-foreground">{lead.label}</span>
-        : <h3 className="text-label mr-auto min-w-0 truncate">{lead.heading}</h3>}
+        : <h3 className="text-label mr-auto min-w-0 line-clamp-2">{lead.heading}</h3>}
       {/* Mirrors the menu around the select: destructive actions outermost on the left. */}
       {icons('destructive').reverse().map(iconButton)}
       {lead.select}

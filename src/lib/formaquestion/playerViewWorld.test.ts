@@ -16,11 +16,11 @@ const stat = (id: string, extra: Partial<PlayerStat> = {}): PlayerStat => ({
   id, name: id, type: 'number', description: `${id} AI meaning.`, min: 0, max: 10, value: 3, regen: 0, descriptors: [], ...extra,
 });
 const trait = (id: string, extra: Partial<Trait> = {}): Trait =>
-  ({ id, name: id, playerDescription: `${id} player text.`, aiDescription: `${id} AI secret.`, statChanges: [], ...extra });
+  ({ id, name: id, playerDescription: `${id} player text.`, aiDescription: `${id} AI secret.`, modifiers: [], ...extra });
 const item = (id: string): Item => ({
   id, name: id, playerDescription: `${id} player text.`, aiDescription: `${id} AI secret.`,
   // One effect on a hidden stat, which the cut must drop; its other fields don't matter here.
-  statEffects: [{ statId: 'dread' }] as unknown as Item['statEffects'], traitEffects: [], equipRequires: [],
+  modifiers: [{ kind: 'stat', statId: 'dread' }] as unknown as Item['modifiers'], equipRequires: [],
 });
 const instance = (id: string, itemId: string, where: ItemInstance['where'], visibility: ItemInstance['visibility'] = 'visible'): ItemInstance => ({
   id, item: { kind: 'item', itemId }, where, quantity: 1, visibility,
@@ -42,7 +42,7 @@ const CONNECTIONS: Connection[] = [
 const BRAVE = trait('brave');
 const CURSED = trait('cursed', { mode: 'hidden' });
 const IDLE = trait('idle');
-const STATS = [stat('nerve'), stat('dread', { hidden: true }), stat('numb', { enabled: false })];
+const STATS = [stat('nerve'), stat('dread', { hidden: true }), stat('numb')];
 const INSTANCES = [instance('c1', 'key', { kind: 'you' }), instance('c2', 'gem', { kind: 'location', id: 'vault' }), instance('c3', 'key', { kind: 'location', id: 'gate' }, 'hidden')];
 
 const turn = (locationId: string): ChatMessage => ({
@@ -61,7 +61,8 @@ function reach(): PlayerViewReach {
     world: { entities: [WARDEN, STRANGER], locations: LOCATIONS, traits: [BRAVE, CURSED, IDLE], items: [item('key'), item('gem')] },
     chain: [current], history: [turn('hall')], persona: null, resolve: (text) => text,
   });
-  return { view, current };
+  // Numb's Enabled gate fails.
+  return { view, current, statsOff: { global: new Set(['numb']), owners: {} } };
 }
 
 const ids = <T extends { id: string }>(rows: readonly T[] | undefined) => (rows ?? []).map((row) => row.id);
@@ -112,7 +113,7 @@ describe('playerViewScene', () => {
   });
 
   it('holds met items and visible instances, with no effects', () => {
-    expect(cut.items).toEqual([expect.objectContaining({ id: 'key', aiDescription: 'key player text.', statEffects: [] })]);
+    expect(cut.items).toEqual([expect.objectContaining({ id: 'key', aiDescription: 'key player text.', modifiers: [] })]);
     expect(ids(cut.itemInstances)).toEqual(['c1']);
   });
 

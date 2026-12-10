@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { BookOpen, Eraser, ExternalLink, MoreVertical, ScrollText, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,8 +12,9 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+import { CorrectionMenuSection } from '@/components/corrections/CorrectionMenuSection';
 import { Tip } from '@/components/ui/tooltip';
-import { openBubbleMenu } from '@/lib/bubbleMenuOpen';
+import { bubbleMenuButtonProps } from '@/lib/bubbleMenuOpen';
 import { isChatStyle, type ChatStyle } from '@/lib/formaquestion/helpSettings';
 import { isMascotPlacement, type MascotPlacement } from '@/lib/formaquestion/windowBox';
 import { cn } from '@/lib/utils';
@@ -53,23 +55,21 @@ export function FormaquestionMenu({ onOpenGuide, onOpenWiki, onOpenAiContext, on
   /** A round button with no border, as the other buttons of the minimal chrome's pill. */
   round?: boolean;
 }) {
+  const { t } = useTranslation('help');
   const pending = useRef<(() => void) | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   return (
     <ContextMenu onOpenChange={onOpenChange}>
-      <Tip tip="More Actions">
+      <Tip tip={t(($) => $.help.menu.moreActions)}>
         <ContextMenuTrigger asChild>
           <Button
             ref={button}
             variant="ghost"
             size="icon"
-            aria-label="More Actions"
+            aria-label={t(($) => $.help.menu.moreActions)}
             aria-haspopup="menu"
             className={cn(large ? 'h-12 w-12' : 'h-8 w-8', round && 'rounded-full border-transparent')}
-            onClick={(event) => {
-              const bounds = event.currentTarget.getBoundingClientRect();
-              openBubbleMenu(event.currentTarget, bounds.left + MENU_WIDTH <= window.innerWidth ? 'left' : 'right');
-            }}
+            {...bubbleMenuButtonProps((el) => (el.getBoundingClientRect().left + MENU_WIDTH <= window.innerWidth ? 'left' : 'right'))}
           >
             <MoreVertical className="h-4 w-4" aria-hidden />
           </Button>
@@ -94,7 +94,7 @@ export function FormaquestionMenu({ onOpenGuide, onOpenWiki, onOpenAiContext, on
           className={cn(onClear && 'text-destructive focus:text-destructive')}
         >
           <Eraser className="h-4 w-4 shrink-0" aria-hidden />
-          Clear Conversation
+          {t(($) => $.help.menu.clearConversation)}
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuLabel>{GENERAL_COPY.chatStyle.label}</ContextMenuLabel>
@@ -128,21 +128,22 @@ export function FormaquestionMenu({ onOpenGuide, onOpenWiki, onOpenAiContext, on
           </>
         )}
         <ContextMenuSeparator />
+        <CorrectionMenuSection />
         <ContextMenuItem onSelect={() => { pending.current = onOpenGuide; }}>
           <BookOpen className="h-4 w-4 shrink-0" aria-hidden />
-          Open Guide
+          {t(($) => $.help.window.openGuide)}
         </ContextMenuItem>
         <ContextMenuItem onSelect={() => { pending.current = onOpenWiki; }}>
           <ExternalLink className="h-4 w-4 shrink-0" aria-hidden />
-          Open Wiki
+          {t(($) => $.help.guide.openWiki)}
         </ContextMenuItem>
         <ContextMenuItem onSelect={() => { pending.current = onOpenAiContext; }}>
           <ScrollText className="h-4 w-4 shrink-0" aria-hidden />
-          AI Context
+          {t(($) => $.help.menu.aiContext)}
         </ContextMenuItem>
         <ContextMenuItem onSelect={() => { pending.current = onOpenSettings; }}>
           <Settings className="h-4 w-4 shrink-0" aria-hidden />
-          Settings
+          {t(($) => $.help.menu.settings)}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

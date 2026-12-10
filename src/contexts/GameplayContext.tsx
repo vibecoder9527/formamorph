@@ -8,7 +8,9 @@ import { toastAutosaveFailure } from '@/lib/saveFailureToast';
 import { convertSaveFile, terminateWorker } from '../lib/saveConversionWorkerUtils';
 import { useTtsPlayback } from '../lib/useTtsPlayback';
 import { useStableCallback } from '@/lib/useStableCallback';
-import { APP_VERSION, isSaveEnvelope, migrateSave, migrateLegacySaveState, stripSnapshotHistory } from '../lib/version';
+import { APP_VERSION, isSaveEnvelope, migrateSave, migrateLegacySaveState, migrateSnapshotAiMax, migrateSnapshotTraitRows, stripSnapshotHistory } from '../lib/version';
+import { lockedFormat } from '../lib/contentFormat';
+import { offerContentUpdate } from '../lib/needsVersion';
 import { loreEntries, NO_LORE_TOGGLES, playthroughBooks } from '../lib/loreToggles';
 import { NO_WORLD_OPTION_VALUES } from '../lib/worldOptions';
 import { getGameplayText, setGameplayText } from '../lib/gameplayTextStore';
@@ -30,12 +32,14 @@ import {
 import { matchChoicesToAction, CONTINUE_CHOICE } from '../lib/choices';
 import { pageStatDeltas } from '../lib/statChanges';
 import { activeTraits, recoverStatBases, type AppliedTraitValues } from '../lib/traitRuntime';
-import { settleItemEffects, withoutOrphanInstances, withoutOrphanTimedTraits, type OwnerStatTraits } from '../lib/inventory';
+import { settleHeldItems, withoutOrphanInstances, type OwnerStatTraits } from '../lib/inventory';
+import { convertTimedRows } from '../lib/effectMigration';
 import { heldEntityIds, withHeldOwners } from '../lib/ownedTraitState';
 import { pageAssistantIndex, pageNextActionIndex, placeSnapshot } from '../lib/turnHistory';
 import { backfillGameStateStats, refreshGameStateBindings } from '../lib/statBackfill';
 import { isWeatherKind, savedWeather } from '@/lib/weather';
-import { liveAppliedValues, migrateGlobalFields, savedAppliedValues, savedCascadeOff } from '../lib/globalSaveFields';
+import { migrateGlobalFields, savedCascadeOff } from '../lib/globalSaveFields';
+import { appliedValuesOf, withTraitCopies, withoutTraitCopies } from '../lib/traitCopies';
 import { backfillEntityStats, backfillGameStateEntityStats, entityStatDeltas, withEntityStatValue, withoutEntityCodeBounds } from '../lib/entityStats';
 import { positionedCast } from '../lib/entityPresence';
 import { movedPositions, runtimePositions, withRuntimePositions, type FollowerState } from '../lib/entityFollowing';
@@ -77,6 +81,8 @@ import type {
   ItemInstance,
   RuntimeItem,
   ItemEffectLedger,
+  Effect,
+  ModifierLedger,
   BodyRuntime,
   LogEntry,
   GameLocation,
@@ -103,6 +109,15 @@ import type {
 import { remapChosenVrm } from '../lib/legacyVrm';
 import { readOpeningKey, type OpeningKey } from '../lib/drawnOpening';
 import WorldStorageService from '../services/WorldStorageService';
+import { i18n } from '@/i18n/instance';
+
+/** The log line of a loaded save; a save with no name has sentences of its own. */
+function loadedLine(name: string | undefined, withErrors: boolean): string {
+  if (name == null) {
+    return withErrors ? i18n.t(($) => $.game.gameLog.loadedWithErrorsUnnamed) : i18n.t(($) => $.game.gameLog.loadedFromUnnamed);
+  }
+  return withErrors ? i18n.t(($) => $.game.gameLog.loadedWithErrors, { name }) : i18n.t(($) => $.game.gameLog.loadedFrom, { name });
+}
 
 const historyFree = (snapshot: ActionSnapshot): ActionSnapshot => ({ ...snapshot, state: stripSnapshotHistory(snapshot.state) });
 
@@ -121,6 +136,7 @@ const EMPTY_INDICES: number[] = [];
 const EMPTY_PINS: CodePins = {};
 const NO_ITEM_INSTANCES: readonly ItemInstance[] = [];
 const NO_ITEM_EFFECTS: ItemEffectLedger = {};
+const NO_MODIFIERS: ModifierLedger = {};
 const NO_BODIES: BodyRuntime = {};
 const NO_MEDIA_OVERRIDES: MediaOverrides = {};
 const NO_GENERIC_STATES: GenericStates = {};
@@ -264,6 +280,8 @@ function useProvideGameplay() {
   const [itemInstances, setItemInstances] = useState<readonly ItemInstance[]>(NO_ITEM_INSTANCES);
   // What item effects have applied, beside the Item Instances they follow.
   const [itemEffects, setItemEffects] = useState<ItemEffectLedger>(NO_ITEM_EFFECTS);
+  // The Modifier copies each holder holds.
+  const [modifiers, setModifiers] = useState<ModifierLedger>(NO_MODIFIERS);
   // The Body state beyond the authored picks. Snapshotted per turn, so undo and re-roll restore it.
   const [bodies, setBodies] = useState<BodyRuntime>(NO_BODIES);
   // The runtime items the Inventory pass made, which runtime Item Instances point at.
@@ -336,6 +354,7 @@ function useProvideGameplay() {
   weatherRef.current = weather;
   useEffect(() => {
     if (!import.meta.env.DEV) return;
+    // eslint-disable-next-line i18next/no-literal-string -- a dev hook name
     return registerDevHook('weather', (next?: WeatherKind) => {
       if (next !== undefined && isWeatherKind(next)) setWeather(next);
       return next ?? weatherRef.current;
@@ -384,6 +403,7 @@ function useProvideGameplay() {
   // After `globalStats` in hook order, so a regen `add` reads the changes the stats updater just filled.
   const statDeltas = useStatDeltas(entityStatChanges);
   const clearStatDeltas = statDeltas.clear;
+  // eslint-disable-next-line i18next/no-literal-string -- a tab id
   const [activeTab, setActiveTab] = useState("stats");
   // The entity the entity view and the stat panel both show: an id, null for (None), undefined before any
   // pick. Runtime-only, like the gallery position. An id that matches no entity reads as no pick.
@@ -450,20 +470,20 @@ function useProvideGameplay() {
 
   const changeLocation = useCallback((newLocation: GameLocation) => {
     setCurrentLocation(newLocation);
-    addLogEntry(`Entered new location: ${newLocation.name}`);
+    addLogEntry(i18n.t(($) => $.game.gameLog.enteredLocation, { name: newLocation.name }));
   }, [addLogEntry]);
 
   // Note: flattenNestedGameStates has been moved to a web worker to prevent UI freezing
 
   const snapshotThisRender = useCallback((): GameState => {
-    const savedApplied = savedAppliedValues(appliedTraitValues);
+    // The save keeps the trait records as trait copies in the one Modifier ledger.
+    const savedModifiers = withTraitCopies(modifiers, appliedTraitValues);
     const savedCascade = savedCascadeOff(cascadeOffTraitIds);
     // Create a state object without the gameStates array
     return {
       globalStats: globalStats,
       globalTraits: globalTraits,
       ...(disabledTraitIds.length ? { disabledTraitIds } : {}),
-      ...(savedApplied ? { appliedTraitValues: savedApplied } : {}),
       ...(savedCascade ? { cascadeOffTraitIds: savedCascade } : {}),
       ...(Object.keys(ownedTraits).length ? { ownedTraits } : {}),
       ...(Object.keys(entityStats).length ? { entityStats } : {}),
@@ -480,6 +500,7 @@ function useProvideGameplay() {
       ...(itemInstances.length ? { itemInstances: [...itemInstances] } : {}),
       ...(runtimeItems.length ? { runtimeItems: [...runtimeItems] } : {}),
       ...(Object.keys(itemEffects).length ? { itemEffects } : {}),
+      ...(savedModifiers ? { modifiers: savedModifiers } : {}),
       ...(Object.keys(bodies).length ? { bodies } : {}),
       visibleEntities,
       discoveredEntities,
@@ -504,7 +525,7 @@ function useProvideGameplay() {
       // Add a version flag for backward compatibility
       stateVersion: 2
     };
-  }, [globalStats, globalTraits, disabledTraitIds, appliedTraitValues, cascadeOffTraitIds, ownedTraits, entityStats, entityPositions, uniqueStates, genericStates, metEntities, strangerAliases, entityStatChanges, codePins, loreToggles, mediaOverrides, worldOptionValues, itemInstances, runtimeItems, itemEffects, bodies, visibleEntities, discoveredEntities, suppressedCharacterNames, logEntries,
+  }, [globalStats, globalTraits, disabledTraitIds, appliedTraitValues, cascadeOffTraitIds, ownedTraits, entityStats, entityPositions, uniqueStates, genericStates, metEntities, strangerAliases, entityStatChanges, codePins, loreToggles, mediaOverrides, worldOptionValues, itemInstances, runtimeItems, itemEffects, modifiers, bodies, visibleEntities, discoveredEntities, suppressedCharacterNames, logEntries,
       currentLocation, gameTime, startHour, weather, playerStartLocationId, openingPlacement, fullMessageHistory, characterData, choices, isGameStarted, playerNotes, currentPage]);
   /** Snapshot the live gameplay state into a single `GameState` (stamped `stateVersion: 2`), deliberately
    *  omitting the `gameStates` history array and instead recording `previousStateIndex`; `worldName` is left
@@ -517,22 +538,15 @@ function useProvideGameplay() {
   /** Restore a `GameState` into the live gameplay state, resolving `locationId` against `locations` and
    *  recovering `playerNotes` from the newest nested state when the top-level field is absent (legacy saves).
    *  Returns false and toasts on failure. */
-  const loadGameState = useCallback((gameState: GameState, locations: GameLocation[], opts?: { keepLiveHistory?: boolean; worldStats?: Stat[] }) => {
+  const loadGameState = useCallback((gameState: GameState, locations: GameLocation[], opts?: { keepLiveHistory?: boolean }) => {
     try {
       // Restore all state
-      // A save written before bounds were derived carries no bases; recover them from the world's authored
-      // maxes and the traits that were active when it was written, so re-deriving reproduces its own numbers
-      // rather than rebalancing them.
-      setGlobalStats(
-        recoverStatBases(
-          gameState.globalStats,
-          activeTraits(gameState.globalTraits, gameState.disabledTraitIds ?? []),
-          opts?.worldStats,
-        ),
-      );
+      // A save written before bounds were derived carries no bases; recover them from the traits that were active
+      // when it was written, so re-deriving reproduces its own numbers rather than rebalancing them.
+      setGlobalStats(recoverStatBases(gameState.globalStats, activeTraits(gameState.globalTraits, gameState.disabledTraitIds ?? [])));
       setGlobalTraits(gameState.globalTraits);
       setDisabledTraitIds(gameState.disabledTraitIds ?? []);
-      setAppliedTraitValues(liveAppliedValues(gameState.appliedTraitValues));
+      setAppliedTraitValues(appliedValuesOf(gameState.modifiers));
       setCascadeOffTraitIds(gameState.cascadeOffTraitIds ?? {});
       setOwnedTraits(gameState.ownedTraits ?? {});
       resetEntityStats(gameState.entityStats ?? {});
@@ -547,6 +561,7 @@ function useProvideGameplay() {
       setWorldOptionValues(gameState.worldOptionValues ?? NO_WORLD_OPTION_VALUES);
       setItemInstances(gameState.itemInstances ?? NO_ITEM_INSTANCES);
       setItemEffects(gameState.itemEffects ?? NO_ITEM_EFFECTS);
+      setModifiers(withoutTraitCopies(gameState.modifiers) ?? NO_MODIFIERS);
       setBodies(gameState.bodies ?? NO_BODIES);
       setRuntimeItems(gameState.runtimeItems ?? NO_RUNTIME_ITEMS);
       setVisibleEntities(normalizeVisibleEntities(gameState.visibleEntities));
@@ -613,8 +628,9 @@ function useProvideGameplay() {
       return true;
     } catch (error) {
       console.error('Error loading game state:', error);
-      toastError(error, { headline: 'Failed to load game state' });
-      addSystemLogEntry('Failed to load game state');
+      const loadStateFailed = i18n.t(($) => $.game.gameLog.loadStateFailed);
+      toastError(error, { headline: loadStateFailed });
+      addSystemLogEntry(loadStateFailed);
       return false;
     }
   }, [addSystemLogEntry, resetEntityStats, clearStatDeltas, setEntityPositions, setUniqueStates, setGenericStates]);
@@ -638,8 +654,9 @@ function useProvideGameplay() {
     const failed = (error: unknown): SaveWriteResult => {
       console.error('Error saving game:', error);
       if (!isAutosave) {
-        toastError(error, { headline: 'Failed to save game' });
-        addSystemLogEntry('Failed to save game');
+        const saveFailed = i18n.t(($) => $.game.gameLog.saveFailed);
+        toastError(error, { headline: saveFailed });
+        addSystemLogEntry(saveFailed);
       }
       return { ok: false, error };
     };
@@ -692,7 +709,7 @@ function useProvideGameplay() {
         // Autosave is silent and doesn't become the "current slot": no prefill name, no log line, no toast.
         if (!isAutosave) {
           setLastSaveName(saveName);
-          addSystemLogEntry(`Game saved as "${saveName}"`);
+          addSystemLogEntry(i18n.t(($) => $.game.gameLog.savedAs, { name: saveName }));
         }
         return { ok: true };
       } catch (error) {
@@ -735,47 +752,47 @@ function useProvideGameplay() {
    *  `worldEntities` given, the owned trait state and stat values of an entity the playthrough no longer holds
    *  are dropped, and each authored entity's missing stats are backfilled. `vrmStore` is the world's Avatar
    *  store, which a pre-per-entity-Avatar save's chosen Avatar remaps against. `entityOn` picks the entities the
-   *  engine places: the In-Play World's. */
+   *  engine places: the In-Play World's. `effects` are the world's, which a save's timed item rows become copies of. */
   const loadGame = useCallback(async (
     saveId: string, locations: GameLocation[], worldStats: Stat[] = [], worldEntities?: readonly (RoutineEntity & Pick<Entity, 'locations' | 'customPersona' | 'stats' | 'enabledWhen'>)[],
     vrmStore?: WorldVrmStore, items?: readonly Item[], ownerStatTraits?: (state: GameState, persona?: PersonaRef) => OwnerStatTraits,
-    connections: readonly Connection[] = [], entityOn: (entity: Pick<Entity, 'id'>) => boolean = () => true,
+    connections: readonly Connection[] = [], entityOn: (entity: Pick<Entity, 'id'>) => boolean = () => true, effects: readonly Effect[] = [],
   ) => {
     const locationIds = locations.map((l) => l.id);
     const orphanIds = new Set<string>();
     /** The state without Item Instances whose item, owner entity or location the playthrough no longer holds, and its
      *  item effects settled, the dropped ones reversed (Q60). */
-    const withoutOrphans = (state: GameState, persona?: PersonaRef): GameState => {
-      if (!items || !worldEntities || (!state.itemInstances?.length && !state.itemEffects?.applied && !state.itemEffects?.timed)) return state;
-      const entityIds = heldEntityIds(worldEntities.map((e) => e.id), state, persona);
+    const withoutOrphans = (raw: GameState, persona?: PersonaRef): GameState => {
+      const entityIds = worldEntities ? heldEntityIds(worldEntities.map((e) => e.id), raw, persona) : null;
+      const player = { ...(persona && { persona }), ...(worldEntities && { entities: worldEntities }) };
+      const converted = items ? convertTimedRows(raw, { items, effects, ...player }, (id) => !entityIds || entityIds.has(id)) : { state: raw, dropped: [] };
+      // eslint-disable-next-line i18next/no-literal-string -- an orphan id
+      for (const key of converted.dropped) orphanIds.add(`timed:${key}`);
+      const state = converted.state;
+      if (!items || !worldEntities || !entityIds || (!state.itemInstances?.length && !state.modifiers)) return state;
       const { instances, dropped } = withoutOrphanInstances(state.itemInstances ?? [], {
         itemIds: new Set(items.map((item) => item.id)), entityIds, locationIds: new Set(locationIds),
         runtimeItemIds: new Set((state.runtimeItems ?? []).map((r) => r.id)),
       });
       for (const instance of dropped) orphanIds.add(instance.id);
-      const traits = withoutOrphanTimedTraits(state.itemEffects ?? {}, { entityIds }, items);
-      for (const key of traits.dropped) orphanIds.add(`timed:${key}`);
-      // Without the owners' traits the bounds can't derive; the ledger keeps the entries, and the next settle reverses them.
-      if (!ownerStatTraits) {
-        return dropped.length || traits.dropped.length
-          ? { ...state, itemInstances: [...instances], ...(traits.dropped.length && { itemEffects: traits.ledger }) } : state;
-      }
-      // Settled on every load, so the item bounds follow the world's current rows.
-      const settled = settleItemEffects(
-        { instances, entityStats: state.entityStats ?? {}, ledger: traits.ledger },
-        { items, entities: worldEntities, ...(persona && { persona }) },
+      // Without the owners' traits the bounds can't derive; the next settle brings the ledger in line.
+      if (!ownerStatTraits) return dropped.length ? { ...state, itemInstances: [...instances] } : state;
+      // Settled on every load, so the held copies follow the world's current rows.
+      const settled = settleHeldItems(
+        { instances, entityStats: state.entityStats ?? {}, modifiers: state.modifiers, now: state.gameTime ?? 0 },
+        { items, effects, entities: worldEntities, ...(persona && { persona }) },
         ownerStatTraits(state, persona),
       );
-      for (const key of settled.orphaned) orphanIds.add(`timed:${key}`);
+      const { modifiers: _was, ...rest } = state;
       return {
-        ...state, ...(dropped.length && { itemInstances: [...instances] }), entityStats: settled.entityStats, itemEffects: settled.ledger,
+        ...rest, ...(dropped.length && { itemInstances: [...instances] }), entityStats: settled.entityStats,
+        ...(Object.keys(settled.ledger).length && { modifiers: settled.ledger }),
       };
     };
     /** One log line for every orphan the load dropped, across the state and its history. */
     const logOrphans = () => {
       if (!orphanIds.size) return;
-      const n = orphanIds.size;
-      addSystemLogEntry(`Removed ${n} ${n === 1 ? 'item' : 'items'} whose item, owner or location no longer exists`);
+      addSystemLogEntry(i18n.t(($) => $.game.gameLog.removedOrphans, { count: orphanIds.size }));
     };
     /** The state with its chosen Avatar remapped against the world's Avatar store. */
     const withChosenVrmRemapped = (raw: GameState) => (raw.characterData
@@ -827,10 +844,16 @@ function useProvideGameplay() {
       const savedData = await getSaveRecord(saveId) as SaveObject | null;
 
       if (!savedData) {
-        addSystemLogEntry('No save data found');
+        addSystemLogEntry(i18n.t(($) => $.game.gameLog.noSaveData));
         return false;
       }
-      const saveName = (savedData as SaveRecord).name ?? 'save';
+      const locked = lockedFormat('save', savedData);
+      if (locked !== undefined) {
+        offerContentUpdate('save', locked);
+        return false;
+      }
+      const recordName = (savedData as SaveRecord).name;
+      const saveName = recordName ?? i18n.t(($) => $.game.gameLog.defaultSaveName);
       // Loading the autosave leaves the Save box empty (it's a system slot you can't manually overwrite).
       setLastSaveName((savedData as SaveRecord).isAutosave ? '' : saveName);
 
@@ -848,7 +871,6 @@ function useProvideGameplay() {
         const success = loadGameState(
           held(backfilled({ ...migrated.currentState, fullMessageHistory: migrated.messageHistory ?? [] }, migrated.persona)),
           locations,
-          { worldStats },
         );
         if (success) {
           setGameStates(migrated.stateHistory.map((s) => held(backfilled(s, migrated.persona))));
@@ -885,7 +907,7 @@ function useProvideGameplay() {
           setDrawnOpening(readOpeningKey(migrated.drawnOpening));
           setPendingAttachments([]);
           setActionList(mapLiveSnapshots(restoreLive(migrated.actionList, isActionSnapshot), loadedSnapshot));
-          addSystemLogEntry(`Game loaded from "${saveName}"`);
+          addSystemLogEntry(loadedLine(recordName, false));
           logOrphans();
           setSaveLoads((n) => n + 1);
         }
@@ -895,7 +917,7 @@ function useProvideGameplay() {
       else {
         try {
           // Show a loading toast for large save files
-          const loadingToastId = toast.info('Processing save file...', {
+          const loadingToastId = toast.info(i18n.t(($) => $.game.gameLog.processingSave), {
             position: "top-right",
             autoClose: false,
             hideProgressBar: false,
@@ -918,7 +940,7 @@ function useProvideGameplay() {
             setGameStates(flattenedStates.map((s) => backfilled(migrateLegacySaveState(s))));
 
             // Show toast message for successful conversion
-            toast.success('Old save format converted to new format successfully', {
+            toast.success(i18n.t(($) => $.game.gameLog.converted), {
               position: "top-right",
               autoClose: 3000,
               hideProgressBar: false,
@@ -927,10 +949,10 @@ function useProvideGameplay() {
               draggable: true
             });
 
-            addSystemLogEntry('Old save format converted to new format successfully');
+            addSystemLogEntry(i18n.t(($) => $.game.gameLog.converted));
           }
 
-          const success = loadGameState(backfilled(migrateLegacySaveState(convertedData)), locations, { worldStats });
+          const success = loadGameState(backfilled(migrateLegacySaveState(convertedData)), locations);
           if (success) {
             setPersonaRef(undefined);
             // A legacy save predates attachments ⇒ none.
@@ -943,37 +965,39 @@ function useProvideGameplay() {
             setDrawnOpening(null);
             setPendingAttachments([]);
             setActionList([]);
-            addSystemLogEntry(`Game loaded from "${saveName}"`);
+            addSystemLogEntry(loadedLine(recordName, false));
             logOrphans();
             setSaveLoads((n) => n + 1);
           }
           return success;
         } catch (error) {
           console.error('Error converting old save format:', error);
-          toastError(error, { headline: 'Failed to convert old save format. Some features may not work correctly.' });
+          toastError(error, { headline: i18n.t(($) => $.game.gameLog.convertFailedToast) });
 
-          addSystemLogEntry('Failed to convert old save format');
+          addSystemLogEntry(i18n.t(($) => $.game.gameLog.convertFailed));
 
           // Try to load the save anyway (legacy shape, best-effort)
           try {
-            const success = loadGameState(withChosenVrmRemapped(migrateGlobalFields(savedData as unknown as GameState)), locations, { worldStats });
+            const success = loadGameState(withChosenVrmRemapped(migrateSnapshotAiMax(migrateSnapshotTraitRows(migrateGlobalFields(savedData as unknown as GameState)))), locations);
             if (success) {
-              addSystemLogEntry(`Game loaded from "${saveName}" (with conversion errors)`);
+              addSystemLogEntry(loadedLine(recordName, true));
               setSaveLoads((n) => n + 1);
             }
             return success;
           } catch (loadError) {
             console.error('Error loading game after conversion failure:', loadError);
-            toastError(loadError, { headline: 'Failed to load game' });
-            addSystemLogEntry('Failed to load game');
+            const loadFailed = i18n.t(($) => $.game.gameLog.loadFailed);
+            toastError(loadError, { headline: loadFailed });
+            addSystemLogEntry(loadFailed);
             return false;
           }
         }
       }
     } catch (error) {
       console.error('Error loading game:', error);
-      toastError(error, { headline: 'Failed to load game' });
-      addSystemLogEntry('Failed to load game');
+      const loadFailed = i18n.t(($) => $.game.gameLog.loadFailed);
+      toastError(error, { headline: loadFailed });
+      addSystemLogEntry(loadFailed);
       return false;
     }
   }, [loadGameState, addSystemLogEntry, setPlaceholderRolls, worldStatGroups, setCarriedSupporterCopy]);
@@ -1005,11 +1029,16 @@ function useProvideGameplay() {
   // on a past page, since the live branch returns the state values themselves.
   const viewDisabledTraitIds = viewedSnapshot ? (viewedSnapshot.disabledTraitIds ?? EMPTY_IDS) : disabledTraitIds;
   const viewOwnedTraits = viewedSnapshot ? (viewedSnapshot.ownedTraits ?? EMPTY_OWNED) : ownedTraits;
-  const viewedApplied = viewedSnapshot?.appliedTraitValues;
-  const pastApplied = useMemo(() => liveAppliedValues(viewedApplied), [viewedApplied]);
+  const viewedLedger = viewedSnapshot?.modifiers;
+  const pastApplied = useMemo(() => appliedValuesOf(viewedLedger), [viewedLedger]);
   const viewAppliedTraitValues = viewedSnapshot ? pastApplied : appliedTraitValues;
   const viewEntityStats = viewedSnapshot ? (viewedSnapshot.entityStats ?? EMPTY_ENTITY_STATS) : entityStats;
   const viewBodies = viewedSnapshot ? (viewedSnapshot.bodies ?? NO_BODIES) : bodies;
+  // The shown turn's Modifier copies, the traits' value copies included.
+  const liveModifiers = useMemo(() => withTraitCopies(modifiers, appliedTraitValues), [modifiers, appliedTraitValues]);
+  const viewModifiers = viewedSnapshot ? viewedLedger : liveModifiers;
+  const viewItemInstances = viewedSnapshot ? (viewedSnapshot.itemInstances ?? NO_ITEM_INSTANCES) : itemInstances;
+  const viewItemEffects = viewedSnapshot ? (viewedSnapshot.itemEffects ?? NO_ITEM_EFFECTS) : itemEffects;
   // What the shown turn moved each entity stat: live, this turn's; on a past page, that turn's record.
   const viewEntityStatChanges = viewedSnapshot ? (viewedSnapshot.entityStatChanges ?? EMPTY_ENTITY_CHANGES) : entityStatChanges;
   const viewCodePins = viewedSnapshot ? (viewedSnapshot.codePins ?? EMPTY_PINS) : codePins;
@@ -1175,6 +1204,7 @@ function useProvideGameplay() {
     setOwnedTraits,
     entityStats,
     setEntityStats,
+    entityStatBaseline,
     setEntityStatBaseline,
     resetEntityStats,
     entityPositions,
@@ -1206,6 +1236,8 @@ function useProvideGameplay() {
     setItemInstances,
     itemEffects,
     setItemEffects,
+    modifiers,
+    setModifiers,
     bodies,
     setBodies,
     runtimeItems,
@@ -1295,6 +1327,9 @@ function useProvideGameplay() {
     viewAppliedTraitValues,
     viewEntityStats,
     viewBodies,
+    viewModifiers,
+    viewItemInstances,
+    viewItemEffects,
     viewEntityStatChanges,
     viewCodePins,
     viewWorldOptionValues,
@@ -1334,7 +1369,7 @@ const GameplayContext = createContext<GameplayContextValue | null>(null);
 /** Access the live playthrough state — character, stats, traits, log, location, message history, choices,
  *  TTS playback, edit/wait flags — plus save/load and state-snapshot callbacks. Throws if called outside
  *  a `GameplayProvider`. */
-// eslint-disable-next-line react-refresh/only-export-components
+// eslint-disable-next-line react-refresh/only-export-components -- the hook ships beside its provider
 export const useGameplay = () => {
   const context = useContext(GameplayContext);
   if (!context) {
@@ -1344,7 +1379,7 @@ export const useGameplay = () => {
 };
 
 /** The live playthrough state, or null outside a `GameplayProvider`, such as in the World Editor. */
-// eslint-disable-next-line react-refresh/only-export-components
+// eslint-disable-next-line react-refresh/only-export-components -- the hook ships beside its provider
 export const useGameplayOptional = () => useContext(GameplayContext);
 
 /** Provides the live gameplay state (see `useGameplay`); terminates the save-conversion worker on unmount. */

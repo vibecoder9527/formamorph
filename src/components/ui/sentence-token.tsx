@@ -32,22 +32,26 @@ export interface SentenceTokenProps {
   broken?: string;
   /** No padding, for an editor that draws its own, such as a pick list. */
   flush?: boolean;
+  /** Sized to its editor's own controls, for fixed-width fields such as a number or a select. */
+  fit?: boolean;
+  /** The editor is a list of choices, so it opens on press. */
+  pickList?: boolean;
 }
 
 /** One part of a sentence: underlined text that opens its own editor. */
-export function SentenceToken({ children, editor, label, wide, modal, broken, flush }: SentenceTokenProps) {
+export function SentenceToken({ children, editor, label, wide, modal, broken, flush, fit, pickList }: SentenceTokenProps) {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen} modal={modal}>
       {withReason(broken, (
-        <PopoverTrigger asChild>
+        <PopoverTrigger asChild pressOpen={pickList}>
           <button type="button" aria-label={label} aria-description={broken} data-broken={broken ? '' : undefined} className={cn(SENTENCE_TOKEN_CLASS, broken && BROKEN_CLASS)}>
             {children}
             {broken && brokenMark}
           </button>
         </PopoverTrigger>
       ))}
-      <PopoverContent className={cn(flush ? 'p-0' : 'space-y-2', wide ? 'w-[min(24rem,calc(100vw-2rem))]' : 'w-72')} align="start" collisionPadding={16}>
+      <PopoverContent className={cn(flush ? 'p-0' : 'space-y-2', wide ? 'w-[min(24rem,calc(100vw-2rem))]' : fit ? 'w-auto max-w-[calc(100vw-2rem)]' : 'w-72')} align="start" collisionPadding={16}>
         {typeof editor === 'function' ? editor(() => setOpen(false)) : editor}
       </PopoverContent>
     </Popover>
@@ -90,7 +94,7 @@ export function SentenceListToken<V>({ children, label, rows, value, onPick, sea
   plainText?: (text: string) => string;
 }) {
   return (
-    <SentenceToken label={label} broken={broken} modal={modal} flush editor={(close) => (
+    <SentenceToken label={label} broken={broken} modal={modal} flush pickList editor={(close) => (
       <>
         {header?.(close)}
         <BreadcrumbPickerList

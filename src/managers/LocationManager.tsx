@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import { i18n } from '@/i18n/instance';
 import { useEditingDraft } from '@/lib/useEditingDraft';
 import { useRenameField } from '@/lib/useCodeRename';
 import { statCodeName } from '@/lib/statCodeNames';
@@ -20,13 +22,15 @@ import { LocationOpenings } from './OpeningsPanel';
 import { useEditorMode } from '@/lib/editorMode';
 import { HelpButton } from '@/components/HelpButton';
 import { HintInfo } from '@/components/SettingsRows';
+import { gatedLocationAbove, hasEnabledGate, hasLockGate } from '@/lib/inPlayGates';
+import { unnamedLocation } from '@/lib/locationCanvas';
 import { PlaceholderPinRows } from '@/components/editor/PlaceholderPinRows';
 import { LocationEnabledField, LocationLockField } from '@/components/editor/HostGateField';
 import PlacementsSection from './PlacementsSection';
 import { locationPanelTabsFor, locationTabForField, type LocationPanelTab } from '@/views/locationPanelTabs';
 import type { Entity, FocusFieldHint, GameLocation, PlaceholderPin } from '@/types';
 import { fieldFrame } from '@/lib/historyField';
-import { AI_SUMMARY_HINT } from './EntityFields';
+import { aiSummaryInfo } from './EntityFields';
 import { hasWeather, weatherKindsOf } from '@/lib/weather';
 
 /**
@@ -39,15 +43,17 @@ import { hasWeather, weatherKindsOf } from '@/lib/weather';
  * `focusField` is the search target the find bar just navigated to. A hit on a tab that isn't showing has no
  * field to mark, so the panel opens the owning tab; the same hint the entity and Overview panels take.
  */
-/** The long form behind the Starting Location ⓘ. The row has no room for a line, so the label decides and
- *  the popover defines. */
-export const STARTING_INFO = `**Starting Location** marks where a new game can begin
+/** The ⓘ body beside Starting Location. */
+// eslint-disable-next-line react-refresh/only-export-components -- the ⓘ copy stays beside its field; a reload costs nothing here
+export const startingInfo = (): string => i18n.t(($) => $.editor.locationManager.startingInfo);
 
-- With one, every new game starts there
-- With several, the player picks one, or the game picks at random
-- With none, any location can be the start`;
+/** The ⓘ body beside Sheltered. */
+// eslint-disable-next-line react-refresh/only-export-components -- the ⓘ copy stays beside its field; a reload costs nothing here
+export const shelteredInfo = (): string => i18n.t(($) => $.editor.locationManager.shelteredInfo);
 
-export const SHELTERED_INFO = 'Hides the weather from the player while they are here. The weather keeps running outside. Child locations are not Sheltered unless you mark them.';
+/** The ⓘ body beside a location's Locked Text. */
+// eslint-disable-next-line react-refresh/only-export-components -- the ⓘ copy stays beside its field; a reload costs nothing here
+export const lockedTextInfo = (): string => i18n.t(($) => $.editor.locationManager.lockedTextInfo);
 
 const LocationManager = ({ location, tab, onTabChange, focusField, connectionOpen, onConnectionOpened, onOpenEntityRoutine, entityPick }: {
   location: GameLocation;
@@ -62,6 +68,7 @@ const LocationManager = ({ location, tab, onTabChange, focusField, connectionOpe
   /** The World Editor's entity pick, which a selected Presence row is. */
   entityPick?: EntityPick;
 }) => {
+  const { t } = useTranslation('editor');
   const world = useGameData();
   const { updateLocation, entities, updateEntity, entityGroups, placeholders, placementLetters, placeholderOwners } = world;
   const { draft: editingLocation, setField: handleChange, apply } = useEditingDraft(location, updateLocation);
@@ -85,7 +92,11 @@ const LocationManager = ({ location, tab, onTabChange, focusField, connectionOpe
   const entityLabel = (e: Entity) => label(e.name);
   const locationLabel = (id: string) => {
     const found = world.locations.find((l) => l.id === id);
-    return found ? label(found.name) : 'Unknown Location';
+    return found ? label(found.name) : t(($) => $.editor.locationManager.unknownLocation);
+  };
+  const followed = (hasGate: (l: GameLocation) => boolean) => {
+    const above = gatedLocationAbove(world.locations, location.id, hasGate);
+    return above && (label(above.name).trim() || unnamedLocation());
   };
   // Before the reveal, which is a timer behind this render: the field it looks for has to be mounting by
   // then. A key no tab claims leaves the panel where the author put it.
@@ -96,20 +107,25 @@ const LocationManager = ({ location, tab, onTabChange, focusField, connectionOpe
 
   if (!editingLocation) return null;
 
+  const lockFollows = followed(hasLockGate);
+  const lockedTextWaits = !editingLocation.lockedText?.trim() && !hasLockGate(editingLocation) && !lockFollows;
+
   const tabs = locationPanelTabsFor(advanced);
 
   return (
-    <PanelTabs tabs={tabs} value={tab} onValueChange={onTabChange} stripLabel="Location Fields" surfaceTabs="worldEditorLocation" focus={{ kind: 'location', id: location.id, name: location.name }}>
+    <PanelTabs tabs={tabs} value={tab} onValueChange={onTabChange} stripLabel={t(($) => $.editor.locationManager.locationFields)} surfaceTabs="worldEditorLocation" focus={{ kind: 'location', id: location.id, name: location.name }}>
 
       <PanelTabContent value="details">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          {/* eslint-disable-next-line i18next/no-literal-string -- history field path, not text */}
           <div data-tour-anchor="location-name" className="min-w-0 flex-1 space-y-2" {...fieldFrame('name')}>
-            <Label>Name</Label>
+            <Label>{t(($) => $.editor.locationManager.name)}</Label>
             <PlaceholderNameField
               value={editingLocation.name || ''}
+              // eslint-disable-next-line i18next/no-literal-string -- a location field key, not text
               onChange={(v) => handleChange('name', v)}
               placeholders={placeholders}
-              ariaLabel="Name"
+              ariaLabel={t(($) => $.editor.locationManager.name)}
               onFocus={rename.onFocus}
               onBlur={rename.onBlur}
               onSubmit={rename.onSubmit}
@@ -123,23 +139,25 @@ const LocationManager = ({ location, tab, onTabChange, focusField, connectionOpe
               checked={!!editingLocation.isStarting}
               onCheckedChange={(checked) => handleChange('isStarting', !!checked)}
             />
-            <Label htmlFor={`location-starting-${editingLocation.id}`}>Starting Location</Label>
-            <HintInfo>{STARTING_INFO}</HintInfo>
+            <Label htmlFor={`location-starting-${editingLocation.id}`}>{t(($) => $.editor.locationManager.startingLocation)}</Label>
+            <HintInfo field={t(($) => $.editor.locationManager.startingLocation)}>{startingInfo()}</HintInfo>
           </div>
           {weatherOn && (
+            // eslint-disable-next-line i18next/no-literal-string -- history field path, not text
             <div className="flex min-h-10 shrink-0 items-center gap-2" {...fieldFrame('sheltered')}>
               <Checkbox
                 id={`location-sheltered-${editingLocation.id}`}
                 checked={!!editingLocation.sheltered}
+                // eslint-disable-next-line i18next/no-literal-string -- a location field key, not text
                 onCheckedChange={(checked) => handleChange('sheltered', checked ? true : undefined)}
               />
-              <Label htmlFor={`location-sheltered-${editingLocation.id}`}>Sheltered</Label>
-              <HintInfo>{SHELTERED_INFO}</HintInfo>
+              <Label htmlFor={`location-sheltered-${editingLocation.id}`}>{t(($) => $.editor.locationManager.sheltered)}</Label>
+              <HintInfo field={t(($) => $.editor.locationManager.sheltered)}>{shelteredInfo()}</HintInfo>
             </div>
           )}
         </div>
         <PlaceholderField
-          label="Player-Facing Description"
+          label={t(($) => $.editor.locationManager.playerDescription)}
           historyField="playerDescription"
           labelAside={(
             <AiGenerateButton
@@ -156,7 +174,7 @@ const LocationManager = ({ location, tab, onTabChange, focusField, connectionOpe
           tourAnchor="location-player-description"
         />
         <PlaceholderField
-          label="AI-Facing Description"
+          label={t(($) => $.editor.locationManager.aiDescription)}
           historyField="aiDescription"
           labelAside={(
             <AiGenerateButton
@@ -174,7 +192,7 @@ const LocationManager = ({ location, tab, onTabChange, focusField, connectionOpe
         />
         {advanced && (
           <PlaceholderField
-            label="AI-Facing Summary"
+            label={t(($) => $.editor.locationManager.aiSummary)}
             historyField="aiSummary"
             labelAside={(
               <AiGenerateButton
@@ -183,7 +201,7 @@ const LocationManager = ({ location, tab, onTabChange, focusField, connectionOpe
                 onChange={(s) => handleChange('aiSummary', s)}
               />
             )}
-            hint={AI_SUMMARY_HINT}
+            info={<HintInfo field={t(($) => $.editor.locationManager.aiSummary)}>{aiSummaryInfo()}</HintInfo>}
             value={editingLocation.aiSummary || ''}
             onChange={(v) => handleChange('aiSummary', v)}
             placeholders={placeholders}
@@ -195,16 +213,20 @@ const LocationManager = ({ location, tab, onTabChange, focusField, connectionOpe
       <PanelTabContent value="presence">
         <LocationEnabledField
           rows={editingLocation.enabledWhen ?? []}
+          follows={followed(hasEnabledGate)}
           onChange={(rows) => apply({ enabledWhen: rows.length ? rows : undefined })}
         />
         <LocationLockField
           rows={editingLocation.unlockedWhen ?? []}
+          follows={lockFollows}
           onChange={(rows) => apply({ unlockedWhen: rows.length ? rows : undefined })}
         />
         <PlaceholderField
-          label="Locked Text"
+          label={t(($) => $.editor.locationManager.lockedText)}
           historyField="lockedText"
-          hint="Replaces what unlocks this location on the player’s List and Map while it’s locked. Leave it blank to show what unlocks it."
+          info={<HintInfo field={t(($) => $.editor.locationManager.lockedText)}>{lockedTextInfo()}</HintInfo>}
+          ariaLabel={t(($) => $.editor.locationManager.lockedText)}
+          disabledReason={lockedTextWaits ? t(($) => $.editor.locationManager.lockedTextNeedsLock) : undefined}
           value={editingLocation.lockedText || ''}
           onChange={(v) => handleChange('lockedText', v)}
           placeholders={placeholders}
@@ -243,8 +265,7 @@ const LocationManager = ({ location, tab, onTabChange, focusField, connectionOpe
       <PanelTabContent value="items">
         <PlacementsSection
           where={{ kind: 'location', id: editingLocation.id }}
-          label="Starting Items"
-          hint="Places items here when a game starts"
+          label={t(($) => $.editor.locationManager.startingItems)}
         />
       </PanelTabContent>
 
@@ -252,7 +273,7 @@ const LocationManager = ({ location, tab, onTabChange, focusField, connectionOpe
         <LocationImageField location={editingLocation} onChange={handleChange} placeholders={placeholders} tourAnchor="location-image" />
         {advanced && (
           <div className="space-y-2">
-            <Label>Ambient Sound</Label>
+            <Label>{t(($) => $.editor.locationManager.ambientSound)}</Label>
             <MediaSoundSlot
               onChange={(next) => handleChange('ambientSound', next)}
               id={`location-sound-${editingLocation.id}`}
@@ -266,7 +287,7 @@ const LocationManager = ({ location, tab, onTabChange, focusField, connectionOpe
       {advanced && (
         <PanelTabContent value="pins" className="space-y-2">
           <div className="flex items-center gap-2">
-            <Label>Placeholder Pins</Label>
+            <Label>{t(($) => $.editor.locationManager.placeholderPins)}</Label>
             <HelpButton topicId="worldEditor.locationPins" className="h-6 w-6" />
           </div>
           <PlaceholderPinRows

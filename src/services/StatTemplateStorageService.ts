@@ -10,25 +10,28 @@ import { cachedConnection, promisifyRequest } from '@/lib/idb';
 import { randomUUID } from '@/lib/uuid';
 import { isBuiltInTemplate, readTemplate, type CodeTemplate } from '@/lib/statCodeTemplates';
 import { APP_VERSION } from '@/lib/version';
+import { assertReadable } from '@/lib/contentFormat';
+import { isSmallKindFile, smallKindStamp } from '@/lib/smallKindFormat';
+import { i18n } from '@/i18n/instance';
 
 const DB_NAME = 'statTemplatesDB';
 const DB_VERSION = 1;
+// eslint-disable-next-line no-restricted-syntax -- an IndexedDB store name
 const STORE_NAME = 'templates';
 
 /**
- * The shared-pack file. Two version fields, answering different questions: `formamorphTemplates` is the
- * file's own shape, which is what import validates and what only moves when the shape does, and
- * `appVersion` is the build that wrote it, for a human reading the file or a bug report quoting it.
+ * The shared-pack file. `format` is the file's own shape, which import checks; `appVersion` is the build that
+ * wrote it, for a human reading the file or a bug report quoting it. Format 2 entries carry `kind` and
+ * `timings`; format 1 entries carry one `timing`.
  */
 export interface StatTemplatePack {
-  formamorphTemplates: number;
+  formamorphKind: 'statTemplatePack';
+  format: number;
   appVersion: string;
   templates: CodeTemplate[];
 }
 
-/** Version 2 writes `kind` and `timings`. Import also reads version 1, whose entries carry one `timing`. */
-export const TEMPLATE_PACK_VERSION = 2;
-
+// eslint-disable-next-line i18next/no-literal-string -- an IndexedDB key path
 const connect = cachedConnection(DB_NAME, DB_VERSION, [{ name: STORE_NAME, keyPath: 'id' }]);
 
 /** Every saved template, newest edits last as stored (the UI sorts by name). A version 1 row reads back in the
@@ -61,7 +64,7 @@ export async function deleteUserTemplate(id: string): Promise<void> {
 
 /** Wrap templates in the shareable pack shape. */
 export function buildTemplatePack(templates: CodeTemplate[]): StatTemplatePack {
-  return { formamorphTemplates: TEMPLATE_PACK_VERSION, appVersion: APP_VERSION, templates };
+  return { ...smallKindStamp('statTemplatePack', APP_VERSION), templates };
 }
 
 /** Read a pack file's contents into templates, rejecting anything that isn't one. Entries are re-checked
@@ -71,18 +74,21 @@ export function parseTemplatePack(json: string): CodeTemplate[] {
   try {
     parsed = JSON.parse(json);
   } catch {
-    throw new Error('That file isn’t valid JSON.');
+    throw new Error(i18n.t(($) => $.game.statTemplates.notJson));
   }
 
-  const pack = parsed as Partial<StatTemplatePack>;
-  if (!pack || typeof pack !== 'object' || !Array.isArray(pack.templates)) {
-    throw new Error('That file isn’t a Formamorph template pack.');
-  }
+  const notAPack = () => new Error(i18n.t(($) => $.game.statTemplates.notAPack));
+  const pack = parsed as { templates?: unknown } | null;
+  if (!pack || typeof pack !== 'object') throw notAPack();
+  // A pack with no kind field is known by its template list.
+  if (!isSmallKindFile('statTemplatePack', pack, Array.isArray(pack.templates))) throw notAPack();
+  assertReadable('statTemplatePack', pack);
+  if (!Array.isArray(pack.templates)) throw notAPack();
 
   const templates = (pack.templates as unknown[]).map(readTemplate)
     .filter((entry): entry is CodeTemplate => entry !== null);
 
-  if (templates.length === 0) throw new Error('That pack contains no templates.');
+  if (templates.length === 0) throw new Error(i18n.t(($) => $.game.statTemplates.noTemplates));
 
   return templates.map(entry => ({
     ...entry,

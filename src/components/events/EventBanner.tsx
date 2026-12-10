@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Megaphone, Trophy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -7,6 +8,7 @@ import { Meta } from '@/components/ui/typography';
 import { formatServerDate } from '@/lib/serverDate';
 import { eventChipMarker, eventPhase, firstPlaceOf, isContestEvent, resultsAnnounced } from '@/lib/serverEvents';
 import { tiedForFirstLine } from '@/lib/placeLabels';
+import { SEASON_CAP_MARKER, SeasonCap, useSeasonCaps } from '@/components/seasonal/SeasonCap';
 import type { EventBanners } from './useEventBanners';
 import type { ServerEvent } from '@/types';
 
@@ -17,6 +19,8 @@ interface SurfaceProps {
   onOpenEvent?: (event: ServerEvent) => void;
   /** Applied to each card, or to the chip cluster, so a host with its own padding can drop theirs. */
   className?: string;
+  /** Each card wears a snow cap while a seasonal scene dresses the menu. */
+  seasonCap?: boolean;
 }
 
 /**
@@ -34,9 +38,10 @@ function bannerIcon(event: ServerEvent) {
  * is generic, and only a known type earns the extra action.
  */
 function EventBannerCard(
-  { event, onOpenEvent, onDismiss, className }:
-  { event: ServerEvent; onOpenEvent?: (event: ServerEvent) => void; onDismiss: () => void; className?: string },
+  { event, onOpenEvent, onDismiss, className, seasonCap }:
+  { event: ServerEvent; onOpenEvent?: (event: ServerEvent) => void; onDismiss: () => void; className?: string; seasonCap?: boolean },
 ) {
+  const { t } = useTranslation('shared');
   const contest = isContestEvent(event);
   const Icon = bannerIcon(event);
 
@@ -44,19 +49,25 @@ function EventBannerCard(
   // A shared 1st place is counted rather than listed: this line truncates on a narrow card, so two names
   // in it are two names nobody reads the end of.
   const first = firstPlaceOf(event);
-  const winner = first.length > 1
-    ? tiedForFirstLine(first.length)
-    : (first[0] ? `${first[0].worldName} by ${first[0].authorName}` : '');
+  const results = () => {
+    if (first.length > 1) return t(($) => $.shared.events.banner.resultsTied, { tie: tiedForFirstLine(first.length) });
+    if (first[0]) return t(($) => $.shared.events.banner.resultsWinner, { world: first[0].worldName, author: first[0].authorName });
+    return t(($) => $.shared.events.banner.results);
+  };
   const line = eventPhase(event) === 'end' && resultsAnnounced(event)
-    ? `Results announced${winner ? `: ${winner}` : ''}`
+    ? results()
     : `${dateRange} · ${event.bannerText}`;
 
   // The whole card leads where its own action does: a contest's entries. An announcement has nowhere to
   // be sent, so its body is inert rather than a navigation to nothing — and never a second Dismiss.
   const open = contest && onOpenEvent ? () => onOpenEvent(event) : undefined;
+  const capped = useSeasonCaps() && seasonCap;
 
   return (
-    <div className={cn('mx-4 mb-3 flex flex-col sm:flex-row sm:items-center gap-3 rounded-lg border bg-card px-4 py-3', className)}>
+    <div
+      {...(capped ? SEASON_CAP_MARKER : undefined)}
+      className={cn('mx-4 mb-3 flex flex-col sm:flex-row sm:items-center gap-3 rounded-lg border bg-card px-4 py-3', capped && 'relative', className)}
+    >
       <button
         type="button"
         onClick={open}
@@ -71,11 +82,12 @@ function EventBannerCard(
         </span>
       </button>
       <div className="flex shrink-0 gap-2">
-        <Button variant="outline" size="sm" onClick={onDismiss}>Dismiss</Button>
+        <Button variant="outline" size="sm" onClick={onDismiss}>{t(($) => $.shared.events.banner.dismiss)}</Button>
         {contest && onOpenEvent && (
-          <Button size="sm" onClick={() => onOpenEvent(event)}>View Entries</Button>
+          <Button size="sm" onClick={() => onOpenEvent(event)}>{t(($) => $.shared.events.banner.viewEntries)}</Button>
         )}
       </div>
+      {capped && <SeasonCap seedKey={String(event.id)} />}
     </div>
   );
 }
@@ -110,7 +122,7 @@ function EventBannerChip({ event, onClick }: { event: ServerEvent; onClick: () =
  * one hid whichever the server listed second. Nothing renders once they have all been dismissed — the
  * chips they collapsed to live in the host's top row instead, so this row costs nothing when empty.
  */
-export function EventBanner({ banners, onOpenEvent, className }: SurfaceProps) {
+export function EventBanner({ banners, onOpenEvent, className, seasonCap }: SurfaceProps) {
   if (banners.cards.length === 0) return null;
 
   return (
@@ -122,6 +134,7 @@ export function EventBanner({ banners, onOpenEvent, className }: SurfaceProps) {
           onOpenEvent={onOpenEvent}
           onDismiss={() => banners.dismiss(event)}
           className={className}
+          seasonCap={seasonCap}
         />
       ))}
     </div>
@@ -155,17 +168,18 @@ export function EventBannerChips({ banners, onOpenEvent, className }: SurfacePro
  * It opens the chips in a list.
  */
 export function EventBannerCount({ banners, onOpenEvent, className }: SurfaceProps) {
+  const { t } = useTranslation('shared');
   const count = banners.chips.length;
   if (count === 0) return null;
   const Icon = banners.chips.some(isContestEvent) ? Trophy : Megaphone;
 
   return (
     <Popover>
-      <Tip tip="Events">
-        <PopoverTrigger asChild>
+      <Tip tip={t(($) => $.shared.events.banner.events)}>
+        <PopoverTrigger asChild pressOpen>
           <button
             type="button"
-            aria-label={`Events, ${count}`}
+            aria-label={t(($) => $.shared.events.banner.eventsCount, { events: count })}
             className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-label font-medium shadow-sm hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset', className)}
           >
             <Icon className={cn('h-4 w-4 shrink-0', Icon === Trophy ? 'text-warning' : 'text-info')} aria-hidden />

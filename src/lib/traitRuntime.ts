@@ -10,18 +10,21 @@
 //   switching it off must give back nothing. Each switch stores what actually moved and the next switch of
 //   that trait reverses it, rather than the authored number.
 
+import { i18n } from '@/i18n/instance';
 import type { ItemScriptEvent } from './inventory';
+import type { EffectEvent } from './modifierSettle';
 import type { SwitchCause } from './triggerArgs';
 import type { OpeningKey } from './drawnOpening';
 import type {
-  BodyRuntime, CascadeOffTraitIds, CodeBoundDeltas, CodeBounds, Daypart, EntityStatValues, ItemInstance, ItemEffectLedger, LegacyCodeBoundsStat, OwnedTraitPicks, OwnedTraitStates, PersonaRef,
-  PlayerStat, Stat, StatChange, Trait, TraitGroup, WeatherKind,
+  BodyRuntime, CascadeOffTraitIds, CodeBoundDeltas, CodeBounds, Daypart, EntityStatValues, ItemInstance, ItemEffectLedger, LegacyCodeBoundsStat, ModifierLedger, OwnedTraitPicks, OwnedTraitStates, PersonaRef,
+  PlayerStat, Stat, Trait, TraitGroup, TraitStatRow, WeatherKind,
 } from '@/types';
 import { clamp } from './utils';
+import { addBoundDeltas } from './modifierDelta';
 import { statStartValue } from './statDescriptorGeometry';
 import { ownedTraitStatesFrom, ownStatsRecordKey, recordKey } from './ownedTraitState';
 import { activeOwnedTraitIds, grantOnlyIds } from './ownedTraitsInPlay';
-import { activeStatEnabled, exclusiveSiblings, inAuthoredOrder, isAlwaysOn, isHidden } from './traitEffects';
+import { activeStatEnabled, exclusiveSiblings, inAuthoredOrder, isAlwaysOn, isHidden, statsOffFor, type StatGatesOff } from './traitEffects';
 import { hasStatEffects, offeredWorldTraits, type StatRow } from './traitTree';
 import {
   gateOf, gateStates, modeRefuses, overfills, settle, underfills, type GateEntity, type GateInput, type GateOwner, type GateStat,
@@ -29,6 +32,7 @@ import {
 } from './traitGates';
 import { mapScoped, partOf, playedEntityIds, scoped, scopedEntries, type OwnerId, type Scoped } from './scope';
 import { optionStatTraits } from './worldOptions';
+import { isTraitStatRow, traitStatRows } from '@/lib/traitRows';
 
 /** What a trait's last switch actually moved: record key → stat id → value delta, keyed as `recordKey` and
  *  `ownStatsRecordKey` (lib/ownedTraitState) spell it. */
@@ -72,6 +76,8 @@ export type TraitWorld = {
   options?: GateInput['worldOptions'];
   /** The playthrough's Option values. Absent ⇒ each Option's default. */
   optionValues?: GateInput['optionValues'];
+  /** The stats whose Enabled gate failed at the last commit, per holder. Absent ⇒ every gate holds. */
+  statGatesOff?: StatGatesOff;
 } & (
   | { entities?: readonly GateEntity[]; global?: undefined; owners?: undefined }
   /** Global scope's tree and every present entity owner as the gate module reads them (see lib/owners).
@@ -128,12 +134,10 @@ const isPlayedOwner = (world: TraitWorld, ownerId: string): boolean =>
 const ownStatIds = (state: Pick<TraitForceState, 'entityStats'>, ownerId: string): ReadonlySet<string> =>
   new Set((state.entityStats?.[ownerId] ?? []).map((s) => s.id));
 
-/** The trait with only the stat changes and toggles `keep` accepts; the same trait when it accepts all. */
+/** The trait with only the stat rows `keep` accepts; the same trait when it accepts all. */
 function withStatRows(trait: Trait, keep: (row: StatRow) => boolean): Trait {
-  const statChanges = trait.statChanges.filter(keep);
-  const statToggles = trait.statToggles?.filter(keep);
-  if (statChanges.length === trait.statChanges.length && statToggles?.length === trait.statToggles?.length) return trait;
-  return { ...trait, statChanges, ...(statToggles ? { statToggles } : {}) };
+  const modifiers = trait.modifiers.filter((row) => !isTraitStatRow(row) || keep(row));
+  return modifiers.length === trait.modifiers.length ? trait : { ...trait, modifiers };
 }
 
 /** An entity's trait as it acts on global stats: its rows on the entity's own stats left out (Q30). A row
@@ -162,8 +166,8 @@ export const globalRowTraits = (state: Pick<TraitForceState, 'ownedTraits' | 'en
   globalRowTraitsByOwner(state, world).map(([, t]) => t);
 
 /** Every source whose stat effects are in force on global stats: the Option values' rows, the held global traits,
- *  then every entity's active traits cut to their global rows. Bounds derive from this set, and so do stat toggles,
- *  a trait's toggle winning over an Option's. `skip` leaves out an owner's trait. */
+ *  then every entity's active traits cut to their global rows. Bounds derive from this set. `skip` leaves out an
+ *  owner's trait. */
 export function statTraitsInForce(state: TraitForceState, world: TraitWorld, skip: SkipTrait = NO_SKIP): Trait[] {
   return [
     ...optionStatTraits(world),
@@ -194,15 +198,26 @@ const ownTreeStatTraits = (ownedTraits: OwnedTraitStates | undefined, world: Tra
   treeStatTraits(entityOwners(world), activeOwnedTraitIds(ownedTraits ?? {}))(ownerId);
 
 /** Every source in force on an entity's own stats: the Option values' rows on it, owner in play or not, then its
- *  active traits that change stats, in tree order. A trait's toggle wins over an Option's. `skip` leaves out a trait. */
+ *  active traits that change stats, in tree order. `skip` leaves out a trait. */
 export const entityStatTraitsInForce = (
   ownedTraits: OwnedTraitStates | undefined, world: TraitWorld, ownerId: string, skip: SkipTrait = NO_SKIP,
-): Trait[] => [...optionStatTraits(world, ownerId), ...ownTreeStatTraits(ownedTraits, world, ownerId).filter((t) => !skip(ownerId, t.id))];
+): Trait[] => [
+  ...optionStatTraits(world, ownerId), ...ownTreeStatTraits(ownedTraits, world, ownerId).filter((t) => !skip(ownerId, t.id)),
+];
 
 /** The stat traits in force for one scope's stats: global scope's are {@link statTraitsInForce}; an entity's
  *  are its own. A change on a stat the owner lacks finds nothing to move. */
 export const ownerStatTraitsInForce = (state: TraitForceState, world: TraitWorld, ownerId: OwnerId): Trait[] =>
   (ownerId === null ? statTraitsInForce(state, world) : entityStatTraitsInForce(state.ownedTraits, world, ownerId));
+
+/** {@link ownerStatTraitsInForce} with the owner each trait is of: null for global traits and Option rows on global stats. */
+export const ownerStatTraitSources = (state: TraitForceState, world: TraitWorld, ownerId: OwnerId): { ownerId: string | null; trait: Trait }[] =>
+  (ownerId === null
+    ? [
+      ...[...optionStatTraits(world), ...heldGlobalTraits(activeTraits(state.traits, state.disabledTraitIds), world)].map((trait) => ({ ownerId: null, trait })),
+      ...globalRowTraitsByOwner(state, world).map(([owner, trait]) => ({ ownerId: owner, trait })),
+    ]
+    : entityStatTraitsInForce(state.ownedTraits, world, ownerId).map((trait) => ({ ownerId, trait })));
 
 /** Each stat trait in force with its record key, so two worlds' sets compare by what the record is under. */
 const keyedStatTraits = (state: TraitForceState, world: TraitWorld): [string, Trait][] => [
@@ -210,20 +225,10 @@ const keyedStatTraits = (state: TraitForceState, world: TraitWorld): [string, Tr
   ...globalRowTraitsByOwner(state, world).map(([ownerId, t]): [string, Trait] => [recordKey(ownerId, t.id), t]),
 ];
 
-/** Summed trait contributions to one stat, per axis. */
+/** Summed trait contributions to one stat, per axis: the traits' rows through the Modifier delta. */
 function traitContributions(statId: string, traits: readonly Trait[]) {
-  let min = 0;
-  let max = 0;
-  let regen = 0;
-  for (const trait of traits) {
-    for (const change of trait.statChanges ?? []) {
-      if (change.statId !== statId) continue;
-      if (change.type === 'min') min += change.value;
-      else if (change.type === 'max') max += change.value;
-      else if (change.type === 'regen') regen += change.value;
-    }
-  }
-  return { min, max, regen };
+  const delta = addBoundDeltas(new Map(), traits.flatMap((trait) => traitStatRows(trait).filter((row) => row.statId === statId))).get(statId);
+  return { min: delta?.min ?? 0, max: delta?.max ?? 0, regen: delta?.regen ?? 0 };
 }
 
 /** A stat's authored bases, falling back to its live bounds for a stat that has never carried them. */
@@ -235,23 +240,24 @@ function bases(stat: PlayerStat) {
   };
 }
 
+// eslint-disable-next-line no-restricted-syntax -- stat facet ids
 const CODE_BOUND_KEYS = ['min', 'max', 'regen'] as const satisfies readonly (keyof CodeBoundDeltas)[];
 
 /** A stat's bounds from every layer under code, before any floor. A code delta is measured against these. */
 function boundsUnderCode(stat: PlayerStat, active: readonly Trait[]): Required<CodeBoundDeltas> {
   const base = bases(stat);
   const contrib = traitContributions(stat.id, active);
-  const item = stat.itemDelta;
+  const modifier = stat.modifierDelta;
   return {
-    min: base.min + contrib.min + (item?.min ?? 0),
-    max: base.max + contrib.max + (stat.aiMaxDelta ?? 0) + (item?.max ?? 0),
-    regen: base.regen + contrib.regen + (item?.regen ?? 0),
+    min: base.min + contrib.min + (modifier?.min ?? 0),
+    max: base.max + contrib.max + (modifier?.max ?? 0),
+    regen: base.regen + contrib.regen + (modifier?.regen ?? 0),
   };
 }
 
 /**
- * Recompute every stat's min, max and regen from its bases, the active traits, the accumulated AI max delta
- * and the code delta. Values are untouched — this is bounds only. The min is floored at the authored base
+ * Recompute every stat's min, max and regen from its bases, the active traits, the Modifier delta and the code
+ * delta. Values are untouched — this is bounds only. The min is floored at the authored base
  * min, traits and code together, so no layer digs below the author's floor; the max is floored at that min
  * so no layer can invert the range. An older save's stored code bound, until the load settle books it as a
  * delta, replaces its field outright, as that save read it.
@@ -357,52 +363,35 @@ export function seedStatBases(stats: PlayerStat[]): PlayerStat[] {
     baseMin: stat.min,
     baseMax: stat.max,
     baseRegen: stat.regen ?? 0,
-    aiMaxDelta: 0,
   }));
 }
 
 /**
- * Recover the authored bases of a save written before bounds were derived. Deriving from the result
- * reproduces the saved numbers exactly, so loading an older save never rebalances a character. Stats that
+ * Recover the bases of a save written before bounds were derived: each saved bound less the active traits'
+ * contributions. An AI cap move is an Instant write into the base, so the max's base keeps it. Deriving from the
+ * result reproduces the saved numbers exactly, so loading an older save never rebalances a character. Stats that
  * already carry bases are left alone, which makes this safe to run on every load.
- *
- * The world is the authority on the max: it holds the authored number outright, where the save holds it
- * tangled with whatever the AI moved the cap by and no way to tell the two apart. Taking the world's number
- * and booking the remainder as AI movement recovers the author's design and keeps the player's earned cap.
- * The trade is that an authored max the author has *changed* since the save is read as movement too, so that
- * save keeps the cap it was playing with rather than adopting the edit. Min and regen have no AI mover, so
- * subtracting the active traits' contributions from the saved bounds recovers them exactly; a stat the world
- * no longer authors falls back to that for the max as well.
  */
-export function recoverStatBases(
-  stats: PlayerStat[],
-  active: readonly Trait[],
-  authored: readonly Pick<Stat, 'id' | 'max'>[] = [],
-): PlayerStat[] {
-  const authoredMax = new Map(authored.map((s) => [s.id, s.max]));
+export function recoverStatBases(stats: PlayerStat[], active: readonly Trait[]): PlayerStat[] {
   return stats.map((stat) => {
     if (stat.baseMax !== undefined) return stat;
     const contrib = traitContributions(stat.id, active);
-    const world = authoredMax.get(stat.id);
-    const baseMax = world ?? stat.max - contrib.max;
     return {
       ...stat,
       baseMin: stat.min - Math.max(0, contrib.min),
-      baseMax,
+      baseMax: stat.max - contrib.max,
       baseRegen: (stat.regen ?? 0) - contrib.regen,
-      aiMaxDelta: stat.max - baseMax - contrib.max,
     };
   });
 }
 
-/** Summed 'starting' deltas per stat id — accumulated before any clamp, so two changes on one stat give the
- *  same result whichever order the author wrote them in. A change with no type names no facet, so like the
- *  bounds it contributes nothing. */
-function valueDeltas(changes: readonly StatChange[] | undefined): Map<string, number> {
+/** Summed value-row deltas per stat id — accumulated before any clamp, so two rows on one stat give the same
+ *  result whichever order the author wrote them in. */
+function valueDeltas(rows: readonly TraitStatRow[]): Map<string, number> {
   const out = new Map<string, number>();
-  for (const change of changes ?? []) {
-    if (change.type !== 'starting') continue;
-    out.set(change.statId, (out.get(change.statId) ?? 0) + change.value);
+  for (const row of rows) {
+    if (!isTraitStatRow(row) || row.facet !== 'value') continue;
+    out.set(row.statId, (out.get(row.statId) ?? 0) + row.amount);
   }
   return out;
 }
@@ -435,7 +424,7 @@ export function settleValues(
 
 /** `stats` with the starting rows of `sources` added under bounds derived from `active`, as a trait's apply. */
 const withStartingRows = (stats: PlayerStat[], sources: readonly Trait[], active: readonly Trait[]): PlayerStat[] =>
-  settleValues(stats, deriveEffectiveStats(stats, active), valueDeltas(sources.flatMap((s) => s.statChanges)), true);
+  settleValues(stats, deriveEffectiveStats(stats, active), valueDeltas(sources.flatMap(traitStatRows)), true);
 
 /** `state` with the Option values' starting rows applied once, at a game's start. No record is kept, since
  *  nothing ever reverses them. */
@@ -523,8 +512,8 @@ function settleSwitch(
   const deltas = reversing
     ? negated(Object.entries(record))
     : on
-      ? valueDeltas(trait.statChanges)
-      : negated(valueDeltas(trait.statChanges));
+      ? valueDeltas(traitStatRows(trait))
+      : negated(valueDeltas(traitStatRows(trait)));
   const next = settleValues(stats, derived, deltas, !reversing && on);
   // Recorded even when nothing moved: an empty record is the statement "this switch moved nothing", which is
   // exactly what stops a bound-swallowed penalty from paying out on the way off. Absent means unrecorded.
@@ -537,9 +526,9 @@ function moveStats(state: TraitRuntimeState, trait: Trait, on: boolean, key: str
   return { ...state, stats: moved.stats, appliedValues: { ...state.appliedValues, [key]: moved.record } };
 }
 
-/** Whether any of the trait's stat changes names one of `stats`. */
+/** Whether any of the trait's rows names one of `stats`. */
 const changesAny = (trait: Trait, stats: readonly PlayerStat[]): boolean =>
-  trait.statChanges.some((change) => stats.some((s) => s.id === change.statId));
+  traitStatRows(trait).some((row) => stats.some((s) => s.id === row.statId));
 
 /** {@link settleSwitch} on an entity's own stats, its lists already moved; the same state when the entity
  *  holds no stats, or the trait changes none of them and has nothing to reverse. */
@@ -714,16 +703,21 @@ export type TraitSwitchKind = 'on' | 'off' | 'acquired';
 /** The turn log lines for one switch: each retired sibling, then the switch. `by` names the stat whose code
  *  made it; the player's own switch has none. */
 export function traitSwitchLog(name: string, kind: TraitSwitchKind, retired: readonly string[], by?: string): string[] {
-  const from = by === undefined ? '' : ` (by ${by})`;
-  return [
-    ...retired.map((sibling) => `Trait switched off: ${sibling}${from}`),
-    kind === 'acquired' ? `Acquired trait: ${name}${from}` : `Trait switched ${kind}: ${name}${from}`,
-  ];
+  return [...retired.map((sibling) => switchLine('off', sibling, by)), switchLine(kind, name, by)];
+}
+
+/** One switch's log line, with the stat that made it when there is one. */
+function switchLine(kind: TraitSwitchKind, name: string, by: string | undefined): string {
+  switch (kind) {
+    case 'on': return by === undefined ? i18n.t(($) => $.game.traitRuntime.switchLog.on, { name }) : i18n.t(($) => $.game.traitRuntime.switchLog.onBy, { name, by });
+    case 'off': return by === undefined ? i18n.t(($) => $.game.traitRuntime.switchLog.off, { name }) : i18n.t(($) => $.game.traitRuntime.switchLog.offBy, { name, by });
+    case 'acquired': return by === undefined ? i18n.t(($) => $.game.traitRuntime.switchLog.acquired, { name }) : i18n.t(($) => $.game.traitRuntime.switchLog.acquiredBy, { name, by });
+  }
 }
 
 /** The turn log lines for the traits a new game starts with. A Hidden trait moves unseen. */
 export const startingTraitLog = (traits: readonly Trait[], nameOf: (trait: Trait) => string): string[] =>
-  traits.filter((trait) => !isHidden(trait)).map((trait) => `Applied trait: ${nameOf(trait)}`);
+  traits.filter((trait) => !isHidden(trait)).map((trait) => i18n.t(($) => $.game.traitRuntime.switchLog.applied, { name: nameOf(trait) }));
 
 /** One trait switch a stat's code made. `by` is that stat's name. */
 export interface CodeTraitSwitch {
@@ -776,9 +770,9 @@ export function traitSwitchEvents(
   return [...moved(false), ...moved(true)];
 }
 
-/** One owner's stats as a stat Condition reads them; a stat the traits in force switch off is inert. */
-function ownerGateStats(stats: readonly PlayerStat[], inForce: readonly Trait[]): Record<string, GateStat> {
-  const enabled = activeStatEnabled(stats, inForce);
+/** One owner's stats as a stat Condition reads them; a stat whose Enabled gate fails is inert. */
+function ownerGateStats(stats: readonly PlayerStat[], off: ReadonlySet<string>): Record<string, GateStat> {
+  const enabled = activeStatEnabled(stats, off);
   return Object.fromEntries(stats.map((s): [string, GateStat] => [s.id, {
     name: s.name, value: s.value, min: s.min, max: s.max,
     ...(enabled[s.id] === false ? { inert: true } : {}),
@@ -797,9 +791,9 @@ export type GateStatState = TraitForceState & {
  *  bounds. */
 export function gateStatsOf(state: GateStatState, world: TraitWorld): GateStats {
   return scoped(
-    ownerGateStats(state.stats, statTraitsInForce(state, world)),
+    ownerGateStats(state.stats, statsOffFor(world.statGatesOff, null)),
     Object.fromEntries(Object.entries(state.entityStats ?? {}).map(([ownerId, stats]) =>
-      [ownerId, ownerGateStats(stats, entityStatTraitsInForce(state.ownedTraits, world, ownerId))])),
+      [ownerId, ownerGateStats(stats, statsOffFor(world.statGatesOff, ownerId))])),
   );
 }
 
@@ -808,7 +802,7 @@ export type OwnRowsOut = NonNullable<GateInput['statsWithout']>;
 
 /** The ids a trait's rows and its record name. */
 const touchedIds = (trait: Trait, record: Record<string, number> | undefined): Set<string> =>
-  new Set([...trait.statChanges.map((c) => c.statId), ...(trait.statToggles ?? []).map((t) => t.statId), ...Object.keys(record ?? {})]);
+  new Set([...traitStatRows(trait).map((row) => row.statId), ...Object.keys(record ?? {})]);
 
 /** One scope's stats read twice: under every source in force, and with one trait left out, whose record moved them. */
 interface ScopeWithout {
@@ -819,13 +813,11 @@ interface ScopeWithout {
 }
 
 /** `set` with each stat in `ids` moved from reading `inForce` to reading `without`: the record taken off the value,
- *  the bounds shifted by what the left-out rows set, the on/off state re-read, the value clamped to the new bounds. */
+ *  the bounds shifted by what the left-out rows set, the value clamped to the new bounds. */
 function statSetWithout<S extends GateStatSet | undefined>(set: S, { stats, inForce, without, record }: ScopeWithout, ids: ReadonlySet<string>): S | GateStatSet {
   if (!set || !ids.size) return set;
   const withAll = new Map(deriveEffectiveStats([...stats], inForce).map((s) => [s.id, s]));
   const withLess = new Map(deriveEffectiveStats([...stats], without).map((s) => [s.id, s]));
-  const onAll = activeStatEnabled(stats, inForce);
-  const onLess = activeStatEnabled(stats, without);
   const out: Record<string, GateStat> = { ...set };
   for (const id of ids) {
     const stat = set[id];
@@ -834,9 +826,7 @@ function statSetWithout<S extends GateStatSet | undefined>(set: S, { stats, inFo
     const b = withLess.get(id);
     const min = stat.min + (a && b ? b.min - a.min : 0);
     const max = stat.max + (a && b ? b.max - a.max : 0);
-    const { inert: _inert, ...rest } = stat;
-    const inert = onAll[id] === onLess[id] ? stat.inert : onLess[id] === false;
-    out[id] = { ...rest, min, max, value: clamp(stat.value - (record?.[id] ?? 0), min, max), ...(inert ? { inert: true } : {}) };
+    out[id] = { ...stat, min, max, value: clamp(stat.value - (record?.[id] ?? 0), min, max) };
   }
   return out;
 }
@@ -1112,7 +1102,7 @@ function labeler(world: TraitWorld, nameOf: (trait: Trait) => string) {
   const owners = new Map(entityOwners(world).map((o) => [o.id, o]));
   return (trait: Trait, ownerId: OwnerId): string => {
     const owner = ownerId === null || isPlayedOwner(world, ownerId) ? undefined : owners.get(ownerId);
-    return owner ? `${owner.name}'s ${nameOf(trait)}` : nameOf(trait);
+    return owner ? i18n.t(($) => $.game.traitRuntime.ownedTrait, { owner: owner.name, trait: nameOf(trait) }) : nameOf(trait);
   };
 }
 
@@ -1135,12 +1125,15 @@ export interface GatedTraitResult {
   items?: {
     instances: readonly ItemInstance[];
     ledger: ItemEffectLedger;
+    modifiers: ModifierLedger;
     bodies: BodyRuntime;
     /** The Body change lines, apart from `log` (Q41, Q42). */
     bodyLog: readonly string[];
     bodyUnequipped: number;
     /** The When Unequipped events of the instances it unequipped. */
     events: readonly ItemScriptEvent[];
+    /** The Modifier settle's events, which the stat callouts read. */
+    changes: readonly EffectEvent[];
   };
 }
 
@@ -1312,7 +1305,7 @@ export function applyCodeTraitSwitches(
     const result = enabled && isLocked(next, world, null, traitId)
       ? { state: switchTrait(acquired ? next : { ...next, traits: [...next.traits, trait] }, trait, true, world), retired: [] }
       : acquired ? setTraitEnabled(next, traitId, enabled, world) : acquireTrait(next, trait, world);
-    const kind = !acquired ? 'acquired' : enabled ? 'on' : 'off';
+    const kind: TraitSwitchKind = !acquired ? 'acquired' : enabled ? 'on' : 'off';
     log.push(...traitSwitchLog(nameOf(trait), kind, result.retired.map(nameOf), by));
     const settled = settleTraits(result.state, world, nameOf, by);
     next = settled.state;

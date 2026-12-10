@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Hint, Meta } from '@/components/ui/typography';
 import type { ListEditorAdapter } from '@/components/listEditorHooks';
+import { HintInfo } from '@/components/SettingsRows';
 import { AvailabilityFields } from '@/components/modals/ToolsTab';
 import { ToolEditor, type WorldToolCode } from '@/components/modals/ToolEditor';
 import { ToolTryIt, type TryItWorld } from '@/components/modals/ToolTryIt';
 import { toolSummary, type ToolEditTab } from '@/components/modals/toolsView';
 import { useGameData } from '@/contexts/GameDataContext';
+import { i18n } from '@/i18n/instance';
 import { useSettings } from '@/contexts/SettingsContext';
 import { statBoxLookups, traitBoxSelf } from '@/lib/codeWorldLookup';
 import { useCodeUseReveal } from '@/lib/codeUseReveal';
@@ -19,11 +22,25 @@ import { reorderTools, worldToolClash, type WorldToolClash } from '@/lib/tools/w
 import { randomUUID } from '@/lib/uuid';
 import type { Tool } from '@/types';
 
+/** The ⓘ beside the Tools heading. */
+export const toolsInfo = (): string => i18n.t(($) => $.editor.useWorldToolsAdapter.toolsInfo);
+
 /** The line that names the Tool a World Tool replaces in its world. */
 export function clashNote(clash: WorldToolClash | null): string | null {
   if (!clash) return null;
-  const owner = clash.kind === 'catalog' ? 'the built-in' : 'your';
-  return `Replaces ${owner} ${clash.name} Tool in this world`;
+  return clash.kind === 'catalog'
+    ? i18n.t(($) => $.editor.useWorldToolsAdapter.clashBuiltIn, { name: clash.name })
+    : i18n.t(($) => $.editor.useWorldToolsAdapter.clashYours, { name: clash.name });
+}
+
+/** What a World Tool's script box completes against: the world's names, unsaved edits included, and its card lookup. */
+export function useWorldToolCode(): WorldToolCode {
+  const gameData = useGameData();
+  const { names, placeholderPlaces } = useScriptWorldNames();
+  const lookups = useMemo(() => statBoxLookups(gameData), [gameData]);
+  return useMemo<WorldToolCode>(() => ({
+    names, placeholderPlaces, lookup: (timing) => lookups({ owner: null, timing, self: traitBoxSelf('', '') }),
+  }), [names, placeholderPlaces, lookups]);
 }
 
 /** One World Tool open in the editor: the draft, its field tab, and the handlers a type switch set aside. */
@@ -66,19 +83,17 @@ export function useWorldToolsAdapter({ selectedId, onSelect, snapshot }: {
   /** The world as the editor holds it, for Try It and the Variable menu. */
   snapshot: () => ToolSnapshot;
 }): ListEditorAdapter {
+  const { t } = useTranslation(['editor', 'shared']);
   const gameData = useGameData();
   const { worldTools, setWorldTools } = gameData;
   const { userTools } = useSettings();
   const [draft, setDraft] = useState<ToolDraft | null>(null);
-  // Try It and the script box read the world's names as the Scripts tab's boxes do, unsaved edits included.
-  const { names, placeholderPlaces, world: foldWorld } = useScriptWorldNames();
-  const lookups = useMemo(() => statBoxLookups(gameData), [gameData]);
+  // Try It reads the world's names as the Scripts tab's boxes do, unsaved edits included.
+  const { world: foldWorld } = useScriptWorldNames();
   const world = useMemo<TryItWorld>(() => ({
     snapshot, open: true, runScript: (tool, argsText, options) => tryWorldToolScript(tool, argsText, foldWorld, options),
   }), [snapshot, foldWorld]);
-  const worldCode = useMemo<WorldToolCode>(() => ({
-    names, placeholderPlaces, lookup: (timing) => lookups({ owner: null, timing, self: traitBoxSelf('', '') }),
-  }), [names, placeholderPlaces, lookups]);
+  const worldCode = useWorldToolCode();
   const byId = useMemo(() => new Map(worldTools.map((tool) => [tool.id, tool])), [worldTools]);
   const clashFor = useCallback((tool: Tool) => clashNote(worldToolClash(tool, userTools)), [userTools]);
   // A draft belongs to the row it opened on; another selection leaves it.
@@ -141,12 +156,9 @@ export function useWorldToolsAdapter({ selectedId, onSelect, snapshot }: {
     const tool = id ? byId.get(id) : undefined;
     if (tool) return <WorldToolDetail key={tool.id} tool={tool} clash={clashFor(tool)} world={world} onChange={write} />;
     return (
-      <div className="space-y-2">
-        <span className="font-medium">Tools</span>
-        <Hint>
-          Lists the Tools the AI can call in this world, in the order they run. Drag a Tool to change its order
-          within its timing.
-        </Hint>
+      <div className="flex items-center gap-2">
+        <span className="font-medium">{t(($) => $.editor.useWorldToolsAdapter.tools)}</span>
+        <HintInfo field={t(($) => $.editor.useWorldToolsAdapter.tools)}>{toolsInfo()}</HintInfo>
       </div>
     );
   };
@@ -155,9 +167,9 @@ export function useWorldToolsAdapter({ selectedId, onSelect, snapshot }: {
     rows: () => [
       ...worldTools.map((tool) => ({
         id: tool.id, name: tool.name, labelClass: 'font-mono', sortable: true,
-        actions: [{ icon: <X className="h-4 w-4" />, destructive: true, title: 'Delete', onClick: () => remove(tool.id) }],
+        actions: [{ icon: <X className="h-4 w-4" />, destructive: true, title: t(($) => $.shared.buttons.delete), onClick: () => remove(tool.id) }],
       })),
-      ...(openDraft && !openDraft.saved ? [{ id: openDraft.tool.id, name: openDraft.tool.name || 'New Tool', actions: [] }] : []),
+      ...(openDraft && !openDraft.saved ? [{ id: openDraft.tool.id, name: openDraft.tool.name || t(($) => $.editor.useWorldToolsAdapter.newTool), actions: [] }] : []),
     ],
     names: { placeholders: [] },
     noun: 'tools',
@@ -171,7 +183,7 @@ export function useWorldToolsAdapter({ selectedId, onSelect, snapshot }: {
           variant="outline" size="sm"
           onClick={() => setDraft({ tool: structuredClone(tool), editTab: 'definition', kept: {}, saved: true })}
         >
-          <Pencil className="h-4 w-4 mr-1" />Edit
+          <Pencil className="h-4 w-4 mr-1" />{t(($) => $.editor.useWorldToolsAdapter.edit)}
         </Button>
       );
     },
@@ -179,12 +191,12 @@ export function useWorldToolsAdapter({ selectedId, onSelect, snapshot }: {
       const next = reorderTools(worldTools, activeId, overId);
       if (next !== worldTools) setWorldTools([...next]);
     },
-    add: { label: 'Add Tool', onAdd: add },
-    placeholder: 'Search tools',
+    add: { label: t(($) => $.editor.useWorldToolsAdapter.addTool), onAdd: add },
+    placeholder: t(($) => $.editor.useWorldToolsAdapter.searchTools),
     holds: (id) => byId.has(id) || draft?.tool.id === id,
     isEmpty: worldTools.length === 0 && !openDraft,
     emptyHint: (
-      <Hint className="p-3">Add a Tool the AI can call in every playthrough of this world</Hint>
+      <Hint className="p-3">{t(($) => $.editor.useWorldToolsAdapter.emptyHint)}</Hint>
     ),
   };
 }

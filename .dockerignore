@@ -15,10 +15,13 @@ testing
 graphify-out
 models
 launcher
-# The web bundle imports these two modules. Ignore the rest of the desktop tree.
+# The web bundle imports these modules. Ignore the rest of the desktop tree.
 electron/*
 !electron/cacheTypes.cjs
 !electron/engineDevice.cjs
+!electron/uiLanguage.cjs
+!electron/generatedLanguage.cjs
+!electron/formatLocaleRule.cjs
 thumbnails
 build-assets
 *.log

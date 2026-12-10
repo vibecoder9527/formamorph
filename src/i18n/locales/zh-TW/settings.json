@@ -1,0 +1,1038 @@
+{
+  "copy": {
+    "uiLanguage": {
+      "label": "應用程式語言",
+      "description": "設定選單、按鈕與訊息的語言",
+      "info": "故事有自己的設定，在**敘事**下的 **AI 語言**。\n\n**AI 草稿**標記由 AI 翻譯的語言。百分比顯示已有多少經人檢查。"
+    },
+    "theme": {
+      "label": "主題",
+      "description": "設定淺色或深色配色"
+    },
+    "themeColor": {
+      "label": "主題色彩",
+      "description": "設定兩種主題的調色盤"
+    },
+    "font": {
+      "label": "字型",
+      "description": "設定整個應用程式的字型",
+      "info": "四種字型對應不同閱讀需求：\n\n- **OpenDyslexic** 適用於閱讀障礙\n- **Atkinson Hyperlegible** 適用於低視力\n- **Lexend** 適用於閱讀流暢\n- **Andika** 適用於初學識字"
+    },
+    "seasonalScenes": {
+      "label": "季節場景",
+      "description": "在主選單顯示節慶場景"
+    },
+    "backgroundMusic": {
+      "label": "背景音樂",
+      "description": "場景進行時播放各地點的音樂"
+    },
+    "locationBackground": {
+      "label": "地點背景",
+      "description": "在遊戲後方顯示地點圖片"
+    },
+    "backgroundFade": {
+      "label": "背景淡化",
+      "description": "把地點圖片淡向背景，方便閱讀"
+    },
+    "weatherBackground": {
+      "label": "天氣背景",
+      "description": "在有天氣的世界中，於遊戲後方顯示天氣",
+      "info": "若裝置設為減少動態，天氣會緩慢移動，暴風雨也不會出現閃電。"
+    },
+    "weatherForeground": {
+      "label": "天氣前景",
+      "description": "天氣變化時，在遊戲上播放一段短效果",
+      "info": "載入存檔、開始新遊戲，或裝置設為減少動態時，不會播放。"
+    },
+    "narrationLayout": {
+      "label": "敘事版面",
+      "description": "每一頁顯示一個回合，或把整個故事顯示成聊天",
+      "info": "**頁面**一次顯示一個回合。用頁面按鈕往回讀。\n\n**聊天**把每個回合放在同一個可捲動清單裡。你的行動顯示在右側。"
+    },
+    "narrationReveal": {
+      "label": "敘事顯現",
+      "description": "設定每個句子在串流時怎麼出現"
+    },
+    "aiLanguage": {
+      "label": "AI 語言",
+      "description": "設定 AI 書寫時的語言或風格",
+      "info": "套用到敘事、選項，以及 Formaquestion 裡的回答。\n\n可以選一則建議，或自己輸入。**風格** 也可以，例如 *正式英文* 或 *海盜口吻*。"
+    },
+    "paragraphLimit": {
+      "label": "段落上限",
+      "description": "限制模型每個回合寫的段落數"
+    },
+    "markdownFormatting": {
+      "label": "Markdown 格式",
+      "description": "允許敘事使用粗體、清單和表格"
+    },
+    "stripLinksAndImages": {
+      "label": "移除連結和圖片",
+      "description": "把過去的敘事送給 AI 時，去掉 markdown 連結和圖片",
+      "info": "在過去的敘事送交 AI 之前，保留每個連結的文字並移除每張圖片。\n\n- 涵蓋過去的敘事、記憶摘要、日記條目與回想結果\n- 你讀到的故事仍會顯示它們\n- 你的世界原本的文字維持原樣\n\n若要讓模型繼續寫出連結，就把它關閉。"
+    },
+    "narrationFont": {
+      "label": "敘事字型",
+      "description": "為故事文字另設字型",
+      "info": "四種字型對應不同閱讀需求：\n\n- **OpenDyslexic** 適用於閱讀障礙\n- **Atkinson Hyperlegible** 適用於低視力\n- **Lexend** 適用於閱讀流暢\n- **Andika** 適用於初學識字"
+    },
+    "narrationTextSize": {
+      "label": "敘事文字大小",
+      "description": "縮放故事文字，不影響應用程式"
+    },
+    "lineSpacing": {
+      "label": "行距",
+      "description": "設定故事文字的行距"
+    },
+    "quoteColor": {
+      "label": "引文顏色",
+      "description": "為引述的話上色，讓對白更醒目",
+      "info": "套用到敘事與你自己輸入的文字。顏色來自你的主題，除非你在下方自行設定。\n\n只有雙引號算數。撇號與單引號維持原樣，因此縮寫會沿用內文顏色。"
+    },
+    "quoteColorLight": {
+      "label": "淺色模式顏色",
+      "description": "取代主題在淺色模式的引文顏色",
+      "info": "深色模式保有自己的顏色。**重設為主題**會還原淺色模式的主題顏色。"
+    },
+    "quoteColorDark": {
+      "label": "深色模式顏色",
+      "description": "取代主題在深色模式的引文顏色",
+      "info": "淺色模式保有自己的顏色。**重設為主題**會還原主題在深色模式的顏色。"
+    },
+    "quoteItalic": {
+      "label": "引文斜體",
+      "description": "把引號裡的話設成斜體",
+      "info": "套用到敘事、你自己輸入的文字和選項按鈕，不論有沒有勾選 **引號顏色**"
+    },
+    "showReasoning": {
+      "label": "顯示推理",
+      "description": "在每個回合上方顯示模型的私下推理",
+      "info": "有些模型會在動筆前私下推理，**思考**設定可以加上這個步驟。那段文字會以可收合的註記顯示在敘事上方。\n\n文字不論開關都會儲存。日後再開啟，過去的回合也會顯示各自的內容。"
+    },
+    "showSilentRequests": {
+      "label": "顯示靜默請求",
+      "description": "在狀態列和上下文檢視器顯示背景請求",
+      "info": "涵蓋背景請求，例如**記憶摘要**、**角色日記**與**描述新角色**。\n\n有助於你建立世界或除錯提示詞。"
+    },
+    "systemPrompts": {
+      "label": "系統提示詞",
+      "description": "選擇每個回合後要執行哪些後續請求",
+      "info": "每一項會在敘事之後各自送出請求。關閉其中一項，對應功能就會停止：選項按鈕、數值變化或地點變化。它在**提示詞**分頁上的編輯器也會隱藏。"
+    },
+    "moveAutomatically": {
+      "label": "自動移動",
+      "description": "在寫出場景之前先決定移動",
+      "info": "先套用你行動中的移動，讓場景在新地點裡敘事。略過 **移動到…？** 的確認。"
+    },
+    "entityMovement": {
+      "label": "實體移動",
+      "description": "每回合詢問 AI，此處的實體是否與你同行",
+      "info": "- 每個可與你同行的實體，每回合多**一次請求**\n- 關閉時，跟隨者仍會跟隨，固定實體也留在原位"
+    },
+    "thinking": {
+      "label": "思考",
+      "description": "設定 AI 在寫下這個回合前如何規劃"
+    },
+    "limitActiveCharacters": {
+      "label": "限制活躍角色",
+      "description": "限制每回合有多少角色規劃自己的動機",
+      "info": "- 每個進行規劃的角色會多出**自己的一次請求**\n- 沒有上限時，**導演**會依場景需要挑選數量"
+    },
+    "nativeReasoning": {
+      "label": "原生推理",
+      "description": "設定推理模型是否思考，以及思考多深",
+      "info": "有些模型會在回答前私下推理。取消勾選會在每個提示詞上停止。每個提示詞會保留自己的設定，等你再次勾選時用回它。\n\n- 下拉選單設定它們投入多少力氣\n- **模型預設**不會送出提示\n- **不設上限**不對思考設定 token 上限\n- 設成 **全域** 的每個提示詞都使用這個強度\n- 沒有原生推理的模型會忽略它。"
+    },
+    "tools": {
+      "label": "工具",
+      "description": "讓 AI 呼叫工具，取得它缺少的資訊",
+      "info": "依**工具**分頁的勾選，把提供的工具送給每個提示詞。取消勾選就不會向任何提示詞送出工具。\n\n- 只有支援工具的端點會收到\n- 每一輪呼叫都會多一個請求，因此回合會更久"
+    },
+    "memorySummaries": {
+      "label": "記憶摘要",
+      "description": "濃縮較早的回合，讓長篇故事保持連貫",
+      "info": "較近的回合保持原文；較早的會縮成摘要，AI 仍會讀到。\n\n每個回合多一次請求。可在**提示詞 → 摘要**編輯它的提示詞。"
+    },
+    "semanticMemory": {
+      "label": "語意記憶",
+      "description": "保留和你的行動最相關的記憶",
+      "info": "當記憶無法全部放入時，保留與**你目前的行動最相關**的記憶，而不是捨棄最舊的。\n\n- 在**你的裝置上**執行小型模型\n- 開啟時一次性下載 **~23 MB**\n- 你的故事內容不會離開這台裝置"
+    },
+    "memoryCap": {
+      "label": "記憶上限",
+      "description": "限制 AI 每回合收到多少筆記憶",
+      "info": "只留下最相關的記憶，即使還放得下更多。\n\n- 長篇故事的提示詞更小、更精準\n- 故事開場和最新的記憶一律保留\n- 關閉則保留所有放得下的內容"
+    },
+    "sceneRecall": {
+      "label": "場景回溯",
+      "description": "當你的行動回到某個過去的場景時，回想它的完整內容",
+      "info": "回到你曾許下承諾的人面前時，AI 會逐字重讀那個場景。該場景會標示為過去。\n\n- 每回合最多**兩個場景**\n- 不會與彼此或近期回合近乎重複\n- 使用**語意記憶**模型與記憶"
+    },
+    "timeInMemory": {
+      "label": "記憶裡的時間",
+      "description": "記錄每段記憶發生的時間",
+      "info": "為每筆記憶標上類似 *「第 3 天，傍晚 — 兩天前」* 的時間，並在回顧中說明現在的時刻。\n\n- 關閉時，AI 收到沒有日期的清單，只能猜測事情是多久以前\n- 時段維持粗略（*早晨*、*傍晚*），不會是鐘點\n- 使用**紀錄**面板顯示的遊戲時鐘"
+    },
+    "measuredClock": {
+      "label": "計量時鐘",
+      "description": "衡量每個回合經過多少故事時間",
+      "info": "讓回合裡的事件決定經過多少故事時間。若沒有它，每個行動都消耗下方的**每回合時間**。\n\n- 說幾句話消耗分鐘；睡一晚會消耗小時；*「三週後」*消耗三週\n- 每個回合多一次小型請求，排在選項和數值更新旁邊\n- 提供**紀錄**面板的時鐘、數值回復，以及**記憶中的時間**"
+    },
+    "timePerTurn": {
+      "label": "每回合時間",
+      "description": "設定每個回合推進多少故事時間",
+      "info": "每個回合把時鐘往前移動這麼多。預設是 1 小時。\n\n- 輸入數量，再選分鐘、小時、天或週\n- 輸入 0 可讓時鐘停住，避免短場景一下子跳過好幾天\n- 提供**紀錄**面板的時鐘、數值回復，以及**記憶中的時間**"
+    },
+    "semanticLore": {
+      "label": "語意傳說",
+      "description": "依意義與關鍵字啟用詞典條目",
+      "info": "寫下*「毀壞的高塔」*，*舊燈塔* 項目就算沒有任何關鍵字也能啟動。\n\n- 關鍵字啟動方式不變；這只會**新增**項目\n- 使用和**語意記憶**相同的裝置端模型（第一次開啟時約 23 MB）"
+    },
+    "describeNewCharacters": {
+      "label": "描述新角色",
+      "description": "為故事發明的每個角色撰寫說明",
+      "info": "為故事創造的每個角色加上文字描述，讓你可以像開啟任何已編寫的實體一樣開啟它。它們本來就會各自出現在**實體**面板。\n\n新角色第一次被點名時會多送一次請求。遊戲中可從**實體**面板移除不想要的角色。"
+    },
+    "characterDiaries": {
+      "label": "角色日記",
+      "description": "給每個角色一本日記，用來形塑動機",
+      "info": "每回合結束後，每位在場角色會寫下一則**第一人稱日記條目**。角色近期的條目會供其動機使用。\n\n每位在場角色會多送一次請求。可在**提示詞 → 日記**編輯其提示詞。"
+    },
+    "diaryRecall": {
+      "label": "日記回想",
+      "description": "回想與當下有關的較早日記",
+      "info": "角色會回想與當下最相關的較舊條目，以及最新的條目。宿敵會記得你上次拔劍的時候。\n\n- 條目總數相同，因此**不會多花**\n- 使用**語意記憶**模型"
+    },
+    "continueTheStory": {
+      "label": "繼續故事",
+      "description": "新增一個把故事往前推的選項",
+      "info": "在選項下方顯示 **[繼續故事]** 按鈕。與任何選項一樣，它會把文字放進行動框，由你送出。\n\n故事會把它讀成繼續下去的請求。你的人設不會去執行。\n\n即使**選項**請求已關閉，**一律**仍會保留這個按鈕。"
+    },
+    "imageAttachments": {
+      "label": "圖片附件",
+      "description": "可在行動或問題附加最多 4 張圖片",
+      "info": "在行動框與 Formaquestion 的**提問**欄位加上附加按鈕。用在行動上時，圖片只會在該回合與你的行動文字一起送出。\n\n- 每個提示詞的**包含附件**選項決定哪些請求會收到圖片。**敘事**預設開啟。\n- 模型必須能讀取圖片。純文字模型會回傳錯誤。\n- 長邊超過 1568 px 的圖片會先縮到該尺寸再送出。"
+    },
+    "concurrentRequests": {
+      "label": "並行請求",
+      "description": "同時執行每個回合的後續請求",
+      "info": "把選項、數值更新和地點變更一起送出，而不是一個接一個。回合之間的請求（例如記憶摘要）也會一起執行。\n\n- 能處理平行請求的端點上，回合會更快（例如 LM Studio 的 **Parallel** 設定）\n- 如果記憶體吃緊的本機模型在負載下變慢，就關掉"
+    },
+    "textPreset": {
+      "label": "預設組合",
+      "description": "選擇目前使用的端點設定"
+    },
+    "endpointUrl": {
+      "label": "端點 URL",
+      "description": "把請求送到你的模型伺服器"
+    },
+    "apiToken": {
+      "label": "API 權杖",
+      "description": "用這個端點驗證你的身分"
+    },
+    "modelName": {
+      "label": "模型名稱",
+      "description": "指定這個端點要使用的模型名稱"
+    },
+    "contextWindow": {
+      "label": "上下文視窗",
+      "description": "設定模型在脈絡中保留多少 token"
+    },
+    "maxOutputTokens": {
+      "label": "最大輸出 token 數",
+      "description": "限制每個回答的 token 數，不含推理"
+    },
+    "endpointTemperature": {
+      "label": "溫度",
+      "description": "覆寫這個端點的溫度"
+    },
+    "endpointRepetitionPenalty": {
+      "label": "重複懲罰",
+      "description": "覆寫這個端點的重複懲罰"
+    },
+    "endpointTopP": {
+      "label": "Top-p",
+      "description": "覆寫這個端點的 Top-p 設定"
+    },
+    "endpointTopK": {
+      "label": "Top-k",
+      "description": "覆寫這個端點的 Top-k 設定"
+    },
+    "endpointMinP": {
+      "label": "Min-p",
+      "description": "覆寫這個端點的 Min-p 設定"
+    },
+    "extraParams": {
+      "label": "額外參數",
+      "description": "對這個端點的每次請求都加上 JSON 欄位",
+      "info": "寫入一個 JSON 物件，例如供應商的推理開關、`top_a`、`chat_template_kwargs` 或路由區塊。\n\n請求中已有的欄位優先於這裡的同名欄位。這些欄位只補上請求未設定的內容。\n\n你不能設定 `model`、`messages`、`stream`、`tools`、`tool_choice`、`response_format`、`n` 或 `stop`。\n\n若文字有誤，請求會去掉這些欄位再送出。"
+    },
+    "enableImageGeneration": {
+      "label": "啟用圖片生成",
+      "description": "顯示「用 AI 生成」按鈕"
+    },
+    "sceneImages": {
+      "label": "場景圖",
+      "description": "自動為每個回合生成一張圖片",
+      "info": "該回合的文字完成後才繪製圖片。你的下一個行動會等它，因為一張 GPU 無法同時執行影像模型與文字模型。每個回合所花的時間就取決於影像伺服器。\n\n你仍可在回合的**更多**選單，用**產生場景圖片**自己產生單張場景圖片。"
+    },
+    "imageProvider": {
+      "label": "提供者",
+      "description": "選擇圖像請求要送到哪一台伺服器",
+      "info": "- **ComfyUI**、**InvokeAI** 與 **Automatic1111 / Forge** 在你自己的電腦上執行\n- **NovelAI** 與 **OpenAI 相容**伺服器在雲端執行\n- **OpenAI 相容**僅適用於桌面應用程式"
+    },
+    "imageEndpointUrl": {
+      "label": "端點 URL",
+      "description": "把圖像請求送到你的伺服器"
+    },
+    "imageApiToken": {
+      "label": "API 權杖",
+      "description": "用這個圖像端點驗證你的身分"
+    },
+    "imageModel": {
+      "label": "模型",
+      "description": "選擇用來產生圖片的檢查點"
+    },
+    "promptPrefix": {
+      "label": "提示詞前綴",
+      "description": "在每個生成的提示詞前加上品質和風格標籤"
+    },
+    "negativePrompt": {
+      "label": "負向提示詞",
+      "description": "列出圖片應避開的標籤"
+    },
+    "portraitSize": {
+      "label": "肖像尺寸",
+      "description": "設定實體肖像的寬度與高度"
+    },
+    "landscapeSize": {
+      "label": "風景尺寸",
+      "description": "設定地點圖片與縮圖的寬度與高度"
+    },
+    "stepsCfg": {
+      "label": "步數 / CFG",
+      "description": "設定採樣步數和提示詞遵循程度"
+    },
+    "imageSampler": {
+      "label": "採樣器",
+      "description": "選擇採樣演算法"
+    },
+    "cleanTags": {
+      "label": "清理標籤",
+      "description": "把場景與產生的標籤改寫成純小寫單字",
+      "info": "也會移除權重與其他提示詞語法，例如 NovelAI 的 `{tag}` 或 `1.5::tag ::`。關閉後會依你所寫的原樣送出實體與地點標籤。絕不會改動**提示詞前綴**或**負面提示詞**。"
+    },
+    "faceFix": {
+      "label": "臉部修正",
+      "description": "在第一張圖片之後再繪製一次臉部"
+    },
+    "imageFileName": {
+      "label": "檔案名稱",
+      "description": "設定 ComfyUI 在輸出資料夾裡儲存每張圖片的位置",
+      "info": "`/` 會建立資料夾。ComfyUI 會加上計數與 `.png`。\n\n`{world}` `{subject}`（實體或地點的名稱，或 `turn-12-scene`）`{turn}` `{preset}`\n\n自訂工作流程會在儲存節點的前綴為 `%prefix%` 的地方使用它。"
+    },
+    "imageWorkflow": {
+      "label": "工作流程",
+      "description": "用以 API 格式匯出的流程圖取代預設的 ComfyUI 流程圖"
+    },
+    "invokeBoard": {
+      "label": "畫板",
+      "description": "把生成的圖片歸到 InvokeAI 圖板",
+      "info": "**未分類**是 InvokeAI 自己的預設圖板"
+    },
+    "invokeEncoder": {
+      "label": "Qwen3 編碼器",
+      "description": "選擇這個基底需要的文字編碼器"
+    },
+    "invokeVaeZImage": {
+      "label": "Z-Image VAE",
+      "description": "選擇這個基底所需的 VAE"
+    },
+    "invokeVaeAnima": {
+      "label": "Anima VAE",
+      "description": "選擇這個基底所需的 VAE"
+    },
+    "localModel": {
+      "label": "本機模型",
+      "description": "選擇引擎要執行哪個已下載的模型"
+    },
+    "localContextSize": {
+      "label": "上下文長度",
+      "description": "設定模型能看到多少最近的故事",
+      "info": "上下文是模型的工作記憶，以 token（詞片段）計算。模型每個回合讀到的一切都必須放得進去。\n\n上下文越大，用掉的 **VRAM** 越多。如果模型放不下，先調低這個。"
+    },
+    "localGpuLayers": {
+      "label": "GPU 層數",
+      "description": "選擇模型有多少在 GPU 上執行",
+      "info": "模型的每一層在 GPU 或 CPU 上執行。放在 GPU 上的層較快，但會佔用 VRAM。\n\n- **自動**卸載放得下的層數\n- **最大**會卸載整個模型。用來拆到多張 GPU。可能耗盡 VRAM\n- **自訂**設定確切數量"
+    },
+    "localLayers": {
+      "label": "圖層",
+      "description": "設定要卸載幾層"
+    },
+    "localGpu": {
+      "label": "GPU",
+      "description": "在 GPU 上執行模型",
+      "info": "建議開啟。取消勾選會改在 CPU 上跑模型。那樣比較慢，但沒有夠力的 GPU 也能用。"
+    },
+    "localGpuDevice": {
+      "label": "GPU 裝置",
+      "description": "選擇引擎要把模型載入哪一個 GPU",
+      "info": "- **自動**使用你的獨立 GPU。有多張時全部使用。沒有時使用內建 GPU\n- **所有 GPU**一律使用每一張 GPU，大型模型可以拆到各張上\n- 依名稱選一張 GPU，就只使用那一張\n\n上方的 **引擎裝置** 列會顯示結果。"
+    },
+    "localEngineBackend": {
+      "label": "後端",
+      "description": "選擇引擎以 CUDA 或 Vulkan 執行",
+      "info": "CUDA 與 Vulkan 是引擎的兩個版本。在 NVIDIA 顯示卡上，CUDA 通常較快。\n\n- **自動**在下載完成後使用 CUDA。若另有第二張顯示卡，則使用 Vulkan，讓兩張卡都保持使用\n- **Vulkan** 一律使用 Formamorph 內建的版本\n- **CUDA** 需要先下載 CUDA\n\n上方的**引擎裝置**一行會顯示結果。"
+    },
+    "localFlashAttention": {
+      "label": "Flash Attention",
+      "description": "省下 VRAM，而且通常更快",
+      "info": "讓模型更快讀取上下文。結果相同，而且較省記憶體。\n\n只有在舊 GPU 或後端無法執行時才關閉。"
+    },
+    "localParallelRequests": {
+      "label": "平行請求",
+      "description": "設定模型一次回答幾個請求",
+      "info": "敘事之後，一個回合會送出數個後續請求：選項、數值變化、地點檢查。設定模型同時回答其中幾個，而不是逐一回答。\n\n數值愈高，回合愈快。開啟**統一 KV 快取**時，這些請求共用一個脈絡，因此較長的請求會留給其他請求較少空間。關閉時，每個請求都得到完整的**脈絡大小**，脈絡也會佔用更多 VRAM。"
+    },
+    "localUnifiedKvCache": {
+      "label": "統一 KV 快取",
+      "description": "讓平行請求共用一個脈絡",
+      "info": "維持一個所有平行請求共用的脈絡，因此額外請求不會增加 VRAM。較長的請求會留給其他請求較少空間。\n\n關閉後，每個請求都得到完整的**脈絡大小**。脈絡佔用的 VRAM 會是**平行請求**的倍數。"
+    },
+    "localKCacheType": {
+      "label": "K 快取類型",
+      "description": "以少許品質換取更長的脈絡",
+      "info": "設定脈絡 key 半部的精度。**Q8_0** 與 **Q4_0** 會縮小它，因此較長的**脈絡大小**能放進相同的 VRAM。\n\n**F16** 是完整精度。較低的值可能讓故事在長脈絡中讀起來稍差。"
+    },
+    "localVCacheType": {
+      "label": "V 快取類型",
+      "description": "以少許品質換取更長的脈絡",
+      "info": "設定脈絡 value 半部的精度。**Q8_0** 與 **Q4_0** 會縮小它，因此較長的**脈絡大小**能放進相同的 VRAM。\n\n較低的值需要開啟 **Flash Attention**。"
+    },
+    "localKvCacheInRam": {
+      "label": "KV 快取放在 RAM",
+      "description": "釋出 VRAM，但故事愈長，回覆就慢很多",
+      "info": "把脈絡從 VRAM 移到系統 RAM，讓模型權重使用 VRAM。回覆會慢很多，而且脈絡愈滿就愈慢。\n\n先試較小的 **K 快取類型**與 **V 快取類型**。只有模型仍然放不下時才用這個。"
+    },
+    "localContextOverflow": {
+      "label": "脈絡溢位",
+      "description": "選擇故事比脈絡更長時的處理方式",
+      "info": "- **截斷中段**保留系統提示詞與你的第一則訊息，並捨棄中段的訊息\n- **滾動視窗**保留系統提示詞，並先捨棄最舊的訊息\n- **到達上限即停止**不捨棄任何內容，並以錯誤停止請求\n\n模型不會看到半則訊息。"
+    },
+    "localAutoLoad": {
+      "label": "自動載入",
+      "description": "引擎使用中時，載入已安裝清單最上方的模型",
+      "info": "每次下載完成時也會載入。\n\n關閉時，你按下**載入**之前不會載入任何模型，在那之前引擎也不佔用 VRAM。"
+    },
+    "localTemperature": {
+      "label": "溫度",
+      "description": "設定模型挑選每個詞的隨機程度",
+      "info": "設定模型多常挑選較不可能的詞。低數值會選最可能的詞。高數值會給少見的詞機會。\n\n0.7 左右適合大多數故事模型。高於 1.2，文字可能失去連貫。"
+    },
+    "localMaxTokens": {
+      "label": "最大輸出 token 數",
+      "description": "限制每個回答的 token 數，不含推理",
+      "info": "碰到上限的回答會停在最後一個完整句子"
+    },
+    "localTopP": {
+      "label": "Top-p",
+      "description": "裁掉機率低於門檻的冷門詞",
+      "info": "模型從機率加總達到 P 的最小詞組裡挑選。\n\n1 會關閉它。"
+    },
+    "localTopK": {
+      "label": "Top-k",
+      "description": "把取樣限制在最可能的 K 個 token",
+      "info": "模型只從最好的 K 個候選裡挑每個詞。較低的值讓文字更集中。較高的值允許更多變化。\n\n0 會關閉它。"
+    },
+    "localMinP": {
+      "label": "Min-p",
+      "description": "捨棄機率遠低於最高 token 的 token",
+      "info": "把門檻設為最佳候選機率的一個比例。模型有把握時門檻較嚴，沒把握時較鬆。\n\n0 即關閉。"
+    },
+    "localRepetitionPenalty": {
+      "label": "重複懲罰",
+      "description": "懲罰重複的詞。1 即關閉。",
+      "info": "模型重複使用已寫過的詞時要付出一點代價，所以會挑選新的說法。\n\n小幅度就有差：常見是 1.05 到 1.15。太高可能弄壞名稱和標點。"
+    },
+    "verbatimTurns": {
+      "label": "逐字回合",
+      "description": "設定多少個最近的回合要逐字保留",
+      "info": "比這些更早的回合會以摘要送給 AI"
+    },
+    "customTemperature": {
+      "label": "自訂溫度",
+      "description": "覆寫這個提示詞的取樣溫度"
+    },
+    "customRepetitionPenalty": {
+      "label": "自訂重複懲罰",
+      "description": "覆寫這個提示詞的重複懲罰"
+    },
+    "reasoningBudget": {
+      "label": "推理預算",
+      "description": "把推理 Token 設為端點「最大輸出 Token」的百分比",
+      "info": "這些 token 是回答之外另外給推理用的，所以回答仍保有完整長度。超過 100% 時，模型推理的長度可以超過一整則回覆。"
+    },
+    "promptNativeReasoning": {
+      "label": "原生推理",
+      "description": "設定這個提示詞是否推理，以及推理多深",
+      "info": "取消勾選後，這個提示詞不會推理。只適用於有原生推理的模型。\n\n- 設定 → 輸出裡的**原生推理**列會在每個提示詞上關閉推理\n- **全域**使用該列的強度\n- **模型預設**不送出指示\n- **不設上限**不對思考設定 token 上限"
+    },
+    "promptEndpoint": {
+      "label": "端點",
+      "description": "把這個提示詞導向指定的端點"
+    },
+    "promptAttachments": {
+      "label": "包含附件",
+      "description": "把你的行動附上的圖片隨這個提示詞送出"
+    },
+    "promptMaxOutput": {
+      "label": "輸出上限",
+      "description": "覆寫此提示詞回答的 token 上限，不含推理"
+    },
+    "recapMessage": {
+      "label": "回顧訊息",
+      "description": "用一次往返問到目前為止的故事",
+      "sentWhen": "記憶摘要濃縮較早的回合之後，放進敘事歷程",
+      "info": "故事回顧要回答的問題。回覆已依摘要預先寫好，所以 AI 會把至今的故事讀成自己的話。"
+    },
+    "nowMessage": {
+      "label": "現在訊息",
+      "description": "用目前的情況為回顧收尾",
+      "sentWhen": "放在敘事歷程裡，接在回顧回覆的結尾",
+      "info": "回顧全是過去式。沒有這則訊息時，AI 可能把進行中的場景當成你現在才進入的場景。\n\n每個標籤會加上自己的子句，沒有值就省略。任意標籤組合仍會讀成一個句子。"
+    },
+    "recallMessage": {
+      "label": "回想訊息",
+      "description": "把召回的場景標成過去",
+      "sentWhen": "場景回溯喚起舊回合時，放進敘事歷程",
+      "info": "緊接在回顧之後送出，並把舊回合的完整敘事當作回覆。用詞必須標明這是過去的場景。沒有標明的舊場景，可能蓋過回顧所說的後續發展。"
+    },
+    "actionListMessage": {
+      "label": "自上一回合以來訊息",
+      "description": "說明你在行動框之外做了什麼",
+      "sentWhen": "當「自上一回合以來」有任何項目要告訴 AI 時送出",
+      "info": "放在「自上一回合以來」告訴 AI 的每一項行動之前，例如你使用的物品"
+    },
+    "effectsMessage": {
+      "label": "效果訊息",
+      "description": "說明你人設上的效果",
+      "sentWhen": "每當你的人設受到效果影響時，與你的行動一起送出",
+      "info": "放在你人設上每個效果的一行之前，附上名稱、剩餘時間與作用。場景中其他人的效果仍留在系統提示詞。"
+    },
+    "directionMessage": {
+      "label": "指示訊息",
+      "description": "把方括號裡的文字標成你的指示，而不是對白",
+      "sentWhen": "你的行動含有 [方括號] 時會一起送出",
+      "info": "告訴 AI，括號中的文字是你以作者身分指導場景，不是你的人設說的話"
+    },
+    "presetAuthor": {
+      "label": "作者",
+      "description": "寫下這個預設組合作者的名稱"
+    },
+    "presetDescription": {
+      "label": "說明",
+      "description": "說明這個預設組合改了什麼，以及如何使用"
+    },
+    "presetTags": {
+      "label": "標籤",
+      "description": "依風格和用途為預設組合命名"
+    },
+    "presetModels": {
+      "label": "模型",
+      "description": "列出這個預設組合適用的模型"
+    },
+    "autosave": {
+      "label": "自動儲存",
+      "description": "每個回合後儲存到這個世界的自動存檔",
+      "info": "- 以回合命名\n- 不會動到你的手動存檔\n- 出現在 **載入遊戲** 底下，並帶有 **自動** 標籤\n- 開場場景結束後才開始"
+    },
+    "autosaveSlots": {
+      "label": "保留的自動存檔",
+      "description": "每個世界保留這個數量的自動存檔，並換掉最舊的"
+    },
+    "editorAutoSave": {
+      "label": "自動儲存",
+      "description": "編輯時一併儲存你的世界",
+      "info": "- 在一大段編輯或短暫停頓後儲存\n- **儲存** 和 **Ctrl+S** 仍會立刻儲存\n- 新世界會等到你第一次儲存\n- 世界編輯器的 **儲存** 選單有同一個開關"
+    },
+    "editorAutoSavePause": {
+      "label": "自動儲存暫停",
+      "description": "最後一次編輯後，等待這麼久才儲存",
+      "info": "暫停愈久，儲存愈不頻繁，因此會有更多編輯尚未儲存"
+    },
+    "backupRestore": {
+      "label": "備份與還原",
+      "description": "把資料存成檔案，或從檔案還原",
+      "info": "備份包含你的世界、存檔、收藏庫實體與收藏庫詞典。更新應用程式或換到新裝置之前先做一份。"
+    },
+    "authoringTour": {
+      "label": "創作導覽",
+      "description": "引導你逐欄建立新世界",
+      "info": "在一個新世界上開啟**世界編輯器**，每個步驟都有範例。你的其他世界不會被改動。"
+    },
+    "dailySendEnabled": {
+      "label": "每日回報",
+      "description": "每天送出計數，用來決定開發時間該花在哪",
+      "info": "每日計數顯示每天與每月有多少玩家回來，以及使用的平台與應用程式版本。它們顯示哪些平台最需要支援，以及更新是留住玩家還是流失玩家。\n- 送出此應用程式複本的隨機 ID，以及應用程式版本與平台\n- 送出你的裝置語言\n- 送出你的 **AI 語言**設定，為清單中的一種語言或「other」，絕不是你輸入的文字\n- 伺服器儲存打亂後的 ID，每個月之後只保留總計\n- 不送出遊玩資料、世界或帳號詳細資料\n- 在你接受成人內容警告後開始"
+    }
+  },
+  "buttons": {
+    "resetSizeSpacing": "重設大小和間距",
+    "resetToTheme": "重設為主題",
+    "restoreDefaultWorlds": "還原預設世界",
+    "clearCachedImages": "清除快取圖片",
+    "resetTutorials": "重設教學",
+    "startAuthoringTour": "開始創作導覽",
+    "backUp": "備份",
+    "restoreBackup": "還原",
+    "resetAiEndpoint": "重設 AI 端點",
+    "troubleConnecting": "連線有問題？",
+    "howToSetUp": "如何設定",
+    "howToGetThis": "如何取得",
+    "resetToDefaults": "重設為預設",
+    "manageModels": "管理模型…",
+    "saveReloadModel": "儲存並重新載入模型",
+    "retryWithSettings": "以這些設定重試"
+  },
+  "notes": {
+    "imageGenerationOff": "圖片生成已關閉。選取「啟用圖片生成」即可開啟。",
+    "imageModelFromWorkflow": "顯示工作流程載入的模型。在 **{{workflow}}** 的 **進階** 中變更。",
+    "imageFileNameNoPrefix": "在 **{{workflow}}** 的存檔節點加入 `%prefix%`，才能套用此設定"
+  },
+  "confirms": {
+    "resetSizeSpacing": {
+      "title": "重設大小和間距",
+      "description": "要把敘事的文字大小和行距重設為預設嗎？"
+    },
+    "restoreDefaultWorlds": {
+      "title": "還原預設世界",
+      "description": "要找回你已刪除的內建世界嗎？你仍保留的世界維持原樣，你製作或匯入的內容也不會變動。"
+    },
+    "clearCachedImages": {
+      "title": "清除快取圖片",
+      "description": "要刪除世界只以連結引用、而非內嵌儲存的圖片下載複本嗎？下次上線時會再下載。你的世界和存檔都不受影響。"
+    },
+    "resetTutorials": {
+      "title": "重設教學",
+      "description": "要再次顯示一次性的教學彈出說明嗎？它們會在你第一次遇到某個畫面時說明控制項。你的世界和存檔都不受影響。"
+    },
+    "resetAiEndpoint": {
+      "title": "重設 AI 端點",
+      "description": "要將端點 URL、模型名稱、API token、上限與額外參數重設為預設值嗎？"
+    },
+    "resetWorkflow": {
+      "title": "重設工作流程",
+      "description": "要把 ComfyUI 工作流程重設為預設圖嗎？你的自訂工作流程會消失。"
+    },
+    "resetTagPrompt": {
+      "title": "重設標籤提示詞",
+      "description": "要把圖像標籤提示詞重設為預設嗎？你的編輯會消失。"
+    }
+  },
+  "options": {
+    "theme": {
+      "light": {
+        "label": "淺色",
+        "help": "一律使用淺色配色"
+      },
+      "dark": {
+        "label": "深色",
+        "help": "一律使用深色配色"
+      },
+      "system": {
+        "label": "跟隨系統",
+        "help": "跟隨作業系統的淺色或深色設定"
+      }
+    },
+    "paragraphLimit": {
+      "none": {
+        "label": "無",
+        "help": "讓模型一直寫到寫完，或達到 token 上限",
+        "detail": "不送出上限。回覆碰到**最大輸出 Token**時會停在最後一個完整句子，所以較長的回合可能沒有真正的結尾就停住。"
+      },
+      "single": {
+        "label": "單段",
+        "help": "每回合寫一段，遇到第一個換行就停止"
+      },
+      "auto": {
+        "label": "自動",
+        "help": "依你的最大輸出 Token 縮放段落數",
+        "detail": "依你的**最大輸出 Token**縮放，讓模型規劃出符合額度的結尾"
+      }
+    },
+    "thinking": {
+      "off": {
+        "label": "原生",
+        "help": "不會加入任何內容，所以推理模型會照常思考",
+        "detail": "不會在提示詞加入任何內容。推理模型會照常思考，其他模型則立刻回答。每個回合一次請求。"
+      },
+      "inline": {
+        "label": "內嵌",
+        "help": "在同一次請求中，先私下推理再寫敘事",
+        "detail": "在同一次請求裡先私下推理，再寫敘事。比**規劃**少一次來回。\n\n兩種做法都會儲存推理。開啟**顯示推理**就能閱讀。"
+      },
+      "precall": {
+        "label": "規劃",
+        "help": "在寫出敘事之前，用另外一次請求先規劃",
+        "detail": "在寫出敘事前，用自己的一次請求先規劃這個回合。對小型模型最可靠，因為它們很難同時規劃和書寫。\n\n每個回合多一次請求。"
+      },
+      "staged": {
+        "label": "分階段",
+        "help": "品質最高，也最慢",
+        "detail": "在敘事之前執行三個步驟，每步各有自己的提示詞。**導演**決定場景中有誰，**角色**規劃各自的動機，**分鏡**再整理成一份計畫。\n\n- 每回合會多出數次請求，因此是最慢的選項\n- 最能維持角色陣容一致\n- **限制在場角色**會限制進行規劃的角色數量"
+      }
+    }
+  },
+  "reasoningNotes": {
+    "never": "此模型不支援推理，因此沒有可設定的項目",
+    "always": "此模型一律會推理，因此無法關閉",
+    "globalOff": "設定 → 輸出中的原生推理未勾選時，每個提示詞都關閉推理"
+  },
+  "toolsNotes": {
+    "unsupported": "你的文字端點不支援工具，或尚未確認是否支援"
+  },
+  "capabilityRecheck": {
+    "recheck": "重新檢查",
+    "checking": "檢查中…",
+    "checkedFor": "已針對 {{model}} 檢查"
+  },
+  "reasoningEffortHelp": {
+    "auto": "不送出力度提示，由模型自行決定",
+    "unlimited": "不對思考設定 token 上限",
+    "none": "無原生推理",
+    "minimal": "最小力度",
+    "low": "低力度",
+    "medium": "中力度",
+    "high": "高力度",
+    "xhigh": "超高力度",
+    "max": "最大力度"
+  },
+  "tabs": {
+    "display": "顯示",
+    "output": "輸出",
+    "prompts": "提示詞",
+    "tools": "工具",
+    "endpoints": "端點",
+    "data": "資料"
+  },
+  "endpointTabs": {
+    "text": "文字",
+    "image": "圖片",
+    "tagPrompt": "標籤提示詞"
+  },
+  "displaySettingsSection": {
+    "appearanceTitle": "外觀",
+    "uiLanguage": {
+      "device": "裝置語言",
+      "draft": "AI 草稿",
+      "reviewedShare": "{{percent, number}}% 已檢查"
+    },
+    "sceneTitle": "場景",
+    "weatherTitle": "天氣",
+    "narrationTitle": "敘事",
+    "languagePlaceholder": "輸入語言或風格",
+    "accessibilityTitle": "無障礙",
+    "accessibilityHint": "只套用在故事文字，不影響應用程式其他部分",
+    "inspectionTitle": "檢視",
+    "inspectionHint": "顯示你平常看不到的 AI 處理過程"
+  },
+  "endpointRouteField": {
+    "useActiveEndpoint": "使用作用中端點（{{name}}）"
+  },
+  "outputSettingsSection": {
+    "turnExtrasTitle": "回合附加",
+    "turnExtrasHint": "每個回合的敘事會一併執行選用請求",
+    "choices": "選項",
+    "statUpdates": "數值更新",
+    "locationChange": "地點變更",
+    "reasoningTitle": "推理",
+    "toolsTitle": "工具",
+    "toolsHint": "讓 AI 在撰寫時查詢資訊",
+    "memoryTitle": "記憶",
+    "memoryHint": "設定 AI 從先前回合保留的內容",
+    "downloadProgress": "{{loaded, number}} / {{total, number}} MB",
+    "preparing": "準備中…",
+    "downloadFailed": "模型下載失敗：{{error}}",
+    "retry": "重試",
+    "timeTitle": "時間",
+    "timeHint": "設定故事時間流逝多少，並為你的記憶標上日期",
+    "loreTitle": "傳說",
+    "loreHint": "設定詞典條目如何啟用",
+    "charactersTitle": "角色",
+    "choicesTitle": "選項",
+    "attachmentsTitle": "附件",
+    "performanceTitle": "效能",
+    "timeUnit": "時間單位",
+    "minutes_other": "分鐘",
+    "hours_other": "小時",
+    "days_other": "天",
+    "weeks_other": "週"
+  },
+  "presetOptionName": {
+    "supporterPreset": "支持者預設"
+  },
+  "textEndpointEditor": {
+    "copyName": "{{name}}（複本）",
+    "resetPresetConfirm": "要將「{{name}}」預設組合重設為預設值嗎？此動作無法復原。",
+    "deletePresetConfirm": "要刪除「{{name}}」預設組合嗎？此動作無法復原。",
+    "contextDemoAi": "你正在使用示範 AI。新增或挑選預設組合，才能設定或偵測脈絡長度。",
+    "contextBuiltIn": "新增或挑選預設組合，才能設定或偵測脈絡長度",
+    "contextOverLimit": "高於偵測到的上限 {{limit, number}} tok。伺服器可能會截斷請求。",
+    "contextDetectFailed": "無法從此端點偵測脈絡長度",
+    "contextDetecting": "正在偵測脈絡長度…",
+    "contextDetected": "已從端點偵測到 {{tokens, number}} tok",
+    "contextIdle": "已從你的端點自動偵測。若脈絡常常用滿，可把數值調低。",
+    "samplingTitle": "採樣",
+    "samplingPriority": "你的個別提示詞設定與內建提示詞數值優先於<strong>溫度</strong>與<strong>重複懲罰</strong>。核取方塊維持未勾選，就不會送出覆寫。",
+    "addNewPreset": "新增預設組合…",
+    "maxOutputCap_other": "最多 {{count, number}} token",
+    "requestsGoTo": "請求會送往 <url>{{url}}</url>",
+    "detect": "偵測",
+    "overrideEndpointLimit": "覆寫端點上限",
+    "noLimit": "無上限",
+    "extraParamsError": "{{error}} 請求送出時不會包含這些欄位。"
+  },
+  "settingsModal": {
+    "title": "設定",
+    "modeLabel": "設定模式",
+    "sectionsLabel": "設定區段",
+    "presetLabel": "預設組合",
+    "addNewPreset": "新增預設組合…",
+    "cachedImagesCleared": "已清除快取的圖片",
+    "clearCachedImagesFailed": "無法清除快取圖片",
+    "defaultWorldsPartlyRestored": "部分內建世界無法恢復：{{worlds}}",
+    "defaultWorldsRestored": "已還原預設世界",
+    "restoreDefaultWorldsFailed": "無法恢復內建世界",
+    "presetCopyName": "{{name}}（複本）",
+    "resetPromptPresetConfirm": "要將「{{name}}」預設組合中的每個提示詞重設為預設值嗎？此動作無法復原。",
+    "resetImagePresetConfirm": "要將「{{name}}」預設組合重設為預設值嗎？此動作無法復原。",
+    "deletePresetConfirm": "要刪除「{{name}}」預設組合嗎？此動作無法復原。",
+    "presetReadOnly": "{{name}} 為唯讀",
+    "promptName": "{{label}} 提示詞",
+    "messageName": "{{label}} 訊息",
+    "endpointPinnedInfo": "一律送往 {{name}}，即使你在別處切換端點也一樣",
+    "endpointFollowsInfo": "跟隨 **端點** 分頁所選的端點。在那裡切換端點，此提示詞就會跟著變。",
+    "connectionTitle": "連線",
+    "imageTitle": "圖片",
+    "backupTitle": "備份",
+    "savesTitle": "存檔",
+    "authoringTitle": "編寫",
+    "storageTitle": "儲存空間",
+    "privacyTitle": "隱私權",
+    "providerComfyui": "ComfyUI",
+    "providerInvokeai": "InvokeAI",
+    "providerA1111": "Automatic1111 / Forge",
+    "providerNovelai": "NovelAI",
+    "providerOpenai": "OpenAI 相容",
+    "firstOnServer": "（伺服器上的第一個：{{name}}）",
+    "firstCheckpointOnServer": "（伺服器上的第一個檢查點）",
+    "pickInstalledModel": "選一個已安裝的模型",
+    "serverDefault": "（伺服器預設）",
+    "promptPrefixPlaceholder": "例如 masterpiece、best quality",
+    "negativePromptPlaceholder": "例如 lowres、blurry",
+    "portraitWidth": "直向寬度",
+    "portraitHeight": "直向高度",
+    "landscapeWidth": "橫向寬度",
+    "landscapeHeight": "橫向高度",
+    "steps": "步數",
+    "cfgScale": "CFG 縮放",
+    "faceFixA1111Info": "修正臉部與手部。需要在你的 A1111/Forge 伺服器安裝 **ADetailer** 擴充功能。",
+    "faceFixInvokeInfo": "以完整解析度重繪臉部。生成時間大約**加倍**。僅適用於 SDXL、SD1.5 與 SD2。",
+    "workflowTokensInfo": "已替你填入的代號：\n\n`%prompt%` `%negative%` `%ckpt%` `%width%` `%height%` `%steps%` `%cfg%` `%seed%` `%sampler%` `%prefix%`",
+    "uncategorizedBoard": "未分類",
+    "unknownBoard": "未知圖板 · 圖片會歸入未分類",
+    "savedBoardUnavailable": "已儲存的圖板 · 清單無法使用",
+    "encoderAnimaInfo": "Anima 需要 **Qwen3 0.6B** 文字編碼器。留空即可自動挑選。",
+    "encoderZImageInfo": "Z-Image 需要 **Qwen3 4B** 文字編碼器。留空即可自動挑選。",
+    "vaeAnimaInfo": "Anima 需要 **QwenImage/Wan 2.1** VAE。FLUX VAE 也可以。留空即可自動挑選。",
+    "vaeZImageInfo": "Z-Image 需要 **FLUX 類型** VAE，例如 FLUX.1-schnell VAE。留空即可自動挑選。",
+    "autoPick": "（自動）",
+    "tagPromptHint": "讓你的文字模型把主體的描述轉成 booru 標籤。此<subject>主體</subject>標籤會依種類展開。實體：「{{entity}}」。地點：「{{location}}」。世界：「{{world}}」。",
+    "presetPinnedToWorld": "會變更釘選在你正在遊玩的世界上的預設組合。離開世界後，你平常的預設組合會恢復。",
+    "autosavesPastLimit": "每個世界在下次自動存檔時，刪除超過 {{slots, number}} 筆的最舊自動存檔",
+    "noDeletedDefaultWorlds": "你尚未刪除任何內建世界。",
+    "recreatesDeletedWorlds_other": "以最新版本重建 {{count, number}} 個已刪除的內建世界。",
+    "noCachedImages": "尚未快取任何連結圖片。",
+    "cachedImagesSize": "此裝置保留了 {{size}} 的連結圖片，以便離線使用。",
+    "noDismissedTutorials": "尚未略過任何教學。",
+    "bringsBackTutorials_other": "重新顯示 {{count, number}} 個已略過的教學。"
+  },
+  "comfyWorkflowGuide": {
+    "title": "使用你已有的工作流程",
+    "intro": "<strong>工作流程</strong>欄位存放 <strong>API 格式</strong>的 ComfyUI 流程圖。其中的 <code>%tokens%</code> 標出 Formamorph 為每張圖片填入的值。若要套用你自己的工作流程：",
+    "enableDevMode": "在 ComfyUI 開啟<strong>設定</strong>，並啟用<strong>「Enable dev mode options (API save, etc.)」</strong>。",
+    "loadWorkflow": "載入或建立你要使用的工作流程。",
+    "exportApi": "透過 <strong>Workflow → Export (API)</strong> 以 API 格式匯出。較舊版本使用 <strong>Save (API Format)</strong> 按鈕。兩者都會下載 <code>.json</code> 檔。",
+    "pasteFile": "開啟該檔案，並將全部內容貼到<strong>工作流程</strong>欄位。",
+    "replaceValues": "把 Formamorph 要控制的值換成下面的代號。",
+    "tokensTitle": "色票",
+    "tokenPrompt": "正向提示詞文字 → <code>\"%prompt%\"</code>",
+    "tokenNegative": "負向提示詞文字 → <code>\"%negative%\"</code>",
+    "tokenCheckpoint": "檢查點（<code>ckpt_name</code>）→ <code>\"%ckpt%\"</code>",
+    "tokenSampler": "採樣器（<code>sampler_name</code>）→ <code>\"%sampler%\"</code>",
+    "tokenSize": "Latent 寬度 / 高度 → <code>%width%</code> / <code>%height%</code>",
+    "tokenKSampler": "KSampler 種子 / 步數 / cfg → <code>%seed%</code> / <code>%steps%</code> / <code>%cfg%</code>",
+    "tokenPrefix": "存檔節點前綴（<code>filename_prefix</code>）→ <code>\"%prefix%\"</code>",
+    "tokensNote": "文字 token 放在引號<em>裡面</em>：<code>\"text\": \"%prompt%\"</code>。數字 token 則取代數字：<code>\"width\": %width%</code>。留著不改的值，每張圖片都相同。LoRA、Refiner 或解析度若要保留就維持原樣，token 只用在需要變動的項目。"
+  },
+  "localModelModal": {
+    "reorder": "重新排序",
+    "loaded": "已載入",
+    "vision": "視覺",
+    "autoLoadTip": "引擎啟動時會自行載入。把另一個模型拖到最上方即可更換。",
+    "autoLoad": "自動載入",
+    "fromSubpath": "來自 {{path}}",
+    "fromExternal": "來自你的額外搜尋資料夾",
+    "loading": "載入中…",
+    "unload": "卸載",
+    "load": "載入",
+    "deleteModel": "刪除模型",
+    "skippedPath": "{{path}} — {{reason}}",
+    "copyFailed": "無法複製文字",
+    "moveTitle": "要移動你的模型嗎？",
+    "moveDescription_other": "你的舊下載資料夾裡有 {{count, number}} 個模型（{{size}}）。大檔案若在另一個磁碟，移動會需要一些時間。",
+    "moveFrom": "從 {{path}}",
+    "moveTo": "到 {{path}}",
+    "moveWarning": "變更後就不再搜尋舊資料夾。留在那裡的模型不會出現在你的清單中。",
+    "moveNoRoom": "新資料夾只剩 {{free}} 可用，不足以容納全部。放不下的檔案會留在原處，結果會列出這些檔案。",
+    "leaveThem": "留在原處",
+    "move": "移動",
+    "movingTitle": "正在移動模型…",
+    "movingDescription": "正在把你的模型複製到新資料夾。每個原始檔案只會在複製完成後刪除。",
+    "starting": "開始中…",
+    "sizeProgress": "{{done}} / {{total}}",
+    "moveCanceled": "移動已取消",
+    "moveComplete": "移動完成",
+    "movedCount": "已移動 {{total, number}} 個中的 {{moved, number}} 個。",
+    "stillIn": "仍在 <path>{{path}}</path>，此處已不再搜尋：",
+    "skippedFile": "<file>{{file}}</file> — {{reason}}",
+    "copied": "已複製",
+    "copyPaths": "複製路徑",
+    "done": "完成",
+    "loadingTitle": "載入中",
+    "loadingHint": "設定模型何時載入記憶體",
+    "downloadFolderTitle": "下載資料夾",
+    "downloadFolderHint": "設定下載的儲存位置",
+    "folder": "資料夾",
+    "freeSpace": "{{size}} 可用",
+    "pickDownloadFolder": "選擇模型下載位置",
+    "change": "變更…",
+    "useDefault": "使用預設",
+    "downloadFolderMissing": "該資料夾無法使用。下載已暫停，直到它恢復或你改選其他資料夾。",
+    "outsideAppFolder": "你的模型在應用程式資料夾之外，因此複製應用程式資料夾不會包含它們。預設資料夾是 <path>{{path}}</path>。",
+    "additionalTitle": "額外搜尋資料夾",
+    "additionalHint": "把你為其他應用程式保留的模型加入清單",
+    "additionalInfo": "這個資料夾裡的模型是**唯讀**的。\n\n- 你可以像其他模型一樣載入它們\n- 它們不會從這裡被刪除，因為它們屬於下載它們的那個應用程式\n- 下載一律進你的下載資料夾，不會進這個資料夾",
+    "notSet": "未設定",
+    "useLmStudio": "使用 LM Studio",
+    "pickSearchFolder": "選擇要搜尋模型的資料夾",
+    "browse": "瀏覽…",
+    "clear": "清除",
+    "externalMissing": "該資料夾無法使用。其中的模型會隱藏，直到它恢復。",
+    "searchSubfolders": "搜尋子資料夾",
+    "searchSubfoldersHint": "搜尋該資料夾裡的子資料夾。LM Studio 依發布者與儲存庫存放模型，因此需要這項設定。",
+    "title": "本機模型",
+    "description": "下載模型即可離線執行 Formamorph，不必設定端點。<strong>選項</strong>分頁用來設定模型的儲存位置與要搜尋的資料夾。",
+    "installedTab": "已安裝",
+    "recommendedTab": "推薦",
+    "optionsTab": "選項",
+    "noModels": "尚未安裝模型。從<strong>推薦</strong>分頁下載，將 .gguf 檔加入下載資料夾，或在<strong>選項</strong>分頁新增搜尋資料夾。",
+    "downloads": "{{downloads}} 次下載",
+    "modelMeta": "{{params}} · {{quant}} · {{size}}",
+    "reasoning": "推理",
+    "license": "授權：{{license}}",
+    "released": "發布於 {{date}}",
+    "downloadProgress": "{{done}} / {{total}} ({{percent, number}}%)",
+    "pause": "暫停",
+    "resume": "繼續（{{percent, number}}%）",
+    "discard": "捨棄",
+    "download": "下載（{{size}}）",
+    "deleteTitle": "刪除 {{name}}？",
+    "deleteTitleUnnamed": "刪除這個模型？",
+    "deleteDescription": "這會從磁碟移除模型檔案。你之後可以再次下載。",
+    "spaceTitle": "空間不夠嗎？",
+    "spaceDescription": "{{name}} 需要 {{needed}}，但下載資料夾只剩 {{free}} 可用空間。你仍可下載。資料夾空間不足時，下載會停止。"
+  },
+  "localModelPanel": {
+    "cudaFallback": "CUDA 無法載入你的模型，因此改在 Vulkan 上執行。",
+    "backendReason": {
+      "mixedGpus": "因為你還有另一張顯示卡，自動模式改用 Vulkan。在 <strong>GPU 裝置</strong> 選擇 NVIDIA 顯示卡即可使用 CUDA。",
+      "devicePin": "因為 <strong>GPU 裝置</strong> 設為 {{gpuDevice}}，自動模式改用 Vulkan。在該處改選 NVIDIA 顯示卡即可使用 CUDA。",
+      "updating": "CUDA 正在更新。更新完成前，引擎使用 Vulkan。",
+      "noCudaDevices": "CUDA 找不到顯示卡，因此引擎使用 Vulkan。",
+      "failedLastTime": "因為上次 CUDA 失敗，自動模式改用 Vulkan。",
+      "notInstalled": "在下方下載 CUDA 後即可使用。在此之前，引擎使用 Vulkan。"
+    },
+    "gpuOff": "關閉（CPU）",
+    "gpuLayers_other": "{{count, number}} 層",
+    "engineTitle": "引擎",
+    "engineHint": "取樣器設定與「脈絡溢出」會在下一回合生效。其餘需要重新載入。",
+    "tokens": "{{tokens, number}} tok",
+    "gpuModeAuto": "自動",
+    "gpuModeMax": "最大",
+    "gpuModeCustom": "自訂",
+    "devicesUnlisted": "引擎無法列出你的顯示卡。",
+    "noGpu": "找不到 GPU，因此模型在 CPU 上執行。",
+    "auto": "自動",
+    "autoDevice": "自動（{{device}}）",
+    "autoAllGpus": "自動（全部 GPU）",
+    "allGpus": "所有 GPU",
+    "deviceNotFound": "{{device}}（找不到）",
+    "autoCuda": "自動（CUDA）",
+    "autoVulkan": "自動（Vulkan）",
+    "vulkan": "Vulkan",
+    "cuda": "CUDA",
+    "noReason": "未提供原因。",
+    "viewDetails": "檢視詳細資料",
+    "restartOnCuda": "以 CUDA 重新啟動",
+    "cudaInstalledOnVulkan": "CUDA 已安裝。你的模型仍在 Vulkan 上執行。",
+    "flashStaysOn": "當 <strong>V 快取類型</strong> 為 Q8_0 或 Q4_0 時保持開啟",
+    "parallelOff": "1（關閉）",
+    "parallelShared": "{{slots, number}} · 共用 {{tokens, number}} tok",
+    "parallelEach": "{{slots, number}} · 各 {{tokens, number}} tok",
+    "quantNeedsFlash": "Q8_0 與 Q4_0 需要 <strong>Flash Attention</strong>。開啟後才能選取。",
+    "off": "關",
+    "loadFailedAdvanced": "以這些設定，模型放不進 VRAM。調低 <strong>脈絡長度</strong> 或 <strong>GPU 層數</strong>，然後重新載入。",
+    "loadFailedSimple": "以這些設定，模型放不進 VRAM。調低 <strong>脈絡長度</strong>，然後重新載入。<strong>進階</strong>模式也會顯示 <strong>GPU 層數</strong>。",
+    "reloading": "重新載入…"
+  },
+  "presetNameDialog": {
+    "newTitle": "新增預設組合",
+    "renameTitle": "重新命名預設組合",
+    "namePlaceholder": "預設組合名稱",
+    "save": "儲存"
+  },
+  "presetOverviewPanel": {
+    "descriptionPlaceholder": "新增說明",
+    "tagsPlaceholder": "新增標籤",
+    "modelsPlaceholder": "新增模型"
+  },
+  "presetShareDialogs": {
+    "codeCopied": "分享代碼已複製",
+    "codeCopyFailed": "無法複製分享碼",
+    "exportTitle": "匯出「{{name}}」",
+    "exportHint": "將此預設組合分享為可貼上的代碼，或可傳送的檔案",
+    "exportJson": "匯出 .json",
+    "copyCode": "複製程式碼",
+    "overviewLabel": "總覽",
+    "importTitle": "匯入預設組合",
+    "chooseFile": "選擇檔案…",
+    "orPasteCode": "或在下方貼上分享碼",
+    "warning": "⚠ {{warning}}",
+    "nameLabel": "名稱",
+    "includeTuning": "包含預設組合的調校：各提示詞的取樣器、推理、最大輸出、附件與逐字回合。取消勾選則只匯入提示詞文字。",
+    "nameTaken": "已有名為「{{name}}」的預設組合。改為覆寫，而不另外新增一份。",
+    "overwrite": "覆寫",
+    "import": "匯入"
+  },
+  "requestAnatomyPanel": {
+    "chipsTab": "片段",
+    "previewTab": "預覽",
+    "neverSent": "你目前的設定不會送出這個請求，因此沒有內容可顯示",
+    "howToRead": "顯示你目前的設定會送出的請求。\n\n- **標籤**分頁顯示範本，每個值都換成對應的標籤。虛線標籤是替你填入的部分。點一下即可開啟其提示詞。\n- **預覽**分頁顯示請求的完整文字。醒目顯示的部分是你輸入的文字。點一下即可開啟你輸入該文字的編輯器。\n- 已關閉設定的訊息不會送出",
+    "showOneView": "一次顯示一種檢視",
+    "showSideBySide": "並排顯示標籤與預覽",
+    "viewFullScreen": "全螢幕檢視"
+  }
+}

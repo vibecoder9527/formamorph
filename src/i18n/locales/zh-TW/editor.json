@@ -1,0 +1,3696 @@
+{
+  "addModifierMenu": {
+    "noEffectsYet": "尚無效果",
+    "hasBody": "有軀體",
+    "addStat": "新增數值",
+    "addTrait": "新增特質",
+    "addEffect": "新增效果",
+    "addBody": "新增軀體",
+    "addEffectsOnTab": "在<b>戰鬥</b>下的<effects>效果</effects>分頁新增效果",
+    "addModifier": "新增修飾…"
+  },
+  "aiContextInstrument": {
+    "turnTokensInfo": "加總提示詞在這個地點可用的每個區塊。每個提示詞只會用到其中一部分。",
+    "destinationsInfo": "列出玩家從這裡一回合內可到達的地點。AI 會判斷一項行動是否算作移動。",
+    "delivery": {
+      "full": "完整",
+      "summary": "摘要",
+      "none": "僅名稱"
+    },
+    "empty": "空白",
+    "tokens": "~{{tokens, number}} tokens",
+    "routeThen": "{{route}}，然後 {{next}}",
+    "via": "經由 {{route}}",
+    "connection": "連接",
+    "nested": "巢狀",
+    "sentAsSummaries": "{{scope}} · 以摘要傳送",
+    "noEntities": "沒有實體",
+    "pickLocation": "在上方「at」清單中選一個地點，查看 AI 會從中取得什麼",
+    "turnFromHere": "從這裡一回合 ≈ ~{{tokens, number}} tokens",
+    "turnTokens": "回合 tokens",
+    "contextBlocks": "上下文區塊",
+    "haveText": "{{served, number}}／{{total, number}} 有文字",
+    "destinations": "目的地",
+    "offered_other": "{{count, number}} 項已提供",
+    "noDestinations": "沒有目的地，因此在這裡的玩家永遠無法離開。給這個地點一個上層地點、子地點或連接。",
+    "entitiesTold": "會告訴 AI 的實體"
+  },
+  "appBarCopy": {
+    "optimizeImagesTip": "最佳化圖片\n縮小過大的圖片，讓世界檔案更小"
+  },
+  "appearancePreviewDialog": {
+    "hairColor": "髮色",
+    "eyeColor": "瞳色",
+    "skinColor": "膚色",
+    "avatarNumbered": "虛擬形象 {{n, number}}",
+    "statPreviewInfo": "預覽此數值下的滑桿與顏色。在遊戲中，滑桿變更會累加到玩家自己的滑桿值。",
+    "loadFailed": "無法載入這個虛擬形象",
+    "loading": "載入虛擬形象…",
+    "noControls": "這個虛擬形象沒有滑桿或顏色",
+    "headFeatures": "頭部特徵",
+    "bodySliders": "身體滑桿",
+    "colors": "顏色",
+    "title": "預覽 {{name}}",
+    "descriptionStat": "在虛擬形象上設定此數值為最大值時的滑桿與顏色",
+    "descriptionTrait": "在虛擬形象上設定此特質的滑桿與顏色",
+    "avatar": "虛擬形象",
+    "save": "儲存",
+    "discardTitle": "捨棄變更？",
+    "discardDescription": "你會失去在這個預覽中所做的滑桿與顏色變更。",
+    "discard": "捨棄"
+  },
+  "avatarStore": {
+    "storeHint": "將虛擬形象加入這個世界，再為每個實體選擇一個",
+    "unnamed": "未命名",
+    "usersShowNoAvatar": "{{names}} 不會顯示虛擬形象。",
+    "noEntityUses": "沒有實體使用這個虛擬形象。",
+    "deleteTitle": "刪除 {{name}}？",
+    "deleteTitleUnnamed": "刪除未命名？",
+    "historyAdd": "新增虛擬形象：{{name}}",
+    "historyAddUnnamed": "新增虛擬形象：未命名",
+    "historyRename": "重新命名虛擬形象：{{name}}",
+    "historyRenameUnnamed": "重新命名虛擬形象：未命名",
+    "historyReplace": "取代虛擬形象：{{name}}",
+    "historyReplaceUnnamed": "取代虛擬形象：未命名",
+    "historyDelete": "刪除虛擬形象：{{name}}",
+    "historyDeleteUnnamed": "刪除虛擬形象：未命名",
+    "avatarName": "虛擬形象名稱",
+    "errorReadingFile": "讀取檔案時發生錯誤。請再試一次。",
+    "errorCopying": "複製虛擬形象時發生錯誤。請再試一次。",
+    "avatarFile": "虛擬形象檔案",
+    "uploadAvatar": "上傳虛擬形象…",
+    "copyFromLibrary": "從收藏庫複製"
+  },
+  "benchPopover": {
+    "worldDoctor": "世界醫生",
+    "openTestBench": "開啟測試台"
+  },
+  "blueprintRefusalNotice": {
+    "kinds": {
+      "trait": "特質",
+      "blueprint": "藍圖",
+      "copy": "複製",
+      "entity": "實體",
+      "location": "地點",
+      "stat": "數值",
+      "statUpdate": "數值更新",
+      "entry": "條目",
+      "overview": "總覽",
+      "placeholder": "佔位符"
+    },
+    "useOf": "{{kind}}：<name/>",
+    "intoOneUseOne": "<names/>會留在藍圖之外，因為<uses/>使用它。藍圖只能用於特質文字與藍圖數值。",
+    "intoOneUseMany": "<names/>會留在藍圖之外，因為<uses/>使用它。藍圖只能用於特質文字與藍圖數值。",
+    "intoManyUseOne": "<names/>會留在藍圖之外，因為<uses/>使用它們。藍圖只能用於特質文字與藍圖數值。",
+    "intoManyUseMany": "<names/>會留在藍圖之外，因為<uses/>使用它們。藍圖只能用於特質文字與藍圖數值。",
+    "outOneUseOne": "<names/>會留在藍圖中，因為<uses/>使用它。先移除那些使用次數。",
+    "outOneUseMany": "<names/>會留在藍圖中，因為<uses/>使用它。先移除那些使用次數。",
+    "outOneReaches": "<names/>會留在藍圖中，因為它的數值使用<reaches/>。先移除那些使用次數。",
+    "outOneUseOneReaches": "<names/>會留在藍圖中，因為<uses/>使用它，且它的數值使用<reaches/>。先移除那些使用次數。",
+    "outOneUseManyReaches": "<names/>會留在藍圖中，因為<uses/>使用它，且它的數值使用<reaches/>。先移除那些使用次數。",
+    "outManyUseOne": "<names/>會留在藍圖中，因為<uses/>使用它們。先移除那些使用次數。",
+    "outManyUseMany": "<names/>會留在藍圖中，因為<uses/>使用它們。先移除那些使用次數。",
+    "outManyReaches": "<names/>會留在藍圖中，因為它們的數值使用<reaches/>。先移除那些使用次數。",
+    "outManyUseOneReaches": "<names/>會留在藍圖中，因為<uses/>使用它們，且它們的數值使用<reaches/>。先移除那些使用次數。",
+    "outManyUseManyReaches": "<names/>會留在藍圖中，因為<uses/>使用它們，且它們的數值使用<reaches/>。先移除那些使用次數。",
+    "removingUseOne": "<strong>藍圖</strong>會保留，因為<uses/>使用它的藍圖。先移除那些使用次數。",
+    "removingUseMany": "<strong>藍圖</strong>會保留，因為<uses/>使用它的藍圖。先移除那些使用次數。",
+    "removingOneReaches": "<strong>藍圖</strong>會保留，因為它的數值使用<reaches/>。先移除那些使用次數。",
+    "removingManyReaches": "<strong>藍圖</strong>會保留，因為它們的數值使用<reaches/>。先移除那些使用次數。",
+    "removingUseOneOneReaches": "<strong>藍圖</strong>會保留，因為<uses/>使用它的藍圖，且它的數值使用<reaches/>。先移除那些使用次數。",
+    "removingUseOneManyReaches": "<strong>藍圖</strong>會保留，因為<uses/>使用它的藍圖，且它們的數值使用<reaches/>。先移除那些使用次數。",
+    "removingUseManyOneReaches": "<strong>藍圖</strong>會保留，因為<uses/>使用它的藍圖，且它的數值使用<reaches/>。先移除那些使用次數。",
+    "removingUseManyManyReaches": "<strong>藍圖</strong>會保留，因為<uses/>使用它的藍圖，且它們的數值使用<reaches/>。先移除那些使用次數。"
+  },
+  "blueprintReset": {
+    "blueprintChanged": "藍圖已變更",
+    "resetField": "重設 {{field}}",
+    "reset": "重設",
+    "editBlueprint": "編輯藍圖",
+    "resetToBlueprint": "重設為藍圖"
+  },
+  "bodiesSection": {
+    "bodiesInfo": "設定實體擁有哪些欄位，以及每種欄位的數量\n\n第一個軀體是預設，用於設為預設的實體，以及 AI 新增的實體",
+    "newBody": "新軀體",
+    "bodies": "軀體",
+    "noBodies": "沒有軀體時，實體沒有欄位",
+    "addBody": "新增軀體",
+    "deleteTitle": "刪除 {{name}}？",
+    "deleteTitleUnnamed": "刪除軀體？",
+    "slotCapacity": "{{name}} ×{{capacity, number}}",
+    "metaDefault": "預設 · {{slots}}",
+    "metaDefaultNoSlots": "預設 · 沒有欄位",
+    "noSlots": "沒有欄位",
+    "collapseBody": "摺疊 {{name}}",
+    "expandBody": "展開 {{name}}",
+    "duplicateBody": "複製 {{name}}",
+    "deleteBody": "刪除 {{name}}",
+    "name": "名稱",
+    "duplicateName": "另一個軀體使用了這個名稱。用名稱指定它的腳本無法分辨兩者。",
+    "slots": "插槽",
+    "unnamedSlot": "未命名欄位",
+    "addSlotFirst": "先在<b>欄位</b>下新增欄位",
+    "addSlotTo": "為 {{name}} 新增欄位",
+    "addSlot": "新增欄位",
+    "selectSlot": "選取 {{name}}",
+    "capacity": "容量",
+    "slotCapacityLabel": "{{name}} 容量",
+    "removeSlotFrom": "從 {{body}} 移除 {{name}}"
+  },
+  "bodyLayoutEditor": {
+    "outlineHumanoid": "人形",
+    "outlineQuadruped": "四足",
+    "outlinePlain": "一般",
+    "backdropHeight": "背景高度",
+    "backdrop": "背景遮罩",
+    "customImage": "自訂圖片",
+    "snapTip": "拖曳時會將方塊貼齊。按住 Alt 可在單次拖曳時略過。",
+    "snapToOthers": "貼齊其他",
+    "opacity": "不透明度",
+    "percent": "{{percent, number}}%",
+    "keysHint": "方向鍵移動選取的方塊。Shift + 方向鍵調整大小。"
+  },
+  "canvasKey": {
+    "key": "圖例",
+    "entries": {
+      "stay": "停留",
+      "wander": "遊蕩",
+      "patrol": "巡邏",
+      "free": "空閒時間",
+      "mixed": "多項行動",
+      "dayBar": "時段",
+      "start": "從這裡開始",
+      "chance": "機率",
+      "stop": "停靠編號",
+      "reach": "也可前往",
+      "here": "在這裡",
+      "entityLocation": "實體地點",
+      "knownIn": "在此已知",
+      "canBeHere": "可在這裡",
+      "knownNearby": "在附近時於此為已知"
+    }
+  },
+  "changedElsewhereDialog": {
+    "saved": {
+      "title": "世界已在另一個分頁儲存",
+      "body": "另一個分頁已儲存這個世界。關閉另一個分頁，然後選擇一份副本。「重新載入」會開啟另一個分頁的存檔，並捨棄你在這裡未儲存的變更。「保留我的」會保留這份副本，而你下次存檔會取代另一份。",
+      "leave": "重新載入"
+    },
+    "deleted": {
+      "title": "世界已在另一個分頁刪除",
+      "body": "另一個分頁已刪除這個世界。先關閉另一個分頁。「保留我的」會把這份副本存回你的收藏庫。「關閉」會離開編輯器，並捨棄你未儲存的變更。"
+    },
+    "keepMine": "保留我的"
+  },
+  "codeRenameOffer": {
+    "title": "更新程式碼參照",
+    "referencesToPick": "待選參照",
+    "leaveCode": "保留程式碼",
+    "updateCode": "更新程式碼",
+    "owners": {
+      "stats_other": "{{count, number}} 個數值",
+      "traits_other": "{{count, number}} 個特質",
+      "worldScripts_other": "{{count, number}} 個世界腳本",
+      "worldTools_other": "{{count, number}} 個世界工具",
+      "items_other": "{{count, number}} 個物品",
+      "effects_other": "{{count, number}} 個效果",
+      "and": "{{first}}和{{second}}"
+    },
+    "question": {
+      "stat_other": "{{owners}}的程式碼有 {{count, number}} 處將數值稱為「{{oldName}}」。要更新為「{{newName}}」嗎？",
+      "placeholder_other": "{{owners}}的程式碼有 {{count, number}} 處將佔位符稱為「{{oldName}}」。要更新為「{{newName}}」嗎？",
+      "trait_other": "{{owners}} 的程式碼有 {{count, number}} 處引用特質「{{oldName}}」。要更新為「{{newName}}」嗎？",
+      "location_other": "{{owners}} 的程式碼有 {{count, number}} 處引用地點「{{oldName}}」。要更新為「{{newName}}」嗎？",
+      "worldOption_other": "{{owners}} 的程式碼有 {{count, number}} 處引用世界選項「{{oldName}}」。要更新為「{{newName}}」嗎？",
+      "effect_other": "{{owners}} 的程式碼有 {{count, number}} 處引用效果「{{oldName}}」。要更新為「{{newName}}」嗎？",
+      "mediaEntry_other": "{{owners}} 的程式碼有 {{count, number}} 處引用媒體項目「{{oldName}}」。要更新為「{{newName}}」嗎？",
+      "layer_other": "{{owners}} 的程式碼有 {{count, number}} 處引用圖層「{{oldName}}」。要更新為「{{newName}}」嗎？",
+      "opening_other": "{{owners}} 的程式碼有 {{count, number}} 處引用開場「{{oldName}}」。要更新為「{{newName}}」嗎？",
+      "entity_other": "{{owners}} 的程式碼有 {{count, number}} 處引用實體「{{oldName}}」。要更新為「{{newName}}」嗎？",
+      "dictionary_other": "{{owners}} 的程式碼有 {{count, number}} 處引用詞典「{{oldName}}」。要更新為「{{newName}}」嗎？",
+      "image_other": "{{owners}} 的程式碼有 {{count, number}} 處引用圖片「{{oldName}}」。要更新為「{{newName}}」嗎？",
+      "sound_other": "{{owners}} 的程式碼有 {{count, number}} 處引用音效「{{oldName}}」。要更新為「{{newName}}」嗎？",
+      "layeredImage_other": "{{owners}} 的程式碼有 {{count, number}} 處引用分層圖片「{{oldName}}」。要更新為「{{newName}}」嗎？"
+    },
+    "where": {
+      "worldScript": "世界腳本",
+      "worldScriptNumbered": "世界腳本 {{number}}",
+      "tool": "工具「{{name}}」",
+      "item": "物品「{{name}}」",
+      "itemScript": "物品「{{name}}」腳本 {{number}}",
+      "effect": "效果「{{name}}」",
+      "effectScript": "效果「{{name}}」腳本 {{number}}",
+      "entityTrait": "{{entity}} 的特質「{{name}}」",
+      "entityStat": "{{entity}} 的數值「{{name}}」",
+      "trait": "特質「{{name}}」",
+      "stat": "數值「{{name}}」",
+      "line": "{{owner}}，第 {{line}} 行"
+    },
+    "sharedName": {
+      "layer": "另一個分層圖片也有名為「{{oldName}}」的圖層",
+      "opening": "另一個擁有者可能也有名為「{{oldName}}」的開場",
+      "statOnItemHolder": "另一個能持有此物品的實體也有名為「{{oldName}}」的數值",
+      "statOnItemOrEffectHolder": "另一個能持有此物品或效果的實體也有名為「{{oldName}}」的數值",
+      "statOnEffectHolder": "另一個能持有此效果的實體也有名為「{{oldName}}」的數值"
+    },
+    "unsureAfterSure_other": "{{sharedName}}。這些參照可能指的是它。也檢查要一併更新的項目。",
+    "unsureAlone_other": "{{sharedName}}，所以這些參照可能指其中任一個。檢查要更新為「{{newName}}」的項目。"
+  },
+  "colorRowsField": {
+    "skin": "膚色",
+    "eye": "眼色",
+    "hair": "頭髮",
+    "selectColors": "選擇顏色",
+    "notOnModel": "不在此模型上",
+    "pickerLabel": "{{column}}（{{channel}}）"
+  },
+  "connectionFields": {
+    "travel": "移動",
+    "distance": "距離",
+    "distanceInfo": "設定 AI 對另一端實體知道多少\n\n- **附近：** AI 知道那裡有哪些實體。敘事點名那裡的獨特實體時，該實體可以來到玩家身邊。\n- **遠處：** AI 不知道那裡的實體，那裡也不會有實體過來\n\n兩種距離的移動方式相同"
+  },
+  "connectionInspector": {
+    "deleteConnection": "刪除連接",
+    "travelBetween": "{{first}} 與 {{second}} 之間的移動",
+    "distanceBetween": "{{first}} 與 {{second}} 之間的距離",
+    "travelBothWays": "{{first}} 與 {{second}} 之間雙向移動",
+    "travelOneWay": "單向移動，從 {{from}} 到 {{to}}",
+    "travelHintTo": "前往 {{name}} 的移動提示"
+  },
+  "connectionTravel": {
+    "bothWays": "雙向",
+    "toThere": "往那裡",
+    "toHere": "往這裡"
+  },
+  "currenciesEditor": {
+    "currenciesInfo": "列出你的世界中的貨幣。新物品會使用第一個。",
+    "globalStats": "全域數值",
+    "linkedToPersonas": "連結至人設",
+    "kindStat": "數值",
+    "kindItems": "物品",
+    "kindName": "僅名稱",
+    "newCurrency": "新貨幣",
+    "currencies": "貨幣",
+    "addCurrency": "新增貨幣",
+    "deleteTitleNamed": "刪除 {{name}}？",
+    "deleteTitleUnnamed": "刪除貨幣？",
+    "unnamed": "貨幣",
+    "collapseNamed": "收合 {{name}}",
+    "collapseUnnamed": "收合貨幣",
+    "expandNamed": "展開 {{name}}",
+    "expandUnnamed": "展開貨幣",
+    "deleteNamed": "刪除 {{name}}",
+    "deleteUnnamed": "刪除貨幣",
+    "defaultKind": "預設 · {{kind}}",
+    "currencyName": "貨幣名稱",
+    "currencyType": "貨幣類型",
+    "currencyStat": "貨幣數值",
+    "selectStat": "選擇數值"
+  },
+  "dayStrip": {
+    "allDay": "全天",
+    "restOfDay": "當天剩餘時間",
+    "moveRoutineTime": "移動例行時間",
+    "startOf": "{{time}} 的開始",
+    "endOf": "{{time}} 的結束",
+    "day": "白天",
+    "addStayWholeDay": "新增全天停留",
+    "addStayFor": "為 {{time}} 新增停留",
+    "band": "{{time}}：{{action}}",
+    "bandLocked": "{{time}}：{{action}}，已鎖定"
+  },
+  "dictionaryBookFields": {
+    "name": "名稱",
+    "description": "說明",
+    "descriptionHint": "顯示在詞典的刊登上。AI 不會讀取它。",
+    "enabled": "啟用"
+  },
+  "dictionaryBookManager": {
+    "entryCount_other": "{{count, number}} 個條目",
+    "noEntries": "還沒有條目。用這本詞典上的 + 新增一個。",
+    "fieldsStrip": "詞典欄位"
+  },
+  "dictionaryManager": {
+    "keywordsInfo": "**觸發關鍵字**會啟用此條目。訊息包含其中一個時，值會注入提示詞。\n\n- 每個關鍵字後按 Enter\n- 點一下或連點兩下標籤即可編輯\n- 拖曳標籤可調整順序。點其 × 即可移除。",
+    "activationInfo": "**一律注入**會把值注入每一則提示詞。不必符合關鍵字。\n\n**正規表示式**把每個關鍵字當成正規表示式比對\n\n**遞迴**讓其他條目注入的值也能啟用此條目",
+    "entryNameInfo": "作為清單中的條目名稱，並放在提示詞裡的值之前",
+    "scanDepthInfo": "設定要為關鍵字掃描多少則更早的訊息。輸入 0 則只掃描目前場景。",
+    "secondaryKeywordsInfo": "在觸發關鍵字之後加上第二道檢查\n\n- 兩個開關都關閉時，這些關鍵字也必須有一個符合\n- **全部符合**需要每一個都符合\n- **排除**在其中一個符合時停用此條目\n- **全部符合**加上 **排除** 時，只有每一個都符合才停用此條目",
+    "name": "名稱",
+    "namePlaceholder": "第一個觸發關鍵字",
+    "triggerKeywords": "觸發關鍵字",
+    "wholeWords": "完整單字",
+    "caseSensitive": "區分大小寫",
+    "value": "值",
+    "activation": "啟用方式",
+    "alwaysInject": "一律注入",
+    "regex": "正規表示式",
+    "recursive": "遞迴",
+    "scanDepth": "掃描深度",
+    "allHistory": "全部歷程",
+    "secondaryKeywords": "次要關鍵字",
+    "secondaryPlaceholder": "例如 紅色",
+    "requireAll": "必須全部符合",
+    "exclude": "排除",
+    "fieldsStrip": "條目欄位"
+  },
+  "dictionaryOverviewManager": {
+    "coverInfo": "顯示在詞典的刊登上。留空則以預設封面發布。",
+    "coverImage": "封面圖"
+  },
+  "dictionaryTree": {
+    "entryGrip": "拖曳以調整順序，或移到另一本詞典",
+    "background": "背景",
+    "foreground": "前景",
+    "dragEntriesHere": "把項目拖到這裡",
+    "bookGrip": "拖曳以調整詞典順序",
+    "expandDictionary": "展開詞典",
+    "collapseDictionary": "收合詞典",
+    "enabledOfTotal": "已啟用條目 / 條目總數",
+    "entries": "參賽作品",
+    "addEntry": "新增條目",
+    "deleteDictionary": "刪除詞典"
+  },
+  "distanceMark": {
+    "nearby": "附近",
+    "far": "遠處"
+  },
+  "dropRefusalNotice": {
+    "dismiss": "關閉"
+  },
+  "editMaskButton": {
+    "pictureChoice": "{{name}}，圖片 {{number, number}}",
+    "pictureChoiceUnnamed": "未命名，圖片 {{number, number}}",
+    "historyEditWeatherMask": "編輯天氣遮罩：{{name}}",
+    "edit": "編輯"
+  },
+  "editorFindBar": {
+    "matchCount_other": "{{count, number}} 個相符",
+    "fieldCount_other": "{{count, number}} 個欄位",
+    "replaceAllTitle": "全部取代",
+    "replaceAllAction": "全部取代",
+    "confirmQuestion": "要跨 {{fields}} 取代 {{matches}} 嗎？",
+    "confirmSkippedChip_other": "無法放入標籤的欄位裡，有 {{count, number}} 個會被略過。",
+    "confirmSkippedBlueprintChip_other": "無法放入藍圖標籤的欄位裡，有 {{count, number}} 個會被略過。",
+    "confirmOneStep": "這次取代算一步，所以復原或歷史紀錄都能撤回。",
+    "counter": "{{current, number}} / {{total, number}}",
+    "noResults": "沒有結果",
+    "skippedChipHit": "已略過一個標籤。在其「標籤選項」裡修改。",
+    "skippedFieldChip": "已略過：{{field}} 無法放入標籤",
+    "skippedFieldBlueprintChip": "已略過：{{field}} 無法放入藍圖標籤",
+    "skippedRefused": "已略過：{{item}} 無法接受該 {{field}}。{{reason}}。",
+    "replaced": "已跨 {{fields}} 取代 {{matches}}。",
+    "replacedSkippedChip_other": "在無法放入標籤的 {{fields}} 中略過 {{count, number}} 個。",
+    "replacedSkippedBlueprintChip_other": "在無法放入藍圖標籤的 {{fields}} 中略過 {{count, number}} 個。",
+    "replacedRefused_other": "已略過 {{count, number}} 個新文字無效的相符。",
+    "replacedChips_other": "已略過 {{count, number}} 個標籤。在其「標籤選項」裡修改標籤。",
+    "newPlaceholderName": "新佔位符",
+    "createPlaceholder": "建立「{{name}}」",
+    "collapseToSearch": "收合為搜尋",
+    "hideReplace": "隱藏取代",
+    "showReplace": "顯示取代",
+    "searchWorld": "搜尋世界",
+    "find": "尋找",
+    "matchOptions": "比對選項",
+    "matchCase": "區分大小寫",
+    "matchWholeWord": "符合整個詞",
+    "previousMatch": "上一個相符",
+    "nextMatch": "下一個相符",
+    "closeSearch": "關閉搜尋",
+    "closeFind": "關閉尋找",
+    "choosePlaceholder": "選擇佔位符",
+    "replaceWith": "取代為",
+    "replacePlaceholder": "取代",
+    "clearReplace": "清除取代",
+    "replaceWithPlaceholderInstead": "改用佔位符取代",
+    "replaceWithTextInstead": "改用文字取代",
+    "replace": "取代",
+    "replaceAll": "全部取代",
+    "showMatchOptions": "顯示比對選項",
+    "showOptionsAndReplaceTip": "顯示選項和取代（Ctrl+H）",
+    "showOptionsAndReplace": "顯示選項和取代",
+    "findAndReplaceInWorld": "在世界中尋找和取代"
+  },
+  "effectGroupManager": {
+    "groupName": "群組名稱",
+    "hint": "只在編輯器中整理效果"
+  },
+  "effectManager": {
+    "tagsInfo": "讓腳本能一次結束所有帶有相同標籤的效果",
+    "tellAiInfo": "把效果的名稱與描述送給撰寫敘事的 AI",
+    "durationInfo": "施加時若未指定持續時間，則由此設定效果持續多久",
+    "maxCopiesInfo": "設定一個持有者保留的份數。超過此數量的新一份會取代最舊的。",
+    "perSourceInfo": "每個施加此效果的實體各保留一份，因此兩條蛇的毒可以同時作用\n\n沒有來源的腳本算作世界",
+    "modifiersInfo": "**修正值**會改變帶有此效果的實體，直到效果結束\n\n- **即時**效果的修正值會永久保留\n- 每項特質都來自該實體自己的特質",
+    "stackModes": {
+      "refresh": "刷新",
+      "refreshHint": "重新開始計時，除非新的強度較低",
+      "extend": "延長",
+      "extendHint": "加上新的時間，除非新的強度較低",
+      "stack": "堆疊",
+      "stackHint": "再加一份，各自有時間與修正值"
+    },
+    "unnamedEffect": "效果",
+    "fieldsStrip": "效果欄位",
+    "name": "名稱",
+    "description": "說明",
+    "tags": "標籤",
+    "tagsPlaceholder": "每個標籤後按 Enter",
+    "addTag": "新增標籤",
+    "hidden": "隱藏",
+    "hiddenHint": "對玩家隱藏。修正值仍會套用。",
+    "tellAi": "告訴 AI",
+    "duration": "持續時間",
+    "whenAppliedAgain": "再次套用時",
+    "maxCopies": "最大份數",
+    "noLimit": "無上限",
+    "separateBySource": "依來源分開",
+    "modifiers": "修正值"
+  },
+  "effectScripts": {
+    "scripts": "腳本"
+  },
+  "effectsAddMenu": {
+    "stats": "數值",
+    "addGroup": "新增群組",
+    "addEffect": "新增效果"
+  },
+  "entityBodyField": {
+    "bodyInfo": "設定此實體可把物品裝備到哪些欄位",
+    "customPersonaBodyInfo": "設定此實體可把物品裝備到哪些欄位\n\n玩家選擇「無」或收藏庫人設時，這也是玩家的身體",
+    "body": "內文",
+    "defaultBody": "預設（{{body}}）",
+    "none": "無",
+    "addBodyHint": "在<b>裝備設定</b>新增身體，以賦予此實體欄位"
+  },
+  "entityFields": {
+    "aiSummaryInfo": "在完整描述放不下時，把這段簡短版本傳給 AI。留空則傳送完整描述。",
+    "name": "名稱",
+    "strangerName": "陌生人名稱",
+    "strangerNamePlaceholder": "一個戴兜帽的人影",
+    "aliases": "別名",
+    "aliasesPlaceholder": "每個別名輸入後按 Enter",
+    "pronouns": "代名詞",
+    "pronounsPlaceholder": "她, 他, 它",
+    "type": "類型",
+    "typePlaceholder": "輸入實體類型",
+    "quoteColor": "引文顏色",
+    "quoteColorAuto": "自動",
+    "quoteSwatches": {
+      "amber": "琥珀",
+      "green": "綠色",
+      "violet": "紫羅蘭",
+      "rose": "玫瑰",
+      "ocean": "海洋",
+      "gold": "金色",
+      "lime": "萊姆",
+      "indigo": "靛藍",
+      "red": "紅色",
+      "coral": "珊瑚",
+      "brown": "棕色",
+      "olive": "橄欖",
+      "emerald": "祖母綠",
+      "teal": "藍綠",
+      "sky": "天藍",
+      "blue": "藍色",
+      "plum": "梅紫",
+      "magenta": "洋紅",
+      "pink": "粉紅色",
+      "slate": "石板灰"
+    },
+    "strangerDescription": "陌生人說明",
+    "roles": {
+      "world": {
+        "castLabel": "登場角色",
+        "castHint": "在世界裡以一般實體出現",
+        "playableLabel": "可遊玩",
+        "playableHint": "讓玩家扮演此實體，或與它相遇",
+        "onlyLabel": "僅人設",
+        "onlyHint": "只有玩家選它當人設時才出現",
+        "customLabel": "自訂人設",
+        "customHint": "變成玩家建立的人設"
+      },
+      "library": {
+        "castLabel": "登場角色",
+        "castHint": "以一般實體加入世界",
+        "playableLabel": "可遊玩",
+        "playableHint": "讓你在任何世界扮演這個實體"
+      }
+    },
+    "setPersonaStep": "設定人設",
+    "setAvatarStep": "設定虛擬形象",
+    "persona": "人設",
+    "customPersonaTaken": "只有一個實體可以擔任自訂人設。目前由<name/>擔任。",
+    "removeCustomPersonaTitle": "從{{name}}移除自訂人設角色？",
+    "playerFacingDescription": "給玩家的說明",
+    "aiFacingDescription": "給 AI 的說明",
+    "aiFacingSummary": "給 AI 的摘要",
+    "image": "圖片",
+    "sound": "音效",
+    "model3d": "3D 模型",
+    "avatar": "虛擬形象",
+    "none": "無",
+    "usersDefault": "使用者預設",
+    "unnamed": "未命名",
+    "addAvatarsMedia": "在<b>媒體</b>分頁新增虛擬形象",
+    "addAvatarsLibrary": "在<b>虛擬形象</b>分頁新增虛擬形象"
+  },
+  "entityGroupManager": {
+    "groupName": "群組名稱",
+    "editorOnlyHint": "只在編輯器裡整理實體。AI 永遠看不到群組。"
+  },
+  "entityManager": {
+    "entityFields": "實體欄位",
+    "startingItems": "起始物品"
+  },
+  "entityNodePanel": {
+    "openEntity": "開啟實體"
+  },
+  "entityOwnerRow": {
+    "expandEntity": "展開實體",
+    "collapseEntity": "收合實體",
+    "customPersona": "自訂人設",
+    "playable": "可遊玩",
+    "entity": "實體"
+  },
+  "entityPickCard": {
+    "routine": "例行",
+    "knownIn": "已知於",
+    "entity": "實體",
+    "chooseEntity": "選擇實體",
+    "closeEntity": "關閉實體",
+    "editFullScreen": "全螢幕編輯",
+    "pickMode": "挑選模式"
+  },
+  "entityRelationshipsField": {
+    "relationships": "關係",
+    "hint": "輸入每個實體對此實體的角色，例如母親或對手",
+    "roleOf": "{{target}}的角色",
+    "labelPlaceholder": "母親、朋友、對手",
+    "removeTip": "移除此關係",
+    "remove": "移除",
+    "addRelationshipLabel": "新增關係",
+    "addRelationshipPlaceholder": "新增關係",
+    "personaRole": "人設的角色",
+    "unknownRole": "未知實體的角色"
+  },
+  "entityStatPanels": {
+    "linkedToMissing": "已連結至<name/>。此世界沒有它。",
+    "linkedToStandalone": "已連結至<name/>。從世界開啟此實體才能編輯連結。",
+    "linkedFrom": "連結自<name/>",
+    "partOfLinked": "屬於已連結的<name/>"
+  },
+  "entityStatsEditor": {
+    "addTo": "新增至{{name}}",
+    "stats": "數值"
+  },
+  "entityStatsMirror": {
+    "filterStats": "篩選數值",
+    "emptyHint": "新增數值，用來追蹤這個實體的某項狀態"
+  },
+  "entityTraitsEditor": {
+    "searchPlaceholder": "搜尋或新增特質",
+    "removeLink": "移除連結",
+    "link": "連結",
+    "linkedToMissing": "已連結至<name/>。此世界沒有它。",
+    "linkedToStandalone": "已連結至<name/>。從世界開啟此實體才能編輯連結。",
+    "selectTrait": "選一個特質來編輯，或新增一個",
+    "addTo": "新增至{{name}}",
+    "addGroupTo": "新增群組至<name/>",
+    "addTraitTo": "新增特質至<name/>",
+    "traits": "特質"
+  },
+  "entityTraitsMirror": {
+    "filterTraits": "篩選特質",
+    "emptyHint": "新增特質，向 AI 描述此實體"
+  },
+  "equipmentEditor": {
+    "equipmentSettings": "裝備設定",
+    "personaItems": "人設物品",
+    "personaItemsHint": "遊戲開始時給予玩家物品，無論扮演誰"
+  },
+  "groupAiHeadingField": {
+    "showHeading": "向 AI 顯示標題",
+    "hintTraits": "傳送名稱與描述。其特質一律會傳給 AI。",
+    "hintStats": "傳送名稱與描述。其數值一律會傳給 AI。"
+  },
+  "groupFooterActions": {
+    "deleteGroup": "刪除群組"
+  },
+  "groupManager": {
+    "pickCountInfo": "設定玩家從此群組抽取多少特質。只有直接放在此群組中的特質才算。",
+    "groupName": "群組名稱",
+    "blueprintsHint": "存放實體所連結的特質",
+    "playerDescription": "給玩家的說明",
+    "aiDescription": "給 AI 的說明",
+    "pickCount": "選取數量",
+    "any": "任意",
+    "exactlyOne": "剛好一個",
+    "upToOne": "最多一個",
+    "custom": "自訂",
+    "atLeast": "至少",
+    "atMost": "至多",
+    "noLimit": "無上限"
+  },
+  "historyControls": {
+    "saved": "已儲存",
+    "worldOpened": "已開啟世界",
+    "undoneRow": "{{label}}，已復原",
+    "now": "現在",
+    "undoTip": "復原（Ctrl+Z）",
+    "redoTip": "重做（Ctrl+Y 或 Ctrl+Shift+Z）",
+    "undo": "復原",
+    "redo": "重做",
+    "history": "歷程"
+  },
+  "hostGateField": {
+    "entityEnabledInfo": "任一需求成立時，保持此實體開啟\n\n- 關閉期間，玩家與 AI 都看不到它，而且它會暫停\n- 沒有擁有者的條件會檢查此實體\n- 玩家扮演的實體一律開啟",
+    "locationEnabledInfo": "任一需求成立時，保持此地點與其中的地點開啟。上層地點仍可把它關閉。",
+    "locationUnlockedInfo": "任一需求成立時，允許玩家前往這裡與內部地點。上層地點仍可鎖定它。\n\n已在內部的玩家可以移動並離開，但不能進入有自己鎖定的地點。腳本仍可將玩家移入。",
+    "enabled": "啟用",
+    "unlocked": "已解鎖",
+    "alwaysOn": "一律開啟",
+    "neverLocked": "永不鎖定",
+    "alwaysActive": "一律作用中",
+    "follows": "跟隨{{name}}",
+    "entitySelfLocked": "這些需求只檢查此實體自身的特質與數值，而它們在實體關閉時會暫停。實體一旦關閉，就無法再開啟。",
+    "statSelfLocked": "這些需求只檢查此數值，它在未作用時會暫停。一旦關閉，就無法再開啟。"
+  },
+  "imageRuleCog": {
+    "visibilityRuleInfo": "任一需求成立時，向玩家顯示此圖片",
+    "visibilityRule": "可見性規則",
+    "alwaysShows": "一律顯示",
+    "tipShownWhile": "可見規則：在{{rule}}時顯示",
+    "tipAlwaysShows": "可見規則：一律顯示"
+  },
+  "imageTagsField": {
+    "primaryImage": "主要圖片",
+    "imageNumber": "圖片 {{number, number}}",
+    "primaryTip": "主要圖片。需要單張圖片的地方會顯示它。拖曳以重新排序。",
+    "imageTip": "圖片 {{number, number}}。拖曳以重新排序。",
+    "primaryRuled": "主要圖片，有可見規則",
+    "imageRuled": "圖片 {{number, number}}，有可見規則",
+    "addImage": "新增圖片",
+    "coverWarning": "遊戲之外，主要圖片即使被規則隱藏也會顯示",
+    "usePromptTitle": "要使用這張圖片的提示詞嗎？",
+    "usePromptDescription": "此圖片帶有生成它的 AI 提示詞。該提示詞會取代目前的圖片標籤。",
+    "replaceTitle": "要取代哪張圖片？",
+    "replaceDescription": "每個欄位都有圖片。選出要讓生成圖片取代的那一張。",
+    "primary": "主要",
+    "replace": "取代",
+    "imageTags": "圖片標籤",
+    "tagsPlaceholder": "Danbooru 標籤，以逗號分隔"
+  },
+  "issuesInstrument": {
+    "severity": {
+      "error": "錯誤",
+      "warning": "警告",
+      "info": "資訊"
+    },
+    "publishSizeInfo": "**發布大小**計算發布時送出的世界內容位元組數。超過發布上限時，發布會停止。\n\n- 內嵌圖片、環境音效、背景音樂與 3D 模型檔案會計入發布大小\n- 連結圖片只計入其 URL\n- **匯出世界**的檔案較大，因為該匯出會縮排檔案",
+    "publishSize": "發布大小",
+    "readout": "{{used}}／{{limit}}",
+    "new": "新",
+    "fixing": "修復中…",
+    "fixAll": "全部修復",
+    "fix": "修正",
+    "dismiss": "關閉",
+    "dismissNamed": "略過：{{headline}}",
+    "repairFor": "為{{name}}修復",
+    "selectRepair": "選擇修復方式",
+    "apply": "套用",
+    "checking": "檢查中…",
+    "retryCheck": "重新檢查",
+    "dismissed_other": "{{count, number}} 項已略過",
+    "restore": "還原",
+    "restoreNamed": "還原：{{headline}}",
+    "advancedOnly_other": "{{count, number}} 項發現需要進階模式",
+    "advancedOnlyBody": "這些發現與簡易模式隱藏的欄位有關。若要查看，在世界編輯器標題旁切換到進階模式。",
+    "checkedScripts_other": "已檢查 {{count, number}} 個腳本",
+    "scriptsOnAsk_other": "{{count, number}} 個腳本，只在你要求時檢查",
+    "running": "執行中…",
+    "checkAgain": "再次檢查",
+    "checkScripts": "檢查腳本",
+    "checkedCopies_other": "已檢查 {{count, number}} 個連結複本",
+    "copiesOnAsk_other": "{{count, number}} 個連結複本跟隨來源，只在你要求時檢查",
+    "checkSources": "檢查來源",
+    "newCount_other": "{{count, number}} 項新的",
+    "markAllSeen": "全部標為已看",
+    "noProblems": "沒有發現問題",
+    "rulesChecked_other": "已檢查 {{count, number}} 條規則"
+  },
+  "itemConditionControls": {
+    "state": "狀態",
+    "anyState": "任何狀態",
+    "identityLabel": "身分",
+    "identity": {
+      "any": "任意",
+      "identified": "已辨識",
+      "unidentified": "未鑑定"
+    }
+  },
+  "itemEffectsFields": {
+    "facetValue": "值",
+    "facetMin": "最小",
+    "facetMax": "最大",
+    "facetRegen": "回復",
+    "unitMinutes_other": "分鐘",
+    "unitHours_other": "小時",
+    "unitDays_other": "天",
+    "unitWeeks_other": "週",
+    "duration": "持續時間",
+    "permanent": "永久",
+    "instant": "立即",
+    "untilRemoved": "直到移除",
+    "durationAmount": "持續數量",
+    "stat": "數值",
+    "selectStat": "選擇數值",
+    "facet": "面向",
+    "amount": "數量",
+    "regenUnit": "回復單位",
+    "power": "威力",
+    "trait": "特質",
+    "selectTrait": "選擇特質",
+    "body": "內文",
+    "selectBody": "選擇身體",
+    "none": "無"
+  },
+  "itemGroupManager": {
+    "groupName": "群組名稱",
+    "organizesHint": "只在編輯器裡整理物品"
+  },
+  "itemIconField": {
+    "icon": "圖示",
+    "itemIconInfo": "選擇**物品欄**分頁為此物品顯示的內容\n\n- **自動**先依物品名稱挑選圖示，再依其欄位\n- **無**會顯示物品的圖片，若有的話"
+  },
+  "itemManager": {
+    "itemStateInfo": "設定此物品每個實例一開始的用詞，例如「密封」\n\n- 它會顯示在物品名稱旁，玩家與 AI 都看得到\n- 故事與腳本可以改變它\n- 狀態不同的實例不會堆疊",
+    "itemBoundInfo": "讓玩家無法丟棄或贈送此物品",
+    "value": "值",
+    "addCurrenciesIn": "在<b>貨幣</b>新增貨幣",
+    "currency": "貨幣",
+    "noCurrency": "無貨幣",
+    "stackable": "可堆疊",
+    "stackableHint": "把物品實例合成一列，並顯示數量",
+    "stackableOffHint": "把使用次數設為 1 或留空，才能開啟這項",
+    "uses": "使用次數",
+    "unlimited": "不設上限",
+    "state": "狀態",
+    "whenEmpty": "為空時",
+    "becomesItem": "變成物品",
+    "selectItem": "選擇物品",
+    "unnamedItem": "未命名物品",
+    "newState": "新狀態",
+    "newStatePlaceholder": "已開啟",
+    "bound": "綁定",
+    "itemFields": "物品欄位",
+    "name": "名稱",
+    "unidentifiedName": "未鑑定名稱",
+    "unidentifiedDescription": "未鑑定說明"
+  },
+  "itemModifiersField": {
+    "equippedHint": "裝備此物品期間會改變擁有者",
+    "ownedHint": "擁有者持有此物品期間會改變擁有者",
+    "firstObtainHint": "擁有者第一次取得時會改變擁有者一次",
+    "usedHint": "擁有者每次使用此物品時會改變擁有者",
+    "equippedPhrase": "裝備期間",
+    "ownedPhrase": "持有期間",
+    "firstObtainPhrase": "首次取得時",
+    "usedPhrase": "使用後",
+    "equippedToken": "時機：裝備期間",
+    "ownedToken": "時機：持有期間",
+    "firstObtainToken": "時機：首次取得時",
+    "usedToken": "時機：使用後",
+    "noModifiersYet": "尚無修飾",
+    "searchWhens": "搜尋時機",
+    "hasBody": "有內容"
+  },
+  "itemRequirementsField": {
+    "equipRequirements": "裝備需求",
+    "equipRequirementsInfo": "任一需求成立時，擁有者即可裝備此物品\n\n- 已裝備的物品會在沒有任何需求成立時解除裝備\n- 未指定擁有者的條件會檢查此物品的擁有者\n- 此物品自身的效果一律不計入",
+    "alwaysEquippable": "一律可裝備"
+  },
+  "itemRows": {
+    "itemWorth": "物品價值",
+    "worthRefused": "使用其他物品都沒有的整數",
+    "addBaseItem": "新增價值為 {{worth, number}} 的物品，也就是最小的那個",
+    "currencyItemsNamed": "{{name}} 物品",
+    "currencyItemsUnnamed": "貨幣物品",
+    "addItem": "新增物品",
+    "noStackableLeft": "已無可堆疊物品",
+    "item": "物品",
+    "selectItem": "選擇物品",
+    "notStackable": "{{name}} 不可堆疊",
+    "removeNamed": "移除 {{name}}",
+    "removeUnnamed": "移除物品"
+  },
+  "itemScripts": {
+    "scripts": "腳本"
+  },
+  "itemSlotRuleField": {
+    "unnamedSlot": "未命名欄位",
+    "slots": "插槽",
+    "addSlotsIn": "在 <b>裝備設定</b> 中新增欄位",
+    "slotMode": "欄位模式",
+    "eitherOf": "任一",
+    "allOf": "全部",
+    "eitherHint": "佔用下方第一個空欄位",
+    "allHint": "一次佔用下方所有欄位",
+    "addSlotTo": "為 {{item}} 新增欄位",
+    "addSlot": "新增欄位",
+    "removeFrom": "從 {{item}} 移除 {{name}}",
+    "removeUnnamedFrom": "從 {{item}} 移除未命名欄位"
+  },
+  "itemValueFields": {
+    "value": "值",
+    "valueIn": "以 {{name}} 計的價值"
+  },
+  "knownInField": {
+    "removeNamed": "移除 {{name}}",
+    "addLocation": "新增地點",
+    "changeKnownInStep": "變更已知於",
+    "knownIn": "已知於"
+  },
+  "layeredImageEditor": {
+    "noLayersYet": "尚無圖層",
+    "editLayers": "編輯圖層",
+    "layerVariants": "{{name}} 變體",
+    "addLayerForVariants": "新增圖層才能給它變體",
+    "layers": "圖層",
+    "variantSizeDiffers": "某個變體的尺寸與圖片不同",
+    "percent": "{{percent, number}}%",
+    "tabVariants": "變體",
+    "tabLook": "外觀",
+    "tabMotion": "動態"
+  },
+  "layeredImageParts": {
+    "addVariantToSee": "新增變體才能看到圖片",
+    "zoomOut": "縮小",
+    "zoomIn": "放大",
+    "fit": "適合",
+    "percent": "{{percent, number}}%",
+    "unnamed": "未命名",
+    "previewAs": "預覽為",
+    "defaultLook": "預設外觀",
+    "historyReorderLayers": "重新排序圖層：{{name}}",
+    "dragLayer": "拖曳 {{name}}",
+    "showInEditor": "在編輯器中顯示",
+    "hideInEditor": "在編輯器中隱藏",
+    "showLayerInEditor": "在編輯器中顯示 {{name}}",
+    "hideLayerInEditor": "在編輯器中隱藏 {{name}}",
+    "historyAddLayer": "新增圖層：{{name}}",
+    "addLayer": "新增圖層",
+    "historyReorderVariants": "重新排序變體：{{name}}",
+    "variantRuled": "{{name}}，有可見規則",
+    "variantRuledUnnamed": "未命名，有可見規則",
+    "historyEditVisibilityRule": "編輯可見規則：{{name}}",
+    "historyEditVisibilityRuleUnnamed": "編輯可見規則：未命名",
+    "removeVariant": "移除變體",
+    "removeNamed": "移除 {{name}}",
+    "removeUnnamed": "移除未命名",
+    "historyRemoveVariant": "移除變體：{{name}}",
+    "historyRemoveVariantUnnamed": "移除變體：未命名",
+    "sizeMismatch": "{{width, number}} × {{height, number}}，不是圖片的 {{canvasWidth, number}} × {{canvasHeight, number}}",
+    "sizeMismatchStretched": "{{width, number}} × {{height, number}}，不是圖片的 {{canvasWidth, number}} × {{canvasHeight, number}}。繪製時會被拉伸。",
+    "sizeDiffers": "尺寸與圖片不同",
+    "historyImportVariants": "匯入變體：{{name}}",
+    "couldNotImportImages": "無法匯入圖片",
+    "variantImages": "變體圖片",
+    "historyAddVariant": "新增變體：{{name}}",
+    "import": "匯入",
+    "noVariantSelected": "未選擇變體",
+    "noVariantsYet": "尚無變體",
+    "firstVariantShows": "規則成立的第一個變體會顯示",
+    "chooseOrImport": "選擇或匯入圖片",
+    "alwaysShown": "一律顯示",
+    "historyRenameLayer": "重新命名圖層：{{name}}",
+    "layerName": "圖層名稱",
+    "opacity": "不透明度",
+    "historySetOpacity": "設定不透明度：{{name}}",
+    "tint": "色調",
+    "historySetTint": "設定色調：{{name}}",
+    "historyClearTint": "清除色調：{{name}}",
+    "clearTint": "清除色調",
+    "blendNormal": "一般",
+    "blendMultiply": "色彩增值",
+    "blendScreen": "濾色",
+    "blendAdd": "新增",
+    "blendInfo": "設定此圖層的顏色如何與下方圖層混合\n\n- **正常**會把此圖層繪製在下方圖層之上\n- **色彩增值**會讓下方圖層變暗。白色會維持它們的原樣，黑色會把它們變成黑色。用於陰影與明暗。\n- **濾色**會讓下方圖層變亮。黑色會維持它們的原樣，白色會把它們變成白色。用於柔光與薄霧。\n- **相加**會把自身顏色加到下方圖層上，因此最能提亮。黑色會維持它們的原樣。用於光暈、火花與光線。\n\n模式只作用於此圖片內部的下方圖層，絕不會作用於背後的頁面",
+    "blendMode": "混合模式",
+    "historySetBlendMode": "設定混合模式：{{name}}",
+    "historyDeleteLayer": "刪除圖層：{{name}}",
+    "deleteLayer": "刪除圖層",
+    "historySetTransition": "設定轉場：{{name}}",
+    "transition": {
+      "modeLabel": "轉場",
+      "modeHint": "設定此圖層在顯示另一個變體時如何變化",
+      "none": "無",
+      "dissolve": "溶解",
+      "jelly": "果凍",
+      "reducedMotion": "你的系統減少動態設定開啟時，果凍會以溶解方式播放",
+      "durationLabel": "持續時間",
+      "jellyDurationHint": "設定彈跳要多久",
+      "squashLabel": "壓扁",
+      "squashHint": "設定新變體出現前圖片壓扁的幅度",
+      "overshootLabel": "超出",
+      "overshootHint": "設定圖片超過完整高度的拉伸幅度",
+      "settleLabel": "回穩次數",
+      "settleHint": "設定圖片靜止前彈跳的次數",
+      "dissolveDurationHint": "設定新變體淡入的時間",
+      "playLabel": "遊玩",
+      "playHint": "在預覽中顯示此圖層的下一個變體，並套用其轉場"
+    }
+  },
+  "layeredRig": {
+    "unnamed": "未命名",
+    "nothing": "無"
+  },
+  "libraryAddRows": {
+    "addFromLibrary": "從收藏庫新增…",
+    "importEntity": "匯入實體…",
+    "importDictionary": "匯入詞典…"
+  },
+  "libraryPlaceholdersEditor": {
+    "addPlaceholder": "新增佔位符",
+    "placeholders": "佔位符"
+  },
+  "libraryStatsEditor": {
+    "searchPlaceholder": "搜尋或新增數值",
+    "empty": "還沒有數值。新增一個來追蹤這個實體的某項狀態。"
+  },
+  "libraryTraitsEditor": {
+    "empty": "還沒有特質。新增一個，向 AI 描述這個實體。"
+  },
+  "locationCanvas": {
+    "mapStepMove": "移動地圖背景",
+    "mapStepResize": "調整地圖背景大小",
+    "unreachable": "沒有起始地點能到達這裡",
+    "startsHere": "由此開始",
+    "spanStay": "{{time}}：停留",
+    "spanWander": "{{time}}：遊蕩",
+    "spanPatrol": "{{time}}：巡邏",
+    "spanFree": "{{time}}：自由時間",
+    "entityLocation": "實體地點",
+    "knownInPick": "已知於選取",
+    "startingLocation": "起始地點",
+    "dragToConnect": "拖曳以連接",
+    "topLevel": "最上層",
+    "canvasOptions": "畫布選項",
+    "findLocation": "尋找地點",
+    "matchingLocations": "符合的地點",
+    "noMatches": "沒有地點符合那個名稱。",
+    "minimap": "地點小地圖",
+    "alignLeft": "靠左對齊",
+    "alignTop": "靠上對齊",
+    "distributeHorizontally": "水平平均分布",
+    "distributeVertically": "垂直平均分布",
+    "canvasTools": "畫布工具",
+    "snapToGrid": "對齊格線",
+    "showGrid": "顯示格線",
+    "connectionStyle": "連接樣式",
+    "undo": "復原",
+    "redo": "重做",
+    "editLocation": "編輯地點",
+    "autoArrange": "自動排列",
+    "autoArrangeAll": "全部自動排列",
+    "clearSelection": "清除選取",
+    "selectAllLocations": "全選地點",
+    "replaceBackgroundImage": "更換背景圖片…",
+    "setBackgroundImage": "設定背景圖片…",
+    "adjustBackground": "調整背景",
+    "editFullScreen": "全螢幕編輯",
+    "locationsCanvas": "地點畫布"
+  },
+  "locationConnections": {
+    "automaticLinksInfo": "列出玩家無需連接就能往返的地點。每一處都是附近。",
+    "automaticLinks": "自動連結",
+    "relationParent": "包含此地點",
+    "relationChild": "在此地點內",
+    "relationSibling": "在此地點旁",
+    "makeConnectionTip": "與 {{name}} 建立連接",
+    "makeConnectionLabel": "建立到 {{name}} 的連接",
+    "rowBothWays": "{{name}}，雙向",
+    "rowToThere": "{{name}}，前往該處",
+    "rowToHere": "{{name}}，前往此處",
+    "deleteConnectionTo": "刪除到 {{name}} 的連接",
+    "travelBetweenHere": "在此處與 {{name}} 之間移動",
+    "distanceTo": "到 {{name}} 的距離",
+    "legTo": "前往 {{name}}",
+    "legFrom": "從 {{name}}",
+    "travelHintTo": "前往 {{name}} 的移動提示",
+    "travelHintFrom": "從 {{name}} 的移動提示",
+    "unknownLocation": "未知地點",
+    "connectTo": "連接到",
+    "connectToPlaceholder": "連接到…",
+    "noLocationsLeft": "沒有可連接的地點了",
+    "addConnection": "新增連接"
+  },
+  "locationEntitiesHere": {
+    "entitiesHere": "這裡的實體",
+    "noEntity": "沒有實體可以在此處",
+    "rowLabel": "{{name}}，{{reasons}}",
+    "openRoutine": "開啟 {{name}} 的例行",
+    "removeFromLocation": "將 {{name}} 從此地點移除",
+    "staysHere": "{{name}} 沒有其他起始地點，因此會留在此處",
+    "closeEntity": "關閉實體",
+    "selectHint": "選擇實體以編輯其例行與已知於",
+    "addEntity": "在此處加入實體"
+  },
+  "locationImageField": {
+    "backgroundImage": "背景圖片"
+  },
+  "locationKnownHere": {
+    "knownHereInfo": "在此地點內、這些實體不在場的任何地方，會將這些實體的摘要送給 AI",
+    "knownHere": "此處已知",
+    "removeFromKnownHere": "將 {{name}} 從「此處已知」移除",
+    "knownIn": "已知於 {{location}}",
+    "makeKnownLabel": "讓實體在此處為已知",
+    "makeKnownPlaceholder": "讓實體在此處為已知"
+  },
+  "locationManager": {
+    "startingInfo": "**起始地點**標示新遊戲可以開始的位置\n\n- 只有一個時，每個新遊戲都從那裡開始\n- 有多個時，由玩家挑選一個，或由遊戲隨機挑選\n- 沒有時，任何地點都可以是起始地點",
+    "shelteredInfo": "玩家在此處時，會對玩家隱藏天氣。外面的天氣仍照常運作。子地點不會是遮蔽，除非你標記它們。",
+    "lockedTextInfo": "此地點鎖定時，會顯示在玩家的**清單**與**地圖**上\n\n- 留空則顯示最近鎖定的文字，或解鎖它的方式\n- 最近的鎖定在此地點上，或在上方最近一個以其自身需求鎖定此地點的地點上",
+    "lockedTextNeedsLock": "在「已解鎖」加入需求才能填寫",
+    "unknownLocation": "未知地點",
+    "locationFields": "地點欄位",
+    "name": "名稱",
+    "startingLocation": "起始地點",
+    "sheltered": "遮蔽",
+    "playerDescription": "給玩家的說明",
+    "aiDescription": "給 AI 的說明",
+    "aiSummary": "給 AI 的摘要",
+    "lockedText": "鎖定文字",
+    "startingItems": "起始物品",
+    "ambientSound": "環境音效",
+    "placeholderPins": "佔位符釘選"
+  },
+  "locationTree": {
+    "expand": "展開子地點",
+    "collapse": "摺疊子地點"
+  },
+  "mapBackgroundField": {
+    "label": "地圖背景"
+  },
+  "mapBackgroundPanel": {
+    "adjustTitle": "調整背景",
+    "replaceTitle": "更換背景圖片",
+    "setTitle": "設定背景圖片",
+    "stopAdjusting": "停止調整",
+    "opacity": "不透明度",
+    "removeImage": "移除圖片"
+  },
+  "mediaActionRow": {
+    "layeredHasNoImages": "此分層圖片沒有可顯示的圖片",
+    "openLink": "開啟連結",
+    "download": "下載",
+    "couldNotSave": "無法存檔此檔案",
+    "couldNotRead": "無法讀取此檔案",
+    "upload": "上傳",
+    "replace": "取代",
+    "remove": "移除"
+  },
+  "mediaEntryPanel": {
+    "unused": "未使用",
+    "deleteFromWorld": "從世界刪除",
+    "usedBy": "使用於",
+    "nothingUses": {
+      "image": "沒有任何內容使用這張圖片",
+      "sound": "沒有任何內容使用這個音效",
+      "model": "沒有任何內容使用這個 3D 模型",
+      "avatar": "沒有任何內容使用這個虛擬形象",
+      "layered": "沒有任何內容使用這張分層圖片",
+      "mask": "沒有任何內容使用這個遮罩"
+    }
+  },
+  "mediaGallery": {
+    "linked": "已連結",
+    "rules_other": "{{count, number}} 條規則",
+    "unused": "未使用",
+    "stackImages_other": "{{count, number}} 張圖片",
+    "noAvatarsYet": "還沒有虛擬形象"
+  },
+  "mediaHeader": {
+    "measuring": "測量中…",
+    "publishSize": "發布大小",
+    "filterActive": "篩選：{{filter}}",
+    "filter": "篩選",
+    "scanning": "掃描中…",
+    "optimizing": "最佳化 {{done, number}}/{{total, number}}…",
+    "optimizeImages": "最佳化圖片",
+    "groupByType": "依類型分組",
+    "largestFirst": "最大的在前",
+    "importMedia": "匯入媒體",
+    "newLayeredImage": "新增分層圖片"
+  },
+  "mediaImagePanel": {
+    "pickedAvatar": "虛擬形象：<avatar/>",
+    "imagesSize_other": "{{count, number}} 張圖片 · {{size}}"
+  },
+  "mediaPanels": {
+    "goTo": "前往 <name/>",
+    "layerCount_other": "{{count, number}} 層",
+    "budget": "· 長邊最多 {{maxDim, number}} px，{{size}}",
+    "overBudget": "超出預算",
+    "avatarLoadFailed": "無法載入這個虛擬形象",
+    "loadingAvatar": "正在載入虛擬形象…",
+    "usedBy": "使用於",
+    "noEntityUsesAvatar": "沒有實體使用這個虛擬形象",
+    "noImageYet": "還沒有圖片",
+    "itemsSize_other": "{{count, number}} 個物品 · {{size}}",
+    "largest": "最大"
+  },
+  "mediaPicker": {
+    "choose": "選擇",
+    "alreadyUsedHere": "{{name}}，已在此處使用",
+    "noMatches": "沒有相符項目",
+    "takesItOutOf": "這會把它從這裡移出：",
+    "deleteTitle": "從世界刪除 {{name}}？",
+    "deleteTitleUnnamed": "從世界刪除未命名？",
+    "alsoDeletesParts": "也會刪除只有它使用的這些圖片：",
+    "unnamed": "未命名",
+    "emptySlot": "空欄位",
+    "removeFromSlot": "從欄位移除",
+    "deleteFromWorld": "從世界刪除",
+    "removeImage": "移除圖片",
+    "fileKinds": {
+      "image": {
+        "search": "搜尋圖片",
+        "noneYet": "還沒有圖片"
+      },
+      "sound": {
+        "search": "搜尋音效",
+        "noneYet": "還沒有音效"
+      },
+      "mask": {
+        "search": "搜尋遮罩",
+        "noneYet": "還沒有遮罩"
+      }
+    },
+    "entryKinds": {
+      "image": {
+        "nothingUses": "沒有任何內容使用這張圖片。",
+        "nameField": "圖片名稱",
+        "removeTip": "移除此處的圖片，並保留在世界中",
+        "renameStep": "重新命名圖片：{{name}}",
+        "deleteStep": "刪除圖片：{{name}}"
+      },
+      "sound": {
+        "nothingUses": "沒有任何內容使用這個音效。",
+        "nameField": "音效名稱",
+        "removeTip": "移除此處的音效，並保留在世界中",
+        "renameStep": "重新命名音效：{{name}}",
+        "deleteStep": "刪除音效：{{name}}"
+      },
+      "layered": {
+        "nothingUses": "沒有任何內容使用這張分層圖片。",
+        "nameField": "分層圖片名稱",
+        "removeTip": "移除此處的分層圖片，並保留在世界中",
+        "renameStep": "重新命名分層圖片：{{name}}",
+        "deleteStep": "刪除分層圖片：{{name}}"
+      },
+      "mask": {
+        "nothingUses": "沒有任何內容使用這個遮罩。",
+        "nameField": "遮罩名稱",
+        "removeTip": "移除此處的遮罩，並保留在世界中",
+        "renameStep": "重新命名遮罩：{{name}}",
+        "deleteStep": "刪除遮罩：{{name}}"
+      }
+    }
+  },
+  "mediaSoundSlot": {
+    "playsOnlyOnline": "只在線上時播放。\n{{url}}",
+    "linked": "已連結",
+    "linkedBroken": "無法載入這個音效。請檢查連結。",
+    "fileBroken": "無法播放這個音效。",
+    "removeSound": "移除音效",
+    "import": "匯入"
+  },
+  "modifierSentence": {
+    "kindLabel": {
+      "stat": "數值",
+      "trait": "特質",
+      "effect": "效果",
+      "body": "內文"
+    },
+    "remove": {
+      "stat": "移除數值",
+      "trait": "移除特質",
+      "effect": "移除效果",
+      "body": "移除身體"
+    },
+    "stat": {
+      "plain": "將 <stat/> 修改 <amount/>。",
+      "lasting": "將 <stat/> 修改 <amount/> <duration/>。",
+      "led": "<lead/>將 <stat/> 修改 <amount/>。",
+      "ledLasting": "<lead/>將 <stat/> 修改 <amount/> <duration/>。"
+    },
+    "trait": {
+      "plain": "給予 <trait/>。",
+      "lasting": "給予 <trait/> <duration/>。",
+      "led": "<lead/>給予 <trait/>。",
+      "ledLasting": "<lead/>給予 <trait/> <duration/>。"
+    },
+    "body": {
+      "plain": "將身體設為 <body/>。",
+      "lasting": "將身體設為 <body/> <duration/>。",
+      "led": "<lead/>將身體設為 <body/>。",
+      "ledLasting": "<lead/>將身體設為 <body/> <duration/>。"
+    },
+    "effect": {
+      "plain": "以 <power/> 施加 <effect/>。",
+      "lasting": "以 <power/> 施加 <effect/> <duration/>。",
+      "led": "<lead/>以 <power/> 施加 <effect/>。",
+      "ledLasting": "<lead/>以 <power/> 施加 <effect/> <duration/>。"
+    },
+    "aStat": "一項數值",
+    "aTrait": "一項特質",
+    "anEffect": "一項效果",
+    "aBody": "一個身體",
+    "noBody": "無",
+    "statFacet": {
+      "min": "{{name}} 最小值",
+      "max": "{{name}} 最大值",
+      "regen": "{{name}} 回復"
+    },
+    "amount": {
+      "gain": "+{{amount, number}}",
+      "change": "{{amount, number}}"
+    },
+    "amountPer": {
+      "minutes": {
+        "gain": "+{{amount, number}}／分鐘",
+        "change": "{{amount, number}}／分鐘"
+      },
+      "hours": {
+        "gain": "+{{amount, number}}／小時",
+        "change": "{{amount, number}}／小時"
+      },
+      "days": {
+        "gain": "+{{amount, number}}／天",
+        "change": "{{amount, number}} 每天"
+      },
+      "weeks": {
+        "gain": "+{{amount, number}} 每週",
+        "change": "{{amount, number}} 每週"
+      }
+    },
+    "per": "每",
+    "forDuration": "持續 {{duration}}",
+    "permanently": "永久",
+    "untilRemoved": "直到移除",
+    "forAnInstant": "一瞬間",
+    "forEffectDuration": "持續該效果的時間",
+    "effectDuration": "效果持續時間",
+    "fullPower": "全威力",
+    "power": "威力 {{power, number}}",
+    "label": {
+      "duration": "持續時間：{{text}}",
+      "stat": "數值：{{name}}",
+      "amount": "數量：{{amount}}",
+      "trait": "特質：{{name}}",
+      "body": "身體：{{name}}",
+      "effect": "效果：{{name}}",
+      "power": "威力：{{power}}"
+    },
+    "effectSelect": "效果",
+    "unnamedEffect": "效果",
+    "selectEffect": "選擇效果"
+  },
+  "modifiersField": {
+    "noModifiersYet": "尚無修飾項"
+  },
+  "numberConditionTokens": {
+    "value": "值",
+    "unit": "單位",
+    "units": {
+      "raw": "原始",
+      "percent": "百分比"
+    },
+    "comparisonLabel": "比較：{{word}}",
+    "searchComparisons": "搜尋比較",
+    "valueLabel": "值：{{text}}"
+  },
+  "onMapField": {
+    "onMap": "在地圖上",
+    "onceMetNeedsStrangerName": "<b>見過後</b>需要<b>陌生人名稱</b>",
+    "historyChangeOnMap": "變更在地圖上"
+  },
+  "openingConditionControls": {
+    "triggerLabel": "開場：{{names}}",
+    "trigger": "開場 {{names}}",
+    "selectAll": "全選",
+    "openings": "開場",
+    "pickedOf": "{{picked, number}}／{{total, number}}"
+  },
+  "openingInstrument": {
+    "firstPromptInfo": "顯示由預設提示詞與設定組出的第一回合。這裡不讀取自訂提示詞預設組合，也不讀取這個世界的 **自訂提示詞**。",
+    "fromTraits": "{{shift}} 來自特質",
+    "minRegen": "最低 {{min, number}} · 回復 {{regen}}",
+    "scrub": "滑動 {{name}}",
+    "noStatus": "無狀態",
+    "startsAbove": "起始值高於每一段描述區間。在數值下降之前，不會告訴 AI 任何狀態。",
+    "noStats": "遊戲開始時沒有開啟任何數值",
+    "offAtStart": "遊戲開始時關閉：{{stats}}",
+    "pin": "將 {{placeholder}} 釘選為「{{value}}」",
+    "uniqueDraws_other": "{{count, number}} 次獨特抽取",
+    "collision": "~{{chance, number}}% 的機率會讓兩次獨特抽取相同",
+    "tokens": "~{{tokens, number}} tokens",
+    "kind": {
+      "action": "玩家行動",
+      "narration": "敘事"
+    },
+    "self": "{{kind}}（自己）",
+    "thisWorld": "這個世界",
+    "noLocations": "這個世界沒有地點，所以新遊戲沒有地方可以開始",
+    "turnOneAsNarrated": "以 {{persona}} 進行第一回合，開場為寫好的第一頁",
+    "turnOneAsTokens": "以 {{persona}} 進行第一回合 ≈ ~{{tokens, number}} tokens",
+    "turnOneNoPersonaNarrated": "無人設的第一回合，開場為寫好的第一頁",
+    "turnOneNoPersonaTokens": "無人設的第一回合 ≈ ~{{tokens, number}} tokens",
+    "startingLocation": "起始地點",
+    "oneOfStarts_other": "新遊戲會從 {{count, number}} 個起始地點中隨機抽一個",
+    "startsAt": "從 {{location}} 開始",
+    "openingPool": "開場池",
+    "poolNote": "新遊戲在 {{location}} 的抽取來源",
+    "noPool": "這裡沒有可抽取的開場，所以遊戲會以預設開場開始",
+    "statsAtStart": "遊戲開始時的數值",
+    "statsNote": "拖曳滑桿來測試區間，不會編輯世界",
+    "entityStatsNote": "遊戲開始時它自己的數值",
+    "activeTraits": "作用中的特質",
+    "defaults": "預設值",
+    "noTraits": "遊戲開始時沒有作用中的特質",
+    "placeholderRolls": "佔位符抽取",
+    "drew": "這場新遊戲抽到的內容",
+    "reroll": "重骰",
+    "noRolls": "這個世界沒有萬用標籤，所以不會擲骰",
+    "pageOne": "第一頁",
+    "asWritten": "照原文顯示",
+    "pageOneNote": "開場敘事就是第一頁，所以第一回合不會送出敘事請求",
+    "firstPrompt": "第一則提示詞",
+    "systemPrompt": "系統提示詞",
+    "openingUserTurn": "開場的玩家回合"
+  },
+  "openingPickSelect": {
+    "opening": "開場",
+    "none": "無"
+  },
+  "openingsAddMenu": {
+    "entities": "實體",
+    "entity": "實體",
+    "location": "地點",
+    "locations": "地點",
+    "unnamedLocation": "未命名地點",
+    "addTo": "加入 <place/>"
+  },
+  "openingsPanel": {
+    "defaultTimeInfo": "設定故事開始的時刻\n\n- 自己設有 **時間** 的開場會改從該時間開始\n- 為 **未設定** 時，AI 會從第一頁讀取時間。關閉 **計量時鐘** 時，故事會從早上 8 點開始。",
+    "worldOpeningsInfo": "玩家開始這個世界時，依權重抽取一個開場\n\n- **玩家行動** 會把文字填入玩家的輸入框，供編輯後送出\n- **敘事** 會照原文顯示為第一頁\n- 地點與實體也可以有開場。若各處都沒有，玩家會從預設開場開始。",
+    "entityOpeningsInfo": "新增遊戲可與此實體開始的方式\n\n- **他人** 開場會在遊戲從這個實體的某個地點開始時，加入世界的抽取。玩家從收藏庫加入這個實體時，這些開場會取代世界的抽取。在世界中，**自訂人設** 或 **僅人設** 實體的這類開場永不抽取。\n- **自己** 開場適用於玩家可扮演的實體。玩家扮演它時，只抽取這些開場。**自訂人設** 實體的這類開場，也會供沒有自己開場的收藏庫人設抽取。",
+    "locationOpeningsInfo": "遊戲從這個地點開始時，把開場加入世界的抽取\n\n- 從這個地點之內的地點開始的遊戲不會抽取它們\n- 有 **自己** 開場的人設只抽取那些",
+    "defaultStartsAt": "在 {{places}} 不會抽到開場。那裡的遊戲會從這段文字開始。",
+    "defaultStartsEverywhere": "沒有開場可被抽到，所以每場遊戲都從這段文字開始",
+    "defaultOpening": "預設開場",
+    "defaultTime": "預設時間",
+    "notSet": "未設定",
+    "addOpening": "新增開場",
+    "addOpeningTo": "新增開場至 {{owner}}",
+    "openings": "開場",
+    "searchOpenings": "搜尋開場",
+    "noOpeningsYet": "還沒有開場",
+    "noMatch": "沒有符合「{{typed}}」的開場。",
+    "worldOwner": "世界",
+    "ownerOpeningNumber": "{{owner}} 開場 {{number}}",
+    "openingNumber": "開場 {{number}}",
+    "nameOf": "名稱，{{label}}",
+    "nameTaken": "這裡已有另一個開場使用這個名稱。輸入不同的名稱。",
+    "reorder": "重新排序 {{label}}",
+    "collapse": "收合 {{label}}",
+    "expand": "展開 {{label}}",
+    "startsAt": "從 {{time}} 開始",
+    "timeValue": "時間，{{time}}",
+    "startsWith": "以 {{weather}} 開始",
+    "weatherValue": "天氣，{{weather}}",
+    "self": "自身",
+    "others": "其他人",
+    "neverDrawsCustomPersona": "永不在自訂人設上抽取。選擇「自己」才會抽取這個開場。",
+    "neverDrawsPersonaOnly": "永不在僅人設實體上抽取。選擇「自己」才會抽取這個開場。",
+    "neverDraws": "永不抽取",
+    "opensAs": "開啟為，{{label}}",
+    "playerAction": "玩家行動",
+    "narration": "敘事",
+    "drawnFor": "抽取對象，{{label}}",
+    "drawWeightFor": "{{label}} 的抽取權重",
+    "drawWeight": "抽取權重",
+    "chanceFor": "{{label}} 的機率",
+    "removeOpening": "移除開場",
+    "removeLabel": "移除 {{label}}",
+    "time": "時間",
+    "weather": "天氣",
+    "worldDefault": "世界預設",
+    "timeOf": "時間，{{label}}",
+    "weatherOf": "天氣，{{label}}",
+    "narrationPlaceholder": "第一頁，完全照玩家讀到的樣子",
+    "actionPlaceholder": "玩家第一個行動的內容"
+  },
+  "optionItemsField": {
+    "recipientNamed": "{{name}} 接收者",
+    "selectRecipient": "選擇接收者",
+    "you": "你",
+    "entities": "實體",
+    "locations": "地點",
+    "unnamedEntity": "未命名實體",
+    "unnamedLocation": "未命名地點",
+    "startingItems": "起始物品",
+    "startingItemsWhenOn": "開啟時的起始物品",
+    "startingItemsWhenOff": "關閉時的起始物品"
+  },
+  "optionStatRowsField": {
+    "startingValue": "起始值",
+    "min": "最小",
+    "max": "最大",
+    "regen": "回復",
+    "world": "世界",
+    "ownerStat": "{{owner}}：{{stat}}",
+    "statChanges": "數值變化",
+    "statChangesWhen": "數值變更 {{when}}",
+    "sectionName": "{{name}} {{heading}}",
+    "aStat": "一個數值",
+    "searchStats": "搜尋數值",
+    "selectStat": "選擇數值",
+    "stat": "數值",
+    "addModifier": "新增修飾項…"
+  },
+  "organizingGroupRow": {
+    "expandGroup": "展開群組",
+    "collapseGroup": "收合群組"
+  },
+  "ownerPicker": {
+    "linkToButton": "連結到…",
+    "linkTo": "連結到"
+  },
+  "personaPresenceHint": {
+    "playsAsPlayer": "以玩家身份進行，所以 <b>放置</b> 與 <b>已知於</b> 不適用"
+  },
+  "pinConflictNote": {
+    "kindRule": "數值區間優先於地點，地點優先於特質，特質優先於值釘選",
+    "orderRule": {
+      "trait": "特質列表中最下面的勝出",
+      "descriptor": "列表中最下面的數值勝出",
+      "value": "佔位符列表中最下面的勝出",
+      "option": "選項列表中最下面的勝出"
+    },
+    "self": {
+      "trait": "這個特質",
+      "location": "這個地點",
+      "descriptor": "這個區間",
+      "value": "這個值"
+    },
+    "theTrait": "特質 <name/>",
+    "theLocation": "地點 <name/>",
+    "alsoPinnedBy": "也由 <rivals/> 釘選。{{rule}}：<winner/>。"
+  },
+  "pinPopoverButton": {
+    "pinCount_other": "{{count, number}} 個佔位符釘選",
+    "placeholderPinsTip": "佔位符釘選",
+    "placeholderPins": "佔位符釘選"
+  },
+  "pinValueField": {
+    "pinnedValueLabel": "釘選值",
+    "pinnedValuePlaceholder": "釘選的值"
+  },
+  "placeholderCopyEditor": {
+    "drawWeight": "抽取權重",
+    "removeValue": "移除值",
+    "copyOfBlueprint": "藍圖 <name/> 的複本。值會跟隨它，直到你改動為止。",
+    "name": "名稱",
+    "blueprintValues": "藍圖值",
+    "valueField": "值 {{n, number}}",
+    "valueNumbered": "值 {{n, number}}",
+    "removed": "已移除",
+    "drawWeightForValue": "值 {{n, number}} 的抽取權重",
+    "removeValueNumbered": "移除值 {{n, number}}",
+    "ownValues": "自己的值",
+    "addValue": "新增值"
+  },
+  "placeholderDetail": {
+    "missingBlueprint": "這份複本的藍圖不在這張卡片裡，所以無法顯示它的值。把實體加入有該藍圖的世界，才能編輯這份複本。"
+  },
+  "placeholderGroupManager": {
+    "groupName": "群組名稱",
+    "holdsBlueprints": "存放藍圖。每個實體會讀取自己的複本。",
+    "organizesShared": "只在編輯器中整理共用佔位符"
+  },
+  "placeholderList": {
+    "expandGroup": "展開群組",
+    "collapseGroup": "收合群組",
+    "removeBlueprints": "移除藍圖",
+    "expandOwner": "展開 {{name}}",
+    "collapseOwner": "收合 {{name}}",
+    "openNamed": "開啟 {{name}}",
+    "expandNested": "展開巢狀佔位符",
+    "collapseNested": "收合巢狀佔位符",
+    "sharedOpens": "共用，開啟 {{name}}",
+    "copyOfOpens": "{{name}} 的複本，開啟它",
+    "copyOfOpensModified": "{{name}} 的複本，開啟它。已為此實體修改",
+    "copyOf": "{{name}} 的複本",
+    "copyOfModified": "{{name}} 的複本。已為此實體修改",
+    "copy": "複製",
+    "modifiedForEntity": "已為此實體修改",
+    "usedBy": "被 {{value, number}} 使用",
+    "heldAsValueOf": "作為 {{names}} 的值",
+    "promoteToTopLevel": "提升到最上層",
+    "removeReference": "移除參照",
+    "delete": "刪除"
+  },
+  "placeholderManager": {
+    "kindInfo": "**萬用字元**會隨機。它的值會被抽出一個，它的每個標籤都顯示該次抽取。\n\n**物件**會保留。它的所有值都會套用，並在置入處接在一起。\n\n- 只有一個值時，兩者相同。它是**變數**，一律解析成該值。\n- 當變數的唯一值含有萬用字元標籤時，它會作為範本。它會擲這些標籤，並像萬用字元一樣選擇世界或獨特。\n- 可擲骰的標籤會選擇**世界**（各處共用一次抽取）或**獨特**（各自抽取）\n- 值若恰好是一個標籤，會把該佔位符巢狀放在這個佔位符之下，可用 `擁有者 › 名稱` 來指稱",
+    "sharedRowInfo": "這個列顯示一個佔位符，上方那個把它用作一個值\n\n- 名稱、種類與值都來自原本\n- 萬用字元的抽取權重是這個列自己的。在這裡的改動不會影響別處。\n- 物件會套用每個值且從不抽取，因此沒有抽取權重",
+    "stateNoValues": "尚無值，因此這會解析成空",
+    "stateTemplateVariable": "範本變數，因此會擲它的標籤",
+    "stateVariable": "變數，因此一律解析成它唯一的值",
+    "statePicksOne_other": "從 {{count, number}} 個值中抽出一個",
+    "stateShowsAll_other": "顯示全部 {{count, number}} 個值",
+    "pinsFor": "{{value}} 的釘選",
+    "drawWeightLabel": "抽取權重",
+    "drawWeight": "抽取權重",
+    "weightZero": "權重 0，因此永不擲骰，但仍留在清單中",
+    "rollsPercent": "有 {{percent, number}}% 的機率會擲出。權重 2 的頻率是 1 的兩倍。",
+    "name": "名稱",
+    "namePlaceholder": "例如 眼睛顏色",
+    "fieldsStripLabel": "佔位符欄位",
+    "sharedRowWeights": "共用列。這裡只會改變它的抽取權重。",
+    "sharedRowValues": "共用列。它的值來自原本。",
+    "sharedRowField": "共用列",
+    "shadowsMember": "每個佔位符都有名為 <name/> 的成員，會在腳本中遮蔽這個部分。重新命名，腳本才會解析到這個部分。",
+    "kindField": "種類",
+    "kindAriaLabel": "佔位符種類",
+    "wildcard": "萬用字元",
+    "object": "物件",
+    "previewTip": "預覽這個佔位符的範例",
+    "preview": "預覽",
+    "samplePreview": "範例預覽",
+    "sampleNothing": "（沒有）",
+    "values": "值",
+    "hideChances": "隱藏擲骰機率",
+    "showChances": "顯示擲骰機率",
+    "valueStyleAriaLabel": "值的編輯樣式",
+    "chips": "片段",
+    "multiline": "多行",
+    "valuesPlaceholder": "例如 紅色，每輸入一個就按 Enter",
+    "noValues": "沒有值",
+    "setRowWeightTip": "點擊以設定這個列的抽取權重",
+    "fromOriginal": "來自原本",
+    "drawWeightFor": "{{value}} 的抽取權重",
+    "collapseValue": "收合值 {{n, number}}",
+    "expandValue": "展開值 {{n, number}}",
+    "valueNumbered": "值 {{n, number}}",
+    "emptyValue": "空值",
+    "drawWeightForValue": "值 {{n, number}} 的抽取權重",
+    "removeValue": "移除值",
+    "removeValueNumbered": "移除值 {{n, number}}",
+    "valueTextPlaceholder": "值的文字，支援 markdown",
+    "addValue": "新增值"
+  },
+  "placeholderOwnerPanel": {
+    "ownerPlaceholdersInfo": "這個名稱下的佔位符屬於它\n\n- 在世界的其他地方，每個都讀成這個名稱再加上自己的名稱\n- 拖一個到清單頂端，就能與整個世界共用\n- 把共用的拖到這裡，就能讓它屬於這個名稱",
+    "placeholdersField": "佔位符",
+    "openEntity": "開啟實體",
+    "openItem": "開啟物品",
+    "openDictionary": "開啟詞典"
+  },
+  "placeholderPinRows": {
+    "removePin": "移除釘選",
+    "cantPinOwn": "值不能釘選自己的佔位符",
+    "addPlaceholderPin": "新增佔位符釘選"
+  },
+  "placeholderPinsSection": {
+    "placeholderPins": "佔位符釘選",
+    "nothingPins": "沒有東西釘選這個佔位符",
+    "pinSource": "釘選來源",
+    "removePin": "移除釘選",
+    "addPin": "新增釘選",
+    "pinKind": "釘選種類",
+    "kindOfSource": "來源種類",
+    "newPinSource": "新增釘選來源",
+    "source": "來源",
+    "cancelNewPin": "取消新釘選"
+  },
+  "placeholderSearchRows": {
+    "duplicate": "再製",
+    "delete": "刪除",
+    "copy": "複製"
+  },
+  "placeholderSectionList": {
+    "noPlaceholders": "沒有佔位符",
+    "selectPlaceholder": "選擇佔位符"
+  },
+  "placementsSection": {
+    "gapNoBody": "身體為無。{{item}} 初始為攜帶。",
+    "gapNoSlot": "{{body}} 沒有 {{slots}} 欄位。{{item}} 初始為攜帶。",
+    "gapNoSlotThisBody": "此身體沒有 {{slots}} 欄位。{{item}} 初始為攜帶。",
+    "itemControl": "物品",
+    "ownerItemControl": "{{owner}} 物品",
+    "quantity": "{{item}} 數量",
+    "ownerQuantity": "{{owner}} {{item}} 數量",
+    "hiddenControl": "{{item}} 隱藏",
+    "ownerHiddenControl": "{{owner}} {{item}} 隱藏",
+    "equippedControl": "{{item}} 已裝備",
+    "ownerEquippedControl": "{{owner}} {{item}} 已裝備",
+    "slot": "{{item}} 欄位",
+    "ownerSlot": "{{owner}} {{item}} 欄位",
+    "deleteRow": "刪除 {{item}}",
+    "ownerDeleteRow": "刪除 {{owner}} {{item}}",
+    "unnamedItem": "未命名物品",
+    "hidden": "隱藏",
+    "equipped": "已裝備",
+    "unnamedSlot": "未命名欄位",
+    "firstFreeSlot": "第一個空欄位",
+    "addItem": "新增物品",
+    "addItemsFirst": "請先到物品分頁新增物品"
+  },
+  "requirementClause": {
+    "setLabel": {
+      "time": "時段：{{text}}",
+      "weather": "天氣：{{text}}",
+      "opening": "開場：{{text}}"
+    },
+    "needsOwner": {
+      "trait": "此特質需要擁有者。",
+      "group": "此群組需要擁有者。",
+      "playingAs": "此人設需要擁有者。",
+      "stat": "此數值需要擁有者。",
+      "item": "此物品需要擁有者。",
+      "time": "此時段需要擁有者。",
+      "weather": "此天氣需要擁有者。",
+      "opening": "此開場需要擁有者。",
+      "option": "此世界選項需要擁有者。"
+    },
+    "gone": {
+      "trait": "此特質已不存在。",
+      "group": "此群組已不存在。",
+      "playingAs": "此人設已不存在。",
+      "stat": "此數值已不存在。",
+      "item": "此物品已不存在。",
+      "time": "此時段已不存在。",
+      "weather": "此天氣已不存在。",
+      "opening": "此開場已不存在。",
+      "option": "此世界選項已不存在。"
+    },
+    "optionValue": {
+      "choice": "此值已不再是選項。",
+      "boolean": "此世界選項現在是開或關。",
+      "number": "此世界選項現在存放數字。"
+    },
+    "noEntityHasStat": "沒有實體擁有此數值。",
+    "ownerGone": "此擁有者已不存在。",
+    "noTimePicked": "未選擇時段。",
+    "noWeatherPicked": "未選擇天氣。",
+    "noOpeningPicked": "未選擇開場。",
+    "pickedOpeningGone": "已選的開場已不存在。",
+    "noOwner": "沒有擁有者",
+    "thePlayer": "玩家",
+    "brokenLabel": "{{name}}：{{reason}}",
+    "ownerLabel": "擁有者：{{name}}",
+    "searchOwners": "搜尋擁有者",
+    "verbLabel": "動詞：{{text}}",
+    "checksLabel": "檢查：{{text}}",
+    "changeTo": "改為「{{text}}」",
+    "changeToOn": "改為「開」",
+    "changeToOff": "改為「關」",
+    "changeToIs": "改為「是」",
+    "changeToIsNot": "改為「不是」",
+    "targetLabel": "目標：{{name}}",
+    "search": "搜尋",
+    "owner": "擁有者",
+    "openNamed": "開啟 {{name}}",
+    "open": "開啟",
+    "valueLabel": "值：{{name}}",
+    "searchValues": "搜尋值"
+  },
+  "requirementRowsField": {
+    "requires": "需要",
+    "categories": {
+      "traits": "特質",
+      "groups": "群組中的任一特質",
+      "stats": "數值",
+      "items": "物品",
+      "timeOfDay": "時段",
+      "weather": "天氣",
+      "opening": "開場",
+      "worldOptions": "世界選項",
+      "playingAs": "扮演中"
+    },
+    "pageSection": {
+      "traits": "{{page}} 特質",
+      "groups": "{{page}} 群組",
+      "stats": "{{page}} 數值"
+    },
+    "itemSections": {
+      "owned": "已擁有",
+      "equipped": "已裝備"
+    },
+    "searchWords": {
+      "traits": "特質",
+      "groups": "群組",
+      "stats": "數值",
+      "items": "物品",
+      "timeOfDay": "時段",
+      "weather": "天氣",
+      "openings": "開場",
+      "worldOptions": "世界選項",
+      "personas": "人設"
+    },
+    "searchPlaceholder": "搜尋 {{targets}}",
+    "conditionAnd": "{{first}} 且 {{next}}",
+    "or": "或",
+    "and": "且",
+    "andMore": "且…",
+    "orMore": "或…",
+    "removeCondition": "移除 {{condition}}",
+    "addCondition": "為此需求新增條件",
+    "deleteRequirement": "刪除此需求",
+    "deleteRequirementNamed": "刪除需求：{{requirement}}",
+    "addAnotherWay": "新增另一種方式",
+    "addRequirement": "新增需求…"
+  },
+  "routineFields": {
+    "unconnectedTip": "未連接到起始地點，因此遊戲會跳過它",
+    "playerStartName": "玩家的起始地點",
+    "searchLocations": "搜尋地點",
+    "pickLocation": "選擇地點",
+    "unit": {
+      "minutes": "分鐘",
+      "hours": "小時",
+      "dayparts": "時段"
+    },
+    "amountLabel": "{{label}}數量",
+    "waitAmount": "等待數量",
+    "unitLabel": "{{label}}單位",
+    "waitUnit": "等待單位",
+    "addLocation": "新增地點",
+    "dragToReorder": "拖曳以重新排序",
+    "remove": "移除 {{name}}"
+  },
+  "routineRow": {
+    "overlap": "這些小時與另一列重疊",
+    "daypartsOverlap": "這些小時周圍的時段與另一列重疊",
+    "snapped": "已對齊到涵蓋那些小時的時段",
+    "useTimeOfDay": "使用時段",
+    "useHours": "使用小時",
+    "from": "從",
+    "to": "到",
+    "toWord": "至",
+    "allDayOption": "整天",
+    "action": "行動",
+    "location": "地點",
+    "notConnected": "{{name}}沒有與起始地點相連，所以遊戲會略過它。",
+    "wanderLocations": "遊蕩地點",
+    "weightOf": "{{name}}的權重",
+    "chance": "{{percent, number}}%",
+    "waits": "等待",
+    "patrolStops": "巡邏停靠點",
+    "backToStop": "然後回到停靠點 {{stop, number}}",
+    "verb": {
+      "stay": "停留在",
+      "wander": "遊蕩於",
+      "patrol": "巡邏於",
+      "away": "不在"
+    },
+    "restOfDay": "當天其餘時間",
+    "allDay": "整天",
+    "noLocations": "尚無地點",
+    "routeStep": "{{from}} → {{to}}",
+    "lockedTip": "已鎖定：無法被叫到身邊或跟隨玩家",
+    "unlockedTip": "已解鎖：可被叫到身邊並跟隨玩家",
+    "locked": "已鎖定",
+    "timeLabel": "時間：{{time}}",
+    "actionLabel": "行動：{{verb}}",
+    "locationsLabel": "地點：{{places}}",
+    "sentence": {
+      "stay": "<time/>，<action/> <places/><flag/>。",
+      "wander": "<time/>，<action/> <places/><flag/>，每次移動之間等待 {{idle}}。",
+      "patrol": "<time/>，<action/> <places/><flag/>。",
+      "patrolRepeats": "<time/>，<action/> <places/><flag/>，然後重新開始。",
+      "away": "<time/>，<action/>。"
+    },
+    "deleteRow": "刪除 {{time}}"
+  },
+  "routineTab": {
+    "unique": "獨立",
+    "generic": "通用",
+    "placementInfo": "設定這個實體在世界中的數量\n\n- **獨特：**只有一個，位於其中一個起始點。若有多個起始點，每場新遊戲會隨機選一個。\n- **通用：**每個起始點同時各有一個，各自依照自己的例行",
+    "startLocationsInfo": "新增玩家能以這個人設開始的地點\n\n留空則只使用世界的起始地點",
+    "canAlsoGoInfo": "設定它能跟隨玩家或被叫到身邊的地點\n\n- **任何地方：**任何地點\n- **僅列出的地點：**它的例行地點，以及你列出的地點",
+    "routineRequiresInfo": "任一需求符合時就套用此例行。若有多個例行同時適用，以清單中較前面的為準。",
+    "emptyWarning": "此例行沒有起始點，所以永遠不會套用。",
+    "unnamedLocation": "未命名地點",
+    "placement": "放置",
+    "startLocations": "起始地點",
+    "selectLocations": "選擇地點",
+    "addStart": "新增起始點",
+    "starts": "開始",
+    "startNumber": "起始點 {{index, number}}",
+    "chance": "{{percent, number}}%",
+    "personaStartsAnywhere": "讓玩家以這個實體在任何起始地點開始",
+    "pickStartLocation": "選擇它起始的地點",
+    "routines": "例行",
+    "addRoutine": "新增例行",
+    "name": "名稱",
+    "requires": "需要",
+    "alwaysApplies": "一律套用",
+    "appliesWhile": "在 {{rule}} 時套用",
+    "routineAction": "{{action}}：{{name}}",
+    "routineReason": "{{name}}，{{reason}}",
+    "moveEarlier": "往前移",
+    "moveLater": "往後移",
+    "deleteRoutine": "刪除例行",
+    "startsAt": "起始於 <place/>。",
+    "startsAtChance": "在 <chance/> 的新遊戲中起始於 <place/>。",
+    "startLocationLabel": "起始地點：{{name}}",
+    "chanceLabel": "機率：{{percent, number}}%",
+    "weight": "權重",
+    "pickedIn": "在 {{percent, number}}% 的新遊戲中被抽中",
+    "deleteStart": "刪除起始點",
+    "followsPlayer": "跟隨玩家",
+    "routine": "例行",
+    "unlockedTip": "已解鎖：可被叫到身邊並跟隨玩家",
+    "lockFreeTime": "鎖定空閒時間",
+    "freeAllDay": "整天，停留在 {{place}}。",
+    "freeTime": "{{time}}，停留在 {{place}}。",
+    "busyAllDay": "整天忙碌。",
+    "addAction": {
+      "stay": "新增停留",
+      "wander": "新增遊蕩",
+      "patrol": "新增巡邏",
+      "away": "新增離開"
+    },
+    "shortenRow": "縮短一列才能再新增",
+    "canAlsoGo": "也可前往",
+    "anywhere": "任何地方",
+    "onlyListed": "僅列出的地點",
+    "remove": "移除 {{name}}",
+    "addLocation": "新增地點",
+    "history": {
+      "changePlacement": "變更放置",
+      "changeStartLocations": "變更起始地點",
+      "addStart": "新增起始點",
+      "changeCanAlsoGo": "變更也可前往",
+      "addRoutine": "新增例行",
+      "changeRequires": "變更需求",
+      "moveRoutine": "移動例行",
+      "deleteRoutine": "刪除例行",
+      "addRoutineRow": "新增例行列",
+      "moveRoutineTime": "移動例行時間",
+      "changeStartLocation": "變更起始地點",
+      "deleteStart": "刪除起始點",
+      "changeFollowsPlayer": "變更跟隨玩家",
+      "editRoutine": "編輯例行",
+      "deleteRoutineRow": "刪除例行列",
+      "lockFreeTime": "鎖定空閒時間"
+    }
+  },
+  "saveSplitButton": {
+    "announceSaving": "儲存中",
+    "announceSaved": "已儲存",
+    "announceFailed": "儲存失敗",
+    "failedTip": "儲存失敗。點一下再試一次。",
+    "faceSave": "儲存",
+    "faceSaving": "儲存中…",
+    "faceSaved": "已儲存",
+    "faceFailed": "失敗",
+    "menuLabel": "儲存選項",
+    "saveTip": "儲存",
+    "saveTipWithChord": "儲存（Ctrl+S）"
+  },
+  "scopedPlaceholdersSection": {
+    "addToOwner": "新增佔位符至 {{name}}",
+    "filterPlaceholders": "篩選佔位符",
+    "backLabel": "佔位符",
+    "readsAs": "在世界的其他地方，這些會讀作 {名稱{{separator}}佔位符}"
+  },
+  "scriptBox": {
+    "reportOpening": "開場：{{name}}",
+    "reportOpeningNone": "開場：無",
+    "reportSentence": "句子：{{sentence}}",
+    "reportResult": "結果：{{value}}",
+    "hintWorld": "// 設定數值、釘選佔位符或切換特質。開始輸入即可查看可用項目。",
+    "hintStatBefore": "// 設定自身、釘選佔位符或切換特質。開始輸入即可查看可用項目。",
+    "hintStat": "// 回傳數字，或設定自身。開始輸入即可查看可用項目。",
+    "codeNamed": "程式碼 {{label}}",
+    "sampleSentence": "範例句子",
+    "samplePlaceholder": "輸入一句話，讓測試程式碼改寫",
+    "testCode": "測試程式碼",
+    "testCodeNamed": "測試程式碼 {{label}}",
+    "testing": "測試中…",
+    "templates": "範本",
+    "templatesNamed": "範本 {{label}}",
+    "error": "錯誤：{{error}}",
+    "testOpening": "測試開場",
+    "testOpeningNamed": "測試開場 {{label}}",
+    "reportJoin": "{{before}} · {{after}}"
+  },
+  "scriptsAddMenu": {
+    "kinds": {
+      "world": "世界",
+      "stat": "數值",
+      "trait": "特質",
+      "item": "物品",
+      "effect": "效果"
+    },
+    "timings": "時機"
+  },
+  "scriptsSection": {
+    "name": "名稱",
+    "timing": "時機",
+    "removeScript": "移除腳本",
+    "removeTitle": "移除這個腳本",
+    "removeDescription": "這個腳本含有程式碼。移除它會清除程式碼。",
+    "remove": "移除",
+    "addScript": "新增腳本"
+  },
+  "sliderNumberRow": {
+    "notOnModel": "不在此模型上",
+    "fieldFor": "{{name}}的{{field}}"
+  },
+  "slotsSection": {
+    "newSlotName": "新欄位",
+    "slots": "插槽",
+    "addSlot": "新增欄位",
+    "deleteTitle": "刪除 {{name}}？",
+    "deleteTitleUnnamed": "刪除欄位？",
+    "slotName": "欄位名稱",
+    "deleteSlot": "刪除 {{name}}",
+    "deleteSlotUnnamed": "刪除欄位"
+  },
+  "sortableTree": {
+    "dragToReorder": "拖曳以重排或巢狀"
+  },
+  "statDescriptorsSection": {
+    "startsAt": "起始為 {{value, number}}",
+    "statDescriptors": "數值描述",
+    "thresholdsIn": "門檻以",
+    "thresholdUnits": "門檻單位",
+    "raw": "原始",
+    "percentOfMax": "最大值的 %",
+    "noStatus": "無狀態",
+    "bandTip": "{{from, number}} – {{to, number}}：{{text}}",
+    "noStatusTip": "{{from, number}} – {{to, number}}：無狀態",
+    "thresholdFor": "{{name}}的門檻",
+    "thresholdForDescriptor": "描述的門檻",
+    "description": "說明",
+    "pinsFor": "{{name}}的釘選",
+    "pinsForDescriptor": "描述詞的釘選",
+    "covers": "涵蓋 {{from, number}} – {{to, number}}",
+    "coversOfMax": "涵蓋 {{max, number}} 中的 {{from, number}} – {{to, number}}",
+    "upTo": "上限",
+    "newThreshold": "新增門檻",
+    "newDescription": "新說明",
+    "addDescriptor": "新增描述詞"
+  },
+  "statGroupManager": {
+    "groupName": "群組名稱",
+    "blueprintsHint": "存放實體所連結的數值",
+    "aiFacingDescription": "給 AI 的說明"
+  },
+  "statListAdapter": {
+    "linked": "已連結",
+    "link": "連結",
+    "removeLink": "移除連結"
+  },
+  "statManager": {
+    "slidersInfo": "數值上升時，每個滑桿依其在上限時的**變更量**移動",
+    "colorsInfo": "數值接近上限時，每個顏色會移向其**目標顏色**",
+    "availabilityInfo": "**啟用**會在達成任一需求時，讓數值保持作用。沒有需求時，數值一律作用。未作用的數值不會顯示給玩家，也不會送給 AI，其回復與腳本也不會執行。\n\n**隱藏**會對玩家隱藏數值。數值仍會送給 AI，其回復與腳本也會執行。適合用於擲骰、冷卻與其他內部紀錄。",
+    "flatRangePreviewHint": "將上限設高於下限即可預覽",
+    "regen": "回復",
+    "regenRate": "<amount/> <per>每</per> <unit/>",
+    "regenUnit": "回復單位",
+    "name": "名稱",
+    "type": "類型",
+    "selectStatType": "選擇數值類型",
+    "number": "數字",
+    "percentage": "百分比",
+    "description": "說明",
+    "baseValuePercent": "基礎值 (%)",
+    "baseValue": "基礎值",
+    "min": "最小",
+    "max": "最大",
+    "availability": "可用性",
+    "hidden": "隱藏",
+    "enabled": "啟用",
+    "preventAiChanges": "防止 AI 改動",
+    "dontIncrease": "不增加",
+    "dontIncreaseMax": "不增加上限",
+    "dontDecrease": "不減少",
+    "dontDecreaseMax": "不減少上限",
+    "preview": "預覽",
+    "sliders": "滑桿",
+    "selectSliders": "選取滑桿",
+    "loadingSliders": "正在載入滑桿…",
+    "changeBy": "變更量",
+    "colors": "顏色",
+    "targetColor": "目標顏色",
+    "descriptors": "描述項",
+    "thresholdUnit": "門檻單位",
+    "scripts": "腳本",
+    "statFields": "數值欄位"
+  },
+  "statRowsEditor": {
+    "selectStat": "選擇數值"
+  },
+  "statRowSpec": {
+    "expandGroup": "展開群組",
+    "collapseGroup": "收合群組",
+    "removeBlueprints": "移除藍圖",
+    "modifiedForLink": "已為此連結修改",
+    "partOfLinked": "屬於已連結的 {{name}}",
+    "linked": "已連結",
+    "remove": "移除",
+    "detachToRemoveGroup": "解除 {{name}} 的連結才能移除此群組",
+    "detachToRemoveStat": "解除 {{name}} 的連結才能移除此數值",
+    "linkedOpens": "已連結，開啟 {{name}}",
+    "open": "開啟 {{name}}",
+    "detach": "分離",
+    "removeLink": "移除連結"
+  },
+  "statsAddMenu": {
+    "blueprints": "藍圖",
+    "linkStat": "連結數值",
+    "addGroup": "新增群組",
+    "addStat": "新增數值"
+  },
+  "testBench": {
+    "popOut": "彈出",
+    "embedInEditor": "嵌入編輯器",
+    "title": "測試台",
+    "close": "關閉測試台",
+    "tabWithCount": "{{label}} ({{count, number}})",
+    "worldOptions": "世界選項",
+    "hiddenFromPlayer": "對玩家隱藏",
+    "testingAs": "測試為",
+    "at": "在",
+    "testingAt": "測試於",
+    "nowhere": "無處",
+    "opening": "開場",
+    "addsStat": "加入 {{stat}}",
+    "removesStat": "移除 {{stat}}",
+    "buttonNew_other": "測試台，{{count, number}} 項新發現",
+    "buttonCount_other": "測試台，{{count, number}} 項發現"
+  },
+  "timeConditionControls": {
+    "label": "一天中的時間"
+  },
+  "traitAvailabilityRule": {
+    "mode": "模式",
+    "startsName": "開始",
+    "inGameName": "遊戲中",
+    "modes": {
+      "optional": "可選",
+      "alwaysOn": "自動",
+      "hidden": "隱藏"
+    },
+    "starts": {
+      "off": "關",
+      "on": "開"
+    },
+    "inGame": {
+      "fixed": "固定",
+      "toggleable": "可切換"
+    },
+    "modeLines": {
+      "optional": "玩家選擇此特質",
+      "alwaysOn": "符合需求時開啟。玩家無法切換。",
+      "hidden": "符合需求時開啟。只有 AI 看得到。"
+    }
+  },
+  "traitLinkPanel": {
+    "linkedFrom": "連結自 <path/>",
+    "thisLink": "這個連結",
+    "enabledByDefault": "預設啟用",
+    "enabledByDefaultNamed": "{{name}} 預設啟用"
+  },
+  "traitManager": {
+    "ownedByInfo": "向 AI 描述此實體，並在玩家扮演它時加入玩家的特質",
+    "alsoSetBy": "也由 <names/> 設定。以最後開啟的特質為準。",
+    "global": "全域",
+    "aStat": "一項數值",
+    "stat": "數值",
+    "ownedBy": "擁有者：<owner/>",
+    "ownedByField": "擁有者",
+    "name": "名稱",
+    "playerFacingDescription": "給玩家的說明",
+    "aiFacingDescription": "給 AI 的說明",
+    "requires": "需要",
+    "modifiers": "修正值",
+    "preview": "預覽",
+    "sliders": "滑桿",
+    "selectSliders": "選取滑桿",
+    "loadingSliders": "正在載入滑桿…",
+    "setTo": "設為",
+    "colors": "顏色",
+    "placeholderPins": "佔位符釘選",
+    "scripts": "腳本",
+    "traitFields": "特質欄位"
+  },
+  "traitRequiresField": {
+    "alwaysAvailable": "一律可用",
+    "alwaysOn": "一律開啟",
+    "needs": "需要：",
+    "plusOneOf": "另需其中之一：",
+    "needsOneOf": "需其中之一：",
+    "optionBlockedBy": "受 {{blockers}} 阻擋",
+    "optionNeedsBlockedBy": "{{needs}}，受 {{blockers}} 阻擋",
+    "blockedBy": "阻擋者："
+  },
+  "traitsAddMenu": {
+    "addTraitToEntity": "新增特質至實體",
+    "addGroupToEntity": "新增群組至實體",
+    "entities": "實體",
+    "addGroup": "新增群組",
+    "addTrait": "新增特質",
+    "addBlueprintsGroup": "新增藍圖群組"
+  },
+  "traitScripts": {
+    "scripts": "腳本"
+  },
+  "traitTree": {
+    "refusal": {
+      "duplicate": "<owner/> 已有 <name/>。",
+      "blueprintLinked_other": "<name/> 會留在藍圖，因為 <owners/> 連結到它，或連結到其中的內容。先移除那些連結。",
+      "requiredBy": "<name/> 會留在藍圖之外，因為 <trait/> 需要它。先移除該需求。",
+      "readByCode": "<name/> 會留在藍圖之外，因為 <stat/> 的程式碼會讀取它。",
+      "customPersonaTopLevel": "<name/> 會留在最上層，因為自訂人設不能放進群組。"
+    },
+    "linkedInWorld": "已連結到某個世界中的 {{name}}",
+    "link": "連結",
+    "linked": "已連結",
+    "openNamed": "開啟 {{name}}",
+    "removeLink": "移除連結",
+    "remove": "移除",
+    "removeBlueprints": "移除藍圖",
+    "modified": "已為此連結修改",
+    "partOfLinked": "屬於已連結的 {{link}}",
+    "partOfLinkedModified": "屬於已連結的 {{link}}。已為此連結修改",
+    "partOfLinkedOpens": "屬於已連結的 {{link}}，開啟 {{name}}",
+    "partOfLinkedOpensModified": "屬於已連結的 {{link}}，開啟 {{name}}。已為此連結修改",
+    "linkedOpens": "已連結，開啟 {{name}}",
+    "linkedOpensModified": "已連結，開啟 {{name}}。已為此連結修改",
+    "detachToRemoveGroup": "解除 {{link}} 的連結才能移除此群組",
+    "detachToRemoveTrait": "解除 {{link}} 的連結才能移除此特質",
+    "detach": "分離",
+    "expandGroup": "展開群組",
+    "collapseGroup": "收合群組"
+  },
+  "travelHintPair": {
+    "copies": "複製第一則旅行提示",
+    "placeholder": "旅行提示，例如穿過閃爍的傳送門",
+    "linkTravelHints": "連結旅行提示",
+    "unlinkTravelHints": "解除旅行提示連結"
+  },
+  "triggersInstrument": {
+    "via": {
+      "name": "名稱",
+      "partial": "名稱的一部分",
+      "alias": "別名",
+      "stranger": "陌生人名稱"
+    },
+    "block": {
+      "before": "背景傳說",
+      "after": "前景傳說"
+    },
+    "entitiesPresentInfo": "列出此文字點名的實體。只出現在引號中的名稱算作提及，該實體不算在場。",
+    "fixTip": "修復世界中此問題的每一處",
+    "fix": "修正",
+    "noLore": "沒有條目觸發，因此不會注入傳說",
+    "blockLine_other": "{{block}} · {{count, number}} 個條目 · ~{{tokens, number}} token",
+    "bothBlocks": "兩個區塊 · 共 ~{{tokens, number}} token",
+    "semanticCoverage": "{{eligible, number}} 之中有 {{indexed, number}} 已對照 {{threshold}} 評分",
+    "semantic": "語意",
+    "semanticNote": {
+      "checking": "正在尋找嵌入向量…",
+      "unavailable": "尚無嵌入向量，需在設定開啟「語意傳說」後，遊玩此世界一次",
+      "off": "已關閉，因此下方的結果都不是語意結果",
+      "waiting": "把文字貼到上方即可評分",
+      "loading": "正在產生文字的嵌入向量…",
+      "error": "無法連上嵌入模型"
+    },
+    "matched": "已將「{{matched}}」比對為「{{text}}」",
+    "matchedTimes_other": "已將「{{matched}}」比對為「{{text}}」 · {{count, number}} 次",
+    "semanticOnly": "僅依語意觸發。沒有比對到關鍵字。",
+    "hitLine": "「{{keyword}}」為「{{text}}」 · {{origin}}",
+    "everyTurn": "每個回合都注入",
+    "alsoHit": "另有「{{text}}」 · {{origin}}",
+    "quoted": "「{{text}}」",
+    "invalidRegex": "無效的規則運算式：{{patterns}}",
+    "pasteLastTurn": "貼上上一回合",
+    "scenePlaceholder": "貼上場景文字，查看它比對到的實體與條目",
+    "sceneLabel": "場景文字",
+    "history": "歷程",
+    "historyEmpty": "· 空白，因此「掃描深度」沒有效果",
+    "historyMessages": "· {{messages}}",
+    "historyPlaceholder": "貼上較早的訊息，最舊的在前，彼此以一行 {{separator}} 隔開",
+    "historyLabel": "歷程訊息",
+    "renderedContext": "渲染後的上下文",
+    "renderedNote": "· ~{{tokens, number}} token",
+    "unlisted": "下面的內容無法顯示這些",
+    "entitiesPresent": "在場實體",
+    "detected_other": "偵測到 {{count, number}}",
+    "pasteForEntities": "在上方貼上文字，查看它點名哪些實體",
+    "noEntity": "此文字沒有點名任何實體，因此沒有實體在場",
+    "dictionary": "詞典",
+    "activated": "{{checked, number}} 之中已觸發 {{fired, number}}",
+    "noEntries": "這個世界沒有詞典項目",
+    "alwaysInject_other": "{{count, number}} 個條目已開啟「一律注入」，會在每個回合注入。其餘條目依其關鍵字觸發。",
+    "noAlwaysInject": "沒有條目開啟「一律注入」，因此文字出現關鍵字前不會注入任何條目",
+    "noneActivatedOne": "沒有條目觸發。下方條目說明原因。",
+    "noneActivated_other": "沒有條目觸發。下方 {{count, number}} 個條目各自說明原因。",
+    "bookOff": "{{book}} · 關閉"
+  },
+  "useDictionaryActions": {
+    "addEntry": "新增條目",
+    "deleteDictionary": "刪除詞典"
+  },
+  "useImportMedia": {
+    "noVrmData_other": "{{files}} 沒有 VRM 資料，因此未匯入。",
+    "notAnAvatar": "不是虛擬形象",
+    "importStepNamed": "匯入媒體：{{name}}",
+    "importStep": "匯入媒體",
+    "couldNotImport": "無法匯入檔案",
+    "mediaFiles": "媒體檔案"
+  },
+  "useMapBackground": {
+    "removeFirstImageStep": "移除圖片 1：地圖背景"
+  },
+  "useMediaItemActions": {
+    "addSlot": "新增 {{slot}}",
+    "addParentSlot": "新增 {{slot}}：{{parent}}",
+    "replaceSlot": "取代 {{slot}}",
+    "replaceParentSlot": "取代 {{slot}}：{{parent}}",
+    "removeSlot": "移除 {{slot}}",
+    "removeParentSlot": "移除 {{slot}}：{{parent}}"
+  },
+  "useOwnedStatDelete": {
+    "deleteNamed": "刪除 {{name}}？",
+    "deleteUnnamed": "刪除數值？"
+  },
+  "usePlaceholderListAdapter": {
+    "searchOrAdd": "搜尋或新增佔位符",
+    "selectHint": "選一個佔位符來編輯，或新增一個"
+  },
+  "usePlaceholderRowActions": {
+    "copyName": "{{name}}（複本）",
+    "removeBlockedUntouched": "有特質使用此複本。沒有東西使用時，它就會消失。",
+    "removeBlockedEdited": "有特質使用此複本。用「重設為藍圖」還原你的編輯。",
+    "deleteTitle": "刪除 {{name}}？",
+    "deleteAlsoOwns": "這也會刪除它所擁有的內容：{{names}}。"
+  },
+  "useRemoveBook": {
+    "title": "刪除詞典",
+    "description": "刪除此詞典及其所有條目。"
+  },
+  "useRemoveEntity": {
+    "deleteTitle": "刪除 {{name}}？"
+  },
+  "useRemoveWorldTrait": {
+    "detachedOne": "其連結會變成該實體自己的特質，並刪除被連結的原本內容。",
+    "detachedMany_other": "它的 {{count, number}} 個連結會變成各實體自己的特質，並會刪除所連結的原始項目。",
+    "traitsMoveUp": "它的特質會移到最上層，玩家可以在那裡選取。",
+    "otherTraitsMoveUp": "其他特質會移到最上層，玩家可以在那裡選取。",
+    "removeNamed": "移除 {{name}}？",
+    "deleteNamed": "刪除 {{name}}？"
+  },
+  "useWorldDictionaryAdapter": {
+    "newDictionaryName": "新增詞典",
+    "addMenu": "加到詞典",
+    "addDictionary": "新增詞典",
+    "filter": "篩選詞典"
+  },
+  "useWorldEffectsAdapter": {
+    "instant": "瞬間",
+    "untilRemoved": "直到移除",
+    "newGroupName": "新群組",
+    "effects": "效果",
+    "selectHint": "選取效果來編輯，或新增一個",
+    "addMenu": "加入效果",
+    "filter": "篩選效果",
+    "emptyHint": "新增物品可施加的效果"
+  },
+  "useWorldEntitiesAdapter": {
+    "newGroupName": "新群組",
+    "addMenu": "加到實體",
+    "addGroup": "新增群組",
+    "addEntity": "新增實體",
+    "filter": "篩選實體"
+  },
+  "useWorldItemsAdapter": {
+    "newGroupName": "新群組",
+    "items": "物品",
+    "selectHint": "選取物品來編輯，或新增一個",
+    "equipmentSettings": "裝備設定",
+    "currencies": "貨幣",
+    "addMenu": "加入物品",
+    "addGroup": "新增群組",
+    "addItem": "新增物品",
+    "filter": "篩選物品",
+    "emptyHint": "新增玩家或實體可擁有的物品",
+    "deleteTitle": "刪除 {{name}}？",
+    "deleteTitleUnnamed": "刪除物品？"
+  },
+  "useWorldLocationsAdapter": {
+    "addMenu": "加到地點",
+    "filter": "篩選地點"
+  },
+  "useWorldMediaEditor": {
+    "newLayeredStep": "新分層圖片：{{name}}",
+    "cardsWithoutImage_other": "{{count, number}} 張卡片沒有圖片",
+    "worldMedia": "世界媒體",
+    "selectCard": "選取卡片即可在此查看",
+    "noSearchMatches": "沒有符合「{{term}}」的媒體",
+    "noFilterMatches": "沒有符合此篩選的媒體",
+    "noMediaYet": "這個世界還沒有圖片、音效、3D 模型或虛擬形象",
+    "searchMedia": "搜尋媒體"
+  },
+  "useWorldOpeningsEditor": {
+    "noStartLocation": "不是起始地點，因此它的開場不會出現",
+    "noStartEntity": "不在任何起始地點，因此它的開場不會出現",
+    "thisWorld": "這個世界",
+    "unnamedLocation": "未命名地點",
+    "unnamedEntity": "未命名實體",
+    "unnamedFolder": "未命名資料夾",
+    "noStartingLocation": "沒有起始地點",
+    "expand": "展開 {{name}}",
+    "collapse": "收合 {{name}}",
+    "select": "選取 {{name}}",
+    "openingCount_other": "{{count, number}} 個開場",
+    "openingCountNoStart_other": "{{count, number}} 個開場，無起始地點",
+    "nothingElseMatches": "沒有其他項目符合「{{typed}}」",
+    "worldOwner": "世界",
+    "noOpeningsYet": "還沒有開場",
+    "searchOpenings": "搜尋開場",
+    "addToOpenings": "加入開場",
+    "openLocationTab": "開啟此地點的開場分頁",
+    "openEntityTab": "開啟此實體的開場分頁",
+    "openings": "開場",
+    "addOpening": "新增開場"
+  },
+  "useWorldOptionsAdapter": {
+    "types": {
+      "choice": "選項",
+      "boolean": "開或關",
+      "number": "數字",
+      "preset": "預設組合"
+    },
+    "modes": {
+      "snapshot": "重設為預設",
+      "overlay": "維持已設定的值"
+    },
+    "optionsInfo": "列出這個世界的世界選項\n\n- 新遊戲開始時，玩家會依此順序看到顯示的世界選項\n- 拖曳世界選項即可移動",
+    "otherChoicesInfo": "設定選取某個值時，對該值未設定的其餘項目會怎麼處理\n\n- **重設為預設**會把其他世界選項與特質重設為預設值。人設與起始地點會保留。\n- **維持設定**會讓其餘項目維持玩家的設定",
+    "on": "開",
+    "off": "關",
+    "whenOn": "開啟時",
+    "whenOff": "關閉時",
+    "valueNamed": "{{label}} 值",
+    "world": "世界",
+    "ownerTrait": "{{owner}}：{{trait}}",
+    "persona": "人設",
+    "startingLocation": "起始地點",
+    "start": "開始",
+    "options": "選項",
+    "traits": "特質",
+    "sets": "設定內容",
+    "rowNumbered": "{{label}} 第 {{number}} 列",
+    "searchTargets": "搜尋世界選項、特質與起始",
+    "pickTarget": "選擇要設定的項目",
+    "targetNamed": "{{row}} 目標",
+    "deleteNamed": "刪除 {{name}}",
+    "needsTargets": "請先新增一個會顯示的選項、特質、人設或起始地點",
+    "addRow": "新增一列",
+    "deletedOne": {
+      "trait": "一個已刪除的特質",
+      "option": "一個已刪除的世界選項",
+      "persona": "一個已刪除的人設",
+      "location": "一個已刪除的地點"
+    },
+    "deleted": {
+      "trait_other": "{{count, number}} 個已刪除的特質",
+      "option_other": "{{count, number}} 個已刪除的世界選項",
+      "persona_other": "{{count, number}} 個已刪除的人設",
+      "location_other": "{{count, number}} 個已刪除的地點"
+    },
+    "personaRow": "人設：{{name}}",
+    "startingLocationRow": "起始地點：{{name}}",
+    "optionValue": "{{option}}：{{value}}",
+    "cantApply": "無法套用：<names/>",
+    "otherChoices": "其他選項",
+    "values": "值",
+    "valueNumbered": "值 {{number}}",
+    "valueNameNumbered": "值 {{number}} 名稱",
+    "descriptionNamed": "{{label}} 描述",
+    "description": "說明",
+    "addValue": "新增值",
+    "minimum": "最小值",
+    "maximum": "最大值",
+    "step": "步進",
+    "default": "預設",
+    "rangeStuck": "最小值與最大值相同，因此滑桿無法移動",
+    "pinsWhenOn": "佔位符釘選（開啟時）",
+    "pinsWhenOff": "佔位符釘選（關閉時）",
+    "placeholderPins": "佔位符釘選",
+    "name": "名稱",
+    "type": "類型",
+    "playerDescription": "給玩家的說明",
+    "shownToPlayer": "向玩家顯示",
+    "changeableDuringPlay": "遊玩中可變更",
+    "newOption": "新世界選項",
+    "addOption": "新增世界選項",
+    "searchOptions": "搜尋世界選項",
+    "emptyHint": "新增玩家在新遊戲開始時選擇的世界選項"
+  },
+  "useWorldPlaceholdersAdapter": {
+    "newGroupName": "新群組",
+    "blueprintsGroupName": "藍圖",
+    "addToPlaceholders": "新增至佔位符",
+    "addGroup": "新增群組",
+    "addPlaceholder": "新增佔位符",
+    "addBlueprintsGroup": "新增藍圖群組",
+    "filterPlaceholders": "篩選佔位符"
+  },
+  "useWorldScriptsAdapter": {
+    "views": {
+      "turn": "回合",
+      "each": "每回合",
+      "items": "物品",
+      "owners": "擁有者"
+    },
+    "kinds": {
+      "world": "世界",
+      "stat": "數值",
+      "trait": "特質",
+      "entity": "實體",
+      "blueprint": "藍圖",
+      "item": "物品",
+      "effect": "效果",
+      "tool": "工具"
+    },
+    "codeNamed": "程式碼 {{label}}",
+    "entityOwner": "{{entity}} › {{owner}}",
+    "openOwner": "開啟 <owner/>",
+    "worldScripts": "世界腳本",
+    "tool": "工具",
+    "expandNamed": "展開 {{name}}",
+    "collapseNamed": "收合 {{name}}",
+    "pinned": "已釘選",
+    "noEachTurnScripts": "沒有效果含有每回合腳本。",
+    "noItemScripts": "沒有物品含有腳本。",
+    "scripts": "腳本",
+    "refusedItem": "<script/> 會留在 <owner/>。",
+    "refusedTiming": "<script/> 會留在 {{timing}}。以 <strong>時機</strong> 選單變更其時機。",
+    "scriptsView": "腳本檢視",
+    "addScript": "新增腳本",
+    "searchScripts": "搜尋腳本"
+  },
+  "useWorldStatsAdapter": {
+    "detachedOne": "它的連結會變成該實體自己的數值，並會刪除所連結的原始項目。",
+    "detachedMany_other": "它的 {{count, number}} 個連結會變成各實體自己的數值，並會刪除所連結的原始項目。",
+    "statsMoveUp": "它的數值會移到最上層，成為全域數值。",
+    "otherStatsMoveUp": "其他數值會移到最上層，成為全域數值。",
+    "blueprintsName": "藍圖",
+    "addToStats": "新增至數值",
+    "addGroup": "新增群組",
+    "addStat": "新增數值",
+    "addBlueprintsGroup": "新增藍圖群組",
+    "filterStats": "篩選數值",
+    "removeNamed": "移除 {{name}}？",
+    "deleteNamed": "刪除 {{name}}？"
+  },
+  "useWorldToolsAdapter": {
+    "toolsInfo": "列出 AI 可在這個世界呼叫的工具\n\n- **呼叫時**的工具會在 AI 呼叫它時執行\n- AI 所呼叫的其他工具會依各自的時機，由清單上方往下執行。它們會在該時機的世界腳本之前執行。\n- 拖曳工具即可變更位置",
+    "clashBuiltIn": "會取代這個世界的內建 {{name}} 工具",
+    "clashYours": "會取代你在這個世界的 {{name}} 工具",
+    "tools": "工具",
+    "newTool": "新增工具",
+    "edit": "編輯",
+    "addTool": "新增工具",
+    "searchTools": "搜尋工具",
+    "emptyHint": "新增 AI 可在這個世界呼叫的工具"
+  },
+  "useWorldTraitsAdapter": {
+    "newGroupName": "新群組",
+    "blueprintsName": "藍圖",
+    "link": "連結",
+    "removeLink": "移除連結",
+    "addToTraits": "新增至特質",
+    "filterTraits": "篩選特質"
+  },
+  "weatherConditionControls": {
+    "label": "天氣"
+  },
+  "weatherMaskButton": {
+    "label": "天氣遮罩",
+    "namedLabel": "天氣遮罩：{{name}}",
+    "replaceStep": "取代天氣遮罩：{{subject}}",
+    "addStep": "新增天氣遮罩：{{subject}}",
+    "copyStep": "複製天氣遮罩：{{subject}}",
+    "editStep": "編輯天氣遮罩：{{subject}}",
+    "paintStep": "繪製天氣遮罩：{{subject}}",
+    "removeStep": "移除天氣遮罩：{{subject}}",
+    "readFailed": "無法讀取檔案",
+    "sharedBy_other": "由 {{count, number}} 張圖片共用 · {{name}}",
+    "edit": "編輯",
+    "replace": "取代",
+    "choose": "選擇",
+    "copyForImage": "為此圖片複製",
+    "hideMask": "隱藏遮罩",
+    "showMask": "顯示遮罩",
+    "remove": "移除",
+    "paint": "繪製",
+    "upload": "上傳"
+  },
+  "weatherMaskEditor": {
+    "openFailed": "無法開啟天氣遮罩",
+    "saveFailed": "無法存檔天氣遮罩",
+    "brush": "筆刷",
+    "brushTip": "筆刷 (B)",
+    "eraser": "橡皮擦",
+    "eraserTip": "橡皮擦 (E)",
+    "fill": "填滿",
+    "fillTip": "在各處顯示天氣",
+    "clear": "清除",
+    "clearTip": "在各處隱藏天氣",
+    "invert": "反轉",
+    "invertTip": "對調天氣顯示與隱藏的區域",
+    "undo": "復原",
+    "redo": "重做",
+    "fitTip": "符合 (0)",
+    "fitLabel": "符合，{{percent, number}}%",
+    "size": "大小",
+    "sizeValue": "{{size, number}} px",
+    "softEdge": "柔邊",
+    "save": "儲存",
+    "weatherPreview": "天氣預覽",
+    "picture": "圖片",
+    "hideMask": "隱藏遮罩",
+    "showMask": "顯示遮罩",
+    "maskColor": "遮罩顏色",
+    "sharedNotice_other": "由 {{count, number}} 張圖片共用。儲存會變更全部圖片。",
+    "title": "天氣遮罩",
+    "description": "在這張圖片上繪出天氣顯示的範圍。",
+    "discardTitle": "捨棄變更？",
+    "discardDescription": "你會失去在這張天氣遮罩上繪製的內容。",
+    "discard": "捨棄",
+    "pictureDidNotLoad": "圖片沒有載入",
+    "cannotDraw": "這個瀏覽器無法繪製天氣遮罩"
+  },
+  "worldDetailsManager": {
+    "status": {
+      "used": "已用於這個世界",
+      "unchecked": "你在上方勾選後才會使用",
+      "blank": "你在上方勾選並編輯文字後才會使用",
+      "unwritten": "你編輯文字後才會使用"
+    },
+    "kinds": {
+      "narration": {
+        "name": "敘事",
+        "useToggle": "使用敘事提示詞",
+        "heading": "敘事提示詞",
+        "fieldLabel": "世界敘事提示詞",
+        "discardTitle": "捨棄這個世界的敘事提示詞？"
+      },
+      "choices": {
+        "name": "選項",
+        "useToggle": "使用選項提示詞",
+        "heading": "選項提示詞",
+        "fieldLabel": "世界選項提示詞",
+        "discardTitle": "捨棄這個世界的選項提示詞？"
+      },
+      "statUpdates": {
+        "name": "數值",
+        "useToggle": "使用數值提示詞",
+        "heading": "數值提示詞",
+        "fieldLabel": "世界數值提示詞",
+        "discardTitle": "捨棄這個世界的數值提示詞？"
+      }
+    },
+    "worldPromptInfo": "在玩家遊玩這個世界時，取代玩家自己的提示詞\n\n- 玩家可從這個世界的詳細資料視窗拒絕這個世界的所有提示詞\n- 在你編輯它之前，文字框會顯示你目前的提示詞，並隨其變更而更新",
+    "reset": "重設",
+    "kindListLabel": "自訂提示詞種類",
+    "custom": "自訂",
+    "default": "預設",
+    "rowCustom": "{{name}}，自訂",
+    "rowDefault": "{{name}}，預設",
+    "sampleTurn": "你的世界，範例回合",
+    "discardDescription": "會改回遵循你自己的提示詞。你在這裡寫的文字不會保留。",
+    "readmeInfo": "存放玩家閱讀的文字，每次顯示各有一個分頁\n\n- **簡介** 會在玩家做出任何設定選項之前顯示\n- **遊玩** 會在玩家進入世界時顯示",
+    "readme": "說明文件",
+    "introduction": "簡介",
+    "gameplay": "玩法",
+    "introductionReadme": "簡介說明",
+    "gameplayReadme": "遊玩說明",
+    "playerDescriptionInfo": "會顯示在你的世界的收藏庫卡片與社群刊登上。AI 不會讀取它。",
+    "aiDescriptionInfo": "每個回合都會作為你的世界描述傳給 AI。玩家不會看到它。",
+    "overviewFields": "總覽欄位",
+    "playerDescription": "給玩家的說明",
+    "aiDescription": "給 AI 的說明"
+  },
+  "worldEditor": {
+    "title": "世界編輯器",
+    "optimizeImages": "最佳化圖片",
+    "dictionaryFileName": "詞典",
+    "characterFileName": "角色",
+    "exportDictionaryFailed": "無法匯出詞典。",
+    "exportEntityFailed": "無法匯出實體。",
+    "thisWorld": "這個世界",
+    "reloadFailed": "Formamorph 無法重新載入世界。",
+    "findAndReplace": "尋找和取代",
+    "endTourToSwitchModes": "要切換模式，請先結束創作導覽",
+    "editorMode": "編輯器模式",
+    "exportWorld": "匯出世界",
+    "autosave": "自動儲存",
+    "locationsView": "地點檢視",
+    "saveToLibrary": "儲存到收藏庫",
+    "selectEntityOrDictionaryFirst": "先選取實體或詞典",
+    "list": "清單",
+    "editorSections": "編輯器區段",
+    "testBench": "測試台",
+    "inGame": "遊戲中"
+  },
+  "placeholderField": {
+    "pinnedBy": "由 {{label}} 釘選",
+    "valueNumber": "值 {{number}}"
+  },
+  "placeholderPaletteBar": {
+    "placeholders": "佔位符",
+    "collapsed_other": "佔位符<count> ({{count, number}})</count>",
+    "rename": "重新命名 {{label}}",
+    "insertOrDrag": "插入 {{label}}，或把它拖進欄位",
+    "clickIntoField": "點進可接受 {{label}} 的欄位",
+    "dragIntoField": "把 {{label}} 拖進欄位，或先點進一個欄位"
+  },
+  "worldOverviewManager": {
+    "startPersonaInfo": "新玩家會從這個人設開始，也可以另選。再次遊玩的玩家會從上次選的人設開始。",
+    "startPersona": "起始人設",
+    "playersDefault": "玩家的預設",
+    "customPersona": "自訂人設",
+    "none": "無",
+    "unnamed": "未命名",
+    "worldName": "世界名稱",
+    "author": "作者",
+    "tags": "標籤",
+    "addTags": "新增標籤",
+    "thumbnail": "縮圖",
+    "backgroundMusic": "背景音樂"
+  },
+  "worldStatTree": {
+    "held": "<reason/>。",
+    "duplicateWorld": "這個世界已經有 <name/>。",
+    "duplicateOwner": "<owner/> 已經有 <name/>。",
+    "blueprintLinked_other": "<name/> 會留在藍圖中，因為 <owners/> 連結到它或其中的內容。先移除那些連結。",
+    "root": "<name/> 會留在最上層，因為自訂人設不能放入群組。",
+    "outOfBlueprints": {
+      "readByWorld": "<name/> 會留在藍圖之外，因為有世界腳本會讀取它。",
+      "change": "<name/> 會留在藍圖之外，因為 <other/> 會變更它。先移除該數值變更。",
+      "readBy": "<name/> 會留在藍圖之外，因為 <other/> 的程式碼會讀取它。",
+      "readByTrait": "<name/> 會留在藍圖之外，因為 <other/> 的腳本會讀取它。",
+      "reads": "<name/> 會留在藍圖之外，因為它的程式碼會讀取 <other/>。"
+    },
+    "worldStat": {
+      "readByWorld": "<name/> 會維持為世界數值，因為有世界腳本會讀取它。",
+      "change": "<name/> 會維持為世界數值，因為 <other/> 會變更它。先移除該數值變更。",
+      "readBy": "<name/> 會維持為世界數值，因為 <other/> 的程式碼會讀取它。",
+      "readByTrait": "<name/> 會維持為世界數值，因為 <other/> 的腳本會讀取它。",
+      "reads": "<name/> 會維持為世界數值，因為它的程式碼會讀取 <other/>。"
+    },
+    "ownerStat": {
+      "readByWorld": "<name/> 會維持為 <owner/> 的數值，因為有世界腳本會讀取它。",
+      "change": "<name/> 會維持為 <owner/> 的數值，因為 <other/> 會變更它。先移除該數值變更。",
+      "readBy": "<name/> 會維持為 <owner/> 的數值，因為 <other/> 的程式碼會讀取它。",
+      "readByTrait": "<name/> 會維持為 <owner/> 的數值，因為 <other/> 的腳本會讀取它。",
+      "reads": "<name/> 會維持為 <owner/> 的數值，因為它的程式碼會讀取 <other/>。"
+    }
+  },
+  "worldWeatherFields": {
+    "weatherInfo": "設定這個世界可以有的天氣種類\n\n- 有兩種以上時，AI 會隨著故事進行改變天氣\n- 只有一種時，會持續整段故事\n- 留空則為 **晴朗**",
+    "defaultWeatherInfo": "設定遊戲開始時的天氣（開場未設定天氣時）。選取 **未設定**，讓 AI 從第一頁讀取天氣。",
+    "weather": "天氣",
+    "deselectAll": "取消全選",
+    "defaultWeather": "預設天氣",
+    "notSet": "未設定"
+  },
+  "bench": {
+    "quoted": "「{{text}}」",
+    "unnamed": "未命名",
+    "dimensions": "{{width, number}}×{{height, number}}",
+    "worldTooLarge": "這個世界是 {{size}}，超過 {{limit}} 的發布上限。",
+    "downloadFixNote": "這個世界是下載的，因此儲存這項修正會把你的複本標為已編輯。",
+    "replacementImagesUnreadable": "無法讀取替換圖片。",
+    "aiContext": {
+      "blocks": {
+        "world": "世界說明",
+        "persona": "人設",
+        "stats": "數值",
+        "traits": "特質",
+        "location": "地點",
+        "sublocations": "子地點",
+        "parent": "上層地點",
+        "reachable": "可到達的地點",
+        "destinations": "目的地",
+        "entities": "這裡的實體",
+        "subEntities": "子地點中的實體",
+        "reachableEntities": "可到達的實體",
+        "knownEntities": "此處已知的實體",
+        "dictionary": "詞典"
+      },
+      "rosters": {
+        "here": "這裡",
+        "sublocations": "在子地點中",
+        "reachable": "在可到達的地點",
+        "known": "此處已知"
+      },
+      "dictionaryAllEntries": "列出每個已啟用的條目（{{entries, number}}），因為這裡沒有場景文字可對應關鍵字"
+    },
+    "layeredSizes": {
+      "mismatch": "{{layer}}，「{{name}}」是 {{size}}，但畫布是 {{canvas}}，因此繪製時會被拉伸",
+      "mismatchUnnamed": "{{layer}}，「未命名」是 {{size}}，但畫布是 {{canvas}}，因此繪製時會被拉伸"
+    },
+    "lens": {
+      "none": "無",
+      "untitledLocation": "未命名地點",
+      "brokenPin": "「{{source}}」釘選了不存在的佔位符，因此「{{shown}}」永遠不會被套用。"
+    },
+    "maskAspects": {
+      "mismatch": "「{{location}}」，圖片 {{image}}：天氣遮罩「{{maskName}}」是 {{mask}}，但該圖是 {{picture}}，因此遮罩會被拉伸",
+      "mismatchMaskUnnamed": "「{{location}}」，圖片 {{image}}：天氣遮罩「未命名」是 {{mask}}，但該圖是 {{picture}}，因此遮罩會被拉伸",
+      "mismatchLocationUnnamed": "「未命名」，圖片 {{image}}：天氣遮罩「{{maskName}}」是 {{mask}}，但該圖是 {{picture}}，因此遮罩會被拉伸",
+      "mismatchBothUnnamed": "「未命名」，圖片 {{image}}：天氣遮罩「未命名」是 {{mask}}，但該圖是 {{picture}}，因此遮罩會被拉伸"
+    },
+    "missingSources": {
+      "requiredRemoved": "這個世界需要「{{source}}」。其作者已移除該刊登。",
+      "removed": "其作者已移除來源「{{source}}」。",
+      "unavailable": "Formamorph 無法檢查「{{source}}」"
+    },
+    "rules": {
+      "untitled": "未命名",
+      "worldScriptOwner": "世界",
+      "scriptRef": {
+        "unnamed": "「{{home}} · {{timing}}」",
+        "unnamedOf": "「{{owner}}」的「{{home}} · {{timing}}」",
+        "unnamedWorld": "「世界 · {{timing}}」",
+        "unnamedWorldOf": "「{{owner}}」的「世界 · {{timing}}」",
+        "named": "「{{home}}」上的「{{name}}」（{{timing}}）",
+        "namedOf": "「{{owner}}」的「{{home}}」上的「{{name}}」（{{timing}}）",
+        "namedWorld": "世界上的「{{name}}」（{{timing}}）",
+        "namedWorldOf": "「{{owner}}」的世界上的「{{name}}」（{{timing}}）"
+      },
+      "aliasLeadingArticle": {
+        "summary_other": "{{count, number}} 個別名以冠詞開頭。別名比對會區分大小寫，因此句子裡大小寫不同的地方就對不上。",
+        "message": "別名「{{alias}}」以冠詞開頭。別名比對會區分大小寫，因此句子裡大小寫不同的地方就對不上。"
+      },
+      "entityMatchCollision": {
+        "summary_other": "{{count, number}} 種寫法符合不只一個實體，因此提及一次就會偵測到全部",
+        "messageTwo": "「{{text}}」符合 {{names}}，因此提及任一個都會偵測到兩者",
+        "messageMany": "「{{text}}」符合 {{names}}，因此提及任何一個都會偵測到全部"
+      },
+      "aliasSelfDuplicate": {
+        "summary_other": "{{count, number}} 個別名重複了自己實體的名稱，而該名稱本身已能符合",
+        "message": "別名「{{alias}}」重複了自己實體的名稱，而該名稱本身已能符合"
+      },
+      "linkConnectionBroken": {
+        "summary_other": "{{count, number}} 個已連結的複本連接到這個世界已不再擁有的東西",
+        "message": "「{{name}}」連接到這個世界已不再擁有的東西。使用「存檔連接」把它連到這個世界擁有的物品。"
+      },
+      "entityLocationOrphan": {
+        "summary_other": "{{count, number}} 個實體被放在不存在的地點",
+        "message": "「{{name}}」被放在不存在的地點"
+      },
+      "itemBecomesMissingItem": {
+        "summary_other": "{{count, number}} 個物品用完後會變成不存在的物品",
+        "message": "「{{name}}」用完後會變成不存在的物品"
+      },
+      "placeholderPinBroken": {
+        "summary_other": "{{count, number}} 個佔位符釘選指向不存在的佔位符",
+        "message": "「{{label}}」釘選了不存在的佔位符"
+      },
+      "placeholderWeightUnknownValue": {
+        "summary_other": "{{count, number}} 個佔位符為其值池沒有的值設定權重",
+        "one": "「{{name}}」為自己沒有的值設定權重，因此該權重會被忽略",
+        "many_other": "「{{name}}」為自己沒有的 {{count, number}} 個值設定權重，因此這些權重會被忽略"
+      },
+      "wildcardSingleValue": {
+        "summary_other": "{{count, number}} 個萬用字元永遠只能抽出一個值，因此不會變化",
+        "message": "「{{name}}」把「{{value}}」以外每個值的權重都設為零，因此每次擲骰都會抽出該值"
+      },
+      "placeholderSlotMiss": {
+        "summary_other": "{{count, number}} 條已放置的路徑指定了某些變體沒有的欄位，因此每當擲出該變體時就會解析成空",
+        "message": "「{{name}}」沒有「{{slot}}」，因此經過它的已放置「{{slot}}」路徑會解析成空"
+      },
+      "placeholderDanglingReference": {
+        "summary_other": "{{count, number}} 個佔位符標籤指向不存在的佔位符",
+        "inValue": "「{{name}}」的某個值指向不存在的佔位符",
+        "inPath": "「{{name}}」有一條經過不存在佔位符的路徑"
+      },
+      "placeholderReferenceCycle": {
+        "summary_other": "{{count, number}} 個佔位符循環參照自己，因此其每個標籤都不會顯示內容",
+        "self": "「{{name}}」參照自己，因此其每個標籤都不會顯示內容",
+        "loop": "{{names}} 彼此循環參照，因此它們的每個標籤都不會顯示內容"
+      },
+      "placeholderEmptyRecord": {
+        "summary_other": "{{count, number}} 個佔位符把值合併成空，因此其標籤不會顯示文字",
+        "object": "「{{name}}」是物件，其值合併後是空文字，因此它的標籤不會顯示文字",
+        "variable": "「{{name}}」是變數，其唯一的值是空的，因此它的標籤不會顯示文字"
+      },
+      "placeholderDuplicateSlot": {
+        "summary_other": "{{count, number}} 個佔位符有兩個同名欄位，因此指向該名稱的路徑一律解析到第一個",
+        "message": "「{{name}}」的 {{slots}} 出現超過一次。指向其中一個的路徑一律解析到第一個。"
+      },
+      "placeholderSharedWeightUnknownValue": {
+        "summary_other": "{{count, number}} 個共用列為其原始項目沒有的值設定權重",
+        "one": "「{{name}}」為「{{original}}」沒有的值設定權重，因此該權重會被忽略",
+        "many_other": "「{{name}}」為「{{original}}」沒有的 {{count, number}} 個值設定權重，因此這些權重會被忽略"
+      },
+      "placeholderOwnerOrphan": {
+        "summary_other": "{{count, number}} 個佔位符屬於不存在的佔位符",
+        "message": "「{{name}}」屬於不存在的佔位符，因此會顯示在最上層"
+      },
+      "placeholderOwnerDropped": {
+        "summary_other": "{{count, number}} 個有擁有者的佔位符並未由其擁有者持有",
+        "message": "「{{name}}」屬於「{{owner}}」，但對方並未持有它，因此會顯示在最上層"
+      },
+      "dictionaryKeywordSubstring": {
+        "summary_other": "{{count, number}} 個詞典關鍵字是另一個條目關鍵字的子字串，且「完整單字」為關閉，因此原本給其中一個的文字會同時觸發兩者",
+        "message": "「{{name}}」的關鍵字「{{keyword}}」是「{{other}}」上「{{hit}}」的子字串，且「完整單字」為關閉，因此原本給其中一個的文字會同時觸發兩者"
+      },
+      "dictionaryDisabled": {
+        "summary_other": "{{count, number}} 個詞典書或條目已停用",
+        "book": "書「{{name}}」已停用，因此其條目都無法觸發",
+        "entry": "「{{name}}」已停用，而且沒有腳本會啟用它，因此無法啟動"
+      },
+      "worldEmptySystemPrompt": {
+        "summary": "世界的系統提示詞是空的",
+        "message": "系統提示詞是空的，因此 AI 得不到這個世界的任何指示"
+      },
+      "worldNoReadme": {
+        "summary": "世界沒有說明",
+        "message": "世界沒有說明，因此玩家得不到介紹"
+      },
+      "weatherNotAllowed": {
+        "summary_other": "有 {{count, number}} 個起始天氣不在允許清單中",
+        "defaultWeather": "預設天氣是 {{weather}}，但世界不允許，因此遊戲會忽略它",
+        "opening": "「{{name}}」的開場 {{index}} 是 {{weather}}，但世界不允許，因此遊戲會忽略它"
+      },
+      "weatherConditionNotAllowed": {
+        "summary_other": "有 {{count, number}} 個天氣條件指定了世界不允許的天氣",
+        "one": "「{{name}}」的天氣條件指定了 {{weather}}，但世界不允許，因此該條件對它永不成立",
+        "many": "「{{name}}」的天氣條件指定了 {{weathers}}，但世界不允許，因此該條件對它們永不成立"
+      },
+      "worldOversizedImages": {
+        "summary_other": "有 {{count, number}} 張內嵌圖片超過大小上限。「最佳化圖片」可以把它們縮小。",
+        "message": "「{{name}}」的圖片是 {{size}}，超過 {{budget}} 的上限。「最佳化圖片」可以把它縮小。"
+      },
+      "imageNotWebp": {
+        "summary_other": "有 {{count, number}} 張內嵌圖片改成無損 WebP 會更小",
+        "message": "「{{name}}」的圖片是 {{format}}。無損 WebP 可以在不損失畫質的情況下把它縮小。"
+      },
+      "imageMislabeled": {
+        "summary_other": "有 {{count, number}} 張內嵌圖片所標示的格式與位元組實際格式不符",
+        "message": "「{{name}}」的圖片標示為 {{labeled}}，但位元組實際是 {{actual}}。「修正」會更正標示。"
+      },
+      "scriptExecution": {
+        "summary_other": "有 {{count, number}} 個腳本執行時會失敗"
+      },
+      "scriptUnknownName": {
+        "summary_other": "有 {{count, number}} 個腳本寫入了世界沒有的名稱"
+      },
+      "worldTooLarge": {
+        "summary": "世界超過發布上限"
+      },
+      "sourceNotFound": {
+        "summary_other": "有 {{count, number}} 個連結複本所跟隨的來源已被作者移除"
+      },
+      "sourceUnavailable": {
+        "summary_other": "Formamorph 無法檢查 {{count, number}} 個連結複本的來源"
+      },
+      "placeholderPinUnknownValue": {
+        "summary_other": "有 {{count, number}} 個佔位符釘選指定了該佔位符已不再具有的值",
+        "appliesAsWritten": "「{{label}}」把「{{target}}」釘選為一個它已不再具有的值，因此會照字面套用「{{value}}」",
+        "ignored": "「{{label}}」把「{{target}}」釘選為一個它已不再具有的值，因此這項釘選會被忽略"
+      },
+      "placeholderPinConflict": {
+        "summary_other": "有 {{count, number}} 個佔位符被多個可同時套用的來源釘選",
+        "oneWinner": "「{{target}}」被 {{names}} 釘選，只要 {{winner}} 套用就會勝出",
+        "eitherWinner": "「{{target}}」被 {{names}} 釘選，{{winners}} 誰套用誰勝出"
+      },
+      "placeholderPinEntityTie": {
+        "summary_other": "有 {{count, number}} 個佔位符被多個實體釘選為不同的值",
+        "message": "「{{target}}」被 {{names}} 釘選為不同的值。它們同時套用時，「{{winner}}」勝出",
+        "messageUnlessPlayed": "「{{target}}」被 {{names}} 釘選為不同的值。它們同時套用時「{{winner}}」勝出，除非玩家扮演 {{played}}"
+      },
+      "placeholderPinCycle": {
+        "summary_other": "有 {{count, number}} 組數值釘選會在循環裡互相覆寫",
+        "reads": "{{name}} = {{value}}",
+        "readsNothing": "{{name}} =（無）",
+        "message": "{{names}} 互相釘選成循環：會解析為 {{loop}}，然後重複",
+        "messageRolled": "{{names}} 互相釘選成循環：若擲骰為 {{start}}，會解析為 {{loop}}，然後重複"
+      },
+      "placeholderPinSelf": {
+        "summary_other": "有 {{count, number}} 個佔位符值釘選了自己所屬的佔位符",
+        "message": "「{{label}}」釘選了「{{target}}」，也就是該值所屬的佔位符。值不能釘選自己的佔位符，因此這項釘選會被忽略。"
+      },
+      "overview": "總覽",
+      "travelHintItem": "{{from}} → {{to}} 旅行提示",
+      "chipUnknownPlaceholder": {
+        "summary_other": "有 {{count, number}} 個物品帶有不存在佔位符的標籤",
+        "message": "「{{name}}」帶有不存在佔位符的標籤"
+      },
+      "placeholderUnused": {
+        "summary_other": "有 {{count, number}} 個佔位符已定義但從未使用",
+        "message": "「{{name}}」已定義但從未使用"
+      },
+      "placeholderPinnedUnused": {
+        "summary_other": "有 {{count, number}} 個佔位符被特質釘選，卻沒有放進任何文字",
+        "traitItem": "{{name}}（釘選 {{pinned}}）",
+        "message": "「{{name}}」被 {{traits}} 釘選，卻沒有放進任何文字，因此釘選的值不會顯示"
+      },
+      "thenSeparator": "，然後 ",
+      "statLookup": {
+        "unknownName": "{{ref}} 查詢未知的數值名稱「{{stat}}」",
+        "noOwnerWorld": "{{ref}} 在其擁有者上查詢「{{stat}}」，但世界腳本沒有擁有者",
+        "noOwnerGlobalStat": "{{ref}} 在其擁有者上查詢「{{stat}}」，但全域數值沒有擁有者",
+        "noOwnerGlobalTrait": "{{ref}} 在其擁有者上查詢「{{stat}}」，但全域特質沒有擁有者",
+        "linkerLacks": "{{ref}} 在其擁有者上查詢數值「{{stat}}」，但「{{linker}}」並沒有這個數值",
+        "blueprintGroupLacks": "{{ref}} 在其擁有者上查詢數值「{{stat}}」，但其藍圖群組並沒有這個數值",
+        "unknownOnOwner": "{{ref}} 在其擁有者上查詢未知的數值名稱「{{stat}}」",
+        "noPlayableHas": "{{ref}} 在人設上查詢數值「{{stat}}」，但沒有可扮演實體擁有它",
+        "unknownEntity": "{{ref}} 在未知的實體名稱「{{entity}}」上查詢數值",
+        "unknownOnEntity": "{{ref}} 在「{{entity}}」上查詢未知的數值名稱「{{stat}}」"
+      },
+      "scriptUnknownStat": {
+        "summary_other": "有 {{count, number}} 個腳本查詢未知的數值名稱"
+      },
+      "scriptUnknownBlueprintOwnerStat": {
+        "summary_other": "有 {{count, number}} 個藍圖數值腳本查詢了其藍圖群組所沒有的擁有者數值"
+      },
+      "scriptUnknownBody": {
+        "summary_other": "有 {{count, number}} 個腳本寫入了世界沒有的身體名稱",
+        "message": "{{label}} 指定了未知的身體名稱「{{name}}」"
+      },
+      "scriptUnknownMedia": {
+        "summary_other": "有 {{count, number}} 個腳本指定了世界沒有的媒體",
+        "message": "{{label}} 指定了未知的媒體項目「{{name}}」"
+      },
+      "scriptBeforeReadsDelta": {
+        "summary_other": "有 {{count, number}} 個腳本在 {{timing}} 時機讀取 delta，而該時機的每個 delta 都是 0",
+        "message": "{{ref}} 讀取 delta，但它在 AI 之前、也在 Regen 之前執行，因此每個 delta 都是 0"
+      },
+      "scriptTwoWriters": {
+        "summary_other": "有 {{count, number}} 個數值欄位被多個同一時機的腳本寫入",
+        "writerOf": "「{{owner}}」的 {{label}}",
+        "two": "有兩個腳本依此順序寫入「{{target}}」的 {{field}}：{{order}}。每個都會讀取前一個所寫入的內容。",
+        "twoOn": "有兩個腳本依此順序寫入「{{entity}}」上「{{target}}」的 {{field}}：{{order}}。每個都會讀取前一個所寫入的內容。",
+        "many_other": "有 {{count, number}} 個腳本依此順序寫入「{{target}}」的 {{field}}：{{order}}。每個都會讀取前一個所寫入的內容。",
+        "manyOn_other": "有 {{count, number}} 個腳本依此順序寫入「{{entity}}」上「{{target}}」的 {{field}}：{{order}}。每個都會讀取前一個所寫入的內容。"
+      },
+      "thisWorld": "這個世界",
+      "entrySecondaryWithoutPrimary": {
+        "summary_other": "有 {{count, number}} 個詞典條目有次要關鍵字卻沒有主要關鍵字，因此永遠不會啟動",
+        "message": "「{{name}}」有次要關鍵字卻沒有主要關鍵字。次要關鍵字只會過濾主要關鍵字的符合結果，因此它永遠不會啟動。"
+      },
+      "entryInert": {
+        "summary_other": "有 {{count, number}} 個詞典條目沒有關鍵字，且「一律注入」是關閉的，因此永遠不會啟動",
+        "message": "「{{name}}」沒有關鍵字，且「一律注入」是關閉的，因此永遠不會啟動"
+      },
+      "entryRegexInvalid": {
+        "summary_other": "有 {{count, number}} 個詞典條目有無法編譯的正則關鍵字，因此那些關鍵字永遠不會符合",
+        "message": "「{{name}}」有無法編譯的正則關鍵字（「{{pattern}}」），因此永遠不會符合"
+      },
+      "noStartingLocation": {
+        "summary": "沒有任何地點是起始地點",
+        "message": "沒有任何地點是起始地點，因此新遊戲會隨機挑選地點"
+      },
+      "legacyStartLocation": {
+        "summary_other": "有 {{count, number}} 個地點留有舊版 isStartLocation 欄位，遊戲會忽略該欄位",
+        "markStarting": "「{{name}}」留有舊版 isStartLocation 欄位，遊戲會忽略該欄位。改標為起始地點。",
+        "deleteField": "「{{name}}」留有舊版 isStartLocation 欄位，遊戲會忽略該欄位。刪除該欄位。"
+      },
+      "entityNowhere": {
+        "summary_other": "有 {{count, number}} 個實體沒有放在任何地點，因此永遠不會出現",
+        "message": "「{{name}}」沒有放在任何地點，因此永遠不會出現"
+      },
+      "entityRowUnreachable": {
+        "summary_other": "有 {{count, number}} 個實體有一列例行位在其起點到不了的地點",
+        "message": "「{{name}}」在 {{places}} 有一列例行，但其起點到不了那裡"
+      },
+      "entityNoCodeName": {
+        "summary_other": "有 {{count, number}} 個實體沒有代碼名稱，因此腳本無法查詢它們",
+        "message": "「{{name}}」沒有代碼名稱，因此腳本無法查詢它",
+        "messageNoName": "有一個實體沒有名稱，因此腳本無法查詢它"
+      },
+      "statStartingOutOfRange": {
+        "summary_other": "有 {{count, number}} 個數值的起始值超出自己的最小值與最大值",
+        "message": "「{{name}}」的起始值是 {{start, number}}，超出從 {{min, number}} 到 {{max, number}} 的範圍"
+      },
+      "statStartNoDescriptor": {
+        "summary_other": "有 {{count, number}} 個數值的起始值高於每一段描述區間，因此不會向 AI 告知它們的狀態",
+        "message": "「{{name}}」的起始值是 {{start}}，高於其最高區間，而該區間止於 {{top}}。在數值下降前，不會向 AI 告知它的狀態。"
+      },
+      "statDescriptorOutOfRange": {
+        "summary_other": "有 {{count, number}} 個數值的描述門檻超出該數值所能持有的範圍",
+        "above": "「{{name}}」在 {{threshold}} 有區間「{{band}}」，超出從 {{min, number}} 到 {{max, number}} 的範圍。數值永遠達不到該處，因此下面那個區間會一路涵蓋到 Max。",
+        "below": "「{{name}}」在 {{threshold}} 有區間「{{band}}」，超出從 {{min, number}} 到 {{max, number}} 的範圍。數值永遠不會降到那麼低，因此該區間不會套用。"
+      },
+      "statDescriptorCoverageGap": {
+        "summary_other": "有 {{count, number}} 個數值的描述區間未達 Max，因此範圍頂端沒有狀態",
+        "message": "「{{name}}」的區間止於 {{from}}，未達 Max，因此其餘範圍不會向 AI 告知狀態"
+      },
+      "statDescriptorDuplicateThreshold": {
+        "summary_other": "有 {{count, number}} 個數值在同一門檻上有兩個描述，因此第二個永遠不會套用",
+        "message": "「{{name}}」在 {{threshold}} 有兩個描述。只會套用第一個，因此「{{band}}」不會出現。"
+      },
+      "statPercentageBounds": {
+        "summary_other": "有 {{count, number}} 個百分比數值的範圍不是 0 到 100，因此玩家看到的「%」其實是原始數字",
+        "message": "「{{name}}」是百分比數值，但範圍是從 {{min, number}} 到 {{max, number}}，因此玩家看到的是帶著「%」的原始數字"
+      },
+      "statTraitDeltaClamped": {
+        "summary_other": "有 {{count, number}} 個特質數值懲罰加在已經處於下限的數值上，因此鉗制會抵消這些懲罰",
+        "message": "「{{trait}}」把「{{stat}}」降低 {{amount, number}}，但「{{stat}}」一開始就在下限 {{floor, number}}，因此鉗制會抵消整筆變更"
+      },
+      "scriptOverridesTrait": {
+        "summary_other": "有 {{count, number}} 個特質數值變更指向會被腳本重算的數值，而重算會覆寫該變更",
+        "lowersOne": "「{{trait}}」把「{{stat}}」降低 {{amount, number}}，但該數值的 {{boxes}} 腳本會在不讀取它的情況下重算其值，因此下次執行會覆寫這項變更",
+        "lowersMany": "「{{trait}}」把「{{stat}}」降低 {{amount, number}}，但該數值的 {{boxes}} 腳本會在不讀取它的情況下重算其值，因此下次執行會覆寫這項變更",
+        "raisesOne": "「{{trait}}」把「{{stat}}」提高 {{amount, number}}，但該數值的 {{boxes}} 腳本會在不讀取它的情況下重算其值，因此下次執行會覆寫這項變更",
+        "raisesMany": "「{{trait}}」把「{{stat}}」提高 {{amount, number}}，但該數值的 {{boxes}} 腳本會在不讀取它的情況下重算其值，因此下次執行會覆寫這項變更"
+      },
+      "statAiLockFrozen": {
+        "summary_other": "有 {{count, number}} 個數值會阻擋 AI 變更，而且沒有其他東西會改變它們",
+        "message": "「{{name}}」會雙向阻擋 AI 變更，而且沒有腳本、Regen 或特質變更，因此其值在遊戲中永遠不會改變"
+      },
+      "locationParentOrphan": {
+        "summary_other": "有 {{count, number}} 個地點的上層地點不存在",
+        "message": "「{{name}}」的上層地點不存在"
+      },
+      "connectionEndpointOrphan": {
+        "summary_other": "有 {{count, number}} 條旅行連結指向不存在的地點",
+        "from": "從「{{name}}」出發的旅行連結指向一個不存在的地點，因此玩家永遠無法經由它旅行",
+        "to": "通往「{{name}}」的旅行連結指向一個不存在的地點，因此玩家永遠無法經由它旅行",
+        "bothGone": "有一條旅行連結所連接的兩個地點都不存在"
+      },
+      "statUpdateUnknownStat": {
+        "summary_other": "有 {{count, number}} 個數值更新指向不存在的數值",
+        "message": "「{{name}}」指向名為「{{stat}}」的數值，但該數值不存在"
+      },
+      "aliasLowercaseNoTwin": {
+        "summary_other": "有 {{count, number}} 個全小寫的多詞別名沒有大寫版本。別名比對區分大小寫，因此文字把它們寫成大寫時就對不上。",
+        "message": "別名「{{alias}}」全是小寫，且沒有大寫版本。別名比對區分大小寫，因此句首的「{{capitalized}}」永遠不會被偵測到。"
+      },
+      "entityNameInWildcardPool": {
+        "summary_other": "有 {{count, number}} 個實體名稱同時也是萬用字元的值，因此擲骰結果可能被讀成對該實體的提及",
+        "message": "「{{name}}」同時也是萬用字元「{{wildcard}}」的一個值，因此擲出該值會被讀成對該實體的提及"
+      },
+      "entityMissingPlayerDescription": {
+        "summary_other": "有 {{count, number}} 個實體沒有玩家描述",
+        "message": "「{{name}}」沒有玩家描述"
+      },
+      "entityMissingAiDescription": {
+        "summary_other": "有 {{count, number}} 個實體沒有 AI 描述",
+        "nameOnly": "「{{name}}」沒有 AI 描述，因此 AI 只會得到它的名稱",
+        "withSummary": "「{{name}}」沒有 AI 描述。敘事提示詞在此處的實體清單只會得到它的名稱，其他每個提示詞則得到它的 AI 摘要。"
+      },
+      "entityMissingBothDescriptions": {
+        "summary_other": "有 {{count, number}} 個實體既沒有玩家描述，也沒有 AI 描述",
+        "nameOnly": "「{{name}}」既沒有玩家描述，也沒有 AI 描述，因此 AI 只會得到它的名稱",
+        "withSummary": "「{{name}}」既沒有玩家描述，也沒有 AI 描述。敘事提示詞在此處的實體清單只會得到它的名稱，其他每個提示詞則得到它的 AI 摘要。"
+      },
+      "entityLongDescriptionNoSummary": {
+        "summary_other": "有 {{count, number}} 個物品的 AI 描述很長，而且沒有 AI 摘要，因此每個提示詞都會得到整段描述",
+        "message": "「{{name}}」的 AI 描述約 {{tokens, number}} token，而且沒有 AI 摘要，因此每個提示詞都會得到整段描述"
+      },
+      "aiSummaryHidesDescription": {
+        "summary_other": "有 {{count, number}} 個物品的 AI 摘要相比 AI 描述幾乎省不下 token",
+        "savesLittle": "「{{name}}」的 AI 描述約 {{description, number}} token，AI 摘要約 {{summary, number}} token，因此每回合只省下約 {{savings, number}} token",
+        "savesNothing": "「{{name}}」的 AI 描述約 {{description, number}} token，AI 摘要約 {{summary, number}} token，因此什麼也省不下來",
+        "costsMore": "「{{name}}」的 AI 描述約 {{description, number}} token，AI 摘要約 {{summary, number}} token，因此每回合還要多花約 {{extra, number}} token"
+      },
+      "locationNoEntities": {
+        "summary_other": "有 {{count, number}} 個地點裡沒有實體",
+        "message": "「{{name}}」裡沒有實體"
+      },
+      "traitGroup": {
+        "groupOn": "「{{owner}}」上的「{{group}}」",
+        "picks_other": "{{count, number}} 次抽取"
+      },
+      "traitGroupDefaultsOverMax": {
+        "summary_other": "{{count, number}} 個特質群組把超過允許數量的特質標為預設",
+        "messageOne": "{{group}} 只允許一個啟用中的特質，卻把 {{defaults}} 標為預設，因此只能套用一個",
+        "message": "{{group}} 允許 {{max, number}} 個啟用中的特質，卻把 {{defaults}} 標為預設，因此只能套用 {{max, number}} 個"
+      },
+      "traitGroupAlwaysOnOverMax": {
+        "summary_other": "{{count, number}} 個特質群組可能有超過允許數量的自動特質同時啟用",
+        "message": "{{group}} 最多允許 {{picks}}，但 {{traits}} 是自動的，且可同時啟用"
+      },
+      "traitGroupMinAboveMax": {
+        "summary_other": "{{count, number}} 個特質群組需要的抽取次數多於允許數量",
+        "message": "{{group}} 至少需要 {{picks}}，但最多只允許 {{max, number}}"
+      },
+      "traitGroupMinUnreachable": {
+        "summary_other": "{{count, number}} 個特質群組需要的抽取次數多於其特質所能解鎖的數量",
+        "none": "{{group}} 至少需要 {{picks}}，但其特質永遠都無法解鎖",
+        "some": "{{group}} 至少需要 {{picks}}，但其特質永遠只有 {{unlockable, number}} 個能解鎖"
+      },
+      "traitGroupDefaultsBelowMin": {
+        "summary_other": "{{count, number}} 個特質群組開始時的抽取次數少於所需",
+        "message": "{{group}} 至少需要 {{picks}}，但新遊戲開始時只有 {{starting, number}}，因此預設未達最低數量"
+      },
+      "traitGroupTooSmall": {
+        "summary_other": "{{count, number}} 個互斥特質群組所含特質少於兩個",
+        "noTraits": "「{{name}}」是沒有特質的互斥群組，因此玩家沒有可選項目",
+        "oneTrait": "「{{name}}」是只有一個特質的互斥群組，因此玩家沒有可選項目"
+      },
+      "gates": {
+        "onOwner": "{{owner}} 上的 {{trait}}",
+        "neverUnlockOne": "{{traits}} 永遠無法解鎖，因為沒有任何抽取或人設符合其需求",
+        "neverUnlockMany": "{{traits}} 永遠無法解鎖，因為沒有任何抽取或人設符合它們的需求",
+        "ownerHasOne": "「{{owner}}」擁有 {{traits}}，但永遠無法符合 {{requirements}}，因此不會解鎖",
+        "ownerLinksOne": "「{{owner}}」連結了 {{traits}}，但永遠無法符合 {{requirements}}，因此不會解鎖",
+        "ownerHasMany": "「{{owner}}」擁有 {{traits}}，而這些永遠無法解鎖，因為「{{owner}}」所能擁有的內容都不符合它們的需求",
+        "ownerLinksMany": "「{{owner}}」連結了 {{traits}}，而這些永遠無法解鎖，因為「{{owner}}」所能擁有的內容都不符合它們的需求"
+      },
+      "traitRequirementNeverUnlockable": {
+        "summary_other": "{{count, number}} 組特質永遠無法解鎖"
+      },
+      "traitRequirementUnstable": {
+        "summary_other": "{{count, number}} 組特質永遠無法穩定",
+        "message": "{{traits}} 永遠無法穩定，因為它們的需求迴圈經過「非」"
+      },
+      "traitRequirementUnresolved": {
+        "summary_other": "{{count, number}} 項需求指名了這個世界已經沒有的內容",
+        "stat": "{{subject}} 需要 {{condition}}，其中指名了其擁有者沒有的數值",
+        "statRow": "{{subject}} 需要 {{condition}}，其中指名了其擁有者沒有的數值，因此 {{row}} 永遠不成立",
+        "not": "{{subject}} 需要 {{condition}}，其中指名了這個世界已經沒有的內容",
+        "notRow": "{{subject}} 需要 {{condition}}，其中指名了這個世界已經沒有的內容，因此 {{row}} 永遠不成立",
+        "gone": "{{subject}} 需要 {{condition}}，但這個世界已經沒有它",
+        "goneRow": "{{subject}} 需要 {{condition}}，但這個世界已經沒有它，因此 {{row}} 永遠不成立"
+      },
+      "traitRequirementRowNeverHolds": {
+        "summary_other": "{{count, number}} 項需求永遠無法符合",
+        "links": "「{{owner}}」以一項永遠無法符合的需求連結「{{name}}」：{{row}}",
+        "has": "「{{name}}」有一項永遠無法符合的需求：{{row}}"
+      },
+      "traitRequirementGlobalSameOwner": {
+        "summary_other": "{{count, number}} 個全域特質要求同一擁有者的實體物品",
+        "message": "「{{name}}」是全域特質，且要求來自同一擁有者的 {{condition}}。只有實體擁有它，因此這項需求永遠不成立。把擁有者選為「你」或某個實體。"
+      },
+      "traitGateReadsOwnStat": {
+        "summary_other": "{{count, number}} 個特質要求某項數值，卻又改變該數值的再生",
+        "message": "{{subject}} 需要「{{stat}}」，且會改變「{{stat}}」的再生。它自身的再生可能把它關掉。改以另一個數值作為需求依據。"
+      },
+      "requirementPercentZeroSpan": {
+        "summary_other": "{{count, number}} 項百分比需求讀取了沒有範圍的數值",
+        "message": "{{subject}} 需要 {{condition}}，但「{{stat}}」的最小值與最大值相同，因此讀到的永遠是 0%。改用原始數值，或把範圍加大。"
+      },
+      "traitDefaultGated": {
+        "summary_other": "{{count, number}} 個預設特質因需求未符合而在開始時未選取",
+        "message": "{{subject}} 雖是預設，但開始時未選取，因為沒有起始預設或人設選項符合 {{requirements}}"
+      },
+      "imageRuleMissingTarget": {
+        "summary_other": "{{count, number}} 條圖片規則指名了其擁有者沒有的內容",
+        "stat": "「{{name}}」的圖片 {{position}} 需要 {{condition}}，其中指名了其擁有者沒有的數值",
+        "statRow": "「{{name}}」的圖片 {{position}} 需要 {{condition}}，其中指名了其擁有者沒有的數值，因此 {{row}} 永遠不成立",
+        "gone": "「{{name}}」的圖片 {{position}} 需要 {{condition}}，但這個世界已經沒有它",
+        "goneRow": "「{{name}}」的圖片 {{position}} 需要 {{condition}}，但這個世界已經沒有它，因此 {{row}} 永遠不成立"
+      },
+      "entityImagesAllHideable": {
+        "summary_other": "{{count, number}} 個實體可能最終沒有圖片",
+        "message": "「{{name}}」可能最終沒有圖片。每張圖片都有可見規則，而這些規則既未涵蓋某個條件與其相反條件，也未涵蓋只能抽取一次的必選群組中的每一次抽取。"
+      },
+      "imageRulePercentZeroSpan": {
+        "summary_other": "{{count, number}} 條圖片規則以百分比讀取沒有範圍的數值",
+        "message": "「{{name}}」的圖片 {{position}} 需要 {{condition}}，但「{{stat}}」的最小值與最大值相同，因此讀到的永遠是 0%。改用原始數值，或把範圍加大。"
+      },
+      "layerRef": "「{{rig}} · {{layer}}」",
+      "layeredRuleMissingTarget": {
+        "summary_other": "{{count, number}} 條分層圖片規則指名了其主體沒有的內容",
+        "stat": "{{layer}}，「{{variant}}」需要 {{condition}}，這是「{{whose}}」沒有的數值",
+        "statRow": "{{layer}}，「{{variant}}」需要 {{condition}}，這是「{{whose}}」沒有的數值，因此 {{row}} 永遠不成立",
+        "something": "{{layer}}，「{{variant}}」需要 {{condition}}，這是「{{whose}}」沒有的內容",
+        "somethingRow": "{{layer}}，「{{variant}}」需要 {{condition}}，這是「{{whose}}」沒有的內容，因此 {{row}} 永遠不成立",
+        "worldStat": "{{layer}}，「{{variant}}」需要 {{condition}}，這是這個世界沒有的數值",
+        "worldStatRow": "{{layer}}，「{{variant}}」需要 {{condition}}，這是這個世界沒有的數值，因此 {{row}} 永遠不成立",
+        "worldSomething": "{{layer}}，「{{variant}}」需要 {{condition}}，這是這個世界沒有的內容",
+        "worldSomethingRow": "{{layer}}，「{{variant}}」需要 {{condition}}，這是這個世界沒有的內容，因此 {{row}} 永遠不成立"
+      },
+      "layeredBottomEmpty": {
+        "summary_other": "{{count, number}} 個分層圖片可能失去底部圖層",
+        "noImage": "{{layer}} 是底部圖層，且沒有帶圖片的變體，因此不會顯示任何內容",
+        "canHide": "{{layer}} 是底部圖層，且可能什麼都不顯示。每個變體都有可見規則，而這些規則既未涵蓋某個條件與其相反條件，也未涵蓋只能抽取一次的必選群組中的每一次抽取"
+      },
+      "layeredNoLayers": {
+        "summary_other": "{{count, number}} 個分層圖片沒有圖層",
+        "message": "「{{name}}」沒有圖層，因此不會繪出任何內容"
+      },
+      "layeredSizeMismatch": {
+        "summary_other": "{{count, number}} 個分層圖片變體的尺寸與畫布不同"
+      },
+      "maskAspectMismatch": {
+        "summary_other": "{{count, number}} 個天氣遮罩的形狀與圖片不同"
+      },
+      "traitLinkRedundant": {
+        "summary_other": "{{count, number}} 個連結帶入了擁有者已有的特質或群組",
+        "reached": "「{{owner}}」連結了「{{name}}」，但連結「{{by}}」時已經會帶入它",
+        "twice": "「{{owner}}」把「{{name}}」連結了兩次"
+      },
+      "traitStatNoTarget": {
+        "summary_other": "{{count, number}} 個實體特質改變了所屬實體未擁有的數值",
+        "message": "「{{entity}}」上的「{{trait}}」改變了「{{entity}}」未擁有的數值"
+      },
+      "copyPinRemovedValue": {
+        "summary_other": "{{count, number}} 個釘選指名了其複本已移除的值",
+        "traitSource": "特質：{{name}}",
+        "message": "「{{copy}}」移除了「{{value}}」，也就是「{{label}}」釘選的值，因此該釘選會被忽略"
+      },
+      "blueprintRefusedField": {
+        "summary_other": "{{count, number}} 個物品在不接受的欄位放了藍圖標籤或釘選",
+        "ownedTrait": "{{owner}} 的 {{trait}}",
+        "chip": "「{{name}}」放有藍圖「{{blueprint}}」的標籤，但只有世界特質、藍圖值與複本值接受藍圖標籤",
+        "pin": "「{{label}}」釘選了藍圖「{{blueprint}}」，但只有世界特質、藍圖值與複本值能釘選藍圖"
+      },
+      "copyEditedUnused": {
+        "summary_other": "{{count, number}} 個已編輯的複本沒有特質或標籤使用",
+        "message": "「{{name}}」已編輯，但沒有特質或標籤使用它"
+      },
+      "copyMissing": {
+        "summary_other": "{{count, number}} 個擁有者需要自己沒有的複本",
+        "message": "「{{owner}}」需要一份「{{blueprint}}」的複本供「{{source}}」使用，但沒有，因此會讀取藍圖"
+      }
+    },
+    "scriptCheck": {
+      "failure": {
+        "timeout": {
+          "output": "{{ref}} 逾時且未完成，因此其句子維持不變",
+          "stat": "{{ref}} 逾時且未完成，因此該數值保持原值",
+          "other": "{{ref}} 逾時且未完成，因此此次執行的寫入會被忽略"
+        },
+        "nonNumber": {
+          "output": "{{ref}} 未回傳數字，因此其句子維持不變",
+          "stat": "{{ref}} 未回傳數字，因此該數值保持手動值",
+          "other": "{{ref}} 未回傳數字，因此此次執行的寫入會被忽略"
+        },
+        "throw": {
+          "output": "{{ref}} 執行時拋出錯誤，因此其句子維持不變",
+          "stat": "{{ref}} 執行時拋出錯誤，因此該數值保持手動值",
+          "other": "{{ref}} 執行時拋出錯誤，因此此次執行的寫入會被忽略"
+        },
+        "badWrite": {
+          "output": "{{ref}} 對佔位符或特質寫入了類型錯誤的值，因此其句子維持不變",
+          "other": "{{ref}} 對佔位符或特質寫入了類型錯誤的值，因此此次執行的寫入會被忽略"
+        },
+        "canceled": {
+          "output": "{{ref}} 向玩家提問，而提示詞已關閉，因此其句子維持不變",
+          "other": "{{ref}} 向玩家提問，而提示詞已關閉，因此此次執行的寫入會被忽略"
+        }
+      },
+      "unknown": {
+        "placeholders": "{{ref}} 寫入未知名稱。寫入已忽略：沒有名為 {{placeholders}} 的佔位符",
+        "traits": "{{ref}} 寫入未知名稱。寫入已忽略：沒有名為 {{traits}} 的特質",
+        "placeholdersAndTraits": "{{ref}} 寫入未知名稱。寫入已忽略：沒有名為 {{placeholders}} 的佔位符，也沒有名為 {{traits}} 的特質"
+      },
+      "diary": {
+        "one": "{{ref}} 為 {{names}} 寫入日記，此名稱尚無實體使用。遊玩時可能出現該名稱的實體。",
+        "many": "{{ref}} 為 {{names}} 寫入日記，這些名稱尚無實體使用。遊玩時可能出現這些名稱的實體。",
+        "alsoOne": "它也為 {{names}} 寫入日記，此名稱尚無實體使用。遊玩時可能出現該名稱的實體。",
+        "alsoMany": "它也為 {{names}} 寫入日記，這些名稱尚無實體使用。遊玩時可能出現這些名稱的實體。"
+      },
+      "memory": {
+        "one": "{{ref}} 寫入記憶 {{names}}，此名稱尚無記憶使用。腳本可在遊玩時釘選它。",
+        "many": "{{ref}} 寫入記憶 {{names}}，這些名稱尚無記憶使用。腳本可在遊玩時釘選它們。",
+        "alsoOne": "它也寫入記憶 {{names}}，此名稱尚無記憶使用。腳本可在遊玩時釘選它。",
+        "alsoMany": "它也寫入記憶 {{names}}，這些名稱尚無記憶使用。腳本可在遊玩時釘選它們。"
+      },
+      "thenAlso": "{{text}}。{{next}}"
+    },
+    "semantic": {
+      "notEmbedded": "尚未嵌入，因此無法依語意啟動。",
+      "activates": "{{score}} 相較於門檻 {{threshold}}，已夠接近，可依語意啟動。",
+      "capped_other": "{{score}} 相較於門檻 {{threshold}}，但只有最接近的 {{count, number}} 個會啟動。",
+      "below": "{{score}} 相較於門檻 {{threshold}}，距離太遠，無法依語意啟動。"
+    },
+    "tabs": {
+      "issues": "問題",
+      "triggers": "觸發",
+      "aiContext": "AI 上下文",
+      "opening": "開場"
+    },
+    "triggers": {
+      "untitledEntry": "未命名條目",
+      "messageCount_other": "{{count, number}} 則訊息",
+      "nearMiss": {
+        "bookDisabled": "「{{book}}」世界書已關閉，因此不會掃描其中任何條目。",
+        "entryDisabled": "此條目已關閉。",
+        "noKeywords": "此條目沒有關鍵字，且「總是注入」已關閉，因此永遠不會啟動。",
+        "invalidRegex": "{{keys}} 不是有效的規則運算式，因此永遠不會符合。",
+        "secondaryExcluded": "{{keys}} 已存在，而「排除」只在它不存在時才會啟動此條目。",
+        "secondaryMissingRequireAll": "有關鍵字符合，但「需要全部」要求每個次要關鍵字都符合。缺少：{{keys}}。",
+        "secondaryMissing": "有關鍵字符合，但沒有次要關鍵字符合。需要 {{keys}} 其中之一。",
+        "beyondScanDepthBy": "{{keys}} 在往回 {{back}} 處符合，已超出掃描深度 {{depth}}。",
+        "beyondScanDepth": "{{keys}} 符合的位置超出了掃描深度 {{depth}}。",
+        "wholeWordInside": "{{keys}} 只出現在「{{sample}}」之中，且「完整單字」已開啟。",
+        "wholeWordLonger": "{{keys}} 只出現在更長的單字之中，且「完整單字」已開啟。",
+        "caseAs": "{{keys}} 只以「{{sample}}」的寫法出現，且「區分大小寫」已開啟。",
+        "caseOther": "{{keys}} 只以另一種大小寫出現，且「區分大小寫」已開啟。",
+        "noMatch": "文字中沒有關鍵字。"
+      },
+      "region": {
+        "scene": "場景",
+        "history": "歷程",
+        "historyBack": "歷史，往回 {{back}}",
+        "anotherEntry": "另一個條目"
+      },
+      "origin": {
+        "noScanDepth": "{{where}} · 沒有掃描深度，因此會掃描每一則歷史訊息",
+        "insideScanDepth": "{{where}} · 在掃描深度 {{depth}} 之內"
+      },
+      "reason": {
+        "constant": "一律注入",
+        "keyword": "關鍵字",
+        "recursive": "遞迴",
+        "semantic": "語意"
+      }
+    },
+    "webpFix": {
+      "skippedAnimated_other": "已略過 {{count, number}} 個 GIF，因為在此瀏覽器轉換會移除動畫。",
+      "relabeled_other": "已訂正 {{count, number}} 張格式標籤與位元組不符的圖片。",
+      "converted_other": "已將 {{count, number}} 張圖片轉換為 WebP。"
+    }
+  },
+  "editorMode": {
+    "descriptions": {
+      "simple": "只留必要內容",
+      "advanced": "所有工具與欄位"
+    },
+    "hiddenNotice": {
+      "label": "這個世界使用進階功能",
+      "tip": "這個世界使用進階功能。切換到進階才能看到。"
+    }
+  },
+  "entityPresenceCopy": {
+    "knownIn": {
+      "nearby": "附近",
+      "nowhere": "無",
+      "picked": "已選地點"
+    },
+    "knownInInfo": "設定實體在別處時，AI 從哪裡取得這個實體的摘要\n\n- **附近：** 在它目前所在地點的附近地點\n- **無：** 不在其他任何地點\n- **已選地點：** 你挑選的地點及其內部的任何地方",
+    "pickModeHelp": {
+      "locations": "點選地點即可新增或移除",
+      "knownIn": "點選地點即可選取該地點及其內部的所有地點"
+    },
+    "pickedInFullScreenHelp": "在全螢幕挑選它的地點",
+    "routineMapHelp": "選取一列，只顯示它的地點"
+  },
+  "editorHistoryLabels": {
+    "withName": "{{action}} {{name}}",
+    "withField": "{{label}}：{{field}}",
+    "editWorld": "編輯世界",
+    "entry": {
+      "add": "新增條目",
+      "edit": "編輯條目",
+      "remove": "移除條目"
+    },
+    "actions": {
+      "stats": {
+        "add": "新增數值",
+        "edit": "編輯數值",
+        "remove": "移除數值",
+        "editMany": "編輯數值",
+        "reorder": "重新排序數值"
+      },
+      "statGroups": {
+        "add": "新增數值群組",
+        "edit": "編輯數值群組",
+        "remove": "移除數值群組",
+        "editMany": "編輯多個數值群組",
+        "reorder": "重新排序數值群組"
+      },
+      "locations": {
+        "add": "新增地點",
+        "edit": "編輯地點",
+        "remove": "移除地點",
+        "editMany": "編輯多個地點",
+        "reorder": "重新排序地點"
+      },
+      "connections": {
+        "add": "新增連接",
+        "edit": "編輯連接",
+        "remove": "移除連接",
+        "editMany": "編輯多個連接",
+        "reorder": "重新排序連接"
+      },
+      "entities": {
+        "add": "新增實體",
+        "edit": "編輯實體",
+        "remove": "移除實體",
+        "editMany": "編輯多個實體",
+        "reorder": "重新排序實體"
+      },
+      "entityGroups": {
+        "add": "新增實體群組",
+        "edit": "編輯實體群組",
+        "remove": "移除實體群組",
+        "editMany": "編輯多個實體群組",
+        "reorder": "重新排序實體群組"
+      },
+      "traits": {
+        "add": "新增特質",
+        "edit": "編輯特質",
+        "remove": "移除特質",
+        "editMany": "編輯多個特質",
+        "reorder": "重新排序特質"
+      },
+      "traitGroups": {
+        "add": "新增特質群組",
+        "edit": "編輯特質群組",
+        "remove": "移除特質群組",
+        "editMany": "編輯多個特質群組",
+        "reorder": "重新排序特質群組"
+      },
+      "statUpdates": {
+        "add": "新增數值更新",
+        "edit": "編輯數值更新",
+        "remove": "移除數值更新",
+        "editMany": "編輯多個數值更新",
+        "reorder": "重新排序數值更新"
+      },
+      "dictionaries": {
+        "add": "新增詞典",
+        "edit": "編輯詞典",
+        "remove": "移除詞典",
+        "editMany": "編輯多個詞典",
+        "reorder": "重新排序詞典"
+      },
+      "placeholders": {
+        "add": "新增佔位符",
+        "edit": "編輯佔位符",
+        "remove": "移除佔位符",
+        "editMany": "編輯多個佔位符",
+        "reorder": "重新排序佔位符"
+      },
+      "placeholderGroups": {
+        "add": "新增佔位符群組",
+        "edit": "編輯佔位符群組",
+        "remove": "移除佔位符群組",
+        "editMany": "編輯多個佔位符群組",
+        "reorder": "重新排序佔位符群組"
+      },
+      "scripts": {
+        "add": "新增腳本",
+        "edit": "編輯腳本",
+        "remove": "移除腳本",
+        "editMany": "編輯多個腳本",
+        "reorder": "重新排序腳本"
+      },
+      "tools": {
+        "add": "新增工具",
+        "edit": "編輯工具",
+        "remove": "移除工具",
+        "editMany": "編輯多個工具",
+        "reorder": "重新排序工具"
+      },
+      "items": {
+        "add": "新增物品",
+        "edit": "編輯物品",
+        "remove": "移除物品",
+        "editMany": "編輯多個物品",
+        "reorder": "重新排序物品"
+      },
+      "itemGroups": {
+        "add": "新增物品群組",
+        "edit": "編輯物品群組",
+        "remove": "移除物品群組",
+        "editMany": "編輯多個物品群組",
+        "reorder": "重新排序物品群組"
+      },
+      "slots": {
+        "add": "新增欄位",
+        "edit": "編輯欄位",
+        "remove": "移除欄位",
+        "editMany": "編輯多個欄位",
+        "reorder": "重新排序欄位"
+      },
+      "bodies": {
+        "add": "新增身體",
+        "edit": "編輯身體",
+        "remove": "移除身體",
+        "editMany": "編輯多個身體",
+        "reorder": "重新排序身體"
+      },
+      "placements": {
+        "add": "新增放置",
+        "edit": "編輯放置",
+        "remove": "移除放置",
+        "editMany": "編輯多個放置",
+        "reorder": "重新排序放置"
+      },
+      "currencies": {
+        "add": "新增貨幣",
+        "edit": "編輯貨幣",
+        "remove": "移除貨幣",
+        "editMany": "編輯多個貨幣",
+        "reorder": "重新排序貨幣"
+      },
+      "effects": {
+        "add": "新增效果",
+        "edit": "編輯效果",
+        "remove": "移除效果",
+        "editMany": "編輯多個效果",
+        "reorder": "重新排序效果"
+      },
+      "effectGroups": {
+        "add": "新增效果群組",
+        "edit": "編輯效果群組",
+        "remove": "移除效果群組",
+        "editMany": "編輯多個效果群組",
+        "reorder": "重新排序效果群組"
+      },
+      "options": {
+        "add": "新增世界選項",
+        "edit": "編輯世界選項",
+        "remove": "移除世界選項",
+        "editMany": "編輯多個世界選項",
+        "reorder": "重新排序世界選項"
+      }
+    },
+    "fields": {
+      "common": {
+        "name": "名稱",
+        "description": "說明",
+        "playerDescription": "給玩家的說明",
+        "aiDescription": "給 AI 的說明",
+        "aiSummary": "給 AI 的摘要",
+        "aiVisible": "向 AI 顯示標題",
+        "imageTags": "圖片標籤",
+        "placeholderPins": "佔位符釘選",
+        "openings": "開場",
+        "enabledWhen": "啟用",
+        "unlockedWhen": "已解鎖",
+        "lockedText": "鎖定文字"
+      },
+      "worldOverview": {
+        "name": "世界名稱",
+        "author": "作者",
+        "tags": "標籤",
+        "thumbnail": "縮圖",
+        "bgm": "背景音樂",
+        "systemPrompt": "系統提示詞",
+        "vrmStore": "虛擬形象",
+        "readme": "說明文件",
+        "introReadme": "簡介說明",
+        "promptOverrides": "提示詞覆寫",
+        "openingWeights": "開場權重",
+        "startPersona": "起始人設",
+        "mapBackground": "地圖背景"
+      },
+      "stats": {
+        "type": "類型",
+        "min": "最小",
+        "max": "最大",
+        "value": "基礎值",
+        "starting": "基礎值",
+        "regen": "回復",
+        "regenUnit": "回復",
+        "descriptors": "數值描述",
+        "morphBindings": "滑桿",
+        "colorBindings": "顏色",
+        "scripts": "腳本"
+      },
+      "locations": {
+        "images": "背景圖片",
+        "ambientSound": "環境音效",
+        "isStarting": "起始地點",
+        "canvasPosition": "位置"
+      },
+      "traits": {
+        "morphPins": "滑桿",
+        "colorPins": "顏色"
+      },
+      "connections": {
+        "aToB": "移動提示",
+        "bToA": "移動提示"
+      },
+      "entities": {
+        "vrmPick": "虛擬形象"
+      },
+      "statUpdates": {
+        "prompt": "提示詞",
+        "stats": "數值"
+      },
+      "dictionaries": {
+        "key": "觸發關鍵字",
+        "value": "值",
+        "matchWholeWords": "完整單字",
+        "caseSensitive": "區分大小寫",
+        "constant": "一律注入",
+        "useRegex": "正規表示式",
+        "recursive": "遞迴",
+        "scanDepth": "掃描深度",
+        "secondaryKeys": "次要關鍵字",
+        "secondaryAll": "必須全部符合",
+        "secondaryExclude": "排除"
+      },
+      "placeholders": {
+        "values": "值",
+        "weights": "權重"
+      },
+      "items": {
+        "currencyId": "貨幣"
+      }
+    }
+  },
+  "worldSearch": {
+    "world": "世界",
+    "thisWorld": "這個世界",
+    "untitled": {
+      "location": "地點",
+      "entity": "實體",
+      "stat": "數值",
+      "group": "群組",
+      "item": "物品",
+      "effect": "效果",
+      "trait": "特質",
+      "dictionary": "詞典",
+      "entry": "條目",
+      "placeholder": "佔位符",
+      "script": "腳本",
+      "tool": "工具"
+    },
+    "descriptor": "描述詞",
+    "relationshipTo": "與 {{name}} 的關係",
+    "code": "程式碼",
+    "scriptName": "腳本名稱",
+    "scriptCode": "腳本程式碼",
+    "parameter": "參數 {{name}}",
+    "customPrompt": {
+      "narration": "自訂提示詞（敘事）",
+      "choices": "自訂提示詞（選項）",
+      "statUpdates": "自訂提示詞（數值）"
+    }
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "leavePrompt": {
+    "title": "未儲存的變更",
+    "message": "不儲存就離開？",
+    "detail": "你的世界有尚未儲存的變更。離開就會失去它們。",
+    "leave": "離開",
+    "stay": "留下"
+  },
+  "crashPrompt": {
+    "title": "Formamorph 已停止運作",
+    "outOfMemory": "Formamorph 記憶不足。",
+    "stopped": "Formamorph 視窗已停止運作。",
+    "detail": "未儲存的變更會消失。重新載入以繼續。",
+    "reload": "重新載入"
+  },
+  "hangPrompt": {
+    "title": "Formamorph 沒有回應",
+    "message": "Formamorph 視窗沒有回應。",
+    "detail": "等它恢復，或現在重新載入。重新載入會失去未儲存的變更。",
+    "wait": "等待",
+    "reload": "重新載入"
+  },
+  "launcherHandoff": {
+    "message": "從主程式 Formamorph.exe 啟動 Formamorph",
+    "detail": "釘選或開啟這個檔案，不要用應用程式資料夾裡的那個：\n{{launcher}}\n\nFormamorph 現在會開啟。",
+    "ok": "確定",
+    "showInFolder": "在資料夾中顯示"
+  },
+  "contextMenu": {
+    "noSpellingSuggestions": "沒有拼字建議",
+    "addToDictionary": "加到詞典"
+  },
+  "modelFolders": {
+    "downloadFolderNotFolder": "下載資料夾不是資料夾：{{dir}}",
+    "searchFolderNotFolder": "搜尋資料夾不是資料夾：{{dir}}",
+    "cannotWrite": "無法寫入該資料夾：{{dir}}",
+    "chooseFolder": "選擇資料夾",
+    "modelNotFound": "該模型已不在搜尋資料夾中。",
+    "downloadFolderMissing": "下載資料夾無法使用：\n{{dir}}\n\n重新連接，或另選一個。"
+  },
+  "downloads": {
+    "cudaBusy": "已有 CUDA 下載進行中。",
+    "cudaHost": "CUDA 下載僅限 github.com。",
+    "modelBusy": "已有模型下載進行中。",
+    "modelHost": "模型下載僅限 huggingface.co。",
+    "failedStatus": "下載失敗：HTTP {{status}}",
+    "throttledStatus": "下載遭限速：HTTP {{status}}",
+    "emptyBody": "下載失敗：回應內容為空。",
+    "segmentOverran": "下載失敗：有區段超出範圍。",
+    "segmentEndedShort": "下載失敗：有區段長度不足。",
+    "segmentWrongRange": "下載失敗：有區段回傳了錯誤的範圍。",
+    "fileIncomplete": "下載失敗：檔案不完整。"
+  },
+  "modelMove": {
+    "alreadyInNewFolder": "新資料夾已有同名檔案",
+    "notModelFile": "這不是模型檔案",
+    "destinationUnavailable": "目的地無法使用",
+    "couldNotMove": "無法移動",
+    "canceled": "已取消"
+  },
+  "cudaInstall": {
+    "unpackFailed": "無法解壓縮 {{file}}：{{detail}}"
+  },
+  "engine": {
+    "serverMissing": "找不到內建的 llama-server。重新安裝 Formamorph。",
+    "serverStopped": "llama-server 意外停止（結束代碼 {{code}}）。",
+    "serverDidNotStart": "llama-server 沒有啟動。",
+    "serverRefusedLoad": "llama-server 拒絕載入：{{reply}}",
+    "serverStoppedAnswering": "llama-server 停止回應。",
+    "serverCouldNotLoad": "llama-server 無法載入模型（結束代碼 {{code}}）。",
+    "serverCouldNotLoadUnknown": "llama-server 無法載入模型（結束代碼不明）。",
+    "modelStopped": "模型意外停止（結束代碼 {{code}}）。",
+    "modelStoppedUnknown": "模型意外停止（結束代碼不明）。",
+    "modelNotLoaded": "模型尚未載入。",
+    "folderFailed": "無法準備引擎資料夾：{{error}}",
+    "portFailed": "無法在連接埠 {{port}} 提供服務：{{error}}",
+    "processStopped": "引擎處理程序意外停止。",
+    "processStoppedCode": "引擎處理程序意外停止（結束代碼 {{code}}）。",
+    "processStoppedSignal": "引擎處理程序意外停止（訊號 {{signal}}）。",
+    "processExitedEarly": "引擎處理程序尚未啟動就結束了。"
+  },
+  "loadError": {
+    "contextSizeGpu": "脈絡長度 {{size, number}} 放不進這張 GPU 的 VRAM。調低脈絡長度。",
+    "contextSizeRam": "脈絡長度 {{size, number}} 放不進這台電腦的 RAM。調低脈絡長度。",
+    "contextSizeParallelGpu_other": "脈絡長度 {{size, number}} 與 {{count, number}} 個平行請求放不進這張 GPU 的 VRAM。調低脈絡長度或平行請求。",
+    "contextSizeParallelRam_other": "脈絡長度 {{size, number}} 與 {{count, number}} 個平行請求放不進這台電腦的 RAM。調低脈絡長度或平行請求。",
+    "contextGpu": "脈絡放不進這張 GPU 的 VRAM。調低脈絡長度。",
+    "contextRam": "脈絡放不進這台電腦的 RAM。調低脈絡長度。",
+    "contextParallelGpu_other": "含 {{count, number}} 個平行請求的脈絡放不進這張 GPU 的 VRAM。調低脈絡長度或平行請求。",
+    "contextParallelRam_other": "含 {{count, number}} 個平行請求的脈絡放不進這台電腦的 RAM。調低脈絡長度或平行請求。",
+    "modelGpu": "模型放不進這張 GPU 的 VRAM。調低脈絡長度。",
+    "modelGpuLayers": "模型放不進這張 GPU 的 VRAM。調低 GPU 層數，或設為自動。",
+    "modelRam": "模型放不進這台電腦的 RAM。調低脈絡長度。"
+  },
+  "contextOverflow": {
+    "mustKeep": "這個請求必須保留的訊息需要超過 {{budget, number}} tokens。調高「脈絡長度」。",
+    "mustKeepReserved": "這個請求必須保留的訊息需要超過 {{budget, number}} tokens。調高「脈絡長度」，或調低「最大輸出 token」。",
+    "tooLong": "這個請求需要 {{tokens, number}} tokens，「脈絡長度」只留得下 {{budget, number}}。把「脈絡溢位」設為「截斷中間」，或調高「脈絡長度」。",
+    "tooLongReserved": "這個請求需要 {{tokens, number}} tokens，「脈絡長度」只留得下 {{budget, number}}。把「脈絡溢位」設為「截斷中間」、調高「脈絡長度」，或調低「最大輸出 token」。"
+  },
+  "profileMerge": {
+    "otherCopyClosed": "另一個複本已關閉。",
+    "windowClosed": "視窗已關閉"
+  },
+  "updates": {
+    "githubStatus": "GitHub 回應 {{status}}",
+    "noDmg": "這個版本找不到 .dmg 檔案",
+    "noWindowsPayload": "這個版本找不到 Windows 更新檔",
+    "downloadFailedStatus": "更新下載失敗：HTTP {{status}}",
+    "downloadEmptyBody": "更新下載失敗：回應內容為空。",
+    "noChecksum": "已拒絕更新：沒有檢查碼可驗證這次下載。",
+    "checksumMismatch": "更新檢查碼不符 — 已捨棄下載檔。",
+    "launcherMissing": "在 {{launcher}} 找不到啟動器 — 防毒軟體可能已將它隔離。從最新版本重新安裝，然後再試一次更新。"
+  }
+}

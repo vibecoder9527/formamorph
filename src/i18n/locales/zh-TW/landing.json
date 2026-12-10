@@ -1,0 +1,129 @@
+{
+  "meta": {
+    "title": "{{name}} — 一款讓你的世界活起來的 AI 文字 RPG",
+    "description": "一款讓你的世界活起來的 AI 文字 RPG。建立自己的角色與地點，或遊玩社群已發布的數百個作品。可在瀏覽器中執行，或在桌面完全離線執行，並使用任何你選擇的 AI 模型。",
+    "socialDescription": "建立自己的角色與地點，或遊玩社群已發布的數百個作品。可在瀏覽器中執行，或在桌面完全離線執行，並使用任何你選擇的 AI 模型。"
+  },
+  "deletionNotice": {
+    "title": "已取消刪除帳號",
+    "body": "登入後已取消。你的帳號和其中的一切都還在。"
+  },
+  "hero": {
+    "tagline": "一款讓你的世界活起來的 AI 文字 RPG。建立自己的角色與地點，或下載社群創作的數百個作品來探索。直接在瀏覽器中執行，或在桌面完全離線執行，並使用任何你選擇的 AI 模型。",
+    "play": "在瀏覽器遊玩",
+    "download": "下載桌面版",
+    "exampleTurn": "範例回合：玩家行動，敘事者回覆，兩項數值改變，一張地圖進入物品欄",
+    "turn": {
+      "action": "我查看冒險者後方桌子底下。",
+      "narration": {
+        "search": "你蹲在後方桌子旁邊，桌板沾滿發黏的舊啤酒。兩塊木板之間卡著一張撕下的紙頁，折得小小的，邊緣染成深色。",
+        "barkeep": "Wenna Tallow 俯身靠向吧台，手裡拿著長柄勺。\"那就是那三人上古墓前留下的地圖，\"她說。\"沒回來拿。根本沒回來。\"",
+        "map": "你把紙頁攤平。有人用木炭和灑出的啤酒畫了土丘的入口、一座盾牌大廳，以及一道長階梯，盡頭是一扇標著十字的門。"
+      },
+      "choices": {
+        "askWenna": "我問 Wenna 那三名冒險者是誰。",
+        "studyMap": "我買一杯酒，在火邊研究地圖。",
+        "goToBarrow": "我在天黑前前往古墓。"
+      }
+    }
+  },
+  "tour": {
+    "label": "功能導覽",
+    "heading": "故事所需的一切，<accent>盡在一處</accent>",
+    "compareHint": "在截圖上拖曳以比較主題",
+    "themeButton": "{{name}} 主題",
+    "palettes": {
+      "graphite": "石墨",
+      "purple": "紫色",
+      "forest": "森林",
+      "rose": "玫瑰",
+      "monochrome": "單色"
+    },
+    "play": {
+      "kicker": "遊玩",
+      "title": "跟著你走的敘事者",
+      "body": "輸入你要做的事，或選一個建議行動。敘事者以完整散文回應，你的數值會隨故事改變。",
+      "notes": {
+        "story": "故事會隨 AI 撰寫而出現",
+        "actions": "選一個建議行動，或自行輸入",
+        "stats": "數值隨你的選項升降",
+        "scene": "查看場景中有誰"
+      }
+    },
+    "inventory": {
+      "kicker": "物品欄",
+      "title": "撿起、使用、送人",
+      "body": "故事把物品交給你時，它們會進入物品欄。你可以裝備、使用藥水、丟下不需要的，或送給場景中的人。",
+      "notes": {
+        "newItems": "新物品會隨故事給予而出現",
+        "equip": "為你的角色裝備",
+        "money": "你身上的錢",
+        "itemActions": "使用、丟棄或給予物品"
+      }
+    },
+    "library": {
+      "kicker": "收藏庫",
+      "title": "數百個可探索的世界",
+      "body": "先從遊戲內建的世界開始，再從社群下載更多。內建指南會在你遊玩時回答問題。",
+      "notes": {
+        "community": "瀏覽並下載社群世界",
+        "import": "匯入別人分享給你的世界",
+        "guide": "向內建指南詢問任何事"
+      }
+    },
+    "create": {
+      "kicker": "建立",
+      "title": "打造你自己的世界",
+      "body": "在世界編輯器撰寫實體、地點、物品、數值與腳本。將世界分享為單一檔案，或發布到社群。",
+      "notes": {
+        "editor": "在編輯器開啟任何世界",
+        "share": "以單一檔案分享",
+        "details": "你的描述、標籤與美術"
+      }
+    },
+    "setup": {
+      "kicker": "你的設定",
+      "title": "任何 AI 模型，任何外觀",
+      "body": "連接任何 OpenAI 相容的 AI 服務，或在自己的電腦上執行模型。選擇配色主題、字型，以及故事的呈現方式。",
+      "notes": {
+        "service": "連接你自己的 AI 服務",
+        "themes": "淺色與深色配色主題",
+        "sceneImages": "為每個場景製作圖片"
+      }
+    },
+    "avatars": {
+      "kicker": "虛擬形象",
+      "title": "你專屬的 3D 角色",
+      "body": "載入任何 VRM 模型，調整身體、臉部與顏色，以配合你的角色。",
+      "notes": {
+        "load": "載入任何 VRM 模型",
+        "shape": "調整身體與顏色"
+      }
+    }
+  },
+  "platforms": {
+    "label": "遊玩方式",
+    "browser": {
+      "title": "在你的瀏覽器中",
+      "body": "不必安裝。連接任何 OpenAI 相容的 AI 服務即可遊玩。"
+    },
+    "desktop": {
+      "title": "在你的桌面上",
+      "body": "Windows、Linux 與 macOS。內建引擎可在你的電腦上執行 AI 模型，完全離線。"
+    },
+    "android": {
+      "title": "在 Android 上",
+      "body": "在 Android 上遊玩你的世界。指南會說明如何安裝應用程式。"
+    }
+  },
+  "downloads": {
+    "versionNote": "桌面版與 Android {{tag}} — 在 GitHub 免費提供",
+    "note": "桌面版與 Android 建置 — 在 GitHub 免費提供"
+  },
+  "footer": {
+    "androidNote": "Android 從檔案安裝，而非 Play Store — <guide>如何安裝</guide>",
+    "supporters": "支持者",
+    "play": "遊玩",
+    "privacy": "隱私權"
+  }
+}

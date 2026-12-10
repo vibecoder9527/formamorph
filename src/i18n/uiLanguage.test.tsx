@@ -55,6 +55,15 @@ describe('pickUiLanguage', () => {
     }
   });
 
+  it('starts a Traditional Chinese device on zh-TW, and leaves Simplified Chinese in English', () => {
+    const shipped = ['en', 'zh-TW'];
+    for (const tag of ['zh-TW', 'zh-Hant', 'zh-Hant-TW', 'zh-HK', 'zh-Hant-HK', 'zh-MO']) {
+      expect(pickUiLanguage({ device: [tag, 'en-US'], shipped }), tag).toBe('zh-TW');
+    }
+    expect(pickUiLanguage({ device: ['zh-CN', 'en-US'], shipped })).toBe('en');
+    expect(pickUiLanguage({ device: ['zh-Hans'], shipped })).toBe('en');
+  });
+
   it('starts a German device in German from Germany or Austria, from the catalogs this repo ships', () => {
     for (const tag of ['de', 'de-DE', 'de-AT']) {
       expect(pickUiLanguage({ device: [tag, 'en-US'], shipped: repoShipped }), tag).toBe('de');

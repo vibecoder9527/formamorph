@@ -1,0 +1,490 @@
+{
+  "you": "你",
+  "statBreakdown": {
+    "label": "{{stat}} 明細",
+    "base": "基礎"
+  },
+  "traitSources": {
+    "from": "從",
+    "label": "{{trait}} 來源"
+  },
+  "effects": {
+    "copies_other": "{{count, number}} 份",
+    "changes": "{{name}} 的變化",
+    "empty": "沒有可顯示的效果。",
+    "label": "效果",
+    "yourLabel": "你的效果",
+    "ownerLabel": "{{name}} 的效果"
+  },
+  "turn": "第 {{number}} 回合",
+  "actionList": {
+    "title": "自上一回合以來",
+    "onlyYou": "只有你",
+    "forTheAi_other": "{{count, number}} 給 AI",
+    "tell": "告訴 AI",
+    "hide": "對 AI 隱藏",
+    "undoOne": "復原一個",
+    "undo": "復原",
+    "forTheAiHidden_other": "{{count, number}} 給 AI · {{hidden, number}} 已隱藏"
+  },
+  "avatarEdit": {
+    "title": "編輯虛擬形象",
+    "description": "變更虛擬形象的外觀",
+    "discardTitle": "捨棄變更？",
+    "discardDescription": "你會失去對虛擬形象所做的變更。",
+    "discard": "捨棄",
+    "save": "儲存"
+  },
+  "bodyDoll": {
+    "empty": "{{label}}：空",
+    "label": "已裝備"
+  },
+  "bubble": {
+    "more": "更多"
+  },
+  "chat": {
+    "jumpToLatest": "跳到最新",
+    "newTextBelow": "下方有新文字"
+  },
+  "choices": {
+    "or": "或",
+    "continueStory": "[繼續故事]"
+  },
+  "contribute": {
+    "title": "要幫忙改進角色提及嗎？",
+    "body": "你的訂正會幫助模型把名稱和引文對到正確的說話者，供所有人使用。每次訂正都會分享整段文字，獲接受的段落會保留。你可以在設定裡變更這項。",
+    "no": "不用了",
+    "yes": "貢獻"
+  },
+  "demoAI": {
+    "title": "你正在使用示範 AI 遊玩",
+    "description": "你正在使用 Formamorph 免費的內建 AI 遊玩。這是小型模型，讓你不用設定就能試用應用程式。",
+    "aiWrites": "AI 撰寫你讀到的一切。更強的模型能寫出更精煉的敘事，讓每個實體保持一致，並記得更多你的故事。Formamorph 裡沒有其他東西會如此大幅改變你的遊戲。",
+    "tryStronger": "若世界顯得乏味，先用更強的模型試試，再下判斷。",
+    "connectOwn": "若要完整體驗，在 <strong>設定</strong> 連接你自己的 AI。任何 OpenAI 相容的端點皆可，不論本機或託管。",
+    "setUpLink": "如何設定你自己的 AI",
+    "desktopOffer": "想在自己的電腦上執行模型嗎？桌面版應用程式內建 AI 引擎，不必另外安裝。能執行的模型取決於你的硬體。",
+    "hostedOffer": "Formamorph AI 是無需設定的更強 AI。你在 Patreon 的支持包含此服務，並有助於資助新的更新。",
+    "seeLevels": "查看等級",
+    "keepPlaying": "繼續玩",
+    "getDesktopApp": "取得桌面版應用程式",
+    "connect": "連接 AI",
+    "entryLine": "你正在使用示範 AI，這是免費的小型模型。選取它的徽章以了解更多。",
+    "badge": "示範 AI",
+    "badgeTip": "用來試用 Formamorph 的免費小型模型。若要好上許多的敘事，在 <strong>設定</strong> 連接更強的 AI。",
+    "badgeTipDesktop": "若硬體允許，桌面版應用程式可在你的電腦上執行一個模型。"
+  },
+  "entity": {
+    "editAvatar": "編輯虛擬形象",
+    "noDescription": "沒有提供說明。"
+  },
+  "equipped": {
+    "title": "已裝備",
+    "nothing": "沒有裝備任何東西。",
+    "items": "已裝備物品"
+  },
+  "entityList": {
+    "following": "跟隨你",
+    "remove": "移除 {{name}}"
+  },
+  "item": {
+    "boundTip": "綁定：你無法丟棄或給予",
+    "bound": "綁定"
+  },
+  "lockMark": "已鎖定",
+  "locationTab": {
+    "location": "地點：{{name}}",
+    "currentLocation": "目前地點：{{name}}",
+    "unknown": "未知",
+    "description": "說明：",
+    "connected": "相連地點："
+  },
+  "locationMap": {
+    "unknown_other": "{{count, number}} 未知"
+  },
+  "like": {
+    "capLogIn": "從主選單登入即可加上你的。",
+    "sendFailed": "這次喜歡沒有送出。之後的回合再試一次。",
+    "label": "喜歡這個世界",
+    "enjoying": "{{world}} 好玩嗎？",
+    "hint": "給它一個喜歡，讓作者知道",
+    "notNow": "現在不要",
+    "like": "喜歡"
+  },
+  "memoryPanel": {
+    "manage": "管理記憶",
+    "off": "記憶已關閉。在 <b>設定</b> 開啟 <b>記憶摘要</b>，為故事建立長期記憶，或在 <b>管理記憶</b> 自行撰寫記憶。",
+    "empty": "還沒有記憶。每個回合在摘要完成後會新增一則。",
+    "count": {
+      "all_other": "總計 {{count, number}} 則記憶",
+      "verbatim_other": "{{shown, number}}／{{count, number}} 則全文記憶",
+      "summary_other": "{{shown, number}}／{{count, number}} 則摘要記憶",
+      "held_other": "{{shown, number}}／{{count, number}} 則暫留的記憶",
+      "letGo_other": "{{shown, number}}／{{count, number}} 則已放下的記憶",
+      "edited_other": "{{shown, number}}／{{count, number}} 則已編輯的記憶",
+      "custom_other": "{{shown, number}}／{{count, number}} 則你撰寫的記憶",
+      "deleted_other": "{{shown, number}}／{{count, number}} 則已刪除的記憶"
+    },
+    "noMatch": "沒有記憶符合。",
+    "recentLabel": "最近的記憶",
+    "recent": "最近",
+    "forget": "忘記這則記憶",
+    "pin": "釘選這則記憶"
+  },
+  "mentions": {
+    "wrongCharacter": "角色不對嗎？",
+    "whoSaid": "這是誰說的？",
+    "whoIs": "這是誰？",
+    "current": "目前",
+    "notListed": "未列出",
+    "notCharacter": "不是角色"
+  },
+  "personaRow": {
+    "none": "無",
+    "change": "變更",
+    "title": "變更人設",
+    "description": "選擇你要扮演誰。變更之前寫下的記憶會保留舊名稱。"
+  },
+  "rail": {
+    "changed": "，已變更",
+    "dock": "停靠面板",
+    "collapse": "收合面板"
+  },
+  "statusRow": {
+    "seconds": "{{seconds, number}} 秒"
+  },
+  "sceneImage": {
+    "writingTags": "正在撰寫標籤…",
+    "drawing": "正在繪製此場景…",
+    "stop": "停止",
+    "drawingAlt": "繪製中…",
+    "hideTags": "隱藏標籤",
+    "tags": "標籤",
+    "tagsLabel": "場景標籤",
+    "tagsPlaceholder": "以逗號分隔的標籤",
+    "rerollTip": "依這個回合寫一行新標籤",
+    "reroll": "重抽標籤",
+    "drawTags": "繪製這些標籤",
+    "drawAgain": "再次繪製",
+    "revert": "復原",
+    "percent": "{{percent, number}}%"
+  },
+  "scenePlate": {
+    "alt": "場景插圖",
+    "previous": "上一張圖片",
+    "next": "下一張圖片",
+    "delete": "刪除這張圖片",
+    "position": "{{index, number}}/{{count, number}}"
+  },
+  "statsActions": {
+    "edit": "編輯數值",
+    "regenerate": "重新生成數值"
+  },
+  "clickToEnlarge": "點一下放大",
+  "tts": {
+    "muteTip": "靜音／取消靜音",
+    "title": "文字轉語音",
+    "model": "模型：{{model}}",
+    "vramUse": "Kokoro 約使用 {{mb, number}} MB 的 VRAM。",
+    "voice": "選擇語音",
+    "voicePlaceholder": "選擇語音",
+    "voiceFemaleUs": "{{name}}（美式女聲）",
+    "voiceMaleUs": "{{name}}（美式男聲）",
+    "voiceFemaleUk": "{{name}}（英式女聲）",
+    "voiceMaleUk": "{{name}}（英式男聲）",
+    "speed": "速度",
+    "speedValue": "{{speed}}×",
+    "speedHint": "套用到新音訊。選 ↻，以這個速度重新朗讀目前的敘事。",
+    "stream": "串流敘事音訊",
+    "streamHint": "句子一寫好就朗讀",
+    "streamInfo": "音訊會比等待整段敘事更早開始。文字轉語音與你的 AI 都在這台機器上執行時，會共用 GPU。",
+    "highlight": "朗讀時標示",
+    "highlightHint": "標示正在朗讀的句子",
+    "highlightInfo": "拖曳播放列時，標示會跟著移動。部分瀏覽器無法顯示。",
+    "generating": "生成中…",
+    "start": "開始",
+    "generatingSentence": "正在產生第 {{done, number}} 句，共 {{total, number}} 句…",
+    "unloading": "正在卸載…",
+    "unload": "卸載模型",
+    "noWebGpu": "這個瀏覽器不支援 WebGPU，文字轉語音無法執行。用支援 WebGPU 的瀏覽器開啟 Formamorph，例如 Chrome 或 Edge。",
+    "lowVram": "VRAM 不足：約需 {{needed, number}} MB，可用 {{free, number}} MB。載入可能失敗。",
+    "loadFailed": "無法載入文字轉語音模型。再試一次。",
+    "load": "載入模型"
+  },
+  "worldOptions": {
+    "betweenTurns": "回合之間可用"
+  },
+  "entityVisual": {
+    "displayByDefault": "預設顯示",
+    "viewAvatar": "檢視虛擬形象",
+    "viewModel": "檢視 3D 模型",
+    "viewImage": "檢視圖片",
+    "modelTitle": "{{name}} — 3D 模型",
+    "modelDescription": "可互動的 3D 模型。拖曳旋轉，捲動縮放。",
+    "avatarTitle": "{{name}} — 虛擬形象",
+    "avatarDescription": "可互動的虛擬形象。拖曳以旋轉，捲動以縮放。"
+  },
+  "traits": {
+    "ownerTrait": "{{owner}}的{{trait}}",
+    "switchOn": "開啟 {{name}}",
+    "switchOff": "關閉 {{name}}",
+    "changes": "{{name}}的變化",
+    "empty": "沒有可顯示的特質。",
+    "filter": "篩選特質",
+    "active_other": "{{count, number}} 項啟用中：",
+    "noMatch": "沒有符合「{{query}}」的特質。",
+    "label": "特質",
+    "sectionToggle_other": "{{name}}，已啟用 {{count, number}} 項",
+    "sectionToggleYou_other": "{{name}}，你，已啟用 {{count, number}} 項",
+    "disabled_other": "已停用（{{count, number}}）"
+  },
+  "inventory": {
+    "quantity": "數量",
+    "all": "全部",
+    "ofMax": "／{{max, number}}",
+    "dropItem": "放下 {{name}}",
+    "pickUpItem": "撿起 {{name}}",
+    "drop": "丟棄",
+    "pickUp": "拾取",
+    "giveItem": "給予 {{name}}",
+    "noEntities": "場景中沒有實體。",
+    "giveTo": "交給",
+    "useSpent": "使用 {{name}}：已無使用次數",
+    "useItem": "使用 {{name}}",
+    "equipItem": "裝備 {{name}}",
+    "equipIn": "裝備到",
+    "unequipItem": "卸下 {{name}}",
+    "yourLabel": "你的物品欄",
+    "ownerLabel": "{{name}}的物品欄",
+    "money": "金錢",
+    "carried": "攜帶中",
+    "carryNothing": "你沒有攜帶任何物品。",
+    "dropBound": "放下 {{name}}：已綁定",
+    "giveBound": "給予 {{name}}：已綁定",
+    "here": "這裡",
+    "nothingHere": "這裡沒有東西。",
+    "lyingHere": "放在這裡"
+  },
+  "storyWidth": {
+    "title": "故事寬度",
+    "reading": "閱讀寬度",
+    "fullHeight": "全高",
+    "full": "全寬"
+  },
+  "panels": {
+    "hideEntityView": "隱藏實體檢視",
+    "showEntityView": "顯示實體檢視",
+    "story": "故事",
+    "view": "檢視",
+    "logsCount_other": "紀錄（{{count, number}}）",
+    "inScene": "在場景中",
+    "alsoHere": "也在這裡",
+    "removeTitle": "移除 {{name}}？",
+    "removeDescription": "移除後會把它移出場景，故事也不會再把它帶回來。",
+    "notesNotRead": "<b>敘事</b>提示詞沒有<b>筆記</b>標籤，所以 AI 不會讀取這些筆記。在<b>設定</b>加入這個標籤即可送出。",
+    "notesPlaceholder": "寫下 AI 每回合都會讀取的筆記",
+    "rewindTitle": "倒回到這裡？",
+    "rewindDescription": "故事會回到這個回合，並刪除其後的每個回合。數值、你的地點、物品與實體會恢復成這個回合當時的狀態。無法復原。",
+    "moreOptions": "更多敘事選項",
+    "exportStory": "匯出故事",
+    "choicesPreview": "選項預覽（{{command}}）",
+    "markdownPreview": "Markdown 預覽（{{command}}）",
+    "dismissPreview": "關閉預覽",
+    "narrating": "敘事中 {{done, number}}/{{total, number}}",
+    "regenerateAudio": "重新產生這段敘事的音訊",
+    "actionPlaceholder": "輸入你的行動。[方括號] 內的文字會以作者身份引導故事。",
+    "choices": "選項",
+    "choicesHint": "每回合結束後提供現成的行動",
+    "memorySummaries": "記憶摘要",
+    "memorySummariesHint": "濃縮較早的回合，讓長篇故事保持連貫",
+    "stop": "停止生成",
+    "send": "傳送",
+    "selectedEntity": "已選實體",
+    "noEntity": "（無）",
+    "status": "狀態",
+    "globalStats": "全域數值",
+    "global": "全域",
+    "ownerStats": "{{name}}的數值",
+    "noStats": "沒有可顯示的數值。",
+    "nothingEquipped": "沒有裝備任何物品。",
+    "viewingTurn": "正在檢視第 {{page}}／{{total, number}} 回合 — 歷史",
+    "noEntitiesInScene": "場景中沒有實體。"
+  },
+  "statusTabs": {
+    "stats": "數值",
+    "traits": "特質",
+    "effects": "效果",
+    "inventory": "物品欄",
+    "location": "地點",
+    "options": "世界選項"
+  },
+  "times_other": "×{{count, number}}",
+  "gameView": {
+    "mobileTabs": {
+      "label": "遊戲面板",
+      "story": "故事",
+      "game": "遊戲",
+      "status": "狀態"
+    },
+    "turnError": {
+      "notFound": "請求失敗（404）。端點 URL 或模型名稱有誤。到設定檢查「端點 URL」與「模型名稱」。",
+      "badRequest": "請求失敗（400）。模型名稱有誤，或提示詞超過模型可接受的長度。到設定檢查「模型名稱」與「脈絡長度」。",
+      "parse": "AI 沒有回傳有效的 JSON。換一個模型試試。",
+      "other": "行動失敗。再試一次。",
+      "emptyResponse": "AI 回傳了空白回應。請重試，若持續發生請更換模型。"
+    },
+    "slashCommand": {
+      "unknownProfileOrRender": "未知的個人檔案。可試：render, {{profiles}}",
+      "unknownProfile": "未知的個人檔案。可試：{{profiles}}",
+      "unknownCommand": "未知的指令：/{{command}}"
+    },
+    "log": {
+      "rewoundToTurn": "已倒回至回合 {{turn}}",
+      "starving": "你正在挨餓，失去 {{amount, number}} 點生命值。",
+      "emptyNarration": "AI 回傳了空白敘事，因此回合沒有推進。",
+      "unreachable": "無法連上 AI 伺服器。參閱連線指南。",
+      "movedTo": "已移動至地點：{{location}}",
+      "startingIn": "起始於地點：{{location}}",
+      "stoppedAi": "你停止了 AI。",
+      "sceneTagsFailed": "場景標籤失敗",
+      "sceneImageFailed": "場景圖片失敗",
+      "unequippedNoFit_other": "已卸下 {{count, number}} 個不再合適的物品"
+    },
+    "ttsOpenFailed": "無法開啟文字轉語音。",
+    "saveWorldLoadFailed": "無法載入該存檔的世界。",
+    "scene": {
+      "tagsFailed": "無法為這個場景寫入標籤。",
+      "drawFailed": "無法繪製這個場景。",
+      "noScene": "這裡還沒有場景。",
+      "tagsQueued": "會在回合結束後寫入標籤。",
+      "drawQueued": "會在回合結束後繪製這個場景。"
+    },
+    "contextWindow": {
+      "tip": "上下文視窗",
+      "heading": "脈絡長度：{{tokens, number}} tok",
+      "tokens": "{{tokens, number}} tok（{{percent, number}}%）",
+      "prompt": "提示詞：",
+      "history": "歷史：",
+      "summaries": "摘要：",
+      "reservedOutput": "預留輸出：",
+      "available": "可用：",
+      "turns": "回合：",
+      "turnsBreakdown": "{{total, number}}（{{parts}}）",
+      "turnsFull": "{{turns, number}} 完整",
+      "turnsSummarized": "{{turns, number}} 已摘要",
+      "turnsDropped": "{{turns, number}} 已捨棄",
+      "turnsByRelevance": "{{turns, number}} 依相關性",
+      "turnsRecalled": "{{turns, number}} 已召回",
+      "turnsKept": "保留的回合：",
+      "turnsKeptValue": "{{kept, number}} / {{total, number}}"
+    },
+    "locationOffer": {
+      "moveTo": "移動到<place/>？",
+      "go": "前往",
+      "dismiss": "關閉"
+    },
+    "header": {
+      "exitToMainMenu": "回到主選單",
+      "musicOff": "關閉音樂",
+      "musicOn": "開啟音樂",
+      "showUi": "顯示介面",
+      "hideUi": "隱藏介面",
+      "railStory": "故事",
+      "railExit": "離開",
+      "railMusic": "音樂"
+    },
+    "worldEditorTitle": "世界編輯器",
+    "aiContext": {
+      "title": "AI 上下文",
+      "searchPlaceholder": "搜尋詞，以空白分隔",
+      "hitCount": "{{current, number}}／{{total, number}}",
+      "previousMatchTip": "上一個相符（Shift+Enter）",
+      "previousMatch": "上一個相符",
+      "nextMatchTip": "下一個符合（Enter）",
+      "nextMatch": "下一個相符",
+      "dictionaryMode": "詞典",
+      "hydrationsMode": "注入",
+      "unnamed": "未命名",
+      "notActivated": "本回合未觸發",
+      "activatedByMeaning": "因語意觸發（相似度 {{similarity}}）。沒有可標示的關鍵字相符。",
+      "showHighlights": "點擊以顯示標示",
+      "hideHighlights": "點擊以隱藏標示",
+      "noDictionaryEntries": "沒有詞典條目。",
+      "enableHighlight": "點擊以啟用標示",
+      "disableHighlight": "點擊以停用標示",
+      "noHydrationTerms": "這個回合沒有補全詞。",
+      "turnOf": "第 {{turn, number}}／{{total, number}} 回合",
+      "turnOfAction": "第 {{turn, number}}／{{total, number}} 回合 — 「{{action}}」",
+      "regenerated": "已重新產生",
+      "pruned": "已裁剪",
+      "expandAll": "全部展開",
+      "collapseAll": "全部摺疊",
+      "currentContextOnly": "僅目前的上下文",
+      "exportTip": "把完整的回合歷程下載成 JSON",
+      "exportFallbackName": "世界",
+      "memorySummary": "記憶摘要",
+      "matchMark": "相符 {{index, number}}／{{total, number}}",
+      "onlyHiddenTurns": "目前只有已重新產生、已倒回或已中止的回合。取消勾選「只限目前脈絡」即可查看。",
+      "noContextYet": "尚未擷取 AI 脈絡。先採取一次行動，再重新開啟。",
+      "reason": {
+        "constant": "始終啟用",
+        "recursive": "遞迴觸發",
+        "semantic": "語意相符",
+        "keyword": "關鍵字相符"
+      },
+      "matched": "在<region/>中相符<match>「<text/>」</match>。",
+      "matchedKeyword": "在<region/>中相符<match>「<text/>」</match>（關鍵字<code><keyword/></code>）。",
+      "matchedIn": {
+        "action": "玩家的行動",
+        "notes": "玩家的筆記",
+        "history": "較早的訊息",
+        "valueOf": "「{{name}}」的值",
+        "anotherValue": "另一筆條目的值",
+        "locationHere": "此處地點",
+        "locationHereSummary": "此處地點（摘要）",
+        "locationSublocations": "子地點中的地點",
+        "locationSublocationsSummary": "子地點中的地點（摘要）",
+        "locationNearby": "附近地點",
+        "locationNearbySummary": "附近地點（摘要）",
+        "locationDestinations": "你可前往的地點",
+        "locationDestinationsSummary": "你可前往的地點（摘要）",
+        "locationKnown": "此處已知的地點",
+        "locationKnownSummary": "此處已知的地點（摘要）",
+        "entitiesHere": "此處的實體",
+        "entitiesHereSummary": "此處的實體（摘要）",
+        "entitiesSublocations": "子地點中的實體",
+        "entitiesSublocationsSummary": "子地點中的實體（摘要）",
+        "entitiesNearby": "附近的實體",
+        "entitiesNearbySummary": "附近的實體（摘要）",
+        "entitiesDestinations": "你可前往處的實體",
+        "entitiesDestinationsSummary": "你可前往處的實體（摘要）",
+        "entitiesKnown": "此處已知的實體",
+        "entitiesKnownSummary": "此處已知的實體（摘要）"
+      },
+      "matchRule": "比對規則：{{rule}}。",
+      "rule": {
+        "regex": "正規表示式",
+        "wholeWord": "全字",
+        "substring": "子字串",
+        "caseSensitive": "區分大小寫"
+      },
+      "quotedKeyword": "「{{keyword}}」",
+      "secondary": {
+        "allPresent": "次要（{{keywords}} 全部）：出現。",
+        "allAbsent": "次要（{{keywords}} 全部）：未出現。",
+        "anyPresent": "次要（{{keywords}} 任一）：出現。",
+        "anyAbsent": "次要（{{keywords}} 任一）：未出現。",
+        "allPresentInverted": "次要（{{keywords}} 全部）：出現（已反轉，因此未出現時才會啟用此條目）。",
+        "allAbsentInverted": "次要（{{keywords}} 全部）：未出現（已反轉，因此未出現時才會啟用此條目）。",
+        "anyPresentInverted": "次要（{{keywords}} 任一）：出現（已反轉，因此未出現時才會啟用此條目）。",
+        "anyAbsentInverted": "次要（{{keywords}} 任一）：未出現（已反轉，因此未出現時才會啟用此條目）。"
+      }
+    },
+    "storyExport": {
+      "title": "匯出故事",
+      "description": "把每個回合的敘事下載成單一檔案。Markdown 會保留格式（<strong>粗體</strong>、標題、清單）；純文字則無格式。",
+      "plainText": "純文字（.txt）",
+      "markdown": "Markdown（.md）"
+    }
+  }
+}

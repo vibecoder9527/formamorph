@@ -1,0 +1,1889 @@
+{
+  "buttons": {
+    "close": "關閉",
+    "cancel": "取消",
+    "confirm": "確認",
+    "back": "返回",
+    "duplicate": "再製",
+    "delete": "刪除",
+    "update": "更新"
+  },
+  "confirmDialog": {
+    "title": "確定嗎？"
+  },
+  "list": {
+    "selectItem": "選取 {{name}}",
+    "backTo": "返回 {{label}}"
+  },
+  "picker": {
+    "pageOption": "{{heading}}，可用 {{available, number}} 個，會開啟頁面",
+    "nothingToPick": "沒有可選的",
+    "noMatches": "沒有相符項目"
+  },
+  "colorPicker": {
+    "reset": "重設",
+    "hexColor": "十六進位色碼",
+    "pickFromScreen": "從螢幕取色"
+  },
+  "command": {
+    "palette": "命令面板"
+  },
+  "dateTime": {
+    "am": "上午",
+    "pm": "下午",
+    "dateLabel": "{{label}} 日期",
+    "timeLabel": "{{label}} 時間",
+    "timePickerLabel": "{{label}} 時間選擇器",
+    "pickDate": "選擇日期",
+    "calendarLoadFailed": "無法載入日曆。"
+  },
+  "progress": {
+    "loading": "載入中"
+  },
+  "modeSelect": {
+    "simple": "簡易",
+    "advanced": "進階"
+  },
+  "multiSelect": {
+    "placeholder": "選擇選項",
+    "clear": "清除",
+    "addedOne": "已選取 {{label}}。{{total, number}} 個選項中已選 {{selected, number}} 個。",
+    "addedMany": "已選取 {{added, number}} 個選項。總共 {{total, number}} 個中已選 {{selected, number}} 個。",
+    "removed": "已移除選項。{{total, number}} 個選項中已選 {{selected, number}} 個。",
+    "opened": "下拉選單已開啟。共有 {{total, number}} 個選項。用方向鍵瀏覽。",
+    "closed": "下拉選單已關閉。",
+    "found_other": "{{count, number}} 個選項符合「{{search}}」",
+    "triggerHelp": "多選下拉選單。用方向鍵移動，按 Enter 選取，\n按 Escape 關閉。",
+    "noneSelected": "未選取任何選項",
+    "selectedList_other": "已選取 {{count, number}} 個選項：{{labels}}",
+    "triggerLabel": "多選：已選 {{selected, number}}／{{total, number}} 個選項。{{placeholder}}",
+    "remove": "從選取中移除 {{label}}",
+    "more": "+ 另外 {{more, number}} 個",
+    "clearAll": "清除全部 {{selected, number}} 個已選選項",
+    "availableOptions": "可選項目",
+    "searchPlaceholder": "搜尋選項",
+    "searchLabel": "在可用的選項裡搜尋",
+    "searchHelp": "輸入以篩選選項。用方向鍵瀏覽結果。",
+    "noResults": "找不到結果。",
+    "selectAllLabel": "選取全部 {{total, number}} 個選項",
+    "selectAll": "全選",
+    "optionSelected": "{{label}}，已選取",
+    "optionNotSelected": "{{label}}，未選取",
+    "optionSelectedDisabled": "{{label}}，已選取，已停用",
+    "optionNotSelectedDisabled": "{{label}}，未選取，已停用"
+  },
+  "pagination": {
+    "label": "分頁",
+    "previousLabel": "前往上一頁",
+    "previous": "上一步",
+    "nextLabel": "前往下一頁",
+    "next": "下一步",
+    "morePages": "更多頁面",
+    "pageRange": "頁（1–{{pages, number}}）",
+    "pageNumber": "頁碼",
+    "go": "前往",
+    "currentPage": "第 {{page, number}} 頁，共 {{pages, number}} 頁，跳至指定頁",
+    "jump": "跳到頁面"
+  },
+  "scrollArea": {
+    "jumpToMark": "跳至標記 {{mark, number}}"
+  },
+  "searchField": {
+    "clear": "清除搜尋"
+  },
+  "needsVersion": {
+    "withSubject": "{{subject}}：{{text}}"
+  },
+  "toast": {
+    "viewDetails": "查看詳細 →"
+  },
+  "import": {
+    "imported": {
+      "save_other": "已匯入 {{count, number}} 個存檔。",
+      "world_other": "已匯入 {{count, number}} 個世界。",
+      "dictionary_other": "已匯入 {{count, number}} 個詞典。",
+      "entity_other": "已匯入 {{count, number}} 個實體。",
+      "entityLorebooks_other": "已匯入 {{count, number}} 個實體，{{lorebooks}}。",
+      "avatar_other": "已匯入 {{count, number}} 個玩家虛擬形象。"
+    },
+    "importedSkipped": {
+      "save_other": "已匯入 {{count, number}} 個存檔（略過 {{skipped, number}} 個）。",
+      "world_other": "已匯入 {{count, number}} 個世界（略過 {{skipped, number}} 個）。",
+      "dictionary_other": "已匯入 {{count, number}} 個詞典（略過 {{skipped, number}} 個）。",
+      "entity_other": "已匯入 {{count, number}} 個實體（略過 {{skipped, number}} 個）。",
+      "entityLorebooks_other": "已匯入 {{count, number}} 個實體，{{lorebooks}}（略過 {{skipped, number}} 個）。",
+      "avatar_other": "已匯入 {{count, number}} 個玩家虛擬形象（略過 {{skipped, number}} 個）。"
+    },
+    "lorebooks_other": "{{count, number}} 個世界書",
+    "couldNotImport": "無法匯入 {{fileName}}。",
+    "partsNotImported": "{{fileName}} 有部分未匯入：{{parts}}。",
+    "partsNotImportedFiles": "{{files, number}} 個檔案有部分未匯入。",
+    "storageFull": "儲存空間已滿。",
+    "cannotSave": {
+      "save": "Formamorph 無法儲存這個存檔。",
+      "world": "Formamorph 無法儲存這個世界。",
+      "dictionary": "Formamorph 無法儲存這個詞典。",
+      "entity": "Formamorph 無法儲存這個實體。",
+      "avatar": "Formamorph 無法儲存這個玩家虛擬形象。"
+    },
+    "invalidWorldFile": "這不是有效的世界檔案。",
+    "invalidDictionaryFile": "這不是有效的詞典檔案。",
+    "cannotReadFile": "Formamorph 無法讀取這個檔案。",
+    "couldNotImportLorebook": "無法匯入 {{fileName}} 中的世界書。",
+    "lorebookIn": "{{fileName}} 中的世界書"
+  },
+  "saveFailure": {
+    "saveFailed": "Formamorph 無法儲存這個世界。",
+    "storageFull": "Formamorph 無法儲存這個世界。儲存空間已滿。",
+    "exportToKeep": "選取「匯出世界」以保留你的變更。",
+    "diskWriteCause": "磁碟可能已滿，或安全軟體封鎖了檔案。",
+    "autosaveFailed": "Formamorph 無法自動儲存遊戲。",
+    "autosaveStorageFull": "Formamorph 無法自動儲存遊戲。儲存空間已滿。刪除不再需要的存檔以釋出空間。",
+    "autosaveDiskWrite": "Formamorph 無法自動儲存遊戲。磁碟可能已滿，或安全軟體封鎖了檔案。",
+    "spaceUsed": "Formamorph 已使用 {{used}}。可用空間為 {{available}}。",
+    "downloadFailed": "下載世界失敗",
+    "downloadStorageFull": "Formamorph 無法下載這個世界。儲存空間已滿。",
+    "freeSpace": "刪除不再需要的世界或存檔以釋出空間。",
+    "downloadDiskWrite": "Formamorph 無法下載這個世界。磁碟可能已滿，或安全軟體封鎖了檔案。",
+    "exportFailed": "Formamorph 無法匯出這個世界。",
+    "exportWorld": "匯出世界",
+    "blockedReason": "{{reason}}。"
+  },
+  "supporterCopy": {
+    "world": {
+      "exportWorld": "你不能匯出支持者世界",
+      "exportEntity": "你不能匯出支持者世界的實體",
+      "exportDictionary": "你不能匯出支持者世界的詞典",
+      "exportSave": "你不能匯出支持者世界的存檔",
+      "exportAiContext": "你不能匯出支持者世界的 AI 脈絡",
+      "duplicate": "你不能複製支持者世界",
+      "publish": "你不能發布支持者世界",
+      "downloadMedia": "你不能下載支持者世界的檔案",
+      "backup": "你不能備份支持者世界",
+      "optimizeImages": "你不能最佳化支持者世界的圖片"
+    },
+    "entry": {
+      "exportContent": "你不能匯出從支持者世界儲存的內容",
+      "duplicate": "你不能複製從支持者世界儲存的內容",
+      "publish": "你不能發布從支持者世界儲存的內容",
+      "downloadMedia": "你無法下載從支持者世界存下的檔案",
+      "backup": "你無法備份從支持者世界存下的內容"
+    },
+    "addElsewhere": "你只能把這個加入它來源的支持者世界",
+    "worldTip": "支持者世界。你可以遊玩和編輯，但不能匯出或分享。",
+    "reading": "正在檢查這個世界"
+  },
+  "corrections": {
+    "title": "訂正 Formamorph 的文字",
+    "loading": "載入中…",
+    "tryAgain": "重試",
+    "tabs": {
+      "strings": "全部文字",
+      "mine": "我的訂正",
+      "review": "審閱"
+    },
+    "failure": {
+      "load": "無法載入這個。再試一次。",
+      "save": "無法把你的變更存檔。再試一次。"
+    },
+    "filter": {
+      "language": "語言",
+      "state": "狀態",
+      "allStates": "所有狀態",
+      "pending": "有訂正",
+      "search": "搜尋文字或鍵名"
+    },
+    "state": {
+      "draft": "AI 草稿",
+      "reviewed": "已審閱",
+      "needsReview": "英文已變更",
+      "missing": "未翻譯"
+    },
+    "row": {
+      "pending_other": "{{count, number}} 則待處理訂正"
+    },
+    "list": {
+      "empty": "沒有符合的文字。",
+      "more": "顯示更多",
+      "pick": "選一段文字來訂正。"
+    },
+    "form": {
+      "zero": "零",
+      "one": "一",
+      "two": "二",
+      "few": "少數",
+      "many": "多數",
+      "other": "其他"
+    },
+    "detail": {
+      "english": "英文",
+      "yourText": "你的文字",
+      "notTranslated": "尚未翻譯",
+      "terms": "固定用語：",
+      "send": "送出訂正",
+      "sent": "訂正已送出。",
+      "alreadyPending": "你已有這段文字的待處理訂正。",
+      "votesStay_other": "它的 {{count, number}} 票不會移到新文字。",
+      "replace": "取代",
+      "duplicate": "已有人送出這段文字。",
+      "alreadyAccepted": "這段文字已被接受。會隨下一個版本推出。",
+      "nextRelease": "下一個版本：",
+      "voteForIt": "投它一票",
+      "replaceFailed": "「取代」已撤回你先前的訂正，且無法送出新的訂正。 {{reason}}",
+      "replaceWithdrew": "「取代」已撤回你先前的訂正。"
+    },
+    "others": {
+      "title": "其他人的訂正",
+      "none": "還沒有人為這段文字送出訂正。",
+      "yours": "你的訂正",
+      "olderEnglish": "針對較舊的英文撰寫：",
+      "olderEnglishOnly": "針對較舊的英文撰寫"
+    },
+    "pick": {
+      "menuItem": "訂正文字",
+      "title": "訂正文字",
+      "choose": "Formamorph 在多處使用這段文字。選擇你指的那一處。",
+      "shownNow": "畫面上",
+      "voteLead": "其中有正確的嗎？投它一票。",
+      "writeOwn": "自己撰寫",
+      "note": "給審閱者的備註（選填）",
+      "done": "完成"
+    },
+    "vote": {
+      "add": "投票支持這則訂正",
+      "takeBack": "收回投票",
+      "own": "你不能投票給自己的訂正",
+      "label_other": "投票支持這則訂正，{{count, number}} 票"
+    },
+    "access": {
+      "signIn": "登入",
+      "cancel": "取消",
+      "accept": "接受",
+      "signInToSend": "登入才能送出訂正。",
+      "signInToVote": "登入才能投票。",
+      "signInToSeeMine": "登入才能查看你的訂正。",
+      "signInToWithdraw": "登入才能撤回訂正。",
+      "policyLead": "接受隱私權政策才能繼續。",
+      "agreementTitle": "貢獻者協議",
+      "agreementLead": "送出第一則訂正前，先閱讀並接受協議。",
+      "agreementChanged": "協議已變更。閱讀新內容後再接受。",
+      "agreementFullText": "在 GitHub 開啟協議",
+      "signInToReview": "登入才能審閱訂正。"
+    },
+    "mine": {
+      "empty": "你還沒送出過訂正。",
+      "status": {
+        "pending": "待處理",
+        "accepted": "已接受",
+        "declined": "已拒絕",
+        "shipped": "已納入版本",
+        "closed": "已關閉",
+        "withdrawn": "已撤回"
+      },
+      "reason": "審閱者的理由：{{reason}}",
+      "release": "納入版本 {{release}}",
+      "closedTextRemoved": "這段文字已不在 Formamorph。",
+      "closedBlocked": "由工作人員關閉。",
+      "votes_other": "{{count, number}} 票",
+      "withdraw": "撤回",
+      "withdrawTitle": "撤回訂正？",
+      "withdrawBody": "這會移除你的訂正和它的票數。無法復原。",
+      "otherAccepted": "另一段文字已被接受。",
+      "edited": "審閱者編輯了你的文字。你送出的是：",
+      "credit": {
+        "label": "在鳴謝名單顯示我的使用者名稱",
+        "hint": "任何人都能在 Formamorph 和 formamorph.ai 看到鳴謝名單"
+      }
+    },
+    "review": {
+      "count_other": "{{count, number}} 段待審文字",
+      "empty": "這個語言沒有待審內容。",
+      "pick": "選一段文字來審閱。",
+      "noRole": "你不負責審閱任何語言。",
+      "handledMark": "完成",
+      "votesShort_other": "{{count, number}} 票",
+      "shownNow": "目前顯示",
+      "corrections": "訂正",
+      "ownText": "你自己的文字",
+      "noCorrections": "沒有人送出訂正。對照英文檢查這段文字。",
+      "byline_other": "{{author}} · {{count, number}} 票",
+      "noAuthor": "沒有作者",
+      "note": "備註：{{note}}",
+      "textToAccept": "要接受的文字",
+      "reason": "理由",
+      "reasonHint": "「全部拒絕」需要理由。「接受」時，理由會傳給其他訂正。貢獻者看得到。",
+      "reasons": {
+        "notACorrection": "這並未訂正文字。",
+        "meaning": "這改變了意思。",
+        "terms": "這沒有使用固定用語。",
+        "currentRight": "目前的文字是對的。"
+      },
+      "declineAll": "全部拒絕",
+      "confirm": "顯示文字正確",
+      "accept": "接受",
+      "confirmSource": "英文是原文，沒有可確認的內容",
+      "confirmReviewed": "這段文字已審閱",
+      "confirmMissing": "這段文字沒有可確認的翻譯",
+      "handled": {
+        "accepted": "已接受。",
+        "declined": "已拒絕。",
+        "confirmed": "已標為正確。"
+      },
+      "undo": "復原",
+      "undoAccepted": "復原",
+      "undoneOther": "先前的文字已不再被接受。你現在可以接受一段文字。"
+    },
+    "reviewers": {
+      "addTitle": "新增審閱者",
+      "addLead": "審閱者在一種語言中接受和拒絕訂正。",
+      "account": "帳號",
+      "accountSearch": "以使用者名稱搜尋",
+      "found": "符合的帳號",
+      "add": "新增審閱者",
+      "listTitle": "審閱者",
+      "none": "還沒有人審閱任何語言。工作人員審閱所有語言。",
+      "remove": "移除",
+      "addedBy": "由 {{name}} 於 {{date}} 新增",
+      "added": "於 {{date}} 新增"
+    },
+    "flag": {
+      "button": "檢舉",
+      "action": "檢舉 {{name}}",
+      "done": "已檢舉",
+      "title": "檢舉 {{name}}",
+      "description": "只有工作人員能讀取檢舉和備註。工作人員決定此人能否繼續送出訂正。",
+      "note": "給工作人員的備註（選填）",
+      "confirm": "檢舉"
+    },
+    "flagged": {
+      "title": "被檢舉的人",
+      "lead": "審閱者檢舉或工作人員封鎖的人，以及他們的檢舉和送出的每則訂正。",
+      "none": "沒有人被檢舉。",
+      "blocked": "於 {{date}} 封鎖",
+      "block": "封鎖",
+      "unblock": "解除封鎖",
+      "clear": "清除檢舉",
+      "flags": "檢舉",
+      "corrections": "訂正",
+      "flaggedBy": "{{name}} 於 {{date}} 在 {{language}} 檢舉",
+      "flaggedByGone": "已刪除的帳號於 {{date}} 在 {{language}} 檢舉",
+      "blockTitle": "封鎖 {{name}}？",
+      "blockBody": "{{name}} 無法再送出訂正或投票。對方待處理的訂正會關閉，審閱者也不再看得到它們。",
+      "clearTitle": "清除 {{name}} 的標記？",
+      "clearBody": "這會移除 {{name}} 的所有標記。你無法復原。"
+    }
+  },
+  "emailMarker": {
+    "title": "郵件已停止",
+    "causeBounce": "寄到此地址的郵件被退回，因此不再寄送郵件。",
+    "causeComplaint": "此信箱把 Formamorph 的郵件標為垃圾郵件，因此不再寄送郵件。",
+    "causeUnknown": "寄到此地址的郵件被退回或被標為垃圾郵件，因此不再寄送郵件。",
+    "passwordReset": "在你驗證地址之前，重設密碼無法使用。",
+    "saveOnAccount": "把另一個地址儲存到<account>你的帳號</account>即可修正。",
+    "saveDifferent": "儲存另一個地址即可修正。",
+    "askStaff": "若此地址正確，<feedback>到意見回饋詢問工作人員</feedback>，以重新開啟郵件。"
+  },
+  "userAvatar": {
+    "profileImage": "個人檔案圖片"
+  },
+  "supportersWall": {
+    "thanks": "我們的支持者協助資助 Formamorph 的開發。謝謝你！",
+    "loading": "正在載入支持者…",
+    "tryAgain": "重試",
+    "none": "還沒有列出贊助者。",
+    "becomeSupporter": "成為贊助者"
+  },
+  "worldDetails": {
+    "tags": "標籤",
+    "noTags": "沒有標籤",
+    "description": "說明",
+    "noDescription": "沒有可用的描述。",
+    "hideTagged": "隱藏所有標為「{{tag}}」的內容",
+    "showMore": "（顯示更多）"
+  },
+  "patreonSection": {
+    "taken": "該 Patreon 帳號已連結到另一個 Formamorph 帳號。先在那裡解除連結，再試一次。",
+    "denied": "你沒有在 Patreon 核准此請求。點選連結 Patreon 再試一次。",
+    "expired": "連結請求已過期。點選連結 Patreon 重新開始。",
+    "failed": "Patreon 沒有回應。稍後再試一次。",
+    "linked": "Patreon 已連結。你可以返回應用程式。",
+    "couldNotReadStatus": "無法讀取你的 Patreon 狀態。",
+    "couldNotStartLink": "無法開始連結。",
+    "couldNotUnlink": "無法解除 Patreon 連結。",
+    "couldNotSaveFlair": "無法儲存徽章設定。",
+    "becomeSupporter": "成為贊助者",
+    "seeWall": "看贊助者牆",
+    "unlink": "取消連結",
+    "checking": "正在檢查你的 Patreon 連結…",
+    "tryAgain": "重試",
+    "linkHint": "連結你的 Patreon 帳號，讓名稱旁邊顯示贊助者徽章",
+    "opening": "正在開啟 Patreon…",
+    "link": "連結 Patreon",
+    "notSupporting": "目前未支持",
+    "supportingFor": "已支持 {{tenure}}",
+    "showFlair": "顯示支持者標識",
+    "showFlairHint": "顯示你的徽章、名稱顏色、個人圖片環，以及在支持者牆上的位置",
+    "unlinkTitle": "要取消連結 Patreon 嗎？",
+    "unlinkDescription": "你的支持者徽章會立即被移除。之後你可以將此 Patreon 帳號連結到另一個 Formamorph 帳號。"
+  },
+  "community": {
+    "browser": {
+      "title": "社群創作",
+      "sections": "社群區段",
+      "contestSection": "競賽",
+      "refresh": "重新整理目錄",
+      "sort": {
+        "updated": "最近更新",
+        "created": "建立日期",
+        "downloads": "下載",
+        "likes": "喜歡",
+        "descending": "遞減",
+        "ascending": "遞增"
+      },
+      "hiddenGemsTip": "把幾個下載少、很多人喜歡的世界放在第 1 頁",
+      "hiddenGems": "遺珠",
+      "hidden": "隱藏",
+      "hiddenCount": "隱藏（{{hidden, number}}）",
+      "hiddenTags": "標籤",
+      "hideTag": "隱藏標籤",
+      "hiddenAuthors": "作者",
+      "hideAuthor": "隱藏作者",
+      "hiddenListings": "刊登",
+      "unhide": "取消隱藏 {{name}}",
+      "resetAll": "全部重設",
+      "updatesFirst": "有更新的優先",
+      "thatWorld": "那個世界",
+      "logInToAddYours": "登入以新增你的。",
+      "login": "登入",
+      "noLongerListed": "該上架項目已不在社群創作中",
+      "filters": "篩選",
+      "filtersOn": "篩選，{{active, number}} 開啟",
+      "contestNoEntries": "尚無參賽作品。要參加，發布世界時開啟<strong>參加<contest/></strong>。",
+      "contestEndedEmpty": "此競賽已結束，沒有任何參賽作品。",
+      "replaceEntityTitle": "要取代你編輯過的實體嗎？",
+      "replaceDictionaryTitle": "要取代你編輯過的詞典嗎？",
+      "replacePresetTitle": "要取代你編輯過的預設組合嗎？",
+      "replaceMascotTitle": "取代你編輯過的吉祥物？",
+      "replaceEditedDescription": "你已編輯「{{name}}」的副本。再次下載會以已發布版本取代它，且你的修改會消失。",
+      "pending": {
+        "partialTitle": "部分附加內容未下載",
+        "unfinishedTitle": "下載未完成",
+        "partialDescription": "「{{world}}」已在你的收藏庫。這些附加內容不在。",
+        "unfinishedDescription": "「{{world}}」需要尚未下載的內容。它還沒進入你的收藏庫。已下載的部分會保留。",
+        "retry": "重試",
+        "retryAll": "全部重試"
+      },
+      "redownload": {
+        "updateTitle": "有可用更新",
+        "redownloadTitle": "重新下載世界",
+        "updateDescription": "這個世界有較新版本。直接更新現有副本，或把新版本下載成另一份副本。",
+        "redownloadDescription": "你已經有這個世界。再下載一份副本，或用全新下載覆寫現有副本。",
+        "downloadCopy": "下載一份複本",
+        "updateExisting": "更新現有副本",
+        "overwriteExisting": "覆寫現有副本"
+      },
+      "overwrite": {
+        "updateTitle": "選擇要更新的副本",
+        "overwriteTitle": "選擇要覆寫的副本",
+        "description": "你有這個世界的多份副本。挑選要用新下載取代的那一份。編輯過的副本會失去修改。",
+        "unknown": "未知",
+        "upToDate": "• 已是最新",
+        "edited": "• 已編輯",
+        "lastEdited": "上次編輯：{{date}}",
+        "overwrite": "覆寫"
+      },
+      "worldImage": "世界圖片",
+      "tab": {
+        "world": {
+          "search": "搜尋世界…",
+          "searchPrefixes": "搜尋世界…或輸入 author:、tag:、status:",
+          "noneQuarantined": "沒有被隔離的世界。",
+          "noneFlagged": "沒有任何世界的喜歡被標記。",
+          "noMatch": "沒有世界符合你的篩選。清除篩選即可看到全部。",
+          "noneYet": "還沒有世界。發布一個，成為第一個。",
+          "deleteTitle": "刪除已發布的世界？",
+          "deleteDescription": "這會從伺服器刪除這個世界，沒有人能再下載。你無法復原。"
+        },
+        "entity": {
+          "search": "搜尋實體…",
+          "searchPrefixes": "搜尋實體…或輸入 author:、tag:、status:",
+          "noneQuarantined": "沒有被隔離的實體。",
+          "noneFlagged": "沒有任何實體的喜歡被標記。",
+          "noMatch": "沒有實體符合你的篩選。清除篩選即可看到全部。",
+          "noneYet": "還沒有實體。發布一個，成為第一個。",
+          "deleteTitle": "刪除已發布的實體？",
+          "deleteDescription": "這會從伺服器刪除這個實體，沒有人能再下載。你無法復原。"
+        },
+        "dictionary": {
+          "search": "搜尋詞典…",
+          "searchPrefixes": "搜尋詞典…或輸入 author:、tag:、status:",
+          "noneQuarantined": "沒有被隔離的詞典。",
+          "noneFlagged": "沒有任何詞典的喜歡被標記。",
+          "noMatch": "沒有詞典符合你的篩選。清除篩選即可看到全部。",
+          "noneYet": "還沒有詞典。發布一個，成為第一個。",
+          "deleteTitle": "刪除已發布的詞典？",
+          "deleteDescription": "這會從伺服器刪除這個詞典，沒有人能再下載。你無法復原。"
+        },
+        "model": {
+          "search": "搜尋虛擬形象…",
+          "searchPrefixes": "搜尋虛擬形象…或輸入 author:、tag:、status:",
+          "noneQuarantined": "沒有被隔離的虛擬形象。",
+          "noneFlagged": "沒有任何虛擬形象的喜歡被標記。",
+          "noMatch": "沒有虛擬形象符合你的篩選。清除篩選即可看到全部。",
+          "noneYet": "還沒有虛擬形象。發布一個，成為第一個。",
+          "deleteTitle": "刪除已發布的虛擬形象？",
+          "deleteDescription": "這會從伺服器刪除這個虛擬形象，沒有人能再下載。你無法復原。"
+        },
+        "prompt": {
+          "search": "搜尋提示詞…",
+          "searchPrefixes": "搜尋提示詞…或輸入 author:、tag:、model:、status:",
+          "noneQuarantined": "沒有被隔離的提示詞。",
+          "noneFlagged": "沒有任何提示詞的喜歡被標記。",
+          "noMatch": "沒有提示詞符合你的篩選。清除篩選即可看到全部。",
+          "noneYet": "還沒有提示詞。發布一個，成為第一個。",
+          "deleteTitle": "刪除已發布的提示詞？",
+          "deleteDescription": "這會從伺服器刪除這個提示詞，沒有人能再下載。你無法復原。"
+        },
+        "mascot": {
+          "search": "搜尋吉祥物…",
+          "searchPrefixes": "搜尋吉祥物…或輸入 author:、tag:、status:",
+          "noneQuarantined": "沒有被隔離的吉祥物。",
+          "noneFlagged": "沒有任何吉祥物的喜歡被標記。",
+          "noMatch": "沒有吉祥物符合你的篩選。清除篩選即可看到全部。",
+          "noneYet": "還沒有吉祥物。發布一個，成為第一個。",
+          "deleteTitle": "刪除已發布的吉祥物？",
+          "deleteDescription": "這會從伺服器刪除這個吉祥物，沒有人能再下載。你無法復原。"
+        },
+        "contest": {
+          "search": "搜尋參賽作品…",
+          "searchPrefixes": "搜尋參賽作品…或輸入 author:、tag:、status:",
+          "noneQuarantined": "沒有被隔離的參賽作品。",
+          "noneFlagged": "沒有任何參賽作品的喜歡被標記。",
+          "noMatch": "沒有參賽作品符合你的篩選。清除篩選即可看到全部。",
+          "noneYet": "還沒有參賽作品。發布一個，成為第一個。",
+          "deleteTitle": "刪除已發布的世界？",
+          "deleteDescription": "這會從伺服器刪除這個世界，沒有人能再下載。你無法復原。"
+        }
+      },
+      "kind": {
+        "world": {
+          "deleted": "已刪除世界",
+          "deleteFailed": "刪除世界失敗"
+        },
+        "entity": {
+          "deleted": "已刪除實體",
+          "deleteFailed": "刪除實體失敗"
+        },
+        "dictionary": {
+          "deleted": "已刪除詞典",
+          "deleteFailed": "刪除詞典失敗"
+        },
+        "model": {
+          "deleted": "已刪除虛擬形象",
+          "deleteFailed": "刪除虛擬形象失敗"
+        },
+        "prompt": {
+          "deleted": "已刪除提示詞",
+          "deleteFailed": "刪除提示詞失敗"
+        },
+        "mascot": {
+          "deleted": "已刪除吉祥物",
+          "deleteFailed": "刪除吉祥物失敗"
+        }
+      }
+    },
+    "filterBar": {
+      "addFilter": "新增篩選",
+      "status": "狀態",
+      "authors": "作者",
+      "addAuthor": "新增作者",
+      "filterByAuthor": "依作者篩選",
+      "tags": "標籤",
+      "matchTip": "在符合任一標籤與符合全部標籤之間切換",
+      "matchAny": "符合任一",
+      "matchAll": "符合全部",
+      "addTag": "新增標籤",
+      "filterByTag": "依標籤篩選",
+      "models": "模型",
+      "addModel": "新增模型",
+      "filterByModel": "依模型篩選",
+      "statusChipTip": "狀態篩選：{{facet}}",
+      "byAuthor": "由 {{author}}",
+      "authorChipTip": "作者篩選：{{author}}",
+      "anyOf": "任一",
+      "allOf": "全部符合",
+      "tagChipTip": "標籤篩選：{{tag}}",
+      "modelChip": "模型：{{model}}",
+      "modelChipTip": "模型篩選：{{model}}",
+      "clear": "清除"
+    },
+    "contest": {
+      "rulesTitle": "競賽規則",
+      "contest": "競賽",
+      "resultsAnnounced": "結果已公布",
+      "winner": "優勝：{{world}}，作者 {{author}}",
+      "winnerMorePlaced": "優勝：{{world}}，作者 {{author}} · 另有 {{more, number}} 件獲名次",
+      "tiedMorePlaced": "{{tied}} · 另有 {{more, number}} 件獲名次",
+      "closedJudging": "已於 {{date}} 截止 · 評審中",
+      "openForEntries": "開放投稿",
+      "daysLeftToEnter_other": "剩餘 {{count, number}} 天可投稿",
+      "dates": "{{start}} – {{end}}",
+      "entries_other": "{{count, number}} 件投稿",
+      "rules": "規則",
+      "byAuthor": "作者 {{author}}"
+    },
+    "marks": {
+      "hiddenGem": "遺珠",
+      "hiddenGemTip": "下載的玩家不多，卻得到很多喜歡",
+      "pinned": "已釘選",
+      "deletedOn": "已於 {{date}} 刪除",
+      "deletedOnDaysLeft_other": "已於 {{date}} 刪除 · 剩餘 {{count, number}} 天"
+    },
+    "changelog": {
+      "editTitle": "編輯更新紀錄項目",
+      "addTitle": "新增更新紀錄項目",
+      "dialogDescription": "告訴玩家有什麼變更。項目會顯示在你設定的日期下，最新的排在最前面。",
+      "titleLabel": "標題",
+      "titlePlaceholder": "更新 1",
+      "dateLabel": "日期",
+      "dateHint": "把日期設早一點，記錄你過去做的更新",
+      "whatChanged": "變更內容",
+      "bodyPlaceholder": "新增淹沒城區，並修正渡船一直沒來的問題",
+      "saveFailed": "項目存檔失敗",
+      "saving": "儲存中…",
+      "saveEntry": "存檔項目",
+      "addEntry": "新增條目",
+      "deleteFailed": "刪除項目失敗",
+      "full_other": "一份更新紀錄最多 {{count, number}} 筆。刪除一筆才能再新增。",
+      "emptyEditable": "還沒有項目。每次更新都新增一筆，也包含你先前做過的更新。",
+      "empty": "還沒有更新紀錄。",
+      "pending": "待審",
+      "editNamed": "編輯 {{title}}",
+      "deleteNamed": "刪除 {{title}}",
+      "deleteTitle": "要刪除這個項目嗎？",
+      "deleteDescription": "這會從刊登的更新紀錄刪除此項目。你無法復原。"
+    },
+    "pendingUpdate": {
+      "discarded": "已捨棄更新",
+      "noLongerWaiting": "這份更新已不再等候審閱",
+      "discardFailed": "捨棄更新失敗",
+      "heading": "待審更新",
+      "discardUpdate": "捨棄更新",
+      "compare": "比較",
+      "compareNamed": "比較：{{name}}",
+      "compareDescriptionAuthor": "玩家目前看到的內容，對照你的更新變更",
+      "compareDescription": "玩家目前看到的內容，對照這次更新的變更",
+      "discardTitle": "要捨棄你的更新嗎？",
+      "discardDescription": "玩家仍保留目前上線的版本。你無法復原。",
+      "ops": {
+        "create": "新增",
+        "edit": "編輯",
+        "delete": "刪除"
+      },
+      "visibility": {
+        "public": "公開",
+        "unlisted": "未上架"
+      },
+      "none": "無",
+      "removedMark": " （已移除）",
+      "addedMark": " （已新增）",
+      "licenseSet": "已設定",
+      "loading": "載入中…",
+      "hiddenListing": "隱藏的刊登",
+      "removedListing": "已移除的刊登",
+      "liveThumbnail": "上線縮圖",
+      "pendingThumbnail": "待審縮圖",
+      "currentFile": "目前檔案",
+      "newFile": "新檔案",
+      "yes": "是",
+      "no": "否",
+      "changedFields": "變更欄位",
+      "columns": {
+        "field": "欄位",
+        "live": "上線",
+        "pending": "待審"
+      },
+      "changelog": "變更紀錄",
+      "changelogChanges": "更新紀錄變更",
+      "anEntry": "一個項目"
+    },
+    "compatibleWorlds": {
+      "title": "相容的世界",
+      "installsOnly": {
+        "world": "下載只會安裝這個世界。下方每個世界都是分開的下載。",
+        "entity": "下載只會安裝這個實體。下方每個世界都是分開的下載。",
+        "dictionary": "下載只會安裝這份詞典。下方每個世界都是分開的下載。",
+        "model": "下載只會安裝這個虛擬形象。下方每個世界都是分開的下載。",
+        "prompt": "下載只會安裝這份提示詞。下方每個世界都是分開的下載。",
+        "mascot": "下載只會安裝這個吉祥物。下方每個世界都是分開的下載。"
+      },
+      "openNamed": "開啟 {{name}}",
+      "approved_other": "已核准（{{count, number}}）",
+      "unreviewed_other": "未審閱（{{count, number}}）"
+    },
+    "linkedContent": {
+      "title": "已連結內容",
+      "intro": "必要內容會隨世界一起下載。附加內容只在你選取時才下載。",
+      "notes": {
+        "required": "會與世界一起下載並連結。世界作者要求必須有它。",
+        "approved": "世界作者推薦這些附加內容。挑選你想要的。",
+        "community": "其他作者為這個世界提供這些附加內容。世界作者尚未審閱。"
+      },
+      "tabs": {
+        "required_other": "必要（{{count, number}}）",
+        "approved_other": "已核准附加內容（{{count, number}}）",
+        "community_other": "社群附加內容（{{count, number}}）"
+      },
+      "anotherAuthor": "另一位作者",
+      "untitled": "未命名",
+      "included": "已包含",
+      "sourceGone": "這個來源已不在伺服器上。",
+      "kindDetail": "{{kind}} · {{detail}}",
+      "kindAuthor": "{{kind}} · {{author}}",
+      "kindAuthorNeed": "{{kind}} · {{author}} · {{need}}",
+      "noAddons": "還沒有附加內容。",
+      "requiresNothing": "這個世界不需要任何內容。"
+    },
+    "card": {
+      "kinds": {
+        "world": {
+          "hide": "隱藏這個世界",
+          "download": "下載這個世界",
+          "redownload": "重新下載這個世界",
+          "downloadShort": "下載世界",
+          "withdraw": "從競賽撤回世界",
+          "delete": "刪除世界"
+        },
+        "entity": {
+          "hide": "隱藏這個實體",
+          "download": "下載這個實體",
+          "redownload": "重新下載這個實體",
+          "downloadShort": "下載實體",
+          "withdraw": "從競賽撤回實體",
+          "delete": "刪除實體"
+        },
+        "dictionary": {
+          "hide": "隱藏這份詞典",
+          "download": "下載這份詞典",
+          "redownload": "重新下載這份詞典",
+          "downloadShort": "下載詞典",
+          "withdraw": "從競賽撤回詞典",
+          "delete": "刪除詞典"
+        },
+        "model": {
+          "hide": "隱藏這個虛擬形象",
+          "download": "下載這個虛擬形象",
+          "redownload": "重新下載這個虛擬形象",
+          "downloadShort": "下載虛擬形象",
+          "withdraw": "從競賽撤回虛擬形象",
+          "delete": "刪除虛擬形象"
+        },
+        "prompt": {
+          "hide": "隱藏這份提示詞",
+          "download": "下載這份提示詞",
+          "redownload": "重新下載這份提示詞",
+          "downloadShort": "下載提示詞",
+          "withdraw": "從競賽撤回提示詞",
+          "delete": "刪除提示詞"
+        },
+        "mascot": {
+          "hide": "隱藏這個吉祥物",
+          "download": "下載這個吉祥物",
+          "redownload": "重新下載這個吉祥物",
+          "downloadShort": "下載吉祥物",
+          "withdraw": "從競賽撤回吉祥物",
+          "delete": "刪除吉祥物"
+        }
+      },
+      "downloadNewer": "下載較新的版本",
+      "updateAvailable": "有可用更新",
+      "hideAuthor": "隱藏 {{author}} 的全部內容",
+      "byAuthor": "作者：{{author}}",
+      "byUnknown": "作者：未知",
+      "downloads_other": "{{count, number}} 次下載",
+      "comments_other": "{{count, number}} 則留言",
+      "manageAddonsTip": "檢視其他作者為這個世界提供的附加內容",
+      "manageAddonsNamed": "管理 {{name}} 的附加內容",
+      "manageAddonsUnnamed": "管理世界的附加內容",
+      "withdrawTip": "從競賽撤回。刊登仍維持發布。",
+      "withdrawNamed": "從競賽撤回 {{name}}"
+    },
+    "details": {
+      "kinds": {
+        "world": {
+          "title": "世界詳細資料",
+          "download": "下載世界",
+          "redownload": "重新下載世界",
+          "unlisted": "這個世界未列入清單。其他玩家只會在需要它的世界裡取得。",
+          "report": "檢舉這個世界"
+        },
+        "entity": {
+          "title": "實體詳細資料",
+          "download": "下載實體",
+          "redownload": "重新下載實體",
+          "unlisted": "這個實體未列入清單。其他玩家只會在需要它的世界裡取得。",
+          "report": "檢舉這個實體"
+        },
+        "dictionary": {
+          "title": "詞典詳細資料",
+          "download": "下載詞典",
+          "redownload": "重新下載詞典",
+          "unlisted": "這份詞典未列入清單。其他玩家只會在需要它的世界裡取得。",
+          "report": "檢舉這份詞典"
+        },
+        "model": {
+          "title": "虛擬形象詳情",
+          "download": "下載虛擬形象",
+          "redownload": "重新下載虛擬形象",
+          "unlisted": "這個虛擬形象未列出。其他玩家只會在需要它的世界裡取得。",
+          "report": "檢舉這個虛擬形象"
+        },
+        "prompt": {
+          "title": "提示詞詳情",
+          "download": "下載提示詞",
+          "redownload": "重新下載提示詞",
+          "unlisted": "這個提示詞未列出。其他玩家只會在需要它的世界裡取得。",
+          "report": "檢舉這個提示詞"
+        },
+        "mascot": {
+          "title": "吉祥物詳情",
+          "download": "下載吉祥物",
+          "redownload": "重新下載吉祥物",
+          "unlisted": "這個吉祥物未列出。其他玩家只會在需要它的世界裡取得。",
+          "report": "檢舉這個吉祥物"
+        }
+      },
+      "loadCommentsFailed": "無法載入留言",
+      "postCommentFailed": "無法發布留言",
+      "saveCommentFailed": "無法存檔留言",
+      "deleteCommentFailed": "無法刪除留言",
+      "clickToEnlarge": "點一下放大",
+      "updateAvailable": "有可用的更新",
+      "withExtras_other": "{{label}} + {{count, number}} 個物品",
+      "presetInUse": "使用中的預設組合",
+      "useThisPreset": "使用這個預設組合",
+      "author": "作者",
+      "downloads": "下載",
+      "likes": "喜歡",
+      "created": "建立時間",
+      "updated": "已更新",
+      "unknown": "未知",
+      "expandColumns": "展開為兩欄",
+      "collapseColumns": "收合為單欄",
+      "unlisted": "未上架",
+      "models": "模型",
+      "madeFor": "為 Formamorph {{version}} 製作",
+      "avatarFile": "虛擬形象檔案",
+      "changelogTab": "變更紀錄",
+      "commentsTab": "留言",
+      "commentsCount_other": "留言 ({{count, number}})",
+      "comment": "留言",
+      "writeComment": "撰寫留言",
+      "posting": "發布中…",
+      "postComment": "發布留言",
+      "logInToComment": "登入才能留言。",
+      "commentsReadOnly": "網站上的留言僅供閱讀。",
+      "edited": "· 已編輯",
+      "reportComment": "檢舉留言",
+      "editComment": "編輯留言",
+      "deleteComment": "刪除留言",
+      "commentText": "留言內容",
+      "saving": "儲存中…",
+      "save": "儲存",
+      "noComments": "還沒有留言。",
+      "loading": "載入中…",
+      "loadMore": "載入更多",
+      "deleteCommentTitle": "刪除這則留言？",
+      "deleteCommentDescription": "這會從討論串刪除這則留言。無法復原。"
+    },
+    "likeButton": {
+      "hiddenTip": "工作人員公布得獎者後，你才看得到喜歡",
+      "privateTip": "在工作人員公布得獎者之前，只有作者和工作人員看得到這個數字",
+      "likesHidden": "喜歡數已隱藏",
+      "likes_other": "{{count, number}} 個喜歡",
+      "withWhy": "{{tip}}。{{why}}。",
+      "removeLike": "移除你的喜歡",
+      "likeListing": "喜歡這則刊登",
+      "unlikeLabel": "取消喜歡 — {{label}}",
+      "likeLabel": "喜歡 — {{label}}",
+      "seeWhoLiked": "查看誰喜歡了這個",
+      "showWhoLikedLabel": "顯示誰喜歡了這個 — {{label}}",
+      "updateFailed": "無法更新你的喜歡"
+    },
+    "profileStats": {
+      "followers_other": "{{count, number}} 位追蹤者",
+      "followersWord_other": "追蹤者",
+      "likes_other": "{{count, number}} 個喜歡",
+      "likesWord_other": "喜歡",
+      "downloads_other": "{{count, number}} 次下載",
+      "downloadsWord_other": "下載"
+    },
+    "ageGate": {
+      "title": "前方有成人內容",
+      "description": "社群創作收錄其他玩家發布的世界、實體、詞典、虛擬形象、吉祥物和提示詞。其中有些是成人內容。",
+      "attestation": "選擇接受，即表示你確認自己已滿 18 歲，並且達到你所在地觀看\n成人內容的法定年齡。",
+      "decline": "拒絕",
+      "accept": "接受"
+    },
+    "supporterUntil": {
+      "stage": "{{name}}: {{when}}"
+    },
+    "supporterListing": {
+      "labels": {
+        "signIn": "登入",
+        "checking": "檢查中…",
+        "install": "安裝",
+        "installed": "已安裝",
+        "download": "下載",
+        "update": "有可用的更新",
+        "redownload": "重新下載",
+        "unsupported": "尚未支援",
+        "upgrade": "升級"
+      },
+      "tips": {
+        "signIn": "登入才能安裝支持者內容",
+        "checking": "正在檢查你的支持者狀態",
+        "install": "安裝這則僅限支持者的刊登",
+        "installed": "你已安裝這個",
+        "download": "下載這個僅限支持者的世界",
+        "update": "下載較新的版本",
+        "redownload": "重新下載這個世界",
+        "unsupported": "你還不能安裝這類刊登",
+        "patreon": "在 Patreon 成為支持者才能安裝這個",
+        "upgrade": "你的方案還拿不到這個。到 Patreon 升級就能立刻取得。"
+      },
+      "downloading": "下載中…",
+      "installing": "安裝中…",
+      "installedNamed": "{{name}} 已安裝",
+      "installedUnnamed": "刊登已安裝",
+      "installFailed": "無法安裝這個"
+    },
+    "addons": {
+      "rowMeta": "{{kind}} · {{author}}",
+      "rowMetaWaited": "{{kind}} · {{author}} · {{waited}}",
+      "updatedSinceReview": "審閱後有更新",
+      "pendingChange": "待確認的變更",
+      "reviewNamed": "審閱 {{name}}",
+      "markReviewed": "標為已審閱",
+      "savedDecisions_other": "已儲存 {{count, number}} 項決定。",
+      "couldNotSave": "無法存檔：{{names}}。再試一次。",
+      "title": "管理附加內容",
+      "description": "其他作者為 {{name}} 提供這些附加內容。核准附加內容就會向玩家推薦，拒絕則對他們隱藏。",
+      "descriptionUnnamed": "其他作者為這個世界提供這些附加內容。核准附加內容就會向玩家推薦，拒絕則對他們隱藏。",
+      "show": "顯示",
+      "sort": "排序",
+      "tryAgain": "重試",
+      "noneOffered": "沒有提供給這個世界的附加內容。",
+      "noneMatch": "沒有附加內容符合這個篩選。把 <strong>顯示</strong> 設為 <strong>全部</strong> 就能看到全部。",
+      "discardChanges": "捨棄變更",
+      "saving": "儲存中…",
+      "saveChanges": "存檔變更",
+      "saveChangesCount": "存檔變更 ({{changes, number}})",
+      "closeTitle": "要關閉且不儲存嗎？",
+      "loseDecisions_other": "你會失去 {{count, number}} 項未儲存的決定。",
+      "discard": "捨棄"
+    },
+    "report": {
+      "titleContent": "檢舉這項內容",
+      "titleListing": "檢舉這則刊登",
+      "titleComment": "檢舉這則留言",
+      "titleProfile": "檢舉個人檔案",
+      "reportingComment": "正在檢舉 <author/> 在 <name/> 上的留言",
+      "reportingCommentAnonymous": "正在檢舉 <name/> 上的留言",
+      "reportingListing": "正在檢舉刊登 <name/>",
+      "reportingProfile": "正在檢舉個人檔案 <name/>",
+      "privacy": "只有工作人員看得到你的檢舉，作者不會知道是誰送出的。工作人員審閱後你會收到訊息。",
+      "sent": "檢舉已送出。工作人員審閱後你會收到訊息。",
+      "sendFailed": "無法送出這則檢舉",
+      "whatIsWrong": "問題出在哪",
+      "anythingElse": "其他",
+      "detailsLength": "{{length, number}} / {{max, number}}",
+      "optional": "可選",
+      "detailsPlaceholder": "上述原因沒說到的部分",
+      "sending": "傳送中…",
+      "send": "送出檢舉",
+      "listingKinds": {
+        "world": {
+          "title": "檢舉這個世界",
+          "reporting": "正在檢舉世界 <name/>"
+        },
+        "entity": {
+          "title": "檢舉這個實體",
+          "reporting": "正在檢舉實體 <name/>"
+        },
+        "dictionary": {
+          "title": "檢舉這個詞典",
+          "reporting": "正在檢舉詞典 <name/>"
+        },
+        "model": {
+          "title": "檢舉這個虛擬形象",
+          "reporting": "正在檢舉虛擬形象 <name/>"
+        },
+        "mascot": {
+          "title": "檢舉這個吉祥物",
+          "reporting": "正在檢舉吉祥物 <name/>"
+        },
+        "prompt": {
+          "title": "檢舉這個提示詞",
+          "reporting": "正在檢舉提示詞 <name/>"
+        }
+      }
+    },
+    "creations": {
+      "nothingPublished": "{{name}} 還沒發布任何內容。",
+      "nothingPublishedUnnamed": "這個帳號還沒發布任何內容。",
+      "kindCount": "{{kind}} ({{total, number}})",
+      "openListing": "在社群創作中開啟 {{name}}",
+      "downloads": "下載",
+      "comments": "留言",
+      "hidden": "隱藏"
+    }
+  },
+  "feedback": {
+    "thread": {
+      "edited": "· 已編輯",
+      "loadFailed": "無法載入討論串",
+      "postFailed": "無法發布留言",
+      "saveFailed": "無法存檔留言",
+      "deleteCommentFailed": "無法刪除留言",
+      "answerFailed": "無法更新回答",
+      "voteFailed": "無法記錄你的投票",
+      "didNotLoad": "這個討論串沒有載入。",
+      "lockedReason": "這個討論串已鎖定。你仍可閱讀。",
+      "bugReplyClosed": "只有回報者與工作人員可以回覆錯誤。",
+      "locked": "已鎖定",
+      "editThread": "編輯這個討論串",
+      "vote": "投票 · {{votes, number}}",
+      "voted": "已投票 · {{votes, number}}",
+      "acceptedAnswer": "已採納回答",
+      "noReplies": "還沒有回覆。",
+      "accepted": "已接受",
+      "clearAnswer": "清除回答",
+      "acceptAnswer": "採納回答",
+      "editComment": "編輯留言",
+      "deleteComment": "刪除留言",
+      "commentText": "留言內容",
+      "saving": "儲存中…",
+      "save": "儲存",
+      "characterCount": "{{length, number}} / {{max, number}}",
+      "signInToReply": "登入以回覆",
+      "reply": "回覆",
+      "writeReply": "撰寫回覆",
+      "sending": "傳送中…",
+      "sendReply": "送出回覆",
+      "deleteCommentTitle": "刪除這則留言？",
+      "deleteCommentBody": "這會刪除這則留言。討論串的其餘部分會保留。"
+    },
+    "dialog": {
+      "bug": {
+        "description": "記在你的帳號下，工作人員才能向你追問。",
+        "descriptionFollow": "記在你的帳號下，工作人員才能向你追問。回覆會顯示在意見回饋的「錯誤」分頁。",
+        "titlePlaceholder": "用一行說明出了什麼問題",
+        "bodyLabel": "發生了什麼",
+        "bodyPlaceholder": "你做了什麼、你預期什麼、實際發生了什麼",
+        "submit": "送出回報",
+        "sent": "回報已送出",
+        "sentFollow": "回報已送出。到意見回饋的「錯誤」分頁追蹤。"
+      },
+      "suggestion": {
+        "description": "所有人都能閱讀建議並投票。先看看你的建議是不是已經在裡面。",
+        "descriptionFollow": "所有人都能閱讀建議並投票。先確認你的建議是否已在其中。回覆會顯示在意見回饋的「建議」分頁。",
+        "titlePlaceholder": "用一行寫下你喜歡的",
+        "bodyLabel": "你的想法",
+        "bodyPlaceholder": "它會做什麼，以及能讓你做到現在做不到的事",
+        "submit": "送出建議",
+        "sent": "建議已送出",
+        "sentFollow": "建議已送出。到意見回饋的「建議」分頁追蹤。"
+      },
+      "question": {
+        "description": "所有人都能閱讀、回答並對問題投票。輸入標題時會顯示相似問題。",
+        "descriptionFollow": "所有人都能閱讀、回答並對問題投票。輸入標題時會顯示相似問題。回覆會顯示在意見回饋的「問題」分頁。",
+        "titlePlaceholder": "用一行寫下你想知道的",
+        "bodyLabel": "你試過的做法",
+        "bodyPlaceholder": "你卡在哪裡，以及已經試過什麼",
+        "submit": "發布問題",
+        "sent": "問題已發布",
+        "sentFollow": "問題已發布。到意見回饋的「問題」分頁追蹤。"
+      },
+      "sentWithReport": "會隨你的回報送出",
+      "nothingElseIncluded": "不會包含你的世界或存檔的任何內容。",
+      "titleRequired": "必須填寫標題",
+      "descriptionRequired": "必須填寫說明",
+      "sendFailed": "送出失敗",
+      "title": "傳送意見",
+      "restoredDraft": "這是你尚未送出的草稿。選取<strong>捨棄草稿</strong>即可重新開始。",
+      "titleLabel": "標題",
+      "category": "分類",
+      "characterCount": "{{length, number}} / {{max, number}}",
+      "bugInApp": "要回報錯誤，<anchor>開啟應用程式</anchor>。錯誤回報會包含你的裝置詳細資訊。",
+      "discardDraft": "捨棄草稿",
+      "sending": "傳送中…",
+      "replaceDraftTitle": "取代尚未送出的草稿？",
+      "replaceDraft": "這會刪除你尚未送出的草稿。",
+      "keepDraft": "保留草稿",
+      "replace": "取代"
+    },
+    "edit": {
+      "saved": "已儲存",
+      "saveFailed": "無法將變更存檔",
+      "title": "編輯此討論串",
+      "ownTextDescription": "編輯你的文字。讀者會看到已編輯過。",
+      "titleLabel": "標題",
+      "description": "說明",
+      "characterCount": "{{length, number}} / {{max, number}}",
+      "saving": "儲存中…",
+      "save": "儲存"
+    },
+    "list": {
+      "loadFailed": "無法載入這些內容",
+      "voteFailed": "無法記錄你的投票",
+      "didNotLoad": "這些討論串沒有載入。",
+      "tryAgain": "重試",
+      "empty": "這裡還沒有內容。",
+      "removeVote": "移除你對 {{title}} 的投票",
+      "voteFor": "投票給 {{title}}",
+      "newReplies": "新回覆",
+      "locked": "已鎖定",
+      "unknownReporter": "未知",
+      "replies_other": "{{count, number}} 則回覆",
+      "pageOf": "第 {{page, number}} 頁，共 {{pages, number}} 頁"
+    },
+    "filters": {
+      "sortBy": "排序依據",
+      "filterByCategory": "依分類篩選",
+      "allCategories": "所有分類",
+      "moreFilters": "更多篩選",
+      "moreFiltersChanged": "更多篩選，已變更 {{changed, number}} 項",
+      "filters": "篩選",
+      "resetFilters": "重設篩選",
+      "whichThreads": "哪些討論串",
+      "status": "狀態",
+      "category": "分類",
+      "sort": "排序"
+    },
+    "markdown": {
+      "unavailableThread": "{{ref}} · 無法使用的討論串",
+      "unavailableListing": "無法使用的刊登",
+      "unknownUser": "未知使用者"
+    },
+    "status": {
+      "filterByStatus": "依狀態篩選",
+      "allStatuses": "所有狀態"
+    }
+  },
+  "events": {
+    "banner": {
+      "results": "結果已公布",
+      "resultsWinner": "結果已公布：{{world}}，由 {{author}} 創作",
+      "resultsTied": "結果已公布：{{tie}}",
+      "dismiss": "關閉",
+      "viewEntries": "檢視參賽項目",
+      "events": "活動",
+      "eventsCount": "活動，{{events, number}}"
+    }
+  },
+  "similarQuestions": {
+    "heading": "相似問題",
+    "votes_other": "{{count, number}} 票"
+  },
+  "avatarCrop": {
+    "prepareFailed": "無法準備該圖片",
+    "title": "調整個人檔案圖片位置",
+    "description": "拖曳移動圖片，捲動或用滑桿縮放。其他玩家看得到圓圈內的範圍。",
+    "preview": "個人圖片預覽",
+    "loading": "載入中…",
+    "zoom": "縮放",
+    "saving": "儲存中…",
+    "save": "儲存",
+    "browserCannotPrepare": "此瀏覽器無法準備圖片",
+    "notAnImage": "該檔案無法讀取為圖片"
+  },
+  "profileAvatar": {
+    "tooLarge": "該圖片大於 {{megabytes, number}}MB",
+    "updated": "個人檔案圖片已更新",
+    "saveFailed": "無法將個人檔案圖片存檔",
+    "removed": "個人檔案圖片已移除",
+    "removeFailed": "無法移除個人檔案圖片",
+    "change": "變更你的個人檔案圖片",
+    "add": "新增個人檔案圖片",
+    "file": "個人圖片檔案",
+    "remove": "移除你的頭像"
+  },
+  "myFeedback": {
+    "bug": {
+      "emptyMine": "你還沒回報任何內容。",
+      "emptyAll": "還沒有任何回報。",
+      "emptySearch": "沒有符合此搜尋的回報。",
+      "button": "回報錯誤"
+    },
+    "suggestion": {
+      "emptyMine": "你還沒提出任何建議。",
+      "emptyAll": "還沒有任何建議。",
+      "emptySearch": "沒有符合此搜尋的建議。",
+      "button": "提出建議"
+    },
+    "question": {
+      "emptyMine": "你還沒提出任何問題。",
+      "emptyAll": "還沒有任何問題。",
+      "emptySearch": "沒有符合此搜尋的問題。",
+      "button": "提出問題"
+    }
+  },
+  "deleteAccount": {
+    "requestFailed": "無法申請刪除",
+    "title": "刪除帳號",
+    "suspendedDescription": "團隊會刪除已停權的帳號。",
+    "description": "三個步驟：會發生什麼、接著你已發布的作品、最後你的密碼。",
+    "suspended": "你的帳號已停權，因此無法在這裡刪除。",
+    "askInFeedback": "到意見回饋向團隊要求刪除。",
+    "askInGame": "透過遊戲內的意見回饋向團隊要求刪除。",
+    "openFeedback": "開啟意見回饋",
+    "erasedInSevenDays": "你的帳號將在七天後清除。",
+    "signInCancels": "在那七天內登入會取消刪除。",
+    "untilThen": "在那之前，你的刊登、留言和個人檔案仍會顯示。",
+    "continue": "繼續",
+    "alsoDeleteWork": "也要刪除你發布的所有內容？",
+    "deleteWork": "刪除我的作品",
+    "deleteWorkHint": "連同帳號刪除你的刊登、檔案與留言",
+    "keepWork": "保留我的作品",
+    "keepWorkHint": "以名稱 [deleted user] 保留你的刊登和留言",
+    "password": "密碼",
+    "workDeleted": "你已發布的作品會連同帳號刪除。",
+    "workKept": "你已發布的作品會以名稱 [deleted user] 保留。",
+    "passwordPlaceholder": "輸入你的密碼",
+    "deleteMyAccount": "刪除我的帳號",
+    "erasedOn": "你的帳號將於 {{date}} 清除。",
+    "signInBeforeCancels": "在那之前登入會取消刪除。",
+    "done": "完成"
+  },
+  "hostedAi": {
+    "unconfirmedReason": "目前無法確認你的 Patreon 贊助。我們會盡快讓 Formamorph AI 恢復運作。"
+  },
+  "services": {
+    "ageGate": {
+      "failedCheckYourContentWarningAnswer": "無法檢查你的內容警告回答",
+      "failedRecordYourAnswer": "無法記錄你的回答"
+    },
+    "auth": {
+      "loginFailed": "登入失敗",
+      "registrationFailed": "註冊失敗",
+      "failedFetchUserProfile": "無法取得使用者個人檔案",
+      "failedChangePassword": "無法變更密碼",
+      "failedRequestPasswordReset": "無法申請重設密碼",
+      "failedResetPassword": "無法重設密碼",
+      "failedSaveEmailAddress": "無法將電子郵件地址存檔",
+      "failedSendVerificationEmail": "無法傳送驗證信",
+      "couldNotReachServer": "無法連上伺服器",
+      "verificationLinkCouldNotBeUsed": "該驗證連結無法使用",
+      "failedRequestDeletion": "無法申請刪除",
+      "failedSaveProfileImage": "無法將個人檔案圖片存檔",
+      "failedRemoveProfileImage": "無法移除個人檔案圖片",
+      "passwordTooShort": "密碼至少要 6 個字元",
+      "enterValidEmail": "輸入有效的電子郵件地址",
+      "notAuthenticated": "尚未驗證"
+    },
+    "events": {
+      "failedLoadEvents": "無法載入活動",
+      "failedLoadEvent": "無法載入此活動"
+    },
+    "feedback": {
+      "failedFile": "無法提出這項",
+      "failedLoadThese": "無法載入這些內容",
+      "failedLoadThis": "無法載入此內容",
+      "failedSearchAccounts": "無法搜尋帳號",
+      "failedSearchThreads": "無法搜尋討論串",
+      "failedResolveLinks": "無法解析連結",
+      "failedPostComment": "無法發布留言",
+      "failedSaveComment": "無法將留言存檔",
+      "failedDeleteComment": "無法刪除留言",
+      "failedUpdateAnswer": "無法更新回答",
+      "failedRecordYourVote": "無法記錄你的投票",
+      "failedSaveChanges": "無法將變更存檔",
+      "failedReadFeedbackCount": "無法讀取意見回饋數量"
+    },
+    "messages": {
+      "failedLoadMessages": "無法載入訊息",
+      "failedLoadUnreadCount": "無法載入未讀數量",
+      "failedMarkMessageRead": "無法將訊息標為已讀",
+      "failedDismissMessage": "無法關閉此訊息"
+    },
+    "patreon": {
+      "couldNotStartLinkTryAgain": "無法開始綁定。稍後再試。",
+      "couldNotReadYourPatreonStatus": "無法讀取你的 Patreon 狀態。",
+      "couldNotFinishLinkTryAgain": "無法完成綁定。稍後再試。",
+      "couldNotSaveFlairSetting": "無法存檔徽章設定。",
+      "couldNotUnlinkPatreon": "無法解除 Patreon 綁定。",
+      "couldNotLoadListOfSupporters": "無法載入支持者清單。",
+      "notAuthenticated": "尚未驗證"
+    },
+    "policy": {
+      "failedLoadPolicies": "無法載入政策",
+      "failedRecordYourAcceptance": "無法記錄你的同意",
+      "failedRecordYourAnswer": "無法記錄你的回答",
+      "failedLoadPrivacyPolicy": "無法載入隱私權政策",
+      "failedCheckTags": "無法檢查標籤"
+    },
+    "reports": {
+      "youHaveAlreadyReported": "你已經回報過了。",
+      "failedSendReport": "無法送出此回報"
+    },
+    "users": {
+      "failedLoadProfile": "無法載入此個人檔案",
+      "failedLoadTheirCreations": "無法載入對方的作品",
+      "failedFollowThem": "無法追蹤對方",
+      "failedUnfollowThem": "無法取消追蹤對方",
+      "failedLoadWhoYouFollow": "無法載入你追蹤的人",
+      "failedLoadYourNotifications": "無法載入你的通知"
+    },
+    "worlds": {
+      "failedFetchWorlds": "無法取得世界",
+      "authenticationRequired": "需要驗證",
+      "failedChange": "無法變更該項",
+      "failedClaimLikes": "無法領取那些喜歡",
+      "failedFetchComments": "無法取得留言",
+      "failedPostComment": "無法發表留言",
+      "failedSaveComment": "無法存檔留言",
+      "failedDeleteComment": "無法刪除留言",
+      "failedAddEntry": "無法新增條目",
+      "failedSaveEntry": "無法存檔條目",
+      "failedDeleteEntry": "無法刪除條目",
+      "failedFetchUserWorlds": "無法取得使用者的世界",
+      "failedPublish": "無法發布",
+      "failedWithdrawEntry": "無法撤回條目",
+      "invalidWorldDataMissingFields": "世界資料無效：缺少必要欄位",
+      "defaultWorldDescription": "預設的 {{name}} 世界",
+      "libraryBlocked": "你的世界收藏庫正在等待更新。關閉其他 Formamorph 分頁才能完成。",
+      "signInToComment": "你必須登入才能留言",
+      "signInToEditChangelog": "你必須登入才能編輯更新紀錄",
+      "signInToPublish": "你必須登入才能發布",
+      "signInToWithdraw": "你必須登入才能撤回條目",
+      "saveAddonDecisionFailed": "無法存檔此決定"
+    },
+    "hostedState": {
+      "couldNotReadAllowance": "無法讀取你的 Formamorph AI 額度。"
+    },
+    "updates": {
+      "noReleaseNotes": "_沒有版本說明。_"
+    },
+    "models": {
+      "portraitRenderedNoImage": "{{name}} 的肖像未渲染出圖片。"
+    },
+    "reviews": {
+      "discardUpdateFailed": "無法捨棄此更新"
+    }
+  },
+  "settingsStore": {
+    "customPresetName": "自訂",
+    "unnamedPreset": "預設組合",
+    "defaultImagePreset": "預設"
+  },
+  "settingsOptions": {
+    "overflow": {
+      "truncateMiddle": "截斷中間",
+      "rollingWindow": "滾動視窗",
+      "stopAtLimit": "停在上限"
+    },
+    "continueChoice": {
+      "off": "關",
+      "on": "開",
+      "always": "總是"
+    },
+    "narrationLayout": {
+      "pages": "頁面",
+      "chat": "聊天"
+    },
+    "themeColor": {
+      "graphite": "石墨（預設）",
+      "purple": "紫色",
+      "blue": "藍色",
+      "rose": "玫瑰",
+      "bubblegum": "泡泡糖",
+      "forest": "森林",
+      "monochrome": "單色",
+      "highcontrast": "高對比"
+    },
+    "fontSystem": "系統（預設）",
+    "narrationFontGlobal": "使用全域",
+    "fontNoCyrillic": "無西里爾文"
+  },
+  "communityStatusFacets": {
+    "liked": "已喜歡",
+    "downloaded": "已下載",
+    "undownloaded": "未下載",
+    "update": "有更新",
+    "mine": "我的"
+  },
+  "feedbackPresentation": {
+    "types": {
+      "bug": {
+        "tab": "錯誤",
+        "one": "錯誤回報",
+        "many": "錯誤"
+      },
+      "suggestion": {
+        "tab": "建議",
+        "one": "建議",
+        "many": "建議"
+      },
+      "question": {
+        "tab": "問題",
+        "one": "問題",
+        "many": "問題"
+      }
+    },
+    "categories": {
+      "crash": "當機或凍結",
+      "ai": "AI 輸出",
+      "editor": "世界編輯器",
+      "community": "社群與發布",
+      "visuals": "視覺與版面",
+      "other": "其他事項",
+      "gameplay": "玩法",
+      "writing": "AI 與寫作",
+      "interface": "介面",
+      "setup": "AI 設定與模型",
+      "account": "帳號"
+    },
+    "statuses": {
+      "open": "開啟",
+      "needInfo": "需要資訊",
+      "confirmed": "已確認",
+      "pendingRelease": "待發布",
+      "resolved": "固定",
+      "wontfix": "不予修復",
+      "duplicate": "再製",
+      "considering": "考慮中",
+      "planned": "計畫中",
+      "done": "已加入",
+      "declined": "已拒絕",
+      "answered": "已回答",
+      "closed": "已關閉"
+    },
+    "unresolved": {
+      "bug": "未解決",
+      "suggestion": "仍開放",
+      "question": "未回答"
+    },
+    "filteredEmpty": {
+      "bug": "沒有符合此篩選的回報。",
+      "suggestion": "沒有符合此篩選的建議。",
+      "question": "沒有符合此篩選的問題。"
+    },
+    "scopes": {
+      "bug": {
+        "mine": "我的回報",
+        "all": "所有回報"
+      },
+      "suggestion": {
+        "mine": "我的",
+        "all": "所有人的"
+      },
+      "question": {
+        "mine": "我的",
+        "all": "所有人的"
+      }
+    },
+    "search": {
+      "bug": "搜尋回報",
+      "suggestion": "搜尋建議",
+      "question": "搜尋問題"
+    },
+    "sorts": {
+      "newest": "最新",
+      "oldest": "最舊",
+      "active": "最近活躍",
+      "votes": "票數最多"
+    }
+  },
+  "addonReview": {
+    "approved": "已核准",
+    "unreviewed": "未審核",
+    "declined": "已拒絕",
+    "needsAttention": "需要留意",
+    "everything": "全部",
+    "oldestWaiting": "等待最久的優先",
+    "newestWaiting": "最新等待中",
+    "recentlyUpdated": "最近更新",
+    "name": "名稱",
+    "author": "作者",
+    "untitled": "未命名",
+    "anotherAuthor": "另一位作者",
+    "lessThanADay": "不到一天",
+    "days_other": "{{count, number}} 天",
+    "months_other": "{{count, number}} 個月",
+    "waiting": "等待 {{span}}",
+    "reviewedAgo": "{{span}}前已審閱"
+  },
+  "contests": {
+    "current": "目前",
+    "undated": "無日期"
+  },
+  "anonymousLikes": {
+    "addressCapReached": "一個連線最多能給一則刊登 {{cap, number}} 個喜歡。"
+  },
+  "listingAssociations": {
+    "notes": {
+      "approved": "這些世界的作者已核准此附加元件。",
+      "community": "此附加元件提供給這些世界使用。其作者尚未審閱。",
+      "declined": "這些世界的作者已拒絕此附加元件。"
+    },
+    "notRecommended": "世界作者已拒絕",
+    "untitled": "未命名"
+  },
+  "listingChangelog": {
+    "needTitle": "替條目加上標題。",
+    "titleTooLong": "標題最多 {{max, number}} 個字元。",
+    "needBody": "說明變更內容。",
+    "bodyTooLong": "條目最多 {{max, number}} 個字元。",
+    "needDate": "替條目選一個日期。"
+  },
+  "entityFile": {
+    "portraitNotWebp": "無法將肖像編碼為 WebP。"
+  },
+  "entityVrmCarry": {
+    "avatarName": "虛擬形象"
+  },
+  "listingModeration": {
+    "status": {
+      "live": "上線中",
+      "pending": "待審閱",
+      "updatePending": "更新待審",
+      "rejected": "已隔離",
+      "resubmitted": "已重新送審"
+    },
+    "pendingReviewHint": "版主核准後，玩家才看得到",
+    "updatePendingHint": "版主核准更新前，玩家看到的是上線版本",
+    "fields": {
+      "name": "名稱",
+      "description": "說明",
+      "tags": "標籤",
+      "thumbnail": "縮圖",
+      "content": "內容",
+      "visibility": "可見性",
+      "spoiler": "劇透",
+      "requiredDependencies": "必要相依項目",
+      "compatibleWorlds": "相容的世界",
+      "modelLicense": "模型授權",
+      "models": "模型"
+    },
+    "heldChange": "版主核准更新後，才會顯示你的變更"
+  },
+  "contentFormat": {
+    "newerContent": {
+      "world": "此世界需要更新 Formamorph。",
+      "save": "此存檔需要更新 Formamorph。",
+      "entity": "此實體需要更新 Formamorph。",
+      "dictionary": "此詞典需要更新 Formamorph。",
+      "mascot": "此吉祥物卡片需要更新 Formamorph。",
+      "prompt": "此提示詞預設組合需要更新 Formamorph。",
+      "toolPack": "此工具套件需要更新 Formamorph。",
+      "helpPreset": "此 Formaquestion 預設組合需要更新 Formamorph。",
+      "statTemplatePack": "此範本套件需要更新 Formamorph。"
+    }
+  },
+  "clipboard": {
+    "copied": "已複製",
+    "couldNotCopy": "無法複製文字"
+  },
+  "catalogKinds": {
+    "world": {
+      "one": "世界",
+      "many": "世界"
+    },
+    "entity": {
+      "one": "實體",
+      "many": "實體"
+    },
+    "dictionary": {
+      "one": "詞典",
+      "many": "詞典"
+    },
+    "model": {
+      "one": "虛擬形象",
+      "many": "虛擬形象"
+    },
+    "mascot": {
+      "one": "吉祥物",
+      "many": "吉祥物"
+    },
+    "prompt": {
+      "one": "提示詞",
+      "many": "提示詞"
+    }
+  },
+  "contentReports": {
+    "categories": {
+      "illegal": "違法內容",
+      "hate": "仇恨或騷擾",
+      "spam": "垃圾訊息或詐騙",
+      "stolen": "盜用內容",
+      "malicious": "惡意內容或連結",
+      "other": "其他"
+    },
+    "chooseCategory": "選擇哪裡有問題。",
+    "detailsTooLong": "詳細內容最多 {{max, number}} 個字元。"
+  },
+  "browseTabs": {
+    "contest": {
+      "one": "世界",
+      "many": "參賽作品"
+    }
+  },
+  "ageGateAuthentication": {
+    "flowInactive": "此登入流程已不再有效。",
+    "accountChanged": "你登入的帳號已變更。重新開始登入。",
+    "updateToReview": "更新 Formamorph 以檢視目前的成人內容警告。",
+    "serverNotReady": "帳號伺服器尚未準備好處理此內容警告。稍後再試。"
+  },
+  "bugDiagnostics": {
+    "labels": {
+      "version": "版本",
+      "platform": "平台",
+      "system": "跟隨系統"
+    }
+  },
+  "supporterSchedule": {
+    "notScheduled": "尚未排程",
+    "openNow": "現已開放",
+    "everyone": "所有人",
+    "tierNotOpenUnscheduled": "此刊登目前開放給 {{tier}} 等級。你的等級尚未排程。",
+    "tierNotOpen": "此刊登目前開放給 {{tier}} 等級。將於 {{date}} 對你的等級開放。"
+  },
+  "resetTime": {
+    "dayAtTime": "{{day}} {{time}}"
+  },
+  "roles": {
+    "labels": {
+      "normal": "使用者",
+      "mod": "版主",
+      "dev": "開發者",
+      "admin": "管理員"
+    }
+  },
+  "serverEvents": {
+    "chipResults": "結果",
+    "chipEnded": "已結束",
+    "chipDaysLeft": "{{days, number}}天"
+  },
+  "supporterEndDate": {
+    "supporterOnlyUntil": "支持者專屬至 {{date}}"
+  },
+  "supporterFlair": {
+    "months_other": "{{count, number}} 個月",
+    "years_other": "{{count, number}} 年",
+    "yearsAndMonths": "{{years}}、{{months}}",
+    "supportingFor": "已支持 {{tenure}}"
+  },
+  "supporterScheduleEdit": {
+    "daysRange": "輸入 1 到 {{max, number}} 的整數"
+  },
+  "tierNames": {
+    "member": "會員"
+  },
+  "useCatalogSync": {
+    "loadFailed": "無法載入社群創作"
+  },
+  "worldDependencies": {
+    "untitled": "未命名"
+  },
+  "worldUpdateReview": {
+    "thisSource": "這個來源"
+  },
+  "useLibraryDownload": {
+    "downloaded": "「{{name}}」已下載",
+    "kinds": {
+      "world": {
+        "defaultName": "世界",
+        "downloadedUnnamed": "「世界」已下載",
+        "failed": "無法下載世界"
+      },
+      "entity": {
+        "defaultName": "實體",
+        "downloadedUnnamed": "「實體」已下載",
+        "failed": "無法下載實體"
+      },
+      "dictionary": {
+        "defaultName": "詞典",
+        "downloadedUnnamed": "「詞典」已下載",
+        "failed": "無法下載詞典"
+      },
+      "model": {
+        "defaultName": "虛擬形象",
+        "downloadedUnnamed": "「虛擬形象」已下載",
+        "failed": "無法下載虛擬形象"
+      },
+      "mascot": {
+        "defaultName": "吉祥物",
+        "downloadedUnnamed": "「吉祥物」已下載",
+        "failed": "無法下載吉祥物"
+      },
+      "prompt": {
+        "defaultName": "提示詞",
+        "downloadedUnnamed": "「提示詞」已下載",
+        "failed": "無法下載提示詞"
+      }
+    }
+  },
+  "useDeviceDownload": {
+    "untitled": "未命名",
+    "unknownKind": "這類刊登無法儲存到你的裝置。",
+    "notAPromptPreset": "這個刊登不是 Formamorph 提示詞預設組合。",
+    "fileFallback": {
+      "character": "角色",
+      "dictionary": "詞典",
+      "avatar": "虛擬形象",
+      "mascot": "吉祥物",
+      "world": "rpg_world"
+    },
+    "downloaded": "「{{name}}」已下載",
+    "kinds": {
+      "world": {
+        "downloadedUnnamed": "「世界」已下載",
+        "failed": "無法下載世界"
+      },
+      "entity": {
+        "downloadedUnnamed": "「實體」已下載",
+        "failed": "無法下載實體"
+      },
+      "dictionary": {
+        "downloadedUnnamed": "「詞典」已下載",
+        "failed": "無法下載詞典"
+      },
+      "model": {
+        "downloadedUnnamed": "「虛擬形象」已下載",
+        "failed": "無法下載虛擬形象"
+      },
+      "mascot": {
+        "downloadedUnnamed": "「吉祥物」已下載",
+        "failed": "無法下載吉祥物"
+      },
+      "prompt": {
+        "downloadedUnnamed": "「提示詞」已下載",
+        "failed": "無法下載提示詞"
+      },
+      "unknown": {
+        "downloadedUnnamed": "「刊登」已下載",
+        "failed": "無法下載刊登"
+      }
+    }
+  },
+  "useContestWithdrawal": {
+    "withdrawn": "{{name}} 已退出競賽。",
+    "placedRefusal": "已取得名次的世界無法撤回。若要讓它消失，請刪除上架項目。",
+    "failed": "無法撤回參賽作品",
+    "title": "撤回「{{name}}」？",
+    "description": "它仍維持發布狀態，喜歡與留言都保留，但不再是參賽作品。若要再次參賽，在競賽結束前再發布一次。",
+    "keepEntered": "維持參賽",
+    "withdraw": "退出"
+  },
+  "usernameRule": {
+    "help": "3–20 個字母、數字、空格、_ 或 -",
+    "taken": "這個使用者名稱已被使用",
+    "renameFailed": "無法變更使用者名稱",
+    "renameIntroNamed": "使用者名稱有固定格式，而 {{name}} 不符合。選一個新名稱，才能繼續使用你的帳號。",
+    "renameIntro": "使用者名稱有固定格式。選一個新名稱，才能繼續使用你的帳號。",
+    "enterUsername": "輸入使用者名稱"
+  },
+  "useDownscalePrompt": {
+    "gifsKeepAnimation": "動態 GIF 會保留動畫。",
+    "optimize": {
+      "them": "最佳化會把它們轉成無損 WebP（約 {{size}}，無畫質損失）。",
+      "someOfThem": "最佳化會把其中 {{n, number}} 張轉成無損 WebP（約 {{size}}，無畫質損失）。",
+      "it": "最佳化會以相同解析度把它轉成無損 WebP（約 {{size}}，無畫質損失）。",
+      "someOfIt": "最佳化會以相同解析度把其中 {{n, number}} 張轉成無損 WebP（約 {{size}}，無畫質損失）。"
+    },
+    "downscale": {
+      "someOfThem": "縮小會把其中 {{n, number}} 張縮至約 {{size}}。",
+      "someOfIt": "縮小會把它的 {{n, number}} 張縮至約 {{size}}。",
+      "them": "縮小會把它們縮至約 {{size}}。",
+      "it": "縮小會把它縮至約 {{size}}。",
+      "theLarger": "縮小會把超過建議大小的 {{n, number}} 張縮至約 {{size}}。",
+      "itToFit": "縮小會把它縮到合適大小（約 {{size}}）。"
+    },
+    "downscaleAlso": {
+      "someOfThem": "縮小也會把其中 {{n, number}} 張縮至約 {{size}}。",
+      "someOfIt": "縮小也會把它的 {{n, number}} 張縮至約 {{size}}。",
+      "them": "縮小也會把它們縮至約 {{size}}。",
+      "it": "縮小也會把它縮至約 {{size}}。",
+      "theLarger": "縮小也會把超過建議大小的 {{n, number}} 張縮至約 {{size}}。",
+      "itToFit": "縮小也會把它縮到合適大小（約 {{size}}）。"
+    },
+    "scan": {
+      "allLarger_other": "{{count, number}} 張超過建議大小的圖片",
+      "allLossless_other": "{{count, number}} 張縮小會縮減的無損圖片",
+      "webpWouldShrink_other": "{{count, number}} 張轉成無損 WebP 後會變小的圖片",
+      "reasonLarger": "{{n, number}} 張超過建議大小",
+      "reasonLossless": "{{n, number}} 張無損",
+      "worthOptimizing_other": "{{count, number}} 張值得最佳化的圖片：{{reasons}}"
+    },
+    "optimizeAction": "最佳化",
+    "downscaleAction": "縮小尺寸",
+    "largeImageTitle": "大型圖片",
+    "optimizeImageTitle": "最佳化圖片？",
+    "imageLead": "這張圖片為 {{size}}（{{w}}×{{h}}）。",
+    "keepOriginal": "保留原圖",
+    "worldTitle": "要最佳化世界的圖片嗎？",
+    "worldLead": "這個世界有 {{scan}}（共 {{size}}）。",
+    "entityTitle": "最佳化實體圖片？",
+    "entityLead": "這個實體有 {{scan}}（共 {{size}}）。",
+    "importTitle": "要最佳化匯入的圖片嗎？",
+    "importLead": "這次匯入有 {{scan}}（共 {{size}}）。",
+    "keepAsIs": "維持原樣"
+  },
+  "useDownloadCoordinator": {
+    "missingSource": "這個必要來源已不在伺服器上。",
+    "unsupportedSource": "這個來源不是實體或詞典，無法安裝。",
+    "withdrawnAddon": "這個世界已不再提供此附加內容。",
+    "notDownloadedYet": "尚未下載。",
+    "sourceFailed": "無法下載這個來源。",
+    "addonFailed": "無法下載這個附加內容。",
+    "defaultWorldName": "已下載的世界",
+    "defaultDescription": "從伺服器下載",
+    "worldUpdated": "「{{name}}」已更新",
+    "worldDownloaded": "「{{name}}」已下載",
+    "leftOut": "已略過 {{names}}。僅限支持者的來源無法隨世界一起取得。",
+    "thisWorld": "這個世界",
+    "requiredReadFailed": "無法讀取這個世界的需求。",
+    "addons": "附加內容",
+    "addonsReadFailed": "無法讀取這個世界的附加內容。",
+    "couldNotReadHeld": "無法讀取「{{name}}」的內容，因此未更新。",
+    "couldNotReadHeldUnnamed": "無法讀取「這個世界」的內容，因此未更新。"
+  },
+  "needsVersionLib": {
+    "requires": "需要 {{release}}",
+    "updateRequired": "需要更新",
+    "requiredSourceRequires": "必要來源：需要 {{release}}",
+    "requiredSourceUpdate": "必要來源：需要更新",
+    "thisContent": {
+      "world": "這個世界",
+      "save": "這個存檔",
+      "entity": "這個實體",
+      "dictionary": "這個詞典",
+      "mascot": "這張吉祥物卡",
+      "prompt": "這個提示詞預設組合",
+      "toolPack": "這個工具包",
+      "helpPreset": "這個 Formaquestion 預設組合",
+      "statTemplatePack": "這個範本包"
+    }
+  },
+  "optimizeProgress": {
+    "optimizing": "正在最佳化圖片… {{done, number}}/{{total, number}}",
+    "progress": "{{label}}… {{done, number}}/{{total, number}}"
+  },
+  "placeLabels": {
+    "first": "第一名",
+    "second": "第二名",
+    "third": "第三名",
+    "tiedForFirstLine_other": "{{count, number}} 個世界並列第一",
+    "tiedForFirstTitle_other": "{{count, number}} 個世界並列第一"
+  },
+  "publishLinks": {
+    "public": "公開",
+    "unlisted": "未上架",
+    "untitled": "未命名"
+  },
+  "workerClient": {
+    "failedToLoad": "工作程式載入失敗",
+    "unreadableMessage": "工作程式訊息無法反序列化"
+  }
+}

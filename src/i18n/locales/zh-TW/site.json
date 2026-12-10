@@ -1,0 +1,245 @@
+{
+  "notFound": {
+    "title": "找不到頁面",
+    "body": "這個頁面不在這裡。<home>回到起點</home>。"
+  },
+  "header": {
+    "mainNavigation": "主要導覽",
+    "community": "社群",
+    "feedback": "意見回饋",
+    "signIn": "登入",
+    "accountMenu": "帳號選單",
+    "account": "帳號",
+    "profile": "個人資料",
+    "accountSettings": "帳號設定",
+    "appearance": "外觀",
+    "colorTheme": "顏色主題",
+    "light": "淺色",
+    "dark": "深色",
+    "system": "跟隨系統",
+    "signOut": "登出"
+  },
+  "translate": {
+    "title": "訂正 Formamorph 的文字",
+    "intro": "找出 Formamorph 裡讀起來不對的文字，送出更好的版本，並為其他人的訂正投票。",
+    "tabTitle": "訂正文字 · Formamorph"
+  },
+  "translateCredits": {
+    "title": "文字訂正",
+    "intro": "依語言列出訂正過 Formamorph 文字的人。名稱只有在擁有者選擇顯示時才會出現。",
+    "tabTitle": "文字訂正 · Formamorph",
+    "loading": "載入中…",
+    "failed": "無法載入名稱。重新整理頁面再試一次。",
+    "empty": "還沒有名稱。"
+  },
+  "tabTitles": {
+    "signIn": "登入 · Formamorph",
+    "register": "建立帳號 · Formamorph",
+    "resetPassword": "重設密碼 · Formamorph",
+    "profile": "你的個人資料 · Formamorph",
+    "rename": "選擇新使用者名稱 · Formamorph",
+    "account": "你的帳號 · Formamorph",
+    "supporters": "支持者 · Formamorph",
+    "verifyEmail": "驗證電子郵件 · Formamorph",
+    "community": "社群創作 · Formamorph",
+    "feedback": "意見回饋 · Formamorph",
+    "profileNamed": "{{username}} · Formamorph"
+  },
+  "layout": {
+    "deletionCanceledTitle": "已取消刪除帳號",
+    "deletionCanceledBody": "登入後已取消。你的帳號和其中的一切都還在。",
+    "renamed": "使用者名稱已改為 {{username}}",
+    "play": "遊玩",
+    "privacy": "隱私權",
+    "licenses": "授權"
+  },
+  "common": {
+    "saving": "儲存中…",
+    "sending": "傳送中…",
+    "retry": "重試",
+    "accept": "接受",
+    "signOut": "登出",
+    "checkingAccount": "正在檢查你的帳號…",
+    "takingToSignIn": "正在帶你去登入…",
+    "backToSignIn": "返回登入",
+    "usernameOrEmail": "使用者名稱或電子郵件",
+    "password": "密碼",
+    "newPassword": "新密碼",
+    "enterValidEmail": "輸入有效的電子郵件地址",
+    "contentWarningFailed": "無法記錄你的內容警告回答",
+    "linkExpired": "連結已過期"
+  },
+  "verification": {
+    "sent": "驗證信已寄出。打開信中的連結即可完成。",
+    "notSent": "驗證信無法寄出。稍後再試。",
+    "sendFailed": "驗證信寄送失敗"
+  },
+  "account": {
+    "title": "你的帳號",
+    "subtitle": "就是你遊玩時用的那個帳號。",
+    "suspendedTitle": "帳號已停權",
+    "suspendedBody": "詳細資料請看遊戲裡的訊息。",
+    "profileImage": "個人圖片",
+    "email": {
+      "title": "電子郵件",
+      "enterEmail": "輸入電子郵件地址",
+      "alreadySavedVerified": "這個地址已儲存並驗證。",
+      "sentTo": "驗證信已寄到 {{address}}。打開信中的連結即可完成。",
+      "savedNotSent": "地址已儲存，但驗證信無法寄出。稍後選擇「重新寄送驗證信」。",
+      "saveFailed": "無法存檔電子郵件地址",
+      "alreadyVerified": "你的電子郵件地址已驗證。",
+      "onFile": "已登記：<value/>。",
+      "notVerified": "未驗證。",
+      "verified": "已驗證。",
+      "notVerifiedYet": "尚未驗證。",
+      "none": "沒有已登記的電子郵件地址。新增一個才能重設密碼。",
+      "suspended": "帳號停權期間，你無法變更電子郵件地址。",
+      "label": "電子郵件地址",
+      "hint": "你會收到確認新地址的連結",
+      "save": "存檔電子郵件",
+      "resend": "重新寄送驗證信"
+    },
+    "password": {
+      "title": "變更密碼",
+      "enterBoth": "輸入目前的密碼和新密碼",
+      "changed": "密碼已變更",
+      "changeFailed": "變更密碼失敗",
+      "suspended": "帳號停權期間，你無法變更密碼。",
+      "current": "目前密碼",
+      "updating": "更新中…",
+      "update": "更新密碼"
+    },
+    "delete": {
+      "title": "刪除帳號",
+      "hint": "你提出後七天會清除帳號。在那之前登入就會取消。",
+      "button": "刪除帳號"
+    }
+  },
+  "allowance": {
+    "support": "支持",
+    "used": "已使用",
+    "percent": "{{percent, number}}%",
+    "turnsLeft": "剩餘回合",
+    "turnsAbout": "約 {{turns, number}}",
+    "resets": "重設",
+    "reading": "正在讀取你的額度…",
+    "failed": "無法載入你的 Formamorph AI 額度。",
+    "locked": "Formamorph AI 以不需金鑰、不需設定的託管 AI 感謝 Patreon 支持者。",
+    "supportOnPatreon": "在 Patreon 支持",
+    "ageGate": "確認你的年齡才能使用 Formamorph AI。",
+    "paused": "Formamorph AI 已暫停。稍後再試。",
+    "exhausted": "你已用完本週的 Formamorph AI 額度。",
+    "exhaustedReset": "你已用完本週的 Formamorph AI 額度。恢復時間為 {{reset}}。"
+  },
+  "register": {
+    "title": "建立帳號",
+    "subtitle": "網站和遊戲共用同一個帳號。",
+    "policyLoadFailed": "無法載入隱私權政策",
+    "enterPassword": "輸入密碼",
+    "passwordTooShort": "密碼至少要 6 個字元",
+    "passwordsDontMatch": "密碼不相符",
+    "registrationFailed": "註冊失敗",
+    "acceptanceNotSaved": "你的帳號已建立，但你的同意沒有存檔。再試一次。",
+    "acceptanceFailed": "無法記錄你的同意",
+    "policyFinish": "接受目前的政策，才能完成帳號設定。",
+    "policyCreate": "閱讀並接受政策，才能建立帳號。",
+    "decline": "拒絕",
+    "recordingAcceptance": "正在記錄同意…",
+    "acceptAndCreate": "接受並建立帳號",
+    "finishTitle": "完成帳號設定",
+    "readyToSave": "你的帳號已就緒。存檔內容警告回答才能繼續。",
+    "privacyUnchecked": "你的帳號已登入，但無法檢查隱私回答。",
+    "tryAgain": "重試",
+    "submit": "建立帳號",
+    "creating": "正在建立帳號…",
+    "haveAccount": "已經有帳號了嗎？<signIn>登入</signIn>",
+    "username": "使用者名稱",
+    "email": "電子郵件",
+    "emailHint": "選填。透過電子郵件確認後，就能重設密碼。",
+    "passwordHint": "至少 6 個字元。",
+    "confirmPassword": "確認密碼"
+  },
+  "login": {
+    "title": "登入",
+    "subtitle": "你的 Formamorph 帳號在這裡和遊戲裡都能用。",
+    "enterBoth": "輸入使用者名稱或電子郵件，以及密碼",
+    "failed": "登入失敗",
+    "submit": "登入",
+    "signingIn": "正在登入…",
+    "noAccount": "還沒有帳號？<create>建立一個</create>",
+    "forgot": "忘記密碼？"
+  },
+  "rename": {
+    "title": "選擇新使用者名稱",
+    "save": "存檔使用者名稱",
+    "unchanged": "你的世界和存檔不會改變。你會用新名稱登入。",
+    "later": "稍後",
+    "newUsername": "新使用者名稱"
+  },
+  "resetPassword": {
+    "title": "重設密碼",
+    "subtitle": "輸入帳號的使用者名稱或電子郵件。",
+    "confirmation": "若該帳號有已驗證的電子郵件，重設密碼連結正在寄出。",
+    "accountRequired": "必須填寫使用者名稱或電子郵件",
+    "requestFailed": "無法要求重設密碼",
+    "newRequired": "必須輸入新密碼",
+    "resetFailed": "重設密碼失敗",
+    "requestNewLink": "索取新連結",
+    "chooseNew": "選擇新密碼",
+    "done": "你的密碼已重設。",
+    "signInWithNew": "使用你的新密碼<signIn>登入</signIn>。",
+    "submitNew": "重設密碼",
+    "resetting": "重設中…",
+    "sendLink": "傳送重設連結"
+  },
+  "verifyEmail": {
+    "title": "驗證電子郵件",
+    "signInToSend": "<signIn>登入</signIn>以寄一封新的給自己。",
+    "alreadyVerified": "你的電子郵件地址已驗證。不需要再做任何事。",
+    "sendNewLink": "傳送新連結",
+    "missingCode": "該連結缺少驗證碼。",
+    "checkingLink": "正在檢查你的連結…",
+    "verifiedTitle": "電子郵件已驗證",
+    "verifiedSubtitle": "密碼重設已可使用。",
+    "confirmedNamed": "<email/> 已確認。",
+    "confirmed": "你的電子郵件地址已確認。",
+    "yourAccount": "你的帳號",
+    "play": "遊玩",
+    "unreachableTitle": "地址無法連線",
+    "wentWrong": "發生問題",
+    "tryLinkAgain": "稍後再用郵件裡的連結開啟一次。"
+  },
+  "ageGate": {
+    "updateApp": "更新 Formamorph 以檢視目前的成人內容警告。",
+    "serverNotReady": "帳號伺服器尚未準備好處理此內容警告。稍後再試。",
+    "checkFailed": "檢查你的內容警告回答失敗",
+    "unavailableTitle": "內容警告無法使用",
+    "unavailableSubtitle": "顯示這份個人資料前，我們需要先檢查你的帳號。",
+    "recordFailed": "記錄你的回答失敗",
+    "declineNote": "若你拒絕，會回到首頁，下次會再詢問你。"
+  },
+  "community": {
+    "unavailableTitle": "這項創作無法使用",
+    "unavailableSubtitle": "無法開啟這個創作連結。",
+    "linkUnavailable": "這個創作連結無法使用。",
+    "noLongerAvailable": "這個創作已無法使用。",
+    "openInApp": "用應用程式開啟"
+  },
+  "feedback": {
+    "title": "意見回饋",
+    "intro": "來自 Formamorph 玩家的建議與問題。",
+    "signInToRead": "登入以閱讀建議與問題。",
+    "signIn": "登入"
+  },
+  "ownProfile": {
+    "title": "你的個人資料",
+    "opening": "正在開啟你的個人檔案…"
+  },
+  "profile": {
+    "loadFailed": "載入此個人檔案失敗",
+    "memberSince": "自 {{date}} 起成為會員"
+  },
+  "supporters": {
+    "title": "支持者"
+  }
+}

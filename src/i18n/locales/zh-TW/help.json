@@ -1,0 +1,782 @@
+{
+  "settings": {
+    "tabs": {
+      "general": "一般",
+      "endpoint": "端點",
+      "prompts": "提示詞",
+      "tools": "工具",
+      "mascot": "吉祥物"
+    },
+    "general": {
+      "mascot": {
+        "label": "吉祥物",
+        "hint": "在聊天旁顯示吉祥物，並以其語音回答"
+      },
+      "chatStyle": {
+        "label": "對話樣式",
+        "hint": "設定視窗外觀。吉祥物開啟時，自動使用氣泡。",
+        "info": "在**氣泡**樣式中，吉祥物從對話氣泡說出每個回答。吉祥物關閉時，**自動**會使用**完整**。",
+        "auto": "自動",
+        "minimal": "精簡",
+        "full": "完整"
+      },
+      "mascotScale": {
+        "label": "吉祥物縮放",
+        "hint": "調整吉祥物大小。自動會配合聊天區高度。",
+        "auto": "自動"
+      },
+      "mascotPosition": {
+        "label": "吉祥物位置",
+        "hint": "設定吉祥物出現在聊天區周圍的位置",
+        "info": "- **上方**把吉祥物放在聊天區之上，**下方**則放在其下。兩者都把聊天區限制在螢幕高度的 {{percent, number}}%。\n- **內側**把它放在聊天區旁，靠向螢幕中央。\n- **外側**把它放在聊天區旁，靠向較近的螢幕邊緣。\n- 在**氣泡**之下，只有**內側**與**外側**適用。",
+        "above": "上方",
+        "below": "下方",
+        "inside": "內側",
+        "outside": "外側"
+      },
+      "scrimOpacity": {
+        "label": "背景遮罩",
+        "hint": "加深聊天後方的螢幕，讓文字更突出"
+      },
+      "wikiConfirm": {
+        "label": "開啟 Wiki 前先確認",
+        "hint": "在「開啟 Wiki」打開你的瀏覽器前先詢問"
+      },
+      "reasoning": {
+        "label": "推理",
+        "hint": "讓你的 AI 先推理再回答。回答會花更久。",
+        "info": "只適用於具備原生推理的模型。\n- **全域**沿用設定 → 輸出下的**原生推理**列，包含其核取方塊\n- **模型預設**不送出提示"
+      },
+      "answerReveal": {
+        "label": "答案揭曉",
+        "hint": "設定每個回答在串流時怎麼出現"
+      },
+      "keyword": {
+        "label": "關鍵字搜尋",
+        "hint": "把你問題裡的字詞對到指南章節"
+      },
+      "aiPicks": {
+        "label": "AI 搜尋",
+        "hint": "讓你的 AI 先選擇指南章節。會多一次請求。"
+      },
+      "semantic": {
+        "label": "語意搜尋",
+        "hint": "依語意尋找指南章節。會下載一次小型模型。"
+      },
+      "sortQuestions": {
+        "label": "排序問題",
+        "hint": "每個問題只送出它需要的說明。會多一次請求。"
+      },
+      "openScreen": {
+        "label": "使用開啟中的畫面",
+        "hint": "送出目前開啟的畫面、你選取的項目，以及對應的指南區段"
+      },
+      "readWorld": {
+        "label": "讀取世界",
+        "hint": "送出目前開啟的世界中符合你問題的部分"
+      },
+      "creation": {
+        "label": "建立",
+        "hint": "讓你在世界編輯器要求實體並加入它們"
+      },
+      "historyLength": {
+        "label": "歷程長度",
+        "hint": "設定每個請求保留多少則較早的問題和回答"
+      },
+      "sections": {
+        "window": "視窗",
+        "answer": "回答",
+        "search": "搜尋",
+        "request": "請求"
+      }
+    },
+    "wikiConfirm": {
+      "title": "開啟維基",
+      "descriptionHome": "在瀏覽器開啟維基首頁？",
+      "description": "在瀏覽器開啟維基的「{{page}}」頁？",
+      "dontAsk": "不再詢問",
+      "open": "開啟"
+    },
+    "mascot": {
+      "title": "吉祥物",
+      "off": "吉祥物已關閉。到「<general>一般</general>」啟用後即可自訂。",
+      "voice": {
+        "label": "語音",
+        "hint": "告訴你的 AI 吉祥物的回答是什麼語氣"
+      },
+      "preview": {
+        "label": "預覽",
+        "hint": "顯示閒置外觀，或你選取的圖層或疊加層",
+        "info": "拖曳遮罩的邊緣、角落或中央來選取頭部，或在遮罩外拖曳以畫出新遮罩。按方向鍵將聚焦的控點移動 1 像素，按住 Shift 則移動 10 像素。**頭部檢視**會在拖曳時顯示。"
+      },
+      "mask": {
+        "label": "遮罩",
+        "move": "移動遮罩",
+        "grips": {
+          "nw": "左上角",
+          "n": "上緣",
+          "ne": "右上角",
+          "e": "右緣",
+          "se": "右下角",
+          "s": "下緣",
+          "sw": "左下角",
+          "w": "左緣"
+        }
+      },
+      "idleShown": "待機外觀",
+      "overlayShown": "{{layer}} · 疊圖 {{n}}",
+      "showOverlay": "顯示疊圖 {{n}}",
+      "showLayerOverlay": "顯示 {{layer}} 疊圖 {{n}}",
+      "headView": "頭部檢視",
+      "base": {
+        "label": "底圖",
+        "hint": "繪在所有圖層之下。移除你的圖就回到預設。"
+      },
+      "layers": {
+        "label": "圖層",
+        "hint": "依清單順序繪製每個已啟用的圖層。拖曳一列即可移動。"
+      },
+      "addLayer": "新增圖層",
+      "layerName": "名稱",
+      "kind": {
+        "expression": "表情",
+        "state": "狀態"
+      },
+      "overlays": "疊圖",
+      "bundledOverlay": "預設圖片",
+      "storedOverlay": "你的圖片",
+      "supporterOverlay": "支持者圖片",
+      "locked": {
+        "label": "（已鎖定）",
+        "checking": "（檢查中…）",
+        "installFailed": "無法安裝這個支持者吉祥物。"
+      },
+      "supporterMark": "支持者吉祥物",
+      "removeLayer": "移除圖層",
+      "removeOverlay": "移除疊圖",
+      "preset": {
+        "label": "預設組合",
+        "hint": "選擇 Formaquestion 顯示的吉祥物。{{name}} 會隨每次發行更新。",
+        "readOnly": "{{name}} 為唯讀",
+        "supporterReadOnly": "{{name}} 是支持者內容。你無法編輯、再製、匯出或發布它。",
+        "tips": {
+          "duplicate": "製作這個吉祥物的可編輯複本",
+          "rename": "重新命名這個吉祥物",
+          "delete": "刪除這個吉祥物及其圖片",
+          "import": "從卡片加入吉祥物",
+          "export": "把這個吉祥物存成卡片",
+          "publish": "在社群創作分享這個吉祥物",
+          "reset": "把這個吉祥物重設為 {{name}}"
+        },
+        "deleteTitle": "刪除吉祥物",
+        "deleteBody": "刪除「{{name}}」吉祥物及其圖片？無法復原。"
+      },
+      "card": {
+        "importFailed": "無法匯入該吉祥物卡片",
+        "exportFailed": "無法匯出吉祥物"
+      },
+      "footer": {
+        "save": "儲存",
+        "undo": {
+          "label": "復原",
+          "tip": "復原上一次變更（Ctrl+Z）"
+        },
+        "redo": {
+          "label": "重做",
+          "tip": "重做你剛復原的變更（Ctrl+Shift+Z）"
+        }
+      },
+      "saveFailed": "無法儲存該圖片。再試一次。",
+      "picks": {
+        "initial": {
+          "label": "初始外觀",
+          "hint": "應用程式啟動後，吉祥物第一次出現時顯示"
+        },
+        "idle": {
+          "label": "待機外觀",
+          "hint": "當你的 AI 沒有選表情時，和回答一起顯示"
+        },
+        "thinking": {
+          "label": "思考外觀",
+          "hint": "你的 AI 正在產生回答時顯示"
+        }
+      },
+      "noLayer": "無",
+      "missingLayer": "缺少圖層",
+      "pickWarning": "這些造型用的圖層已關閉或刪除，所以不會顯示。另選圖層，或把該圖層開啟：",
+      "transition": {
+        "mode": {
+          "label": "轉場",
+          "hint": "設定造型改變時吉祥物的移動方式"
+        },
+        "modes": {
+          "none": "無",
+          "dissolve": "溶解",
+          "jelly": "果凍"
+        },
+        "reducedMotion": "系統的減少動態設定開啟時，會立即切換造型",
+        "jelly": {
+          "durationMs": {
+            "label": "持續時間",
+            "hint": "設定彈跳要多久"
+          },
+          "squash": {
+            "label": "壓扁",
+            "hint": "設定吉祥物在換成新樣子前壓扁多少"
+          },
+          "overshoot": {
+            "label": "超出",
+            "hint": "設定新樣子拉高超過完整高度多少"
+          },
+          "settle": {
+            "label": "回穩次數",
+            "hint": "設定吉祥物停下前彈幾次"
+          }
+        },
+        "dissolveDuration": {
+          "label": "持續時間",
+          "hint": "設定新樣子淡入要多久"
+        },
+        "play": {
+          "label": "遊玩",
+          "hint": "用轉場把預覽切到思考外觀，或切回去"
+        }
+      },
+      "sections": {
+        "mascot": "吉祥物",
+        "rig": "綁定"
+      },
+      "kindOf": "{{name}} 的種類",
+      "expandLayer": "展開 {{name}}",
+      "enableLayer": "啟用 {{name}}",
+      "pickSlots": {
+        "initialExpression": "初始造型表情",
+        "initialState": "初始造型狀態",
+        "idleExpression": "閒置造型表情",
+        "idleState": "閒置造型狀態",
+        "thinkingExpression": "思考造型表情",
+        "thinkingState": "思考造型狀態"
+      },
+      "pickWarningRow": "{{slot}}: {{layer}}"
+    },
+    "aiContext": {
+      "title": "AI 上下文",
+      "export": "把每個問題的追蹤紀錄下載為 JSON",
+      "collapseAll": "全部摺疊",
+      "expandAll": "全部展開",
+      "empty": "你的 AI 還沒收到問題。先問一個，再重新開啟 AI 脈絡。",
+      "bare": "沒有執行搜尋。請求裡只有問題。",
+      "search": "搜尋",
+      "query": "查詢",
+      "preset": "預設組合",
+      "intent": "排序為",
+      "noIntent": "無，因此送出了完整請求",
+      "sourcesOn": "來源開啟",
+      "none": "無",
+      "noScreen": "沒有開啟的畫面",
+      "focus": "已選取",
+      "lead": "主要",
+      "merged": "已合併",
+      "sentList": "已送出",
+      "noRanking": "無排序",
+      "sent": "已送出",
+      "route": "帶我過去",
+      "customPrompt": {
+        "label": "自訂提示詞",
+        "tip": "和預設文字不同"
+      },
+      "sources": {
+        "keyword": "關鍵字搜尋",
+        "aiPicks": "AI 搜尋",
+        "semantic": "語意搜尋"
+      },
+      "labeled": "{{label}}:",
+      "noRankingLine": "{{label}}: 無排序",
+      "switchOn": "{{label}} 開啟",
+      "switchOff": "{{label}} 關閉",
+      "questionLine": "問題 {{n, number}}／{{total, number}} — <question/>"
+    },
+    "endpoint": {
+      "answer": {
+        "label": "回答端點",
+        "description": "把你的問題送到這個端點來回答"
+      },
+      "pick": {
+        "label": "搜尋端點",
+        "description": "執行搜尋請求。小型且快速的模型就夠了。"
+      },
+      "followsActive": "使用設定的**端點**分頁所選的端點。你在那裡切換端點時，它也會跟著改變。",
+      "sameAsAnswer": "改用**回答端點**，你變更時也跟著它",
+      "sort": {
+        "label": "排序端點",
+        "description": "執行排序請求。小型、快速的模型就夠了。"
+      },
+      "sameAsSearch": "改用**搜尋端點**，你變更時也跟著它",
+      "create": {
+        "label": "建立端點",
+        "description": "執行在世界編輯器建立實體的請求"
+      },
+      "presetHint": "編輯「回答端點」預設組合。遊戲使用相同的預設組合。"
+    },
+    "prompts": {
+      "preset": {
+        "label": "預設組合",
+        "hint": "選擇說明提問使用的預設組合。預設會隨每次發行更新。"
+      },
+      "prompts": {
+        "answer": {
+          "label": "回答",
+          "hint": "告訴你的 AI 如何根據說明章節回答",
+          "options": "回答選項",
+          "editorTitle": "回答提示詞"
+        },
+        "pick": {
+          "label": "搜尋",
+          "hint": "告訴你的 AI 如何從標題清單挑選說明章節",
+          "options": "搜尋選項",
+          "editorTitle": "搜尋提示詞"
+        },
+        "intent": {
+          "label": "排序",
+          "hint": "告訴你的 AI 如何依所需說明來排序問題",
+          "options": "排序選項",
+          "editorTitle": "排序提示詞"
+        },
+        "create": {
+          "label": "建立",
+          "hint": "告訴你的 AI 如何在世界編輯器裡建立實體",
+          "options": "建立選項",
+          "editorTitle": "建立提示詞"
+        },
+        "lookup": {
+          "label": "查詢",
+          "hint": "告訴你的 AI 如何用查詢函式回答",
+          "options": "查詢選項",
+          "editorTitle": "查詢提示詞"
+        },
+        "code": {
+          "label": "程式碼",
+          "hint": "告訴你的 AI 如何在程式碼問題上撰寫腳本",
+          "editorTitle": "程式碼提示詞"
+        },
+        "worldEditor": {
+          "label": "編輯器世界",
+          "hint": "告訴你的 AI 如何在世界編輯器裡說明你的世界",
+          "editorTitle": "編輯器世界提示詞"
+        },
+        "worldGame": {
+          "label": "遊戲世界",
+          "hint": "告訴你的 AI 如何在遊戲中回答且不劇透",
+          "editorTitle": "遊戲世界提示詞"
+        }
+      },
+      "options": {
+        "title": "選項",
+        "temperature": "自訂溫度",
+        "repetitionPenalty": "自訂重複懲罰",
+        "prompts": {
+          "answer": {
+            "hint": "設定這個預設組合如何執行回答請求",
+            "temperature": "設定回答撰寫步驟的自由程度",
+            "repetitionPenalty": "設定回答避開重複用詞的強度"
+          },
+          "pick": {
+            "hint": "設定這個預設組合如何執行搜尋請求",
+            "temperature": "設定你的 AI 挑選指南章節的自由程度",
+            "repetitionPenalty": "設定搜尋回覆避開重複用詞的強度"
+          },
+          "intent": {
+            "hint": "設定此預設組合如何執行分類請求",
+            "temperature": "設定你的 AI 分類每個問題的自由程度",
+            "repetitionPenalty": "設定分類回覆避開重複用詞的強度"
+          },
+          "create": {
+            "hint": "設定此預設組合如何執行建立請求",
+            "temperature": "設定你的 AI 撰寫新實體的自由程度",
+            "repetitionPenalty": "設定建立回覆避開重複用詞的強度"
+          },
+          "lookup": {
+            "hint": "設定這個預設組合如何搭配查詢函式執行回答請求",
+            "temperature": "設定回答撰寫步驟的自由程度",
+            "repetitionPenalty": "設定回答避開重複用詞的強度"
+          }
+        }
+      },
+      "readOnly": "{{name}} 為唯讀"
+    },
+    "tools": {
+      "lookupSummary": "在函式呼叫端點上讀取指南章節。每個問題的輸入 token 大約變為四倍。",
+      "rollSummary": "依你指定的骰子擲骰，並回傳每顆骰子與總和",
+      "codeTestSummary": "在你的 AI 回答前測試腳本。會送出你開啟世界的名稱。",
+      "unsupported": "你的回答端點不會收到這些函式。它的模型不支援，或尚未確認支援。",
+      "worldText": "工具開啟時，送出你目前開啟世界的文字"
+    },
+    "title": "Formaquestion 設定",
+    "sectionsLabel": "Formaquestion 設定區段"
+  },
+  "semantic": {
+    "downloadFailed": "模型下載失敗：{{error}}",
+    "retry": "重試",
+    "offerLabel": "語意搜尋提議",
+    "title": "語意搜尋",
+    "recommended": "推薦",
+    "turnOn": "開啟",
+    "noThanks": "不用了",
+    "dismiss": "關閉",
+    "downloadFailedFallback": "下載失敗"
+  },
+  "chat": {
+    "scrollToEnd": "捲到結尾",
+    "notFromGuide": "這個回答不是來自說明。它對 Formamorph 的內容可能有誤。",
+    "thinking": "思考",
+    "takeMeThere": "帶我過去",
+    "askTheCommunity": "詢問社群",
+    "stopped": "已停止",
+    "conversation": "對話",
+    "askField": "提出問題",
+    "stop": "停止",
+    "send": "傳送",
+    "previousAnswer": "上一個回答",
+    "nextAnswer": "下一個回答",
+    "newAnswerWriting": "正在寫下一個回答",
+    "yourQuestion": "你的問題",
+    "showFullMascot": "顯示完整吉祥物",
+    "showHeadOnly": "只顯示頭部",
+    "nearestSections": "最相近章節",
+    "sources": "來源",
+    "held": "等遊戲回合結束後才能送出問題"
+  },
+  "guide": {
+    "helpForThisScreen": "這個畫面的說明",
+    "reader": "指南閱讀器",
+    "closeReader": "關閉閱讀器",
+    "readerHistory": "閱讀歷程",
+    "back": "返回",
+    "backTip": "返回 (Alt+Left)",
+    "forward": "向前",
+    "forwardTip": "前進 (Alt+Right)",
+    "title": "指南",
+    "openWiki": "開啟維基",
+    "contents": "目錄",
+    "selectSection": "選擇要讀的區段",
+    "backToConversation": "返回對話",
+    "didNotLoad": "指南沒有載入",
+    "tryAgain": "重試",
+    "loading": "正在載入指南…",
+    "searchField": "搜尋指南",
+    "typeMore": "輸入至少兩個字母",
+    "noMatch": "沒有章節符合「{{text}}」",
+    "searchResults": "搜尋結果",
+    "introduction": "簡介",
+    "contentsLabel": "指南目錄",
+    "sectionMissing": "這個區段不在指南裡",
+    "articleLabel": "{{page}}：{{section}}",
+    "onThisPage": "本頁"
+  },
+  "window": {
+    "tabs": {
+      "ask": "詢問",
+      "search": "搜尋",
+      "guide": "指南"
+    },
+    "parts": "Formaquestion 單元",
+    "edgeTab": "說明",
+    "edgeTabTip": "開啟或關閉 Formaquestion（F1）。拖曳分頁就能移動它。",
+    "edgeTabHint": "按方向鍵移動這個分頁",
+    "wideView": "寬畫面",
+    "openGuide": "開啟指南",
+    "close": "關閉",
+    "closeF1": "關閉 (F1)",
+    "closeLabel": "關閉 Formaquestion"
+  },
+  "code": {
+    "noPanel": "把世界編輯器切換到進階，並開啟某個數值的腳本分頁、某個特質的腳本分頁，或世界的腳本分頁",
+    "insert": "插入",
+    "insertInto": "插入到 {{home}}",
+    "copy": "複製",
+    "copied": "已複製",
+    "copyFailed": "無法複製"
+  },
+  "entity": {
+    "noEditor": "開啟世界編輯器以新增此實體",
+    "duplicate": "你的世界已經有名為 {{name}} 的實體",
+    "add": "新增",
+    "label": "實體",
+    "named": "實體：{{name}}"
+  },
+  "menu": {
+    "moreActions": "更多動作",
+    "clearConversation": "清除對話",
+    "aiContext": "AI 上下文",
+    "settings": "設定"
+  },
+  "endpoint": {
+    "alwaysGoesTo": "一律前往 {{preset}}，即使你在設定中切換端點",
+    "editPreset": "編輯 {{preset}}",
+    "editActive": "編輯 {{preset}}（使用中端點）",
+    "sameAsAnswerRow": "與回答相同（{{preset}}）",
+    "sameAsSearchRow": "與搜尋相同（{{preset}}）"
+  },
+  "prompts": {
+    "copyName": "{{name}}（複本）",
+    "imported": "已匯入「{{name}}」預設組合",
+    "alreadyInMyTools": "已在我的工具：{{names}}",
+    "importFailed": "無法匯入該預設組合",
+    "resetBody": "要將「{{name}}」預設組合中的每個提示詞與選項重設為各自的預設值嗎？此動作無法復原。",
+    "deleteBody": "要刪除「{{name}}」預設組合嗎？此動作無法復原。",
+    "addNewPreset": "新增預設組合…",
+    "promptSelect": "提示詞"
+  },
+  "mascotPublish": {
+    "prepareFailed": "無法準備吉祥物以供發布。",
+    "refusedTitle": "無法發布此吉祥物",
+    "ok": "確定",
+    "baseImage": "底圖",
+    "bundledArt": "此吉祥物使用 Formamorph 內建的美術。在以下位置替換：{{parts}}。",
+    "tooLarge": "{{refusal}} 壓縮圖層，然後再次發布。"
+  },
+  "tour": {
+    "name": "創作導覽",
+    "barProgress": "創作導覽 · {{step, number}} / {{total, number}}",
+    "backToTour": "返回導覽",
+    "endTour": "結束導覽",
+    "savedTitle": "你的世界已儲存",
+    "savedBody": "每一步都會幫你儲存世界。導覽結束後，用這個按鈕儲存你的變更。",
+    "gotIt": "知道了",
+    "showEffect": "顯示效果",
+    "previous": "上一步",
+    "useExample": "使用範例",
+    "finish": "完成",
+    "next": "下一步",
+    "play": "遊玩",
+    "steps": {
+      "editorMode": {
+        "title": "進階裡有更多欄位",
+        "body": "進階模式會顯示世界每個部分的更多欄位。導覽結束後，你可以隨時切換。"
+      },
+      "play": {
+        "title": "遊玩你的世界",
+        "body": "按遊玩按鈕，試玩你做好的內容。隨時可用這裡的測試台檢查世界有沒有問題。"
+      },
+      "worldName": {
+        "title": "世界名稱",
+        "body": "輸入玩家在收藏庫裡看到的名稱"
+      },
+      "worldAiDescription": {
+        "title": "給 AI 的說明",
+        "body": "告訴 AI 你的世界是什麼樣子。AI 每一回合都會讀它，玩家看不到它。"
+      },
+      "worldThumbnail": {
+        "title": "縮圖",
+        "body": "為收藏庫卡片加上圖片。玩家會在名稱旁看到它，AI 不會讀取它。"
+      },
+      "addLocation": {
+        "title": "新增地點",
+        "body": "按 + 按鈕，新增你的第一個地點"
+      },
+      "locationName": {
+        "title": "地點名稱",
+        "body": "替這個地方取名。玩家在這裡時會看到名稱，AI 也會讀到它。"
+      },
+      "locationPlayerDescription": {
+        "title": "給玩家的說明",
+        "body": "在這裡描述玩家看到的內容。AI 不會讀這個欄位。"
+      },
+      "locationAiDescription": {
+        "title": "給 AI 的說明",
+        "body": "告訴 AI 這個地方是什麼樣子。AI 會依此建構這裡的每個場景，玩家看不到它。"
+      },
+      "locationImage": {
+        "title": "背景圖片",
+        "body": "加上這個地方的圖片。玩家在這裡時會在故事背景看到它，AI 不會讀取它。"
+      },
+      "locationStarting": {
+        "title": "起始地點",
+        "body": "勾選這個方塊，新遊戲就會從這裡開始"
+      },
+      "addSecondLocation": {
+        "title": "新增第二個地點",
+        "body": "再按一下 + 按鈕，新增一個可前往的地點"
+      },
+      "secondLocationName": {
+        "title": "第二個地點名稱",
+        "body": "也為這個地方取名。玩家在這裡時會看到名稱，AI 會讀取它。「使用範例」也會填入說明與圖片。"
+      },
+      "locationConnection": {
+        "title": "連線",
+        "body": "把這個地點連上你的第一個地點，玩家才能在兩者之間往來。旅途提示會告訴 AI 這趟路程怎麼走。"
+      },
+      "addEntity": {
+        "title": "新增實體",
+        "body": "在 + 選單裡選擇「新增實體」，加入玩家會遇見的實體"
+      },
+      "entityName": {
+        "title": "實體名稱",
+        "body": "替實體取名。玩家會在實體清單裡看到這個名稱，AI 也會讀到它。"
+      },
+      "entityLocations": {
+        "title": "在場",
+        "body": "選擇實體的起始地點。AI 只在實體所在之處讀取它。"
+      },
+      "entityPronouns": {
+        "title": "代名詞",
+        "body": "告訴 AI 該如何稱呼這個實體。玩家看不到這個欄位。"
+      },
+      "entityImage": {
+        "title": "圖片",
+        "body": "加上實體的圖片。玩家會在實體卡片上看到它，AI 不會讀取它。"
+      },
+      "entityPlayerDescription": {
+        "title": "給玩家的說明",
+        "body": "描述玩家打開這個實體時看到的內容。AI 不會讀這個欄位。"
+      },
+      "entityAiDescription": {
+        "title": "給 AI 的說明",
+        "body": "告訴 AI 這個實體是誰，包括祕密和動機。玩家看不到它。"
+      },
+      "addStat": {
+        "title": "新增數值",
+        "body": "按 + 按鈕，新增一個故事可以改變的數值"
+      },
+      "statName": {
+        "title": "數值名稱",
+        "body": "為數值取名。「基礎值」設定起點，「最小值」與「最大值」設定範圍。玩家看得到名稱與數字，敘事提示詞不會讀取數字。"
+      },
+      "statDescription": {
+        "title": "說明",
+        "body": "告訴 AI 這個數值衡量什麼、什麼會改變它。數值更新提示詞會用這段說明決定數值如何變化。玩家看不到它，敘事提示詞也不會讀取。"
+      },
+      "addTrait": {
+        "title": "新增特質",
+        "body": "按 + 按鈕，新增一個新遊戲開始時玩家可以選的特質"
+      },
+      "traitName": {
+        "title": "名稱和給玩家的說明",
+        "body": "為特質取名，再在「玩家可見說明」中描述它。玩家挑選特質時會讀到兩者，AI 不會讀取說明。"
+      },
+      "traitAiDescription": {
+        "title": "給 AI 的說明",
+        "body": "告訴 AI 這個特質對玩家意味著什麼。特質生效時，AI 每個回合都會讀取，玩家看不到。"
+      },
+      "traitStatChange": {
+        "title": "數值變化",
+        "body": "按下「新增修飾…」，再按「新增數值」。選取「一個數值」，再挑你的數值。特質開啟時，「值」列會調整該數值。"
+      },
+      "addDictionaryEntry": {
+        "title": "新增詞典條目",
+        "body": "在你的詞典上按新增條目按鈕，以新增條目"
+      },
+      "dictionaryNameKeywords": {
+        "title": "名稱和觸發關鍵字",
+        "body": "為條目取名，再加入會啟動它的詞。AI 只在訊息含有其中一個詞時讀取該條目。"
+      },
+      "dictionaryValue": {
+        "title": "值",
+        "body": "寫下訊息含有關鍵字時，AI 會學到的內容。到遊戲中窗格改測試句來試試。"
+      }
+    },
+    "examples": {
+      "world": {
+        "name": "Brinewell",
+        "aiDescription": "Brinewell 是寒冷北方海岸上的安靜漁村。村子中心是 Tidewell，一座石泉，滿潮時會注滿海水。任何人在裡面沐浴，都會慢慢長出海洋的特徵：蹼指、鰓紋、零星鱗片。村民把這種變化視為平常，還帶點神聖。外人則覺得不安。語氣保持溫暖好奇，不要寫成恐怖。"
+      },
+      "tidewell": {
+        "name": "The Tidewell",
+        "playerDescription": "一圈磨損的石環，圍著隨海潮升降的水池。",
+        "aiDescription": "村廣場上的圓形石盆。滿潮時海水從刻出的水渠灌入，退潮時再排走。沐浴的人會感到刺麻的暖意，持續數小時。盆緣擺著貝殼與海玻璃作為供品。"
+      },
+      "saltLantern": {
+        "name": "The Salt Lantern",
+        "playerDescription": "村裡的旅店，溫暖，聞得到泥炭煙與煎魚。",
+        "aiDescription": "港邊的兩層樓旅店。大廳有泥炭爐火、傷痕累累的長桌，以及一扇望向 Tidewell 的窗。漁夫們在黃昏聚在這裡，交換閒話與誇張的故事。"
+      },
+      "travelHint": "沿著巷子經過漁網棚",
+      "maren": {
+        "name": "Maren",
+        "pronouns": "她",
+        "playerDescription": "Tidewell 的看守人，笑聲溫暖，下顎沿線有淡淡的銀鱗。",
+        "aiDescription": "Maren 照料 Tidewell，二十年來每週都在其中沐浴。銀鱗如今沿著她的下顎與前臂蔓延，手指也微微有蹼。她和善、愛打聽，也極力保護新來的人。她私下害怕泉水對她的拉扯愈來愈強。"
+      },
+      "seaChange": {
+        "name": "Sea Change",
+        "description": "Tidewell 把你的身體改造了多少。0 時你完全是人類。100 時你屬於大海。玩家在 Tidewell 沐浴或喝下泉水時提高它。"
+      },
+      "tideTouched": {
+        "name": "Tide-Touched",
+        "playerDescription": "你小時候曾在 Tidewell 沐浴過一次，而它記得你。",
+        "aiDescription": "玩家小時候曾在 Tidewell 沐浴。頸上有淡淡的鰓紋，能短時間在水下呼吸。村民把玩家當成自己人打招呼。"
+      },
+      "drownedBell": {
+        "name": "The Drowned Bell",
+        "keywordShort": "鐘",
+        "keywordLong": "沉鐘",
+        "value": "很久以前沉入港中的銅鐘。村民說，在某人徹底改變的前一晚，它會在水下鳴響。"
+      }
+    },
+    "exampleFailed": "無法載入範例。"
+  },
+  "inGame": {
+    "title": "遊戲中",
+    "starts": {
+      "here": "新遊戲從這裡開始",
+      "elsewhere": "新遊戲從另一個地點開始",
+      "anywhere": "新遊戲從隨機地點開始"
+    },
+    "states": {
+      "notInScene": "AI 不會讀取沒有地點的實體",
+      "noKeyword": "這一行不會把任何內容送到 AI",
+      "noValue": "條目會啟動，但在有「值」之前不會加入任何內容"
+    },
+    "reads": {
+      "narration": "敘事提示詞讀取",
+      "locationChange": "地點變更提示詞讀取",
+      "statUpdates": "數值更新提示詞讀取"
+    },
+    "meetOnceLocated": "這個實體有了地點，玩家才會遇到它",
+    "whileAt": "玩家在 {{place}} 時",
+    "whenNewGameStarts": "新遊戲開始時",
+    "neverSeeDictionary": "玩家看不到詞典條目",
+    "playerSees": "玩家看到的",
+    "playersNeverSee": "玩家永遠看不到{{field}}",
+    "aiNeverReads": "AI 永遠不會讀取{{field}}",
+    "quoted": "「{{text}}」",
+    "activatesOn": "遇到 {{keywords}} 即啟動",
+    "activatesOnEveryLine": "每一行都會啟動",
+    "doesNotActivateReason": "不會啟動：{{reason}}",
+    "doesNotActivateNoKeywords": "不會啟動：條目還沒有關鍵字",
+    "doesNotActivateMiss": "不會啟動：這一行沒有此條目的任何關鍵字",
+    "testLine": "測試行",
+    "testLineHint": "輸入玩家訊息，測試條目會不會啟動",
+    "tryMiss": "試未命中",
+    "tryHit": "試命中",
+    "keywords": "關鍵字",
+    "sampleHitNamed": "你向 {{who}} 問起{{keyword}}。",
+    "sampleHit": "你問起{{keyword}}。",
+    "sampleMissNamed": "你問 {{who}} 今天過得如何。",
+    "sampleMiss": "你問今天過得如何。"
+  },
+  "trace": {
+    "search": "AI 搜尋",
+    "worldSearch": "AI 世界搜尋",
+    "sorting": "分類",
+    "creating": "建立",
+    "answer": "回答"
+  },
+  "worldKinds": {
+    "entity": "實體",
+    "location": "地點",
+    "item": "物品",
+    "trait": "特質",
+    "stat": "數值",
+    "script": "腳本",
+    "tool": "工具",
+    "dictionary": "詞典條目",
+    "prompt": "世界提示詞",
+    "option": "世界選項"
+  },
+  "presetFile": {
+    "presetFileFallback": "預設組合",
+    "presetFileBadField": "該預設組合檔案有缺少或有誤的欄位：{{field}}。",
+    "numberedName": "{{name}} ({{n}})"
+  }
+}

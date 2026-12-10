@@ -12,6 +12,9 @@ function normalizeTag(tag) {
   return typeof tag === 'string' ? tag.trim().replace(/_/g, '-') : '';
 }
 
+// Traditional Chinese tags whose region or script the base-language match does not see.
+const TRADITIONAL_CHINESE = new Set(['zh-hant', 'zh-hant-tw', 'zh-hk', 'zh-hant-hk', 'zh-mo', 'zh-hant-mo']);
+
 /** The shipped language one tag matches: the exact tag, then its language without the region. */
 function matchShipped(tag, shipped) {
   const wanted = normalizeTag(tag).toLowerCase();
@@ -19,7 +22,10 @@ function matchShipped(tag, shipped) {
   const exact = shipped.find((s) => s.toLowerCase() === wanted);
   if (exact) return exact;
   const base = wanted.split('-')[0];
-  return shipped.find((s) => s.toLowerCase() === base);
+  const byBase = shipped.find((s) => s.toLowerCase() === base);
+  if (byBase) return byBase;
+  if (TRADITIONAL_CHINESE.has(wanted)) return shipped.find((s) => s.toLowerCase() === 'zh-tw');
+  return undefined;
 }
 
 /** The UI Language: the saved choice, then the platform value, then each device entry in order, then English. */

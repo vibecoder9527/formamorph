@@ -1,6 +1,7 @@
 name: Publish image
 
 # Builds the web app and pushes it to this repo's GitHub Container Registry package.
+# After a push, keeps this image and the two newest other tagged versions.
 on:
   push:
     branches: [main]
@@ -34,3 +35,110 @@ jobs:
             ghcr.io/vibecoder9527/formamorph:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Delete images older than the previous two
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - << 'PY'
+          import json, os, subprocess, sys, time
+
+          sha = os.environ["GITHUB_SHA"]
+          owner = os.environ["GITHUB_REPOSITORY_OWNER"]
+          pkg = "formamorph"
+          bases = [
+              f"/users/{owner}/packages/container/{pkg}/versions",
+              f"/user/packages/container/{pkg}/versions",
+          ]
+
+          def gh(method, path):
+              proc = subprocess.run(
+                  ["gh", "api", "--method", method, "-H", "Accept: application/vnd.github+json", path],
+                  text=True,
+                  capture_output=True,
+              )
+              return proc.returncode, proc.stdout, proc.stderr
+
+          def tags_of(version):
+              container = ((version.get("metadata") or {}).get("container") or {})
+              tags = list(container.get("tags") or [])
+              name = version.get("name") or ""
+              if name == "latest" or (len(name) == 40 and all(c in "0123456789abcdef" for c in name)):
+                  if name not in tags:
+                      tags.append(name)
+              return tags
+
+          def try_list():
+              errors = []
+              for base in bases:
+                  versions = []
+                  failed = False
+                  for page in range(1, 21):
+                      code, out, err = gh("GET", f"{base}?per_page=100&page={page}")
+                      if code != 0:
+                          errors.append(f"{base}: {(err or out).strip()[:300]}")
+                          failed = True
+                          break
+                      data = json.loads(out) if out.strip() else []
+                      if isinstance(data, dict):
+                          errors.append(f"{base}: {data.get('message', out[:200])}")
+                          failed = True
+                          break
+                      versions.extend(data)
+                      if len(data) < 100:
+                          break
+                  if not failed:
+                      return base, versions, None
+              return None, [], "\n".join(errors)
+
+          base = None
+          versions = []
+          for attempt in range(1, 19):
+              base, versions, error = try_list()
+              current = [v for v in versions if sha in tags_of(v)]
+              if base and current and any("latest" in tags_of(v) for v in current):
+                  break
+              detail = error or "current sha and latest are not on the same version yet"
+              print(f"waiting ({attempt}/18): {detail}", flush=True)
+              if attempt == 18:
+                  print("current image tag did not settle; deleted nothing", file=sys.stderr)
+                  sys.exit(1)
+              time.sleep(10)
+
+          current_ids = {v["id"] for v in versions if sha in tags_of(v)}
+          protected = {v["id"] for v in versions if "latest" in tags_of(v) or sha in tags_of(v)}
+          others = [v for v in versions if v["id"] not in current_ids and tags_of(v)]
+          others.sort(key=lambda v: (v.get("created_at") or "", v["id"]), reverse=True)
+          keep = protected | {v["id"] for v in others[:2]}
+          doomed = [v for v in versions if v["id"] not in keep]
+
+          def describe(version):
+              shown = ",".join(tags_of(version)) or "-"
+              return f"id={version['id']} created={version.get('created_at')} tags={shown}"
+
+          print("keep:")
+          for version in sorted(versions, key=lambda v: v.get("created_at") or "", reverse=True):
+              if version["id"] in keep:
+                  print(" ", describe(version))
+          print("delete:")
+          for version in sorted(doomed, key=lambda v: v.get("created_at") or ""):
+              print(" ", describe(version))
+
+          if any(sha in tags_of(v) or "latest" in tags_of(v) for v in doomed):
+              print("refusing to delete latest or the current image", file=sys.stderr)
+              sys.exit(1)
+
+          failures = []
+          for version in doomed:
+              code, out, err = gh("DELETE", f"{base}/{version['id']}")
+              if code == 0:
+                  print(f"deleted {version['id']}")
+                  continue
+              blob = (err or out or "").strip()
+              if "404" in blob or "Not Found" in blob:
+                  print(f"already gone {version['id']}")
+                  continue
+              failures.append(f"{version['id']}: {blob[:300]}")
+          if failures:
+              print("delete failures:\n" + "\n".join(failures), file=sys.stderr)
+              sys.exit(1)
+          PY

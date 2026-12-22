@@ -1,5 +1,3 @@
-import type { ReasoningEffort } from '@/contexts/SettingsContext';
-
 /**
  * Every user-facing string the Settings modal shows for a setting: the row label, the one-line
  * description beside its control, the optional `ⓘ` body, and the confirmation dialogs its buttons open.

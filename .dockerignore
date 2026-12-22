@@ -22,6 +22,7 @@ electron/*
 !electron/uiLanguage.cjs
 !electron/generatedLanguage.cjs
 !electron/formatLocaleRule.cjs
+!electron/backupName.cjs
 thumbnails
 build-assets
 *.log

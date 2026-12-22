@@ -1,7 +1,9 @@
 name: Publish image
 
 # Builds the web app and pushes it to this repo's GitHub Container Registry package.
-# After a push, keeps this image and the two newest other tagged versions.
+# After a push, keeps this image and the two newest other pullable tagged versions.
+# Provenance stays off so the tag is the image itself, not an index whose
+# platform manifest is untagged. Deleting those untagged manifests makes pull fail.
 on:
   push:
     branches: [main]
@@ -30,6 +32,8 @@ jobs:
         with:
           context: .
           push: true
+          provenance: false
+          sbom: false
           tags: |
             ghcr.io/vibecoder9527/formamorph:latest
             ghcr.io/vibecoder9527/formamorph:${{ github.sha }}
@@ -45,6 +49,7 @@ jobs:
           sha = os.environ["GITHUB_SHA"]
           owner = os.environ["GITHUB_REPOSITORY_OWNER"]
           pkg = "formamorph"
+          image = f"ghcr.io/{owner}/{pkg}"
           bases = [
               f"/users/{owner}/packages/container/{pkg}/versions",
               f"/user/packages/container/{pkg}/versions",
@@ -66,6 +71,34 @@ jobs:
                   if name not in tags:
                       tags.append(name)
               return tags
+
+          def inspect(ref):
+              target = f"{image}@{ref}" if ref.startswith("sha256:") else f"{image}:{ref}"
+              proc = subprocess.run(
+                  ["docker", "buildx", "imagetools", "inspect", "--raw", target],
+                  text=True,
+                  capture_output=True,
+              )
+              if proc.returncode != 0:
+                  return None
+              try:
+                  return json.loads(proc.stdout)
+              except json.JSONDecodeError:
+                  return None
+
+          def pullable(manifest):
+              if not manifest:
+                  return False
+              children = manifest.get("manifests") or []
+              if not children:
+                  return bool(manifest.get("layers") or manifest.get("config"))
+              needed = [
+                  item for item in children
+                  if (item.get("platform") or {}).get("os") not in (None, "unknown")
+              ]
+              if not needed:
+                  return False
+              return all(inspect(item["digest"]) is not None for item in needed)
 
           def try_list():
               errors = []
@@ -92,24 +125,32 @@ jobs:
 
           base = None
           versions = []
+          current_manifest = None
           for attempt in range(1, 19):
               base, versions, error = try_list()
               current = [v for v in versions if sha in tags_of(v)]
-              if base and current and any("latest" in tags_of(v) for v in current):
+              latest_here = bool(current) and any("latest" in tags_of(v) for v in current)
+              current_manifest = inspect(sha) if latest_here else None
+              if base and latest_here and pullable(current_manifest):
                   break
-              detail = error or "current sha and latest are not on the same version yet"
+              detail = error or "current image is not pullable yet"
               print(f"waiting ({attempt}/18): {detail}", flush=True)
               if attempt == 18:
-                  print("current image tag did not settle; deleted nothing", file=sys.stderr)
+                  print("current image is not pullable; deleted nothing", file=sys.stderr)
                   sys.exit(1)
               time.sleep(10)
 
-          current_ids = {v["id"] for v in versions if sha in tags_of(v)}
-          protected = {v["id"] for v in versions if "latest" in tags_of(v) or sha in tags_of(v)}
+          current_ids = {v["id"] for v in current}
           others = [v for v in versions if v["id"] not in current_ids and tags_of(v)]
           others.sort(key=lambda v: (v.get("created_at") or "", v["id"]), reverse=True)
-          keep = protected | {v["id"] for v in others[:2]}
-          doomed = [v for v in versions if v["id"] not in keep]
+          pullable_others = []
+          for version in others:
+              ref = next((tag for tag in tags_of(version) if tag != "latest"), None)
+              if ref and pullable(inspect(ref)):
+                  pullable_others.append(version)
+          keep = current_ids | {v["id"] for v in pullable_others[:2]}
+          # Untagged versions can be the platform manifest of a tagged index.
+          doomed = [v for v in versions if tags_of(v) and v["id"] not in keep]
 
           def describe(version):
               shown = ",".join(tags_of(version)) or "-"

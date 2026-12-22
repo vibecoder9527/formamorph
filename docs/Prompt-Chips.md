@@ -29,9 +29,8 @@ The editor has **Undo** and **Redo** buttons. **Edit full screen** opens the edi
 | **Narration** | User Messages that send the turn's narration |
 | **In Frame** | The User Message of **Scene Tags** |
 | **First Passage**, **Later Material** | The User Message of **Discover Entity** |
-| **Remembered Moments**, **New Moments** | The User Message of **Milestone Select** |
 
-> 💡 **Entity Location** asks about every entity in one request, and the game adds each entity's state and answers after the User Message. An older template's **Move State** and **Move Options** chips send nothing, and its **Character** chip sends "each character listed".
+> 💡 **Entity Move** asks about every entity in one request, and the game adds each entity's state and answers after the User Message. An older template's **Move State** and **Move Options** chips send nothing, and its **Character** chip sends "each character listed".
 
 The **Now Message** offers **Location**, **Entities**, **Time** and **Notes**.
 
@@ -63,7 +62,7 @@ The **Now Message** offers **Location**, **Entities**, **Time** and **Notes**.
 | **Label** | Placeholder chips set to **Unique** | Names the chip |
 | **Header**, **Prepend**, **Append** | Placement fields, below a rule | **Header** starts a section. **Prepend** and **Append** wrap the value. A chip with no value sends none of them. |
 
-- **Include Stats is on by default** for **Here** and **In Scene**. It is off for **In Sub**, **Reachable** and **Known**.
+- **Include Stats is on by default** for **Here**, **In Scene**, **Roster**, **Involved** and **Selected**. It is off for **In Sub**, **Reachable** and **Known**.
 - **Name content turns off Traits, Stats and Stat Detail.** **Only With** and **Movement** still work, so the name list holds only the entities that pass.
 - **Movement is on by default.** An entity beside the player reads as following, waiting or staying. One in a nearby place reads as staying when it can't leave right now. A Generic entity gets no tag.
 - **Include Stats off turns off Stat Detail.**

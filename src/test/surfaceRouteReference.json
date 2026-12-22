@@ -803,12 +803,38 @@
         "Settings"
       ]
     },
+    "settingsPrompts.statpick": {
+      "screen": "mainMenu",
+      "dialog": "settings",
+      "tabs": [
+        "settings.prompts",
+        "settingsPrompts.statpick",
+        "settingsPromptSurfaces.anatomy"
+      ],
+      "leavePrompt": false,
+      "titles": [
+        "Settings"
+      ]
+    },
     "settingsPrompts.statupdates": {
       "screen": "mainMenu",
       "dialog": "settings",
       "tabs": [
         "settings.prompts",
         "settingsPrompts.statupdates",
+        "settingsPromptSurfaces.anatomy"
+      ],
+      "leavePrompt": false,
+      "titles": [
+        "Settings"
+      ]
+    },
+    "settingsPrompts.itempick": {
+      "screen": "mainMenu",
+      "dialog": "settings",
+      "tabs": [
+        "settings.prompts",
+        "settingsPrompts.itempick",
         "settingsPromptSurfaces.anatomy"
       ],
       "leavePrompt": false,
@@ -835,6 +861,19 @@
       "tabs": [
         "settings.prompts",
         "settingsPrompts.location",
+        "settingsPromptSurfaces.anatomy"
+      ],
+      "leavePrompt": false,
+      "titles": [
+        "Settings"
+      ]
+    },
+    "settingsPrompts.movecheck": {
+      "screen": "mainMenu",
+      "dialog": "settings",
+      "tabs": [
+        "settings.prompts",
+        "settingsPrompts.movecheck",
         "settingsPromptSurfaces.anatomy"
       ],
       "leavePrompt": false,
@@ -913,19 +952,6 @@
       "tabs": [
         "settings.prompts",
         "settingsPrompts.summary",
-        "settingsPromptSurfaces.anatomy"
-      ],
-      "leavePrompt": false,
-      "titles": [
-        "Settings"
-      ]
-    },
-    "settingsPrompts.milestone": {
-      "screen": "mainMenu",
-      "dialog": "settings",
-      "tabs": [
-        "settings.prompts",
-        "settingsPrompts.milestone",
         "settingsPromptSurfaces.anatomy"
       ],
       "leavePrompt": false,
@@ -2053,12 +2079,38 @@
         "Settings"
       ]
     },
+    "settingsPrompts.statpick": {
+      "screen": "gameViewer",
+      "dialog": "settings",
+      "tabs": [
+        "settings.prompts",
+        "settingsPrompts.statpick",
+        "settingsPromptSurfaces.anatomy"
+      ],
+      "leavePrompt": false,
+      "titles": [
+        "Settings"
+      ]
+    },
     "settingsPrompts.statupdates": {
       "screen": "gameViewer",
       "dialog": "settings",
       "tabs": [
         "settings.prompts",
         "settingsPrompts.statupdates",
+        "settingsPromptSurfaces.anatomy"
+      ],
+      "leavePrompt": false,
+      "titles": [
+        "Settings"
+      ]
+    },
+    "settingsPrompts.itempick": {
+      "screen": "gameViewer",
+      "dialog": "settings",
+      "tabs": [
+        "settings.prompts",
+        "settingsPrompts.itempick",
         "settingsPromptSurfaces.anatomy"
       ],
       "leavePrompt": false,
@@ -2085,6 +2137,19 @@
       "tabs": [
         "settings.prompts",
         "settingsPrompts.location",
+        "settingsPromptSurfaces.anatomy"
+      ],
+      "leavePrompt": false,
+      "titles": [
+        "Settings"
+      ]
+    },
+    "settingsPrompts.movecheck": {
+      "screen": "gameViewer",
+      "dialog": "settings",
+      "tabs": [
+        "settings.prompts",
+        "settingsPrompts.movecheck",
         "settingsPromptSurfaces.anatomy"
       ],
       "leavePrompt": false,
@@ -2163,19 +2228,6 @@
       "tabs": [
         "settings.prompts",
         "settingsPrompts.summary",
-        "settingsPromptSurfaces.anatomy"
-      ],
-      "leavePrompt": false,
-      "titles": [
-        "Settings"
-      ]
-    },
-    "settingsPrompts.milestone": {
-      "screen": "gameViewer",
-      "dialog": "settings",
-      "tabs": [
-        "settings.prompts",
-        "settingsPrompts.milestone",
         "settingsPromptSurfaces.anatomy"
       ],
       "leavePrompt": false,

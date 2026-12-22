@@ -23,16 +23,19 @@ describe('settingsUseAdvancedValues', () => {
     ['the character limit lifted', { limitActiveCharacters: false }],
     ['a different character limit', { activeCharacterLimit: 3 }],
     ['memory summaries off', { memoryDigests: false }],
-    ['semantic memory on', { semanticMemory: true }],
-    ['a different memory cap', { semanticBandCap: 20 }],
-    ['scene recall on', { semanticRehydration: true }],
+    ['a memory limit', { limitMemories: true }],
+    ['a different memory limit', { memoryLimit: 20 }],
+    ['relevant memories', { memoryPriority: 0.5 }],
+    ['scene recall on', { sceneRecall: true }],
     ['time in memory on', { timeContext: true }],
     ['the measured clock on', { aiClock: true }],
     ['a different time per turn', { fixedTurnHours: 0 }],
     ['semantic lore on', { semanticLore: true }],
     ['character descriptions on', { describeCharacters: true }],
     ['diaries on', { characterDiaries: true }],
-    ['diary recall on', { semanticDiaries: true }],
+    ['no limit on the diary entries', { limitDiaryEntries: false }],
+    ['a different diary limit', { diaryEntryLimit: 8 }],
+    ['diary priority away from newest', { diaryPriority: 0.5 }],
     ['concurrent requests off', { concurrentTurnRequests: false }],
     ['reasoning hidden', { showReasoning: false }],
     ['silent requests shown', { showSilentRequests: true }],
@@ -74,6 +77,11 @@ describe('settingsUseAdvancedValues', () => {
     expect(fields).not.toHaveProperty('reasoningEffort');
   });
 
+  it('compares the diary limit and priority from the Output section', () => {
+    const diaries = { limitDiaryEntries: false, diaryEntryLimit: 8, diaryPriority: 0.5 };
+    expect(sectionHiddenFields({ ...untouched, ...diaries, reasoningCapability: null })).toMatchObject(diaries);
+  });
+
   // Context Window is filled in on connect, so it says nothing about what the player chose.
   it('has no field for the auto-detected context window', () => {
     expect(Object.keys(HIDDEN_SETTING_DEFAULTS)).not.toContain('contextWindow');
@@ -93,8 +101,8 @@ function freshSettings() {
 describe('the hidden-field defaults match the live ones', () => {
   it.each(([
     'paragraphLimit', 'markdownOutput', 'stripLinksAndImages', 'reasoningEffort', 'limitActiveCharacters', 'activeCharacterLimit',
-    'memoryDigests', 'semanticMemory', 'semanticBandCap', 'semanticRehydration', 'timeContext', 'aiClock',
-    'fixedTurnHours', 'semanticLore', 'characterDiaries', 'describeCharacters', 'semanticDiaries', 'concurrentTurnRequests',
+    'memoryDigests', 'limitMemories', 'memoryLimit', 'memoryPriority', 'sceneRecall', 'timeContext', 'aiClock',
+    'fixedTurnHours', 'semanticLore', 'characterDiaries', 'describeCharacters', 'limitDiaryEntries', 'diaryEntryLimit', 'diaryPriority', 'concurrentTurnRequests',
     'showReasoning', 'showSilentRequests', 'maxTokens', 'imagePortraitWidth', 'imagePortraitHeight',
     'imageLandscapeWidth', 'imageLandscapeHeight', 'imageInvokeBoard', 'imageInvokeEncoder', 'imageInvokeVae',
   ] as (keyof SettingsAdvancedInput)[]))('%s', (key) => {

@@ -15,7 +15,7 @@ const unknown = { state: { unidentified: true as const } };
 const ring = item('ring', { name: 'Ring of Curses', unidentifiedName: 'Plain Ring', unidentifiedDescription: 'A dull band.' });
 const vial = item('vial', { name: 'Elixir', unidentifiedDescription: 'A cloudy vial.' });
 const coin = item('coin', { name: 'Coin' });
-const call = (over: Partial<InventoryCall> = {}): InventoryCall => ({ world: { items: [ring, vial, coin] }, source: 'pass', newId: ids(), ...over });
+const call = (over: Partial<InventoryCall> = {}): InventoryCall => ({ world: { items: [ring, vial, coin] }, source: 'pass', newId: ids(), runtimeItems: [], ...over });
 
 describe('unidentified Item Instances', () => {
   it('seeds every instance of an item with an unidentified field unidentified, hidden ones included (Q15, Q16)', () => {
@@ -35,6 +35,11 @@ describe('unidentified Item Instances', () => {
   it('gains new instances unidentified, and never stacks them with identified ones (Q18)', () => {
     const { instances } = applyInventoryOps([instance('a', 'ring', { quantity: 2 })], [{ kind: 'gain', itemId: 'ring', quantity: 1, to: you }], call());
     expect(instances.map((c) => [c.id, c.quantity, c.state])).toEqual([['a', 2, undefined], ['n0', 1, { unidentified: true }]]);
+  });
+
+  it('records a use of an unidentified instance as unidentified (Q17)', () => {
+    const { itemUses } = applyInventoryOps([instance('a', 'ring', unknown)], [{ kind: 'use', instanceId: 'a' }], call({ world: { items: [{ ...ring, uses: 2 }] } }));
+    expect(itemUses).toEqual([{ itemId: 'ring', where: you, hidden: false, unidentified: true }]);
   });
 
   it('keeps the flag through a transfer', () => {

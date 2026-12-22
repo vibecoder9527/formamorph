@@ -52,13 +52,13 @@ export interface ToolMemory {
   readonly diaries: readonly { readonly character: string; readonly text: string }[];
 }
 
-/** Recall's meaning match, while Semantic Memory is on. */
+/** Recall's meaning match. It finds nothing while the model is not loaded or a memory has no vector yet. */
 export interface ToolMeaning {
   /** The query's vector; null when the model is not loaded or the embed fails. */
   readonly embed: (text: string) => Promise<Float32Array | null>;
   /** Cached vectors by `vectorKey`. */
   readonly vectors: ReadonlyMap<string, Float32Array>;
-  /** Whether diary entries match by meaning: Diary Recall is on. */
+  /** Whether diary entries match by meaning: Character Diaries is on. */
   readonly diaries: boolean;
 }
 

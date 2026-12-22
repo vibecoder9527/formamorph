@@ -5,7 +5,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { randomUUID } from "@/lib/uuid";
 import { newBlankWorld } from "@/lib/blankWorld";
 import { filledScripts, SCRIPT_TIMING_LABEL, type ScriptHome } from "@/lib/scripts";
-import { isDefaultWorldId } from "@/lib/defaultWorlds";
+import { isDefaultWorldId, isUnchangedDefaultWorld } from "@/lib/defaultWorlds";
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useGameData, useGameDataActions } from '../contexts/GameDataContext';
 import { useResolvedAuthoredWorld } from '@/lib/useResolvedWorld';
@@ -118,10 +118,12 @@ import { ModelDetailsModal } from "@/components/modals/ModelDetailsModal";
 import { AdminPanelDialog } from "@/components/menu/AdminPanelDialog";
 import { ENTITY_EDITOR_SUBTABS, ENTITY_EDITOR_TABS } from "@/views/entityPanelTabs";
 import { DICTIONARY_EDITOR_TABS } from '@/views/dictionaryEditorTabs';
+import { DICTIONARY_PANEL_TABS } from '@/views/dictionaryPanelTabs';
 import { TutorialPopover } from "@/components/TutorialPopover";
 import { HELP_TAB_TUTORIAL_ID, useTutorial } from "@/lib/tutorials";
 import { setMenuCornerSlot } from "@/lib/menuCornerSlot";
 import { useHelpLauncher } from "@/lib/formaquestion/helpLauncher";
+import { DownloadsCircle } from "@/components/downloads/DownloadsCircle";
 import { UserAvatar } from "@/components/UserAvatar";
 import { UserName } from "@/components/UserName";
 import { badgeKind, UNREAD_MARK_STYLES } from "@/lib/unreadSeverity";
@@ -472,7 +474,11 @@ const MainMenu = ({ onLoadSaveGame, onReplayIntro }: MainMenuProps) => {
         void import('@/lib/devPaneSamples').then(({ devGalleryEntity }) => setDraftEntity(devGalleryEntity(randomUUID())));
       } else setDraftEntity({ id: randomUUID(), name: i18n.t(($) => $.game.mainMenu.newEntityName) });
     }
-    if (devRoute?.modal === 'dictionaryEditor') setDraftDictionary({ id: randomUUID(), name: i18n.t(($) => $.game.mainMenu.newDictionaryName), enabled: true, entries: [] });
+    if (devRoute?.modal === 'dictionaryEditor') {
+      // A `subtab=…` lands on the entry panel, so the draft gets one entry to select.
+      const entries = devRoute.subtab ? [{ id: randomUUID(), name: '', key: [], value: '' }] : [];
+      setDraftDictionary({ id: randomUUID(), name: i18n.t(($) => $.game.mainMenu.newDictionaryName), enabled: true, entries });
+    }
     // The publish dialog names itself from a payload, so it opens on a canned world rather than on
     // whatever the library happens to hold — it is reachable on an empty profile that way.
     if (devRoute?.modal === 'publish') {
@@ -628,7 +634,7 @@ const MainMenu = ({ onLoadSaveGame, onReplayIntro }: MainMenuProps) => {
     openPublish(attempt.payload, undefined, models.find((record) => record.id === model.id)?.sourceId);
   };
 
-  /** Publish the selected world, unless it is a bundled world the player never edited. */
+  /** Publish the selected world, unless it is a bundled world with its bundled content. */
   const publishWorld = (world: WorldRecord) => {
     if (supporterCopyBlock(world, 'publish')) return;
     // A selected world always holds its migrated data (selectWorld); WorldRecord is loose.
@@ -1894,74 +1900,77 @@ const MainMenu = ({ onLoadSaveGame, onReplayIntro }: MainMenuProps) => {
         </div>
 
         {/* Right: social links inline on desktop; an overflow menu (version + socials + credit) on mobile. */}
-        <div className="flex-1 flex items-center justify-end gap-3">
-          {isMobile ? (
-            <Popover>
-              <PopoverTrigger asChild pressOpen>
-                <button
-                  className="p-3 bg-secondary text-secondary-foreground rounded-full shadow-lg hover:bg-secondary/80 transition-colors"
-                  aria-label={t(($) => $.game.mainMenu.more)}
-                >
-                  <MoreHorizontal className="h-6 w-6" />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent align="end" side="top" className="w-56 flex flex-col gap-1">
-                {!canUpdate && <WhatsNewVersionButton />}
+        <div className="flex-1 flex items-center justify-end">
+          <div className="relative flex items-center gap-3">
+            <DownloadsCircle place="menu" />
+            {isMobile ? (
+              <Popover>
+                <PopoverTrigger asChild pressOpen>
+                  <button
+                    className="p-3 bg-secondary text-secondary-foreground rounded-full shadow-lg hover:bg-secondary/80 transition-colors"
+                    aria-label={t(($) => $.game.mainMenu.more)}
+                  >
+                    <MoreHorizontal className="h-6 w-6" />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="end" side="top" className="w-56 flex flex-col gap-1">
+                  {!canUpdate && <WhatsNewVersionButton />}
+                  <a
+                    href="https://www.patreon.com/JakeJamesNSFW"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 rounded px-2 py-1.5 text-label hover:bg-accent"
+                  >
+                    <PatreonIcon className="h-4 w-4" /> Patreon
+                  </a>
+                  <a
+                    href="https://github.com/JakeJamesDev/formamorph"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 rounded px-2 py-1.5 text-label hover:bg-accent"
+                  >
+                    <GithubIcon className="h-4 w-4" /> {fixedEnglish('GitHub')}
+                  </a>
+                  <a
+                    href="https://github.com/FieryLionite/formamorph"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded px-2 py-1.5 text-meta text-muted-foreground hover:bg-accent"
+                  >
+                    {t(($) => $.game.mainMenu.basedOnPlain, { project: fixedEnglish('Formamorph'), author: fixedEnglish('FieryLionite') })}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setShowCredits(true)}
+                    className="rounded px-2 py-1.5 text-left text-meta text-muted-foreground hover:bg-accent"
+                  >
+                    {t(($) => $.game.mainMenu.credits)}
+                  </button>
+                </PopoverContent>
+              </Popover>
+            ) : (
+              <>
                 <a
                   href="https://www.patreon.com/JakeJamesNSFW"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-2 rounded px-2 py-1.5 text-label hover:bg-accent"
+                  className="p-3 bg-secondary text-secondary-foreground rounded-full shadow-lg hover:bg-secondary/80 transition-colors"
+                  aria-label="Patreon"
                 >
-                  <PatreonIcon className="h-4 w-4" /> Patreon
+                  <PatreonIcon className="h-6 w-6" />
                 </a>
                 <a
                   href="https://github.com/JakeJamesDev/formamorph"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-2 rounded px-2 py-1.5 text-label hover:bg-accent"
+                  className="p-3 bg-secondary text-secondary-foreground rounded-full shadow-lg hover:bg-secondary/80 transition-colors"
+                  aria-label={t(($) => $.game.mainMenu.githubRepository)}
                 >
-                  <GithubIcon className="h-4 w-4" /> {fixedEnglish('GitHub')}
+                  <GithubIcon className="h-6 w-6" />
                 </a>
-                <a
-                  href="https://github.com/FieryLionite/formamorph"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded px-2 py-1.5 text-meta text-muted-foreground hover:bg-accent"
-                >
-                  {t(($) => $.game.mainMenu.basedOnPlain, { project: fixedEnglish('Formamorph'), author: fixedEnglish('FieryLionite') })}
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setShowCredits(true)}
-                  className="rounded px-2 py-1.5 text-left text-meta text-muted-foreground hover:bg-accent"
-                >
-                  {t(($) => $.game.mainMenu.credits)}
-                </button>
-              </PopoverContent>
-            </Popover>
-          ) : (
-            <>
-              <a
-                href="https://www.patreon.com/JakeJamesNSFW"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-3 bg-secondary text-secondary-foreground rounded-full shadow-lg hover:bg-secondary/80 transition-colors"
-                aria-label="Patreon"
-              >
-                <PatreonIcon className="h-6 w-6" />
-              </a>
-              <a
-                href="https://github.com/JakeJamesDev/formamorph"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-3 bg-secondary text-secondary-foreground rounded-full shadow-lg hover:bg-secondary/80 transition-colors"
-                aria-label={t(($) => $.game.mainMenu.githubRepository)}
-              >
-                <GithubIcon className="h-6 w-6" />
-              </a>
-            </>
-          )}
+              </>
+            )}
+          </div>
         </div>
       </footer>
 
@@ -2135,10 +2144,10 @@ const MainMenu = ({ onLoadSaveGame, onReplayIntro }: MainMenuProps) => {
 
           {/* Notices about this world, below the panels so they never squeeze the detail columns. */}
           <div className="shrink-0 space-y-1.5 pt-3 empty:pt-0">
-            {/* Trust a pristine bundled default (id is unspoofable — imports/downloads always re-mint ids),
-                so our own example worlds don't warn. An edited default (`dirty`) forfeits that trust. */}
+            {/* Our own bundled worlds don't warn. The id alone proves nothing: a download can overwrite a
+                bundled world in place, so an edited or replaced one warns like any other world. */}
             <WorldCodeNotice
-              trusted={isDefaultWorldId(selectedWorld?.id ?? '') && !selectedWorld?.dirty}
+              trusted={!!selectedWorld && isUnchangedDefaultWorld(selectedWorld)}
               onExamine={() => setShowCodeModal(true)}
             />
 
@@ -2270,6 +2279,7 @@ const MainMenu = ({ onLoadSaveGame, onReplayIntro }: MainMenuProps) => {
       <DictionaryEditorModal
         dictionaryId={editingDictionaryId}
         initialTab={devRoute?.modal === 'dictionaryEditor' ? DICTIONARY_EDITOR_TABS.find((t) => t.value === devRoute.tab)?.value : undefined}
+        initialEntryTab={devRoute?.modal === 'dictionaryEditor' ? DICTIONARY_PANEL_TABS.find((t) => t.value === devRoute.subtab)?.value : undefined}
         draft={draftDictionary}
         onClose={() => { setEditingDictionaryId(null); setDraftDictionary(null); refreshDictionaries(); }}
         onPublish={isAuthenticated ? (book, details) => {

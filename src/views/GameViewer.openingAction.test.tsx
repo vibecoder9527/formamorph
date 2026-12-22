@@ -2,12 +2,14 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { harborWorld, renderGameViewer } from '@/test/gameViewer';
 import { sseResponse, sseReply } from '@/test/aiTextFixtures';
-import { useGameplay } from '@/contexts/GameplayContext';
+
 import { deleteSaveRecord, getAllSaveRecords, getSaveRecord, putSaveRecord } from '@/components/modals/dbUtils';
 import { getGameplayText, setGameplayText } from '@/lib/gameplayTextStore';
 import { closedTurns } from '@/lib/memoryView';
 import { OPENING_SCENE_CUE } from '@/components/game/GamePrompts';
+import { OPENING_STAND_IN } from '@/lib/turnPipeline/turnPasses';
 import type { ChatMessage, PlayerStat, SaveRecord, Script, World } from '@/types';
+import { useTestGameplay, type TestGameplay } from '@/test/testGameplay';
 
 /** The opening cue the save keeps: what it writes, and what a page-one re-roll reads before and after a reload. */
 
@@ -31,9 +33,9 @@ const narrationWorld = (): World => {
 
 let read = NaN;
 let history: ChatMessage[] = [];
-let play: ReturnType<typeof useGameplay> | null = null;
+let play: TestGameplay | null = null;
 function Probe() {
-  play = useGameplay();
+  play = useTestGameplay();
   read = play.globalStats.find((s) => s.id === 'read')?.value ?? NaN;
   history = play.fullMessageHistory;
   return null;
@@ -95,12 +97,12 @@ async function rerollStats() {
 }
 
 async function saved(id: string): Promise<SaveRecord> {
-  await act(async () => { await live().saveGame('slot', 'Sedge Landing', 'w1', id); });
+  await act(async () => { await live().saveGame('slot', { overwriteId: id }); });
   return await getSaveRecord(id) as SaveRecord;
 }
 
-async function reload(id: string, world: World) {
-  await act(async () => { await live().loadGame(id, world.locations, world.stats); });
+async function reload(id: string) {
+  await act(async () => { await live().loadGame(id); });
   await turnDone();
 }
 
@@ -119,7 +121,7 @@ describe('Text to Speech reads an Opening Narration', () => {
 
     await saved('narration-text');
     setGameplayText('');
-    await reload('narration-text', world);
+    await reload('narration-text');
     expect(getGameplayText()).toBe(PAGE_ONE);
   });
 });
@@ -145,7 +147,7 @@ describe('the save keeps the opening cue', () => {
     await turnDone();
     expect((await saved('narration')).openingAction).toBe('');
 
-    await reload('narration', world);
+    await reload('narration');
     await rerollStats();
     expect(read).toBe(1000);
   });
@@ -157,7 +159,7 @@ describe('a page-one re-roll reads the saved cue', () => {
     await enter(world);
     await send(OPENING);
     await saved('reload');
-    await reload('reload', world);
+    await reload('reload');
     await rerollStats();
     expect(read).toBe(1000 + TRIMMED.length);
   });
@@ -172,20 +174,20 @@ describe('a page-one re-roll reads the saved cue', () => {
     expect(read).toBe(1000 + WADE.length);
     expect((await saved('full')).openingAction).toBe(WADE);
 
-    await reload('full', world);
+    await reload('full');
     await rerollStats();
     expect(read).toBe(1000 + WADE.length);
   });
 
-  it('reads the drawn opening on a save written before the field', async () => {
+  it('reads the stand-in on a save written before the field', async () => {
     const world = actionWorld();
     await enter(world);
     await send(OPENING);
     const { openingAction: _dropped, ...older } = await saved('older');
     await putSaveRecord(older as SaveRecord);
-    await reload('older', world);
+    await reload('older');
     await rerollStats();
-    expect(read).toBe(1000 + OPENING_SCENE_CUE.trim().length);
+    expect(read).toBe(1000 + OPENING_STAND_IN.length);
   });
 });
 
@@ -198,7 +200,7 @@ describe('history keeps the stand-in', () => {
     await send('I ring the bell.');
     const turnTwoLive = narrations.at(-1) ?? '';
 
-    await reload('turn-two', world);
+    await reload('turn-two');
     await send('I ring the bell.');
     const turnTwoReloaded = narrations.at(-1) ?? '';
     expect(turnTwoReloaded).toBe(turnTwoLive);

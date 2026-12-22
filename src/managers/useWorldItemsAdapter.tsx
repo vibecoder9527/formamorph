@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { EQUIPMENT_SOURCE_ID } from '@/lib/formaquestion/sharedPages';
 import { Coins, Copy, FilePlus, FolderPlus, Shield, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { i18n } from '@/i18n/instance';
@@ -27,8 +28,7 @@ import CurrenciesEditor from './CurrenciesEditor';
 import EquipmentEditor from './EquipmentEditor';
 
 /** The selection id of the pinned Equipment Settings entry; item ids are UUIDs, so it never meets one. */
-// eslint-disable-next-line no-restricted-syntax -- selection id, not text
-export const EQUIPMENT_ID = 'equipment';
+export const EQUIPMENT_ID = EQUIPMENT_SOURCE_ID;
 /** The selection id of the pinned Currencies entry. */
 // eslint-disable-next-line no-restricted-syntax -- selection id, not text
 export const CURRENCIES_ID = 'currencies';
@@ -62,7 +62,8 @@ export function useWorldItemsAdapter({
   const { advanced } = useEditorMode();
   const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   const groupById = useMemo(() => new Map(itemGroups.map((group) => [group.id, group])), [itemGroups]);
-  const parents = useMemo(() => treeParentIds(flattenItemTree(itemGroups, items)), [itemGroups, items]);
+  const treeRows = useMemo(() => flattenItemTree(itemGroups, items), [itemGroups, items]);
+  const parents = useMemo(() => treeParentIds(treeRows), [treeRows]);
   const [pending, setPending] = useState<{ id: string; name: string; text: string } | null>(null);
 
   // New items and groups append at the root; the author drags them into folders.
@@ -142,7 +143,7 @@ export function useWorldItemsAdapter({
       { id: CURRENCIES_ID, name: t(($) => $.editor.useWorldItemsAdapter.currencies), icon: <Coins className="h-4 w-4" aria-hidden /> },
     ],
     tree: <ItemTree selectedId={selectedId} onSelect={onSelect} collapse={collapse} onDuplicate={duplicate} onRemoveItem={askRemove} />,
-    collapse: { noun: 'items', parents, state: collapse },
+    collapse: { noun: 'items', parents, rows: treeRows, state: collapse },
     rows: () => items.map((item) => ({
       id: item.id,
       name: item.name,

@@ -1,7 +1,7 @@
 // Storage is real (in-memory): the live settings seed the source, and the tests read what persists.
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SettingsProvider, useSettings } from '@/contexts/SettingsContext';
 import { ThemeProvider, useTheme } from '@/components/theme-provider';
@@ -9,6 +9,7 @@ import { DisplaySettingsSection } from './DisplaySettingsSection';
 import { OutputSettingsSection } from './OutputSettingsSection';
 import type { SettingsSource } from './settingsSource';
 import type { EmbeddingDownload } from './useEmbeddingDownload';
+import { IDLE_EMBEDDING_MODEL } from '@/lib/embeddingModelState';
 import type { SettingsMode } from '@/lib/settingsMode';
 import { loadEmbeddingModel, disposeEmbeddingModel } from '@/lib/embeddingWorkerClient';
 
@@ -23,7 +24,7 @@ vi.mock('@/lib/embeddingWorkerClient', () => ({
 }));
 
 const idleDownload = (): EmbeddingDownload => ({
-  loading: false, progress: null, error: null, start: vi.fn(), dispose: vi.fn(),
+  ...IDLE_EMBEDDING_MODEL, missing: false, start: vi.fn(), leave: vi.fn(), dispose: vi.fn(),
 });
 
 type Overrides = Partial<SettingsSource>;
@@ -174,7 +175,7 @@ describe('Output section', () => {
   it('loads and disposes the embedding model through the source only', async () => {
     const user = userEvent.setup();
     const embeddingModel = idleDownload();
-    mount('output', { embeddingModel, memoryDigests: true, semanticMemory: false, semanticLore: false });
+    mount('output', { embeddingModel, memoryDigests: true, semanticLore: false });
     await user.click(screen.getByRole('checkbox', { name: 'Semantic Lore' }));
     expect(embeddingModel.start).toHaveBeenCalledTimes(1);
     expect(loadEmbeddingModel).not.toHaveBeenCalled();
@@ -183,19 +184,19 @@ describe('Output section', () => {
   it('disposes through the source when the last semantic feature turns off', async () => {
     const user = userEvent.setup();
     const embeddingModel = idleDownload();
-    mount('output', { embeddingModel, memoryDigests: true, semanticMemory: false, semanticLore: true });
+    mount('output', { embeddingModel, memoryDigests: true, semanticLore: true });
     await user.click(screen.getByRole('checkbox', { name: 'Semantic Lore' }));
     expect(embeddingModel.dispose).toHaveBeenCalledTimes(1);
     expect(disposeEmbeddingModel).not.toHaveBeenCalled();
   });
 
-  it('shows the download state the source reports and retries through it', async () => {
+  it('shows the download of the source in its rows, and retries through it', async () => {
     const user = userEvent.setup();
-    const embeddingModel = { ...idleDownload(), error: 'offline' };
+    const embeddingModel: EmbeddingDownload = { ...idleDownload(), error: 'offline', rows: ['semanticLore'] };
     mount('output', { embeddingModel, semanticLore: true });
     expect(screen.getByText('Model download failed: offline')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(embeddingModel.start).toHaveBeenCalledTimes(1));
+    expect(embeddingModel.start).toHaveBeenCalledExactlyOnceWith('semanticLore');
   });
 
   it('sets Time Per Turn in hours, and holds a blank amount back', async () => {
@@ -222,6 +223,228 @@ describe('Output section', () => {
     rerender(tree(48));
     expect((screen.getByRole('spinbutton', { name: 'Time Per Turn' }) as HTMLInputElement).value).toBe('2');
     expect(screen.getByRole('combobox', { name: 'Time Unit' }).textContent).toBe('Days');
+  });
+
+  describe('the diary limit and priority', () => {
+    const DIARIES = { thinkingMode: 'staged', characterDiaries: true } as const;
+    const limit = () => screen.queryByRole('checkbox', { name: 'Limit Diary Entries' });
+    const count = () => screen.getByRole('spinbutton', { name: 'Limit Diary Entries' }) as HTMLInputElement;
+    const slider = () => screen.getByRole('slider', { name: 'Diary Priority' });
+    const split = () => slider().getAttribute('aria-valuetext');
+    const stored = (key: string) => localStorage.getItem(`FORMAMORPH_${key}`);
+    const enterLimit = async (user: ReturnType<typeof userEvent.setup>, value: string) => {
+      await user.clear(count());
+      await user.type(count(), value);
+      await user.tab();
+    };
+
+    it('show in Staged Thinking only, at five entries and all newest', async () => {
+      const user = userEvent.setup();
+      mount('output', { thinkingMode: 'off' });
+      expect(limit()).toBeNull();
+      expect(screen.queryByRole('slider', { name: 'Diary Priority' })).toBeNull();
+      cleanup();
+      mount('output', { thinkingMode: 'staged' });
+      await user.click(screen.getByRole('checkbox', { name: 'Character Diaries' }));
+      expect(limit()).toBeChecked();
+      expect(count().value).toBe('5');
+      expect(split()).toBe('Newest 5, Most Relevant 0');
+    });
+
+    it('turn the limit off and back on without losing its number', async () => {
+      const user = userEvent.setup();
+      mount('output', DIARIES);
+      await enterLimit(user, '12');
+      await user.click(limit()!);
+      expect(count()).toBeDisabled();
+      expect(stored('limitDiaryEntries')).toBe('false');
+      await user.click(limit()!);
+      expect(count()).toBeEnabled();
+      expect(count().value).toBe('12');
+    });
+
+    it('keep the balance of the split when the limit changes, and the stored share with it', async () => {
+      localStorage.setItem('FORMAMORPH_diaryPriority', '0.5');
+      const user = userEvent.setup();
+      mount('output', DIARIES);
+      expect(split()).toBe('Newest 3, Most Relevant 2');
+      await enterLimit(user, '10');
+      expect(split()).toBe('Newest 6, Most Relevant 4');
+      await enterLimit(user, '5');
+      expect(split()).toBe('Newest 3, Most Relevant 2');
+      expect(stored('diaryPriority')).toBe('0.5');
+    });
+
+    it.each([
+      ['Character Diaries is off', { characterDiaries: false }, 'Needs “Character Diaries”', 'Newest 3, Most Relevant 2'],
+      ['there is no limit', { limitDiaryEntries: false }, 'Every entry goes in while “Limit Diary Entries” is off', 'Newest, Most Relevant'],
+      ['the limit is 1', { diaryEntryLimit: 1 }, 'A limit of 1 sends only the newest entry', 'Newest 1, Most Relevant 0'],
+    ])('disable Diary Priority with the reason while %s, and keep its share', (_, overrides, reason, counts) => {
+      localStorage.setItem('FORMAMORPH_diaryPriority', '0.5');
+      const view = mount('output', { ...DIARIES, ...overrides });
+      expect(slider()).toHaveAttribute('data-disabled');
+      expect(split()).toBe(counts);
+      expect(within(slider().closest<HTMLElement>('.gap-x-4')!).getByText(reason)).toBeInTheDocument();
+      view.unmount();
+      mount('output', DIARIES);
+      expect(slider()).not.toHaveAttribute('data-disabled');
+      expect(split()).toBe('Newest 3, Most Relevant 2');
+    });
+
+    it('disable the limit with the reason while Character Diaries is off, and keep its number', () => {
+      localStorage.setItem('FORMAMORPH_diaryEntryLimit', '8');
+      mount('output', { thinkingMode: 'staged', characterDiaries: false });
+      expect(limit()).toBeDisabled();
+      expect(limit()).toBeChecked();
+      expect(count()).toBeDisabled();
+      expect(count().value).toBe('8');
+    });
+
+    it('clamp stored numbers to the range', () => {
+      localStorage.setItem('FORMAMORPH_diaryEntryLimit', '0');
+      const view = mount('output', DIARIES);
+      expect(count().value).toBe('1');
+      view.unmount();
+      localStorage.setItem('FORMAMORPH_diaryEntryLimit', '5');
+      localStorage.setItem('FORMAMORPH_diaryPriority', '40');
+      mount('output', DIARIES);
+      expect(split()).toBe('Newest 1, Most Relevant 4');
+    });
+
+    const RECALL = { semanticDiaries: 'true', semanticMemory: 'true', characterDiaries: 'true' };
+    it.each([
+      [RECALL, '0.5'],
+      [{ ...RECALL, semanticMemory: 'false' }, '0'],
+      [{ ...RECALL, characterDiaries: 'false' }, '0'],
+      [{ ...RECALL, semanticDiaries: 'false' }, '0'],
+      [{}, '0'],
+    ])('start an install with %o at a limit of 5 and a share of %s', (old, share) => {
+      Object.entries(old).forEach(([key, value]) => localStorage.setItem(`FORMAMORPH_${key}`, value));
+      mount('output');
+      expect([stored('limitDiaryEntries'), stored('diaryEntryLimit'), stored('diaryPriority')]).toEqual(['true', '5', share]);
+    });
+  });
+
+  describe('the memory limit and priority', () => {
+    const limit = () => screen.getByRole('checkbox', { name: 'Limit Memories' });
+    const count = () => screen.getByRole('spinbutton', { name: 'Limit Memories' }) as HTMLInputElement;
+    const slider = () => screen.getByRole('slider', { name: 'Memory Priority' });
+    const split = () => slider().getAttribute('aria-valuetext');
+    const reasonShown = (control: HTMLElement) => within(control.closest<HTMLElement>('.gap-x-4')!);
+    const stored = (key: string) => localStorage.getItem(`FORMAMORPH_${key}`);
+    const install = (keys: Record<string, string>) =>
+      Object.entries(keys).forEach(([key, value]) => localStorage.setItem(`FORMAMORPH_${key}`, value));
+
+    it('start with no limit and all newest, and the limit at 12 when it goes on', async () => {
+      const user = userEvent.setup();
+      mount('output');
+      expect(limit()).not.toBeChecked();
+      expect(count()).toBeDisabled();
+      expect(split()).toBe('Newest 100%, Most Relevant 0%');
+      await user.click(limit());
+      expect(count()).toBeEnabled();
+      expect(count().value).toBe('12');
+      expect(split()).toBe('Newest 11, Most Relevant 0');
+    });
+
+    it('keep the number and the share through no limit', async () => {
+      install({ limitMemories: 'true', memoryLimit: '20', memoryPriority: '0.5' });
+      const user = userEvent.setup();
+      mount('output');
+      expect(split()).toBe('Newest 11, Most Relevant 8');
+      await user.click(limit());
+      expect(split()).toBe('Newest 50%, Most Relevant 50%');
+      await user.click(limit());
+      expect(count().value).toBe('20');
+      expect(split()).toBe('Newest 11, Most Relevant 8');
+    });
+
+    it('move in steps of 10% without a limit', async () => {
+      const user = userEvent.setup();
+      mount('output');
+      slider().focus();
+      await user.keyboard('{ArrowLeft}{ArrowLeft}{ArrowLeft}');
+      expect(split()).toBe('Newest 70%, Most Relevant 30%');
+      expect(stored('memoryPriority')).toBe('0.3');
+    });
+
+    it.each([
+      ['Memory Summaries is off', { memoryDigests: false }, 'Needs “Memory Summaries”'],
+      ['the limit is 3', { limitMemories: true, memoryLimit: 3 }, 'A limit of 3 sends only the opening and the newest two'],
+    ])('disable Memory Priority with the reason while %s, and keep its share', (_, overrides, reason) => {
+      install({ memoryPriority: '0.5' });
+      const view = mount('output', overrides);
+      expect(slider()).toHaveAttribute('data-disabled');
+      expect(reasonShown(slider()).getByText(reason)).toBeInTheDocument();
+      view.unmount();
+      mount('output');
+      expect(slider()).not.toHaveAttribute('data-disabled');
+      expect(split()).toBe('Newest 50%, Most Relevant 50%');
+    });
+
+    it('disable the limit with the reason while Memory Summaries is off, and keep its number', () => {
+      install({ limitMemories: 'true', memoryLimit: '8' });
+      mount('output', { memoryDigests: false });
+      expect(limit()).toBeDisabled();
+      expect(limit()).toBeChecked();
+      expect(count()).toBeDisabled();
+      expect(count().value).toBe('8');
+      expect(reasonShown(limit()).getByText('Needs “Memory Summaries”')).toBeInTheDocument();
+    });
+
+    it('clamp stored numbers to the range', () => {
+      install({ limitMemories: 'true', memoryLimit: '1', memoryPriority: '40' });
+      const view = mount('output');
+      expect(count().value).toBe('3');
+      view.unmount();
+      install({ memoryLimit: '12' });
+      mount('output');
+      expect(split()).toBe('Newest 2, Most Relevant 9');
+    });
+
+    // The keys v3.11.1 wrote. It stored a cap of 12 on every install.
+    const RANKED = { semanticMemory: 'true', memoryDigests: 'true', semanticBandCap: '12' };
+    it.each([
+      ['ranking and its cap', RANKED, 'true', '12', '1'],
+      ['another cap', { ...RANKED, semanticBandCap: '20' }, 'true', '20', '1'],
+      ['a cap under the lowest limit', { ...RANKED, semanticBandCap: '1' }, 'true', '3', '1'],
+      ['a cap that cannot be read', { ...RANKED, semanticBandCap: 'x' }, 'true', '12', '1'],
+      ['ranking and no cap', { ...RANKED, semanticBandCap: '0' }, 'false', '12', '1'],
+      ['Semantic Memory off', { ...RANKED, semanticMemory: 'false', semanticBandCap: '20' }, 'false', '12', '0'],
+      ['Memory Summaries off', { ...RANKED, memoryDigests: 'false', semanticBandCap: '20' }, 'false', '12', '0'],
+      ['only the stored cap', { semanticBandCap: '12' }, 'false', '12', '0'],
+      ['nothing stored', {}, 'false', '12', '0'],
+      // The player's own choices in the new keys come before the older keys.
+      ['new keys beside the older ones', { ...RANKED, limitMemories: 'false', memoryLimit: '30', memoryPriority: '0.2' }, 'false', '30', '0.2'],
+    ])('start an install with %s: %o at limit %s, %s, share %s', (_, old, limited, number, share) => {
+      install(old);
+      mount('output');
+      expect([stored('limitMemories'), stored('memoryLimit'), stored('memoryPriority')]).toEqual([limited, number, share]);
+    });
+
+    it('show 12 when an install with a cap that did nothing turns the limit on', async () => {
+      install({ ...RANKED, semanticMemory: 'false', semanticBandCap: '20' });
+      const user = userEvent.setup();
+      mount('output');
+      await user.click(limit());
+      expect(count().value).toBe('12');
+    });
+  });
+
+  it.each([
+    [{ semanticRehydration: 'true', semanticMemory: 'true', memoryDigests: 'true' }, 'true'],
+    [{ semanticRehydration: 'true', semanticMemory: 'false', memoryDigests: 'true' }, 'false'],
+    [{ semanticRehydration: 'true', semanticMemory: 'true', memoryDigests: 'false' }, 'false'],
+    [{ semanticRehydration: 'false', semanticMemory: 'true', memoryDigests: 'true' }, 'false'],
+    [{}, 'false'],
+    // The player's own choice in the new key comes before the older keys.
+    [{ semanticRehydration: 'true', semanticMemory: 'true', memoryDigests: 'true', sceneRecall: 'false' }, 'false'],
+    [{ semanticRehydration: 'false', semanticMemory: 'false', memoryDigests: 'true', sceneRecall: 'true' }, 'true'],
+  ])('starts an install with %o at Scene Recall %s', (old, sceneRecall) => {
+    Object.entries(old).forEach(([key, value]) => localStorage.setItem(`FORMAMORPH_${key}`, value));
+    mount('output');
+    expect(screen.getByRole('checkbox', { name: 'Scene Recall' })).toHaveAttribute('aria-checked', sceneRecall);
+    expect(localStorage.getItem('FORMAMORPH_sceneRecall')).toBe(sceneRecall);
   });
 
   it('shows the Advanced sections only in Advanced', () => {

@@ -1,8 +1,8 @@
 # Spec: Save Codec
 
-Status: ready-for-agent
+Status: done
+Status note: Closed 2026-12-10. Tickets 01–08, 02 wontfix, last landing a65cfdd21. Review: spec text corrected; Standards fixes in 6ce1057d7. 27 gaps deferred to the backlog (1 spec line, 26 mutant lines). Closed red: eslint.rules.test.ts and src/components/whatsNew/WhatsNewHost.test.tsx timed out under load and pass when run alone.
 Spec session: save-codec — spec
-Status note: No ticket edits the contexts folder before Catalog Move ticket 22 lands; that ticket owns the folder and rewrites the save toasts and log lines.
 
 One pure module outside React turns playthrough state into a save record, and turns any stored save form back into state fitted to the open world. The gameplay provider keeps storage and React state. This is a move with four ruled fixes (Q15 to Q18). No save shape changes.
 
@@ -11,7 +11,7 @@ One pure module outside React turns playthrough state into a save record, and tu
 A player sees nothing wrong today. The cost is in the code, and it shows as faults that reach the player later.
 
 - The gameplay provider holds four hand lists of saved fields: the state snapshot, the save record, the state restore, and the record restore. Each field is in two of them, one for write and one for read. The legacy resets and two callback dependency arrays are further lists.
-- A review of the load paths found faults that no test reaches: a nested legacy load overwrites its converted rollback states, the two legacy forms keep the playthrough before them in several values, and a load of another world's save reads the wrong stat groups.
+- A review of the load paths found faults that no test reaches: a nested legacy load overwrites its converted rollback states, and the two legacy forms keep the playthrough before them in several values.
 - A stored save has three forms: the flat envelope, the nested legacy form, and a raw best-effort load when the legacy conversion fails. Each load path orders its own migration chain inside one React callback. A code comment records that the nested path had to be told to apply what the envelope path already got.
 - Loading also fits the save to the open world: stat backfill, orphan items, the placed cast, held owners, the Avatar remap. These are closures inside the same callback, over ten positional parameters.
 - Save file import orders its own shape step, apart from the load.
@@ -51,7 +51,7 @@ Rulings Q15 to Q22 follow an adversarial review and a mediator's check of it, bo
 
 - **Q15.** Fix. A nested legacy load keeps its converted rollback states; today the state restore overwrites them with the raw nested array. Its own ticket, before the read side moves. The ticket starts with a mounted test that reproduces the fault. If the test shows no fault, the ticket stops and reports.
 - **Q16.** Fix, in the Q15 ticket. A nested or raw legacy load resets the per-save values that the envelope load resets, so no value of the playthrough before it stays.
-- **Q17.** Fix, named, with its own test. A load of another world's save re-reads stat bindings against that world's stat groups. The world object carries them.
+- **Q17.** Fix, named, with its own test. A load of another world's save re-reads stat bindings against that world's stat groups. The world object carries them. Dropped by Q26.
 - **Q18.** Fix. A failed legacy conversion dismisses its progress toast.
 - **Q19.** The two legacy log lines ("converted" and "failed to convert") stay lost, as today: the load replaces the log after they are written. The provider does not log those two notices.
 - **Q20.** The provider's load keeps its positional parameters and builds the world object itself. The mounted tests and the game view's four callers stay unedited. Narrows Q4 to the provider-to-codec call.
@@ -59,7 +59,8 @@ Rulings Q15 to Q22 follow an adversarial review and a mediator's check of it, bo
 - **Q22.** Q11 stays, as the last ticket.
 - **Q23.** Eight tickets, as published.
 - **Q24.** Tickets 01 and 02 run in parallel. Tickets 03 to 08 are one chain, because each edits the gameplay provider and the codec module.
-- **Q25.** The Q17 fix is ticket 02, in the provider, before the fixtures. Parity then has no named exception. The provider's load gains the stat groups as one more optional parameter; the world object takes them from it.
+- **Q25.** The Q17 fix is ticket 02, in the provider, before the fixtures. Parity then has no named exception. The provider's load gains the stat groups as one more optional parameter; the world object takes them from it. Dropped by Q26.
+- **Q26.** Ruled by the user on ticket 02's evidence. Ticket 02 closes as wontfix, and Q17 and Q25 drop. Every game view load passes played entities, which carry their own stat groups and no stat links, so the binding refresh returns before it reads the world's groups. A direct call with raw entities does read the stale groups; that case goes on the findings list. The world object takes the stat groups the provider holds, as today.
 
 ## User Stories
 
@@ -93,7 +94,6 @@ Rulings Q15 to Q22 follow an adversarial review and a mediator's check of it, bo
 28. As the user, I want every gap found during the move listed with its evidence, so that I rule on each one.
 29. As the user, I want no fix before my ruling, so that behavior never changes silently.
 30. As a player, I want an old save loaded after another playthrough to show none of that playthrough's memory pins, notes, scene images or placeholder rolls (Q16).
-31. As a player, I want a save of another world to load its stats against that world's stat groups (Q17).
 
 ## Implementation Decisions
 
@@ -112,14 +112,14 @@ Rulings Q15 to Q22 follow an adversarial review and a mediator's check of it, bo
 **Read**
 
 - One async decode entry takes the stored record, one world object and the flatten function.
-- The world object carries the nine world values the provider's load takes today as positional parameters, plus the target world's stat groups (Q17). The provider's load keeps its parameters and builds the object (Q20).
+- The world object carries the nine world values the provider's load takes today as positional parameters, plus the stat groups the provider holds, as today (Q26). The provider's load keeps its parameters and builds the object (Q20).
 - The flatten function returns the same two parts the worker returns today: the converted data and the flattened states.
 - Decode picks the form by shape, as today: a flat envelope is migrated; any other form goes to the flatten function. A throw anywhere in the legacy path's flatten, migration or world fit falls back to the raw best-effort chain, as today.
 - Each form keeps the migration and world-fit chain it has today, including the steps the raw form skips (Q2). The module names each step a form skips, as the Turn Landing names the steps a mode skips.
 - The world fit applies to the current state, to each rollback state, and to each Action List snapshot under its own persona, as today.
 - The result is one plain loaded playthrough: the state to restore, the rollback states, and every per-save value with its default for an older save, for all three forms (Q16). A value the load resets today (pending attachments, the entity image index) is part of the result.
 - One value can mean "leave as it is": the dictionaries, when the save holds none. That holds for every form, as it does for the envelope today.
-- The Supporter Copy marker is read from the stored record, as today, and is part of the result.
+- The Supporter Copy marker is read from the stored record and is part of the result, for every form. The envelope read it before the effort; the two legacy forms read it, and their dictionaries, from ticket 01 on.
 - For the nested form, the rollback states are the converted ones (Q15).
 - A pure function turns a saved state into live values: stat bases, applied trait values, the Modifier ledger without trait copies, visible entities, weather, and the notes recovery. The state restore calls it in both modes (Q21). The location lookup stays in the state restore.
 - A locked format returns a notice and no playthrough.
@@ -146,7 +146,7 @@ Rulings Q15 to Q22 follow an adversarial review and a mediator's check of it, bo
 **Order of work**
 
 - Not before Catalog Move ticket 22 lands.
-- First: the fixes in the provider, each behind a test that reproduces its fault: the legacy loads (Q15, Q16, Q18) and the stat groups of a cross-world load (Q17, Q25).
+- First: the fixes in the provider, each behind a test that reproduces its fault: the legacy loads (Q15, Q16, Q18).
 - Then: capture the fixtures and their expected states from the fixed code, before any code moves (Q9).
 - Then: the write side.
 - Then: the saved-to-live function (Q21), then the read side, one stored form at a time, envelope first.
@@ -194,10 +194,33 @@ Rules:
 - Two load calls in the game view pass no owner stat traits: the dev fixture loader and the load of another world's save. The second also passes no entity filter. Whether that is intended is unverified.
 - The last save name stays set when a load fails.
 - A fault inside the state restore is caught there, so it does not start the raw fallback.
-- The faults behind Q15, Q16 and Q17 are read from source. No test has run them yet; each fix ticket starts with the test that does.
+- The faults behind Q15 and Q16 are read from source. No test has run them yet; the fix ticket starts with the test that does.
+- Ticket 02 (Q26): a load called with raw entities, which keep their stat links, re-reads linked stat bindings against the stat groups of the world open before. No caller in the game view does this today. Evidence: the ticket 02 session's case A, red; case B through the game view's call, green.
 
 **Findings for the close triage.** Collected from landings; none is ruled or ticketed.
 
-- (none yet)
+- Ticket 06: a save whose current location is not in the open world keeps the location of the playthrough before it, because the state restore sets the location only when it finds it. Evidence: the numeric-envelope fixture's saved location is not in its world, and its expected state holds the previous playthrough's location; the codec parity test names the case.
+- Close review: from ticket 01, a legacy load reads the stored record's dictionaries and Supporter Copy marker, as the envelope load does; before, a legacy load read neither. Q16 asked only for resets. A player sees it only with a legacy save that carries either field, which predates both.
+- Ticket 07, by design (as the ticket 06 entry below): after a failed raw load, the rollback states of the playthrough before it stay. The old raw path cleared them before its restore; decode now returns no playthrough, and the apply sets rollback states only after a restore succeeds.
+- Ticket 07, from Q19: the "converted" and "failed to convert" log lines are gone in every case. Before, each could survive a load that failed before the log was replaced.
+- Ticket 06, by design (Q5): a throw while fitting a rollback state or an Action List snapshot fails the load before any restore. Before, the current state was restored first and the load then failed with the same toast.
+- Ticket 03, read from source: the nested legacy path runs the backfill but not the held-owner step. A nested save that holds owned trait state of a deleted entity keeps it; an envelope load drops it. The fixtures record today's behavior.
+- Ticket 07: the raw best-effort load keeps the record's own nested array as its rollback states, unflattened and not migrated, so paging back after such a load restores a pre-flat state. Evidence: the raw fixture's expected `gameStates` holds pre-flat turns (`turn`, `playerTraits`, a nested `gameStates`).
+- Ticket 07, read from source: a nested save whose rollback states fit and whose current state then throws in its fit shows the "converted" toast, then the "conversion failed" toast, and loads raw. Today's order is kept; no test runs the case.
+- Ticket 07: the raw load reports no orphan count. Orphans that a nested fit dropped before it threw are not reported, and the raw form drops none. Evidence: `decodeRaw` in the codec; the raw fixture's log holds only the loaded line.
+- Ticket 07, by design (the ticket's classify start signal): the progress toast now closes after the migration and world fit, not right after the flatten. Both are synchronous steps after the worker's answer.
+
+**Ticket 07 ruling, from Q2 and Q7.** A throw inside the raw best-effort chain is caught by decode, which returns no playthrough and two notices: conversion failed, and a new raw-load-failed kind. The provider maps the new kind to today's load-failed toast and log line, so the player still sees both toasts.
+
+**Ticket 06 rulings.**
+- Until ticket 07, the codec exports one world-fit function that the provider's legacy branch calls; no copy of the fit stays in the provider. The legacy branch keeps its own migration calls and orphan log line. Ticket 07 makes the function private if nothing outside the codec still calls it.
+- The codec exports a classify step (locked with its format, envelope, legacy), and decode uses it too. The provider classifies, sets the last save name unless the record is locked, and keeps its legacy path until ticket 07. Decode given a legacy record throws until ticket 07. The classify step is the start signal ticket 07 uses for the progress toast.
+- Decode fits every state before apply, from Q5. So a throw while fitting a rollback state or an Action List snapshot now fails the load before any restore; today the current state was already restored when the load failed. Recorded in Further Notes.
+- The parity test compares rollback states and per-save values directly. It compares the state through the saved-to-live function for its six values and by the fixtures' field map for the rest, with an absent field matched against the restore's empty default. Provider-written values (log entries, stat deltas, the selected entity, the stat baseline) are skipped; the orphan count is asserted through its notice.
+- The round trip decodes against a world object that holds only the locations, so each world-fit step skips itself, as in the dev fixture loader. The world-fit fixtures cover the fit.
+
+**Ticket 05 rulings.** The saved-to-live function returns only the six converted values: stats with recovered bases, applied trait values, the Modifier ledger without trait copies, visible entities, weather, and notes with the nested recovery. Plain defaults for absent fields stay in the state restore. Its round-trip test asserts those six values, for a playthrough with every field set and for an empty one; ticket 06's round trip covers the rest of the state.
+
+**Ticket 03 rulings.** Fixture inputs are TS data modules, so ticket 04 builds its records from the same values; expected outputs are JSON that only an explicit capture flag writes, and a normal run only compares. The five world-fit records take the envelope form, because the held-owner step runs only there. The raw record is a hand-built pre-flat record loaded through a flatten function that throws. World values that are functions live as code in the world fixture; stat groups enter through the world load, as the bundled-save test does. Written records freeze the clock and pass the id; the Supporter Copy marker is left out, because the provider adds it at write time (Q3).
 
 **Decision record.** An ADR is proposed for the close, if the user agrees: the Save Codec is pure, returns notices as data, and owns the world fit.

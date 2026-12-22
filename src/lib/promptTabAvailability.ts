@@ -27,12 +27,13 @@ export function computePromptTabAvailability(flags: PromptTabFlags): Record<stri
     narration: true,
     thinking: thinkingMode === 'precall',
     choices: choicesEnabled,
+    statpick: statUpdatesEnabled,
     statupdates: statUpdatesEnabled,
     location: locationChangeEnabled,
+    movecheck: locationChangeEnabled,
     narratedmove: locationChangeEnabled,
     entitylocation: locationChangeEnabled && entityMovement,
     summary: memoryDigests,
-    milestone: memoryDigests,
     diary: thinkingMode === 'staged' && characterDiaries,
     director: thinkingMode === 'staged',
     character: thinkingMode === 'staged',
@@ -44,6 +45,7 @@ export function computePromptTabAvailability(flags: PromptTabFlags): Record<stri
     weather: true,
     scenetags: sceneImages,
     // Due in any world with items, so no setting hides it.
+    itempick: true,
     inventory: true,
   };
 }

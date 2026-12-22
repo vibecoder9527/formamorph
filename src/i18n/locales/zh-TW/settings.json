@@ -26,6 +26,10 @@
       "label": "背景音樂",
       "description": "場景進行時播放各地點的音樂"
     },
+    "musicVolume": {
+      "label": "音樂音量",
+      "description": "設定音樂播放的音量"
+    },
     "locationBackground": {
       "label": "地點背景",
       "description": "在遊戲後方顯示地點圖片"
@@ -153,20 +157,22 @@
       "description": "濃縮較早的回合，讓長篇故事保持連貫",
       "info": "較近的回合保持原文；較早的會縮成摘要，AI 仍會讀到。\n\n每個回合多一次請求。可在**提示詞 → 摘要**編輯它的提示詞。"
     },
-    "semanticMemory": {
-      "label": "語意記憶",
-      "description": "保留和你的行動最相關的記憶",
-      "info": "當記憶無法全部放入時，保留與**你目前的行動最相關**的記憶，而不是捨棄最舊的。\n\n- 在**你的裝置上**執行小型模型\n- 開啟時一次性下載 **~23 MB**\n- 你的故事內容不會離開這台裝置"
+    "limitMemories": {
+      "label": "限制記憶",
+      "description": "限制 AI 每個回合讀取的記憶數量",
+      "info": "較低的上限會讓每次請求更短，但 AI 讀到先前發生的事也更少。\n\n- 沒有上限時，AI 會讀取脈絡長度放得下的所有記憶\n- **場景回溯**送出的場景不計入上限\n- **記憶優先**決定哪些記憶會送出",
+      "needsMemorySummaries": "需要「記憶摘要」"
     },
-    "memoryCap": {
-      "label": "記憶上限",
-      "description": "限制 AI 每回合收到多少筆記憶",
-      "info": "只留下最相關的記憶，即使還放得下更多。\n\n- 長篇故事的提示詞更小、更精準\n- 故事開場和最新的記憶一律保留\n- 關閉則保留所有放得下的內容"
+    "memoryPriority": {
+      "description": "在最新與最相關之間分配記憶，並一律送出開場",
+      "info": "最相關的記憶是較舊、且最接近你這次行動的那些，所以當你再次遇見那個人時，AI 會記得當初的承諾。\n\n- 向**左**拖，就會多送出這些記憶。最新的兩則記憶一律會送出。\n- 沒有上限時，要等記憶無法全部放入，這個分配才有作用\n- 在**你的裝置**上執行小型模型。模型就緒前，會先送出較新的記憶。\n- 全部都是**最新**時，就不需要模型",
+      "needsMemorySummaries": "需要「記憶摘要」",
+      "limitTooLow": "上限為 3 時，只會送出開場與最新的兩則"
     },
     "sceneRecall": {
-      "label": "場景回溯",
       "description": "當你的行動回到某個過去的場景時，回想它的完整內容",
-      "info": "回到你曾許下承諾的人面前時，AI 會逐字重讀那個場景。該場景會標示為過去。\n\n- 每回合最多**兩個場景**\n- 不會與彼此或近期回合近乎重複\n- 使用**語意記憶**模型與記憶"
+      "info": "回到你曾許下承諾的人面前時，AI 會逐字重讀那個場景。該場景會標示為過去。\n\n- 每回合最多**兩個場景**\n- 不會與彼此或近期回合近乎重複\n- 找得到任何已保留的記憶，即使這一回合沒被送出\n- 在**你的裝置**上執行小型模型",
+      "needsMemorySummaries": "需要「記憶摘要」"
     },
     "timeInMemory": {
       "label": "記憶裡的時間",
@@ -184,9 +190,8 @@
       "info": "每個回合把時鐘往前移動這麼多。預設是 1 小時。\n\n- 輸入數量，再選分鐘、小時、天或週\n- 輸入 0 可讓時鐘停住，避免短場景一下子跳過好幾天\n- 提供**紀錄**面板的時鐘、數值回復，以及**記憶中的時間**"
     },
     "semanticLore": {
-      "label": "語意傳說",
       "description": "依意義與關鍵字啟用詞典條目",
-      "info": "寫下*「毀壞的高塔」*，*舊燈塔* 項目就算沒有任何關鍵字也能啟動。\n\n- 關鍵字啟動方式不變；這只會**新增**項目\n- 使用和**語意記憶**相同的裝置端模型（第一次開啟時約 23 MB）"
+      "info": "寫下*「毀壞的高塔」*，*舊燈塔* 項目就算沒有任何關鍵字也能啟動。\n\n- 關鍵字啟動方式不變；這只會**新增**項目\n- 使用和**場景回溯**相同的裝置端模型"
     },
     "describeNewCharacters": {
       "label": "描述新角色",
@@ -198,10 +203,18 @@
       "description": "給每個角色一本日記，用來形塑動機",
       "info": "每回合結束後，每位在場角色會寫下一則**第一人稱日記條目**。角色近期的條目會供其動機使用。\n\n每位在場角色會多送一次請求。可在**提示詞 → 日記**編輯其提示詞。"
     },
-    "diaryRecall": {
-      "label": "日記回想",
-      "description": "回想與當下有關的較早日記",
-      "info": "角色會回想與當下最相關的較舊條目，以及最新的條目。宿敵會記得你上次拔劍的時候。\n\n- 條目總數相同，因此**不會多花**\n- 使用**語意記憶**模型"
+    "limitDiaryEntries": {
+      "label": "限制日記條目",
+      "description": "限制每個角色讀取的日記條目數量",
+      "info": "角色在決定要做什麼之前，會先讀自己的日記。\n\n- 每一則都會把文字加進場景中每個角色的請求\n- 沒有上限時，角色會讀**整本日記**。故事越長，使用的 token 就越多。\n- **日記優先**決定哪些條目會送出",
+      "needsCharacterDiaries": "需要「角色日記」"
+    },
+    "diaryPriority": {
+      "description": "在最新與最相關的條目之間分配上限。",
+      "info": "最相關的條目，是較舊且最接近你的行動的那些，所以宿敵會記得你上次拔劍的時候。\n\n- 向**左**拖，就會多送出一些。最新的條目一定會納入。\n- 略過幾乎與另一則重複的條目，並改取下一個最接近的。\n- 在**你的裝置**上執行小型模型。就緒前，會先納入較新的條目。\n- 當全部都是**最新**時，不需要模型。",
+      "needsCharacterDiaries": "需要「角色日記」",
+      "needsLimit": "「限制日記條目」關閉時，每條都會送出",
+      "limitTooLow": "上限為 1 時，只會送出最新的條目。"
     },
     "continueTheStory": {
       "label": "繼續故事",
@@ -564,7 +577,20 @@
     "backupRestore": {
       "label": "備份與還原",
       "description": "把資料存成檔案，或從檔案還原",
-      "info": "備份包含你的世界、存檔、收藏庫實體與收藏庫詞典。更新應用程式或換到新裝置之前先做一份。"
+      "info": "備份包含你的世界、存檔、收藏庫實體、收藏庫詞典與虛擬形象。更新應用程式或換到新裝置之前先做一份。"
+    },
+    "autoBackupsKept": {
+      "label": "保留的自動備份",
+      "description": "保留這麼多份你的資料自動備份，並取代最舊的。",
+      "info": "自動備份是一份檔案，資料內容與**備份**相同。萬一資料遺失，你可以靠它找回來。\n- 啟動應用程式時，若上次自動備份距今已超過一天，就會執行。\n- 在你遊玩或變更收藏庫之後會執行，最多每小時一次。\n- 略過你沒有變更過的預設世界。\n- **關閉**會停止新的備份，並保留你現有的檔案。"
+    },
+    "autoBackupsKeptWithReminder": {
+      "info": "自動備份是一份檔案，資料內容與**備份**相同。萬一資料遺失，你可以靠它找回來。\n- 啟動應用程式時，若上次自動備份距今已超過一天，就會執行。\n- 在你遊玩或變更收藏庫之後會執行，最多每小時一次。\n- 略過你沒有變更過的預設世界。\n- 每 7 天提醒你儲存一份備份檔案。\n- **關閉**會停止提醒與新的備份，並保留你現有的檔案。"
+    },
+    "backupReminder": {
+      "label": "備份提醒",
+      "description": "每 7 天提醒你下載一份備份。",
+      "info": "你的瀏覽器可能會清除你的世界與存檔。網頁版無法建立自動備份，所以下載一份備份來保留副本。"
     },
     "authoringTour": {
       "label": "創作導覽",
@@ -577,11 +603,22 @@
       "info": "每日計數顯示每天與每月有多少玩家回來，以及使用的平台與應用程式版本。它們顯示哪些平台最需要支援，以及更新是留住玩家還是流失玩家。\n- 送出此應用程式複本的隨機 ID，以及應用程式版本與平台\n- 送出你的裝置語言\n- 送出你的 **AI 語言**設定，為清單中的一種語言或「other」，絕不是你輸入的文字\n- 伺服器儲存打亂後的 ID，每個月之後只保留總計\n- 不送出遊玩資料、世界或帳號詳細資料\n- 在你接受成人內容警告後開始"
     }
   },
+  "autoBackup": {
+    "off": "關閉",
+    "deletesOnClose_other": "關閉設定時會刪除你最舊的 {{count, number}} 份自動備份。",
+    "folder": "備份資料夾：{{folder}}",
+    "lastBackup": "上次自動備份：{{date}}",
+    "noBackups": "尚無自動備份",
+    "failed": "自動備份於 {{date}} 失敗：{{reason}}",
+    "failedDiskFull": "自動備份於 {{date}} 失敗：磁碟已滿。",
+    "failedNoAccess": "自動備份於 {{date}} 失敗：應用程式無法儲存到這個資料夾。",
+    "failedDelete": "一份舊的自動備份於 {{date}} 無法刪除。",
+    "failedSkipped_other": "{{date}} 的自動備份略過了 {{count, number}} 個無法讀取的項目。"
+  },
   "buttons": {
     "resetSizeSpacing": "重設大小和間距",
     "resetToTheme": "重設為主題",
     "restoreDefaultWorlds": "還原預設世界",
-    "clearCachedImages": "清除快取圖片",
     "resetTutorials": "重設教學",
     "startAuthoringTour": "開始創作導覽",
     "backUp": "備份",
@@ -608,10 +645,6 @@
     "restoreDefaultWorlds": {
       "title": "還原預設世界",
       "description": "要找回你已刪除的內建世界嗎？你仍保留的世界維持原樣，你製作或匯入的內容也不會變動。"
-    },
-    "clearCachedImages": {
-      "title": "清除快取圖片",
-      "description": "要刪除世界只以連結引用、而非內嵌儲存的圖片下載複本嗎？下次上線時會再下載。你的世界和存檔都不受影響。"
     },
     "resetTutorials": {
       "title": "重設教學",
@@ -751,8 +784,7 @@
     "toolsHint": "讓 AI 在撰寫時查詢資訊",
     "memoryTitle": "記憶",
     "memoryHint": "設定 AI 從先前回合保留的內容",
-    "downloadProgress": "{{loaded, number}} / {{total, number}} MB",
-    "preparing": "準備中…",
+    "descriptionWithSize": "{{description}}（下載 {{megabytes, number}} MB）",
     "downloadFailed": "模型下載失敗：{{error}}",
     "retry": "重試",
     "timeTitle": "時間",
@@ -768,6 +800,15 @@
     "hours_other": "小時",
     "days_other": "天",
     "weeks_other": "週"
+  },
+  "prioritySlider": {
+    "newest": "最新",
+    "newestCount": "最新 {{entries, number}}",
+    "newestPercent": "最新 {{percent, number}}%",
+    "relevant": "最相關",
+    "relevantCount": "最相關 {{entries, number}}",
+    "relevantPercent": "最相關 {{percent, number}}%",
+    "spoken": "{{newest}}，{{relevant}}"
   },
   "presetOptionName": {
     "supporterPreset": "支持者預設"
@@ -799,8 +840,6 @@
     "sectionsLabel": "設定區段",
     "presetLabel": "預設組合",
     "addNewPreset": "新增預設組合…",
-    "cachedImagesCleared": "已清除快取的圖片",
-    "clearCachedImagesFailed": "無法清除快取圖片",
     "defaultWorldsPartlyRestored": "部分內建世界無法恢復：{{worlds}}",
     "defaultWorldsRestored": "已還原預設世界",
     "restoreDefaultWorldsFailed": "無法恢復內建世界",
@@ -818,7 +857,7 @@
     "backupTitle": "備份",
     "savesTitle": "存檔",
     "authoringTitle": "編寫",
-    "storageTitle": "儲存空間",
+    "resetTitle": "重設",
     "privacyTitle": "隱私權",
     "providerComfyui": "ComfyUI",
     "providerInvokeai": "InvokeAI",
@@ -853,8 +892,6 @@
     "autosavesPastLimit": "每個世界在下次自動存檔時，刪除超過 {{slots, number}} 筆的最舊自動存檔",
     "noDeletedDefaultWorlds": "你尚未刪除任何內建世界。",
     "recreatesDeletedWorlds_other": "以最新版本重建 {{count, number}} 個已刪除的內建世界。",
-    "noCachedImages": "尚未快取任何連結圖片。",
-    "cachedImagesSize": "此裝置保留了 {{size}} 的連結圖片，以便離線使用。",
     "noDismissedTutorials": "尚未略過任何教學。",
     "bringsBackTutorials_other": "重新顯示 {{count, number}} 個已略過的教學。"
   },

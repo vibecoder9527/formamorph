@@ -152,6 +152,31 @@ Only the action text and its images change. The narration stays as it is.
 
 > ⚠️ You can't undo a rewind. It removes every later turn, with its stats, its location, the entities the story invented in it, and its scene images. Your notes go back to that turn's notes.
 
+Say you rewind to turn 10. Turns 1 to 10 stay, and turn 11 onward is removed with its narration, choices, memories, diary entries and images.
+
+These go back to how they were at the end of turn 10:
+
+| Goes back | Details |
+|---|---|
+| 📊 Stats and traits | Yours, the world's and each entity's |
+| 🎛️ World Options | Every value, whether you or a script changed it |
+| 🎒 Items | What you and other entities carry and wear, with money, effects and Bodies |
+| 📍 The scene | Your location, where each entity is, who follows you, the time and the weather |
+| 📜 Script changes | Anything a world's script changed after turn 10, such as a stat, an image or a dictionary entry |
+
+These stay as they are now:
+
+| Stays | Details |
+|---|---|
+| ✏️ Your edits to turns 1 to 10 | Narration, your actions, and values you set with **Edit Stats** |
+| 🧠 Your memory changes | Memories you wrote, and your edits, pins and deletions on memories from turns 1 to 10 |
+| 🧝 Who you play | Your persona and your Avatar's look |
+| 👥 Entities the story invented in turns 1 to 10 | They keep the descriptions you edited. One you deleted doesn't come back |
+| 🎲 Random details | What the game picked at random for this world, such as a hair color. Authors set these up with [placeholders](World-Editor-Placeholders) |
+| 📜 A script's changes to memories from turns 1 to 10 | A memory it pinned, forgot, edited or removed. Its [named memories](Scripts-Reference#named-memories) go back instead |
+
+A rewind also clears the actions waiting under **Since Last Turn**.
+
 ## How to Read Earlier Turns
 <!-- keywords: history, scroll back, previous pages, past, log, look back, page number, reread, old messages, what happened before, review, backlog, first turn, browse story -->
 <!-- route: gameViewer#pager -->
@@ -167,10 +192,11 @@ An earlier page is read-only. The side panel shows a banner, *Viewing turn n of 
 <!-- route: location -->
 
 1. In the right panel, open the **Location** tab.
-2. Select **Current Location**. The **Change Location** dialog opens.
-3. Select a place on the **List** tab, or a box on the **Map** tab.
+2. Select a place on the small map, or a name under **Connected Locations**.
 
-You move at once. Travel costs no turn and writes no narration. A place with a lock 🔒 is locked: the line under it says why, and you can't travel there yet. The narrator can also suggest a move: select **Go** in the *Move to …?* bar, or **Dismiss**.
+To choose from every place, select **Current Location**. The **Change Location** dialog opens. Select a place on its **List** tab, or a box on its **Map** tab.
+
+You move at once. Travel costs no turn and writes no narration. A place with a lock 🔒 is locked: the line under it says why, and you can't travel there yet. After you travel from the small map or the list, both stay where they are until the narrator answers your next action. Select **Recenter Map**, beside **Current Location**, to move them to your place sooner. To see places outside the small map, drag it with the mouse, or drag it with two fingers on a touch screen. One finger still scrolls the tab. Dragging never travels, and **Recenter Map** brings the map back to your place. The narrator can also suggest a move: select **Go** in the *Move to …?* bar, or **Dismiss**.
 
 ## How to Export the Story
 <!-- keywords: save as text, download, txt, markdown, copy, transcript, share, print, log, novel, archive, read later, ebook, document, pdf, keep the text, post online -->
@@ -193,17 +219,19 @@ The file holds every turn's narration. Markdown keeps the formatting; plain text
 See [The AI Context Inspector](#the-ai-context-inspector) for the search and the highlights.
 
 ## How to Read a Turn Aloud
-<!-- keywords: tts, text to speech, voice, speak, audio, narrator voice, listen, kokoro, sound, narrate, spoken, hear, audiobook, out loud, voice acting, webgpu, playback speed, blind -->
+<!-- keywords: tts, text to speech, voice, speak, audio, narrator voice, listen, kokoro, sound, narrate, spoken, hear, audiobook, out loud, voice acting, webgpu, playback speed, blind, voice download size, stuck downloading -->
 <!-- route: tts -->
 
 1. On the latest turn's action row, select **Text to Speech**. The **Text to Speech** dialog opens.
-2. Select **Load Model**. The voice model runs in your browser and needs WebGPU.
+2. Select **Load Model**. The first time, it downloads the voice model, which is 310 MB. The model runs in your browser and needs WebGPU.
 3. Pick a voice under **Voice Selection**, and set the **Speed**.
 4. Select **Start**.
 
 - **Stream Narration Audio** starts to speak each sentence as it arrives.
 - **Highlight While Speaking** marks the sentence you hear.
-- **Unload Model** frees the memory the model uses.
+- **Unload Model** frees the memory the model uses. The files stay on your device.
+- If you close the dialog during the download, the download continues. **Settings** › **Data** › [**Downloads**](Settings#downloads) shows its progress.
+- You can also download the model there before you play. To free the space again, see [How to Delete a Download](Settings#how-to-delete-a-download).
 - After the model loads, **Regenerate Audio** is under the turn's **More** button.
 
 ## How to Report an Error
@@ -229,7 +257,7 @@ See [The AI Context Inspector](#the-ai-context-inspector) for the search and the
 | The left panel | The **Entities**, **Notes**, **Memory** and **Logs** tabs. The entity view shows the selected entity's Avatar, 3D model or image. See [In the Game](Avatars#in-the-game). |
 | The right panel | Your persona, the in-game date and time, and the **Stats**, **Traits**, **Inventory**, **Location** and **World Options** tabs |
 | Top of the left panel | **Exit to Main Menu**, the music button and the entity view's toggle |
-| Top right | **Save Game**, **Load Game**, **Settings** and **More Actions** (`...`) |
+| Top right | **Save Game**, **Load Game**, **Settings** and **More Actions** (`...`). A round download button shows left of them while something downloads. See [How to Follow a Download](Settings#how-to-follow-a-download). |
 | Bottom left | **Hide UI**, which hides the panels so only the story shows |
 
 On mobile, three tabs at the top switch between **Story** (the left panel), **Game** (the story) and **Status** (the right panel). The **Story** tab also has a **View** tab that holds the entity view. The top-right buttons and **Exit to Main Menu** move into **More Actions** (`...`). **Hide UI** and the music button don't show.
@@ -293,7 +321,7 @@ The **Logs** tab lists what the game changed. That includes your starting traits
 | **Traits** | Your active traits. A **Global** section holds the global traits you picked. Your persona's section is marked **You**. Entities in the scene follow. Filter them, or switch one on or off. A trait that changes the Avatar shows an Avatar icon; hover it to see which sliders or colors. |
 | **Effects** | The Effects you're under, each with its time left or **Until Removed**, its description, and ×2 or more when it stacks. Expand one to see what it changes. A picker shows the Effects of one entity in the scene. Shows only when the world has Effects. |
 | **Inventory** | What you wear and what you carry. See [How to Use Your Inventory](#how-to-use-your-inventory). Shows only when the world has items or money. |
-| **Location** | Where you are, its description and the places it connects to |
+| **Location** | Where you are, a small map of it and the places it connects to, those places as a list, and its description. Select a place on the map or the list to travel there. Selecting a place on the list moves the map to your new place and leaves the list as it is until the narrator answers. Drag the map with any mouse button, or with two fingers, to pan it. **Recenter Map** centers the map and the list on your place. A world with one location shows no map. On an earlier page the map shows that turn's place, dimmed. |
 | **World Options** | The World Options you can change during play. Shows only when the world has any. See [How to Change a World Option](#how-to-change-a-world-option). |
 
 ## How to Change a World Option
@@ -349,9 +377,10 @@ Changes apply at once, and the next turn's narration sees them.
 ### When the story changes your items
 <!-- keywords: pick up, picked up, found an item, item appeared, item vanished, stolen, story took my item, inventory pass, new item -->
 
-After each turn's narration, the **Inventory** prompt reads what happened and updates the inventory. Pick up a key in the story and it lands in **Carried**. Hand a knife over and it leaves. Drink a potion and it's used up, with its effects. Search a room and a hidden item can show up on the location card.
+After each turn's narration, the **Inventory Updates** prompt reads what happened and updates the inventory. Pick up a key in the story and it lands in **Carried**. Hand a knife over and it leaves. Drink a potion and it's used up, with its effects. Search a room and a hidden item can show up on the location card.
 
 - An item the world doesn't define gets a plain entry with no effects. You can still **Use** it.
+- 🧤 A new item you can wear or wield usually gets a slot, in worlds where characters have slots. Find some gloves in the story, and you can **Equip** them once they have one.
 - The item's own effects come from the item, so the stat changes never count a potion twice.
 - 💰 Paying works the same way. Pay a bribe or collect a bounty in the story, and your money changes once the turn ends. You hand over your smallest items first and get change back.
 - 🛒 To buy or sell, type it: "I buy the sword" or "I sell the ring to the blacksmith". The item and the money move together once the turn ends. If the story settles on a price, that price counts. If not, the item goes at its full worth.
@@ -365,15 +394,26 @@ After each turn's narration, the **Inventory** prompt reads what happened and up
 
 Select a name in the **Entities** tab, then select it again to open the dialog. The first select shows that entity's Avatar, 3D model or image in the entity view. If the entity is under **In Scene**, the **Stats**, **Traits** and **Inventory** tabs show it too. On mobile, one select does both.
 
-The dialog shows the entity's image or 3D model, its player-facing description, and its sound. An entity the story invented also has **Edit** and **Regenerate** for its description. **Regenerate** shows a **New Description** to **Keep** or **Discard**.
+The dialog shows the entity's image or 3D model, its player-facing description, and its sound. An entity the story invented also has **Edit** and **Regenerate** for its description. **Regenerate** shows a **New Description** to **Keep** or **Discard**. It reads the turn that introduced the entity and what the story showed of it later. With the on-device model from [Memory Priority](Memory#memory-settings) already downloaded, it picks the memories closest to the entity's description. Without the model, it uses the entity's diary, its newest memories or its newest turns.
 
 An **Equipped** list shows what the entity wears, when you can see it. What the entity carries stays private.
 
 ## The Item Dialog
-<!-- keywords: item details, item picture, item image, item description, what does this item do, look at item -->
+<!-- keywords: item details, item picture, item image, item description, what does this item do, look at item, edit item, change item description, change item slot, can't equip item -->
 <!-- route: item -->
 
 Select an item's row in the **Inventory** tab, or an item in an entity's **Equipped** list, to open its popup. The popup shows the item's image and description, with its State, count and uses left beside its name. An unidentified item shows only its unidentified name and description.
+
+An item the story invented also has **Edit** in its popup. The world's own items don't.
+
+- **Description** is the text you and the AI read for the item. Clear it, and the AI can write a new one.
+- **Slot** is where you equip the item. Pick **None** for an item no one wears. You can't change the slot while anyone has a copy equipped.
+
+The edit changes every copy of the item. It shows under **Since Last Turn** with **Only You**. Select **Undo** to take it back.
+
+After **Undo**, the popup shows **Redo** until you edit the item again, finish a turn, switch persona, load, rewind or regenerate. You can't redo a slot change while anyone has a copy equipped.
+
+**Edit** and **Redo** are off while a turn runs and on an earlier page.
 
 ## Credits
 <!-- keywords: credits, who made the game, who made the icons, icon credits, game icons, icon license, item icon artists, llama.cpp, supporters, supporters list, patreon supporters, text corrections, translators, correction credits, licenses, license text, third-party notices, open source licenses -->
@@ -418,6 +458,7 @@ The dialog opens on the tab you used last.
 | **Save Game** | Saves your progress under a name | Top right |
 | **Load Game** | Opens a saved game | Top right |
 | **Settings** | Opens **Settings** | Top right |
+| **Downloads** | Opens the list of downloads in **Settings**. Shows on mobile while something downloads, or after a download fails. | **More Actions** |
 | **Edit World** | Opens the World Editor on this world | **More Actions** (`...`), top right |
 | **AI Context** | Opens the AI Context inspector | **More Actions** |
 | **Send Feedback** | Sends a bug report or a suggestion. Shows when you are logged in to Community Creations. | **More Actions** |

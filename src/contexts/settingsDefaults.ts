@@ -134,6 +134,8 @@ export const DEFAULT_WEATHER_BACKGROUND = true;
 export const DEFAULT_WEATHER_FOREGROUND = true;
 // Dress the main menu for the season. A per-player toggle, so no VITE_DEFAULT_* override.
 export const DEFAULT_SEASONAL_SCENES = true;
+// Background music level, 0 to 1. A per-player setting, so no VITE_DEFAULT_* override.
+export const DEFAULT_MUSIC_VOLUME = 1;
 
 // Offer the hard-coded "[Continue the Story]" pseudo-choice beneath the generated ones. 'always' keeps it
 // even with the choices request switched off, where it's the only button the panel has left. On because
@@ -329,6 +331,10 @@ export const DEFAULT_TOOLS_ENABLED = true;
 export const DEFAULT_EDITOR_AUTO_SAVE = true;
 // The Daily Send that counts this install as active. Off sends nothing.
 export const DEFAULT_DAILY_SEND_ENABLED = true;
+// How many auto backups this install keeps. 0 is Off, which makes none.
+export const DEFAULT_AUTO_BACKUPS_KEPT = 2;
+export const MAX_AUTO_BACKUPS_KEPT = 7;
+export const clampAutoBackupsKept = (count: number) => Math.min(MAX_AUTO_BACKUPS_KEPT, Math.max(0, count));
 // Seconds the World Editor waits after the last change before an autosave. The slider spans the min and max.
 export const DEFAULT_EDITOR_AUTO_SAVE_IDLE_S = 30;
 export const MIN_EDITOR_AUTO_SAVE_IDLE_S = 10;
@@ -336,5 +342,19 @@ export const MAX_EDITOR_AUTO_SAVE_IDLE_S = 300;
 export const EDITOR_AUTO_SAVE_IDLE_STEP_S = 10;
 export const clampEditorAutoSaveIdle = (seconds: number) =>
   Math.min(MAX_EDITOR_AUTO_SAVE_IDLE_S, Math.max(MIN_EDITOR_AUTO_SAVE_IDLE_S, seconds));
+// The most memories a request carries while Limit Memories is on. The opening and the newest two always go in.
+export const DEFAULT_MEMORY_LIMIT = 12;
+export const MIN_MEMORY_LIMIT = 3;
+export const clampMemoryLimit = (count: number) => Math.max(MIN_MEMORY_LIMIT, count);
+// The share of the memories that goes to the ones most relevant to the action. 0 is all newest.
+export const DEFAULT_MEMORY_PRIORITY = 0;
+// How many entries of its own diary a character's motivation request carries.
+export const DEFAULT_DIARY_ENTRY_LIMIT = 5;
+export const MIN_DIARY_ENTRY_LIMIT = 1;
+export const clampDiaryEntryLimit = (count: number) => Math.max(MIN_DIARY_ENTRY_LIMIT, count);
+// The share of that limit that goes to the entries most relevant to the action. 0 is all newest.
+export const DEFAULT_DIARY_PRIORITY = 0;
+// What an install with the older Diary Recall switch on starts from: three newest and two relevant entries of five.
+export const DIARY_RECALL_PRIORITY = 0.5;
 // Calls one Tool may make per request when the Tool sets no limit of its own.
 export const DEFAULT_TOOL_CALL_LIMIT = 4;

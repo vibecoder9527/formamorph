@@ -2,18 +2,19 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi } from 'vitest';
 import { render, act } from '@testing-library/react';
-import { GameplayProvider, useGameplay } from './GameplayContext';
+import { GameplayProvider } from './GameplayContext';
 import { GameDataProvider } from './GameDataContext';
 import { PlaceholderSessionProvider } from './PlaceholderSessionContext';
 import { optionValue } from '@/lib/worldOptions';
 import type { GameState, WorldOption } from '@/types';
+import { useTestGameplay, type TestGameplay } from '@/test/testGameplay';
 
 vi.mock('@/lib/useTtsPlayback', () => import('@/test/stubs/ttsPlayback'));
 
-type Gameplay = ReturnType<typeof useGameplay>;
+type Gameplay = TestGameplay;
 
 const Expose = ({ expose }: { expose: (g: Gameplay) => void }) => {
-  expose(useGameplay());
+  expose(useTestGameplay());
   return null;
 };
 
@@ -64,6 +65,17 @@ describe('World Option values on a history page', () => {
     expect(live().viewWorldOptionValues).toEqual({ 'o-style': 'v-plain' });
     await act(async () => { live().setUserPage(null); });
     expect(live().viewWorldOptionValues).toEqual({ 'o-style': 'v-lush' });
+  });
+});
+
+describe('World Option values on a rewind', () => {
+  it('go back to the kept turn\'s values', async () => {
+    const live = mount();
+    await act(async () => { live().setWorldOptionValues({ 'o-style': 'v-plain', 'o-length': 3 }); });
+    const kept = live().saveCurrentGameState();
+    await act(async () => { live().setWorldOptionValues({ 'o-style': 'v-lush', 'o-length': 7, 'o-brisk': true }); });
+    await act(async () => { live().loadGameState(kept, [], { keepLiveHistory: true }); });
+    expect(live().worldOptionValues).toEqual({ 'o-style': 'v-plain', 'o-length': 3 });
   });
 });
 

@@ -60,7 +60,6 @@
         "hint": "讓你的 AI 先選擇指南章節。會多一次請求。"
       },
       "semantic": {
-        "label": "語意搜尋",
         "hint": "依語意尋找指南章節。會下載一次小型模型。"
       },
       "sortQuestions": {
@@ -69,11 +68,11 @@
       },
       "openScreen": {
         "label": "使用開啟中的畫面",
-        "hint": "送出目前開啟的畫面、你選取的項目，以及對應的指南區段"
+        "hint": "送出目前開啟的畫面、你開啟的項目，以及該畫面的指南區段"
       },
       "readWorld": {
         "label": "讀取世界",
-        "hint": "送出目前開啟的世界中符合你問題的部分"
+        "hint": "送出你開啟的項目，以及世界中符合你問題的部分"
       },
       "creation": {
         "label": "建立",
@@ -422,8 +421,7 @@
     "recommended": "推薦",
     "turnOn": "開啟",
     "noThanks": "不用了",
-    "dismiss": "關閉",
-    "downloadFailedFallback": "下載失敗"
+    "dismiss": "關閉"
   },
   "chat": {
     "scrollToEnd": "捲到結尾",
@@ -500,6 +498,11 @@
   "entity": {
     "noEditor": "開啟世界編輯器以新增此實體",
     "duplicate": "你的世界已經有名為 {{name}} 的實體",
+    "problem": {
+      "noName": "這個實體沒有名稱",
+      "twoNames": "這個實體有兩個名稱",
+      "noAiDescription": "這個實體沒有 AI 描述"
+    },
     "add": "新增",
     "label": "實體",
     "named": "實體：{{name}}"
@@ -729,7 +732,7 @@
     },
     "reads": {
       "narration": "敘事提示詞讀取",
-      "locationChange": "地點變更提示詞讀取",
+      "locationChange": "玩家移動：行動提示詞讀取",
       "statUpdates": "數值更新提示詞讀取"
     },
     "meetOnceLocated": "這個實體有了地點，玩家才會遇到它",
@@ -766,13 +769,18 @@
     "entity": "實體",
     "location": "地點",
     "item": "物品",
+    "effect": "效果",
     "trait": "特質",
     "stat": "數值",
     "script": "腳本",
     "tool": "工具",
     "dictionary": "詞典條目",
+    "book": "詞典",
     "prompt": "世界提示詞",
-    "option": "世界選項"
+    "option": "世界選項",
+    "details": "世界",
+    "equipment": "物品",
+    "placeholder": "佔位符"
   },
   "presetFile": {
     "presetFileFallback": "預設組合",

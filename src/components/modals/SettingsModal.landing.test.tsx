@@ -18,7 +18,8 @@ import { endpointTabForRoute } from './settingsTabs';
 // The bundled-engine panel talks to Electron IPC, and the embedding model is a worker download. Neither
 // runs in jsdom, and neither is what these tests are about.
 vi.mock('@/components/modals/LocalModelPanel', () => ({ LocalModelPanel: () => null }));
-vi.mock('@/lib/embeddingWorkerClient', () => ({
+vi.mock('@/lib/embeddingWorkerClient', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/embeddingWorkerClient')>(),
   loadEmbeddingModel: () => Promise.resolve(),
   disposeEmbeddingModel: () => {},
 }));
@@ -59,6 +60,12 @@ describe('Settings Take Me There landing', () => {
     const row = rowOf(LAYOUT)!;
     expect(row.contains(document.activeElement)).toBe(true);
     expect(document.activeElement?.getAttribute('role')).toMatch(/radio|combobox/);
+  });
+
+  it('lands on a section of Data that the dev route names', async () => {
+    render(tree({ initialTab: 'data', initialPromptTab: 'downloads', requestKey: 'a' }));
+    await waitFor(() => expect(scrolled).toContain(rowOf('settings.data#downloads')));
+    expect(rowOf('settings.data#downloads')!.contains(document.activeElement)).toBe(true);
   });
 
   it('pulses the row once, and the ring leaves when the animation ends', async () => {

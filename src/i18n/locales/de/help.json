@@ -60,7 +60,6 @@
         "hint": "Lässt deine KI zuerst Handbuchabschnitte auswählen. Fügt eine Anfrage hinzu."
       },
       "semantic": {
-        "label": "Semantische Suche",
         "hint": "Findet Handbuchabschnitte nach Bedeutung. Lädt einmalig ein kleines Modell herunter."
       },
       "sortQuestions": {
@@ -69,11 +68,11 @@
       },
       "openScreen": {
         "label": "Offenen Bildschirm nutzen",
-        "hint": "Sendet den offenen Bildschirm, dein ausgewähltes Element und seinen Handbuchabschnitt"
+        "hint": "Sendet den offenen Bildschirm, dein geöffnetes Element und den Handbuchabschnitt des Bildschirms"
       },
       "readWorld": {
         "label": "Welt lesen",
-        "hint": "Sendet die Teile der offenen Welt, die zu deiner Frage passen"
+        "hint": "Sendet dein geöffnetes Element und die Teile der Welt, die zu deiner Frage passen"
       },
       "creation": {
         "label": "Erstellen",
@@ -422,8 +421,7 @@
     "recommended": "Empfohlen",
     "turnOn": "Aktivieren",
     "noThanks": "Nein, danke",
-    "dismiss": "Ausblenden",
-    "downloadFailedFallback": "Der Download ist fehlgeschlagen"
+    "dismiss": "Ausblenden"
   },
   "chat": {
     "scrollToEnd": "Zum Ende scrollen",
@@ -500,6 +498,11 @@
   "entity": {
     "noEditor": "Öffne den Welteditor, um diese Entität hinzuzufügen",
     "duplicate": "Deine Welt hat bereits eine Entität namens {{name}}",
+    "problem": {
+      "noName": "Diese Entität hat keinen Namen",
+      "twoNames": "Diese Entität hat zwei Namen",
+      "noAiDescription": "Diese Entität hat keine KI-Beschreibung"
+    },
     "add": "Hinzufügen",
     "label": "Entität",
     "named": "Entität: {{name}}"
@@ -729,7 +732,7 @@
     },
     "reads": {
       "narration": "Erzähl-Prompt liest",
-      "locationChange": "Ortswechsel-Prompt liest",
+      "locationChange": "Prompt „Ortswechsel: Aktion“ liest",
       "statUpdates": "Statuswert-Update-Prompt liest"
     },
     "meetOnceLocated": "Spieler begegnen dieser Entität, sobald sie einen Ort hat",
@@ -766,13 +769,18 @@
     "entity": "Entität",
     "location": "Ort",
     "item": "Gegenstand",
+    "effect": "Effekt",
     "trait": "Eigenschaft",
     "stat": "Statuswert",
     "script": "Skript",
     "tool": "Tool",
     "dictionary": "Wörterbucheintrag",
+    "book": "Wörterbuch",
     "prompt": "Welt-Prompt",
-    "option": "Weltoption"
+    "option": "Weltoption",
+    "details": "Welt",
+    "equipment": "Gegenstände",
+    "placeholder": "Platzhalter"
   },
   "presetFile": {
     "presetFileFallback": "voreinstellung",

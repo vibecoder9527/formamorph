@@ -23,7 +23,9 @@ import { GameDataProvider } from './contexts/GameDataContext';
 import { UserProfileProvider } from './contexts/UserProfileContext';
 import { SettingsProvider } from './contexts/SettingsContext';
 import { useCharacterMentionsSync } from './lib/coref/characterMentionsApp';
+import { useDownloadsSync } from './lib/downloads/downloadsApp';
 import { GameplayProvider } from './contexts/GameplayContext';
+import { AutoBackupStarter } from './components/AutoBackupStarter';
 import { LibraryStoreProvider, useLibraryStore } from './contexts/LibraryStoreContext';
 import { AppOwners } from './contexts/AppOwners';
 import { PlaceholderSessionProvider, usePlaceholderSession } from './contexts/PlaceholderSessionContext';
@@ -76,6 +78,7 @@ function AppViews() {
   const devRoute = useDevRoute();
   const { beginSession, endSession } = usePlaceholderSession();
   useCharacterMentionsSync();
+  useDownloadsSync();
 
   // The trail of views this run has passed through, oldest first, so the Android back button knows
   // whether there is anywhere to go back to. Returning to a view already in the trail pops back to it.
@@ -231,6 +234,7 @@ function AppViews() {
       >
       <DevFixtureLoader onPicked={setInitialCharacters} />
       <LocalEngineManager bootHeld={introPace !== null} />
+      <AutoBackupStarter />
       {/* Correct Text on a right-clicked or held catalog text, on every view. */}
       <CorrectionPickHost />
       {/* Android only: elsewhere there is no hardware back button and the plugin has nothing to send.

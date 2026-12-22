@@ -10,7 +10,7 @@
     "addModifier": "新增修飾…"
   },
   "aiContextInstrument": {
-    "turnTokensInfo": "加總提示詞在這個地點可用的每個區塊。每個提示詞只會用到其中一部分。",
+    "turnTokensInfo": "加總提示詞在這個地點可用的每個區塊，實體名冊除外。每個提示詞只會用到其中一部分。",
     "destinationsInfo": "列出玩家從這裡一回合內可到達的地點。AI 會判斷一項行動是否算作移動。",
     "delivery": {
       "full": "完整",
@@ -496,6 +496,7 @@
     "typePlaceholder": "輸入實體類型",
     "quoteColor": "引文顏色",
     "quoteColorAuto": "自動",
+    "quoteColorSample": "「{{color}}看起來是這樣。」",
     "quoteSwatches": {
       "amber": "琥珀",
       "green": "綠色",
@@ -516,7 +517,19 @@
       "plum": "梅紫",
       "magenta": "洋紅",
       "pink": "粉紅色",
-      "slate": "石板灰"
+      "slate": "石板灰",
+      "grass": "草綠",
+      "purple": "紫色",
+      "raspberry": "覆盆子紅",
+      "lavender": "薰衣草",
+      "mulberry": "桑椹紫",
+      "brick": "磚紅",
+      "heather": "石南紫",
+      "azure": "天藍",
+      "orchid": "蘭花紫",
+      "grape": "葡萄紫",
+      "crimson": "緋紅",
+      "iris": "鳶尾紫"
     },
     "strangerDescription": "陌生人說明",
     "roles": {
@@ -714,6 +727,7 @@
     "fixing": "修復中…",
     "fixAll": "全部修復",
     "fix": "修正",
+    "copyDetails": "複製詳細資訊",
     "dismiss": "關閉",
     "dismissNamed": "略過：{{headline}}",
     "repairFor": "為{{name}}修復",
@@ -2095,7 +2109,9 @@
     "addsStat": "加入 {{stat}}",
     "removesStat": "移除 {{stat}}",
     "buttonNew_other": "測試台，{{count, number}} 項新發現",
-    "buttonCount_other": "測試台，{{count, number}} 項發現"
+    "buttonCount_other": "測試台，{{count, number}} 項發現",
+    "failedLabel": "無法檢查這個世界是否有問題",
+    "failedTip": "無法檢查這個世界是否有問題。開啟測試台再檢查一次。"
   },
   "timeConditionControls": {
     "label": "一天中的時間"
@@ -2755,6 +2771,7 @@
         "parent": "上層地點",
         "reachable": "可到達的地點",
         "destinations": "目的地",
+        "roster": "實體名冊",
         "entities": "這裡的實體",
         "subEntities": "子地點中的實體",
         "reachableEntities": "可到達的實體",
@@ -2767,6 +2784,7 @@
         "reachable": "在可到達的地點",
         "known": "此處已知"
       },
+      "rosterRepeats": "重複下方四個區塊的實體，因此回合總計會排除它",
       "dictionaryAllEntries": "列出每個已啟用的條目（{{entries, number}}），因為這裡沒有場景文字可對應關鍵字"
     },
     "layeredSizes": {
@@ -2923,6 +2941,16 @@
       },
       "worldTooLarge": {
         "summary": "世界超過發布上限"
+      },
+      "traitGateReport": {
+        "summary": "特質需求與抽取次數"
+      },
+      "benchCheckFailed": {
+        "summary_other": "{{count, number}} 項檢查沒有完成。問題沒有列出。",
+        "failed": "一項檢查因錯誤而停止。問題沒有列出：「{{check}}」",
+        "failedUnnamed": "一項檢查因錯誤而停止。問題沒有列出。",
+        "timedOut": "一項檢查耗時過久而被略過。問題沒有列出：「{{check}}」",
+        "timedOutUnnamed": "一項檢查耗時過久而被略過。問題沒有列出。"
       },
       "sourceNotFound": {
         "summary_other": "有 {{count, number}} 個連結複本所跟隨的來源已被作者移除"

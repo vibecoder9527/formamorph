@@ -4,14 +4,16 @@
 import { createWorkerClient } from './createWorkerClient';
 import type { BackupIndex } from './backupIndex';
 import type { RestoreCounts, RestoreRequest } from './backupRestore';
+import type { AutoBackupProbe, AutoBackupResult, BackupSelection, BuiltBackup } from './backupWrite';
 import type { PublishBody } from './publishBody';
 import type { PublishPayload } from './publishPayload';
 import type { World } from '@/types';
 
-const client = createWorkerClient(
-  // type:'module' — required in dev, where Vite serves the worker with bare ESM imports a classic worker rejects.
-  () => new Worker(new URL('./jsonFileWorker.ts', import.meta.url), { type: 'module' }),
-);
+// type:'module' — required in dev, where Vite serves the worker with bare ESM imports a classic worker rejects.
+const createWorker = () => new Worker(new URL('./jsonFileWorker.ts', import.meta.url), { type: 'module' });
+const client = createWorkerClient(createWorker);
+/** Its own worker: a closing dialog or editor terminates the shared one, which would cut a backup off. */
+const autoBackupClient = createWorkerClient(createWorker);
 
 /** Serialize `value` to a downloadable Blob off the main thread. `space` matches `JSON.stringify`'s. */
 export const serializeJsonBlob = (
@@ -21,9 +23,19 @@ export const serializeJsonBlob = (
 ): Promise<Blob> =>
   client.run({ op: 'serialize', value, space, mime }) as Promise<Blob>;
 
-/** Serialize `value` to a compact Blob in parts, opening containers down to `splitDepth`. */
-export const serializeJsonBlobSplit = (value: unknown, splitDepth: number): Promise<Blob> =>
-  client.run({ op: 'serialize', value, splitDepth }) as Promise<Blob>;
+/** Build the gzip backup file of the selected records off the main thread. */
+export const buildBackupInWorker = (selection: BackupSelection, exportedAt: string): Promise<BuiltBackup> =>
+  client.run({ op: 'buildBackup', selection, exportedAt }) as Promise<BuiltBackup>;
+
+/** Write an auto backup to `sink` off the main thread. `wrote` is false when there is nothing to back up. */
+export const writeAutoBackupInWorker = (
+  exportedAt: string, sink: WritableStream<Uint8Array>, leaveOut: readonly string[],
+): Promise<AutoBackupResult> =>
+  autoBackupClient.run({ op: 'writeAutoBackup', exportedAt, sink, leaveOut }, undefined, [sink]) as Promise<AutoBackupResult>;
+
+/** What an auto backup would find in the library. Rejects when a store fails. */
+export const probeAutoBackupInWorker = (): Promise<AutoBackupProbe> =>
+  autoBackupClient.run({ op: 'probeAutoBackup' }) as Promise<AutoBackupProbe>;
 
 /** Index a backup file for restore off the main thread. Rejects on a file that is not a backup. */
 export const indexBackupInWorker = (file: Blob): Promise<BackupIndex> =>

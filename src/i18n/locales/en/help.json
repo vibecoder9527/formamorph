@@ -60,7 +60,6 @@
         "hint": "Asks your AI to choose guide sections first. Adds one request."
       },
       "semantic": {
-        "label": "Semantic Search",
         "hint": "Finds guide sections by meaning. Downloads a small model once."
       },
       "sortQuestions": {
@@ -69,11 +68,11 @@
       },
       "openScreen": {
         "label": "Use the Open Screen",
-        "hint": "Sends the open screen, your selected item, and its guide section"
+        "hint": "Sends the open screen, your open item, and the screen's guide section"
       },
       "readWorld": {
         "label": "Read the World",
-        "hint": "Sends the parts of the open world that match your question"
+        "hint": "Sends your open item and the world parts that match your question"
       },
       "creation": {
         "label": "Creation",
@@ -422,8 +421,7 @@
     "recommended": "Recommended",
     "turnOn": "Turn On",
     "noThanks": "No Thanks",
-    "dismiss": "Dismiss",
-    "downloadFailedFallback": "The download failed"
+    "dismiss": "Dismiss"
   },
   "chat": {
     "scrollToEnd": "Scroll to End",
@@ -500,6 +498,11 @@
   "entity": {
     "noEditor": "Open the World Editor to add this entity",
     "duplicate": "Your world already has an entity named {{name}}",
+    "problem": {
+      "noName": "This entity has no name",
+      "twoNames": "This entity has two names",
+      "noAiDescription": "This entity has no AI description"
+    },
     "add": "Add",
     "label": "Entity",
     "named": "Entity: {{name}}"
@@ -729,7 +732,7 @@
     },
     "reads": {
       "narration": "Narration Prompt Reads",
-      "locationChange": "Location Change Prompt Reads",
+      "locationChange": "Player Move: Action Prompt Reads",
       "statUpdates": "Stat Updates Prompt Reads"
     },
     "meetOnceLocated": "Players meet this entity once it has a location",
@@ -766,13 +769,18 @@
     "entity": "Entity",
     "location": "Location",
     "item": "Item",
+    "effect": "Effect",
     "trait": "Trait",
     "stat": "Stat",
     "script": "Script",
     "tool": "Tool",
     "dictionary": "Dictionary Entry",
+    "book": "Dictionary",
     "prompt": "World Prompt",
-    "option": "World Option"
+    "option": "World Option",
+    "details": "World",
+    "equipment": "Items",
+    "placeholder": "Placeholder"
   },
   "presetFile": {
     "presetFileFallback": "preset",

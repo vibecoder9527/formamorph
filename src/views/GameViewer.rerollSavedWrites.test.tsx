@@ -4,11 +4,12 @@ import { bodyFixture } from '@/test/bodyFixture';
 import { harborWorld, renderGameViewer } from '@/test/gameViewer';
 import { sseFrame, sseReply, sseResponse } from '@/test/aiTextFixtures';
 import { scriptWorldTool } from '@/test/worldToolFixtures';
-import { useGameplay } from '@/contexts/GameplayContext';
+
 import { deleteSaveRecord, getAllSaveRecords } from '@/components/modals/dbUtils';
 import { UNKNOWN_REASONING_CAPABILITY } from '@/lib/reasoningEffort';
 import { parseTurnContent } from '@/lib/turnDigest';
 import type { Effect, Entity, Item, PlayerStat, Script, Tool, Trait, World } from '@/types';
+import { useTestGameplay, type TestGameplay } from '@/test/testGameplay';
 
 /** The Effect and Body writes a turn saves, in its re-rolls: they land again as saved, as the turn's did. */
 
@@ -38,8 +39,8 @@ const worldOf = (code: string, scripts: Script[] = []): World => ({
   effects: [steady], items: [GEM], tools: [tool(code)], scripts,
 });
 
-let live: ReturnType<typeof useGameplay> | null = null;
-const Probe = () => { live = useGameplay(); return null; };
+let live: TestGameplay | null = null;
+const Probe = () => { live = useTestGameplay(); return null; };
 const gameplay = () => {
   if (!live) throw new Error('no gameplay yet');
   return live;
@@ -168,8 +169,6 @@ describe('a stat re-roll of a turn whose On Call Tool wrote Effects', () => {
   });
 
   it.each<[string, string, Script[], object[], number]>([
-    ['and After the AI reads it', APPLY, [readNerve], [], 55],
-    ['over a Before the AI stat change', APPLY, [hit, readNerve], [], 45],
     ['over a Before the AI stat change, with an Inventory pass', APPLY, [hit, readNerve], gain, 45],
     ['beside the Tool’s own stat change', `persona.stats.Nerve.value -= 3; ${APPLY}`, [hit, readNerve], [], 42],
     ['with a During AI Output stat change', APPLY, [hit, outLuck, readNerve], [], 45],

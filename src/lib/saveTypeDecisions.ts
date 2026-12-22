@@ -22,5 +22,14 @@ export const SAVE_TYPE_DECISIONS: readonly SaveTypeDecision[] = [
   { hash: 'a2c188df64ed47e7', decision: 'additive', note: 'Stat Enabled gate: a saved stat copy may carry its world stat\'s `enabledWhen`, which play never reads; the gate reads the world\'s.' },
   { hash: '4ffff452da20c483', decision: 'additive', note: 'Stat availability moves onto the stat: saved stat and trait copies drop `enabled` and `statToggles`, which play never reads; the gates read the world\'s `enabledWhen`.' },
   { hash: 'dfb302db02f78f19', decision: 'additive', note: 'Regen row units: a saved stat row copy may carry `regenUnit`, which play never reads; the amount stays per hour.' },
+  { hash: '0d1a0b521c4afa99', decision: 'additive', note: 'Persona switch: a state gains `seededOwnerIds`, the owners whose start was given; absent reads from the persona and the saved picks.' },
+  { hash: 'efa92299998363f6', decision: 'additive', note: 'Owned trait rows: an owned trait state gains `modifiers`, the rows each chosen or granted trait applied; absent, a load records the world\'s.' },
+  { hash: '211f016396c11319', decision: 'additive', note: 'Departed library personas: a state gains `playedLibraryPersonaIds`, which a load keeps as held owners; absent reads as the persona on load.' },
+  { hash: 'c9f19248f1cb2b67', decision: 'additive', note: 'Item delete: an Action List entry may be a `delete` of an Item Instance at a place, which is never told.' },
+  { hash: 'c8db3c8369bcc49e', decision: 'additive', note: 'Runtime item slots: a runtime item may carry an Either of `slotRule`; a load drops any other rule.' },
+  { hash: '7ade5fa03aef0d2b', decision: 'additive', note: 'Runtime item edit: an Action List entry may be an `edit` of a runtime item, with its changed fields before and after, which is never told.' },
+  { hash: 'd43a9e7417b20a17', decision: 'additive', note: 'Hide: a state gains `entityHides`, the entities the player hides, each with its location, and a stored turn\'s `scriptBook` gains `hides`; absent reads as none.' },
+  { hash: '64ca168d7c77abd5', decision: 'additive', note: 'Clock edit: an Action List entry may be a `clock` edit, the story clock `from` and `to` in elapsed hours.' },
+  { hash: 'c454e3132137d40c', decision: 'additive', note: 'Remove the selector: a save drops `milestoneSelection`, which a load ignores; a prior release reads its absence as no selection.' },
 ];
 /* eslint-enable no-restricted-syntax */

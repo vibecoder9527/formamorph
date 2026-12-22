@@ -16,7 +16,7 @@ import { askHelp, type HelpEvent, type HelpQuestion } from './helpSession';
 import { helpSettingsOf, type HelpSettingsChange } from './helpSettings';
 import type { HelpTrace } from './helpTrace';
 import type { OpenWorld } from './helpWorld';
-import type { WorldIndexInput } from './worldIndex';
+import type { WorldIndexInput } from './worldKinds/worldLists';
 import { defaultMascotRig } from './mascot';
 import { DEFAULT_MASCOT_NAME } from './mascotPresets';
 
@@ -34,7 +34,8 @@ const sedge = (): WorldIndexInput => ({
   worldOverview: { name: 'Sedge Landing', description: 'A fen town on stilts.', author: '', thumbnail: null, bgm: null, systemPrompt: 'Secret narrator notes.', tags: [] },
   stats: [], locations: [], traits: [], entities, entityGroups: [GATE], items: [], dictionaries: [],
 });
-const editorWorld: OpenWorld = { ...openWorld(), lean: 'editor', world: sedge };
+// A World Editor registers its Add, which makes it a home for a new entity.
+const editorWorld: OpenWorld = { ...openWorld(), lean: 'editor', world: sedge, addEntity: () => {} };
 
 const QUESTION = 'Make me a gate guard.';
 const CONTEXT_MESSAGE = createUserMessage(QUESTION, {

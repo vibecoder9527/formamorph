@@ -5,8 +5,9 @@ import { parseJsonReply } from './jsonReply';
 export type ResponseSchemaNode =
   | { type: 'integer'; minimum?: number; maximum?: number }
   | { type: 'string'; enum?: string[] }
-  | { type: 'array'; items: ResponseSchemaNode }
-  | { type: 'object'; properties: Record<string, ResponseSchemaNode>; required: string[]; additionalProperties: false };
+  | { type: 'array'; items: ResponseSchemaNode; maxItems?: number }
+  | { type: 'object'; properties: Record<string, ResponseSchemaNode>; required: string[]; additionalProperties: false }
+  | { type?: undefined; anyOf: ResponseSchemaNode[] };
 
 /** A schema the reply must follow, and the name the request gives it. */
 export interface ResponseSchema {
@@ -14,6 +15,8 @@ export interface ResponseSchema {
   schema: ResponseSchemaNode;
   /** A reply that leaves out object keys still reads. The server is still asked for every key. */
   sparse?: true;
+  /** A reply written without the schema stands only when every number in it is 0; any other is asked again under the schema. */
+  confirmNonzero?: true;
 }
 
 /** The chat-completions `response_format` that carries a schema. */
@@ -26,12 +29,16 @@ export const responseFormat = ({ name, schema }: ResponseSchema): ResponseFormat
   ({ type: 'json_schema', json_schema: { name, strict: true, schema } });
 
 function followsNode(value: unknown, node: ResponseSchemaNode, sparse: boolean): boolean {
+  if (node.type === undefined) return node.anyOf.some((option) => followsNode(value, option, sparse));
   if (node.type === 'integer') {
     return Number.isInteger(value) && (node.minimum === undefined || (value as number) >= node.minimum)
       && (node.maximum === undefined || (value as number) <= node.maximum);
   }
   if (node.type === 'string') return typeof value === 'string' && (!node.enum || node.enum.includes(value));
-  if (node.type === 'array') return Array.isArray(value) && value.every((entry) => followsNode(entry, node.items, sparse));
+  if (node.type === 'array') {
+    return Array.isArray(value) && (node.maxItems === undefined || value.length <= node.maxItems)
+      && value.every((entry) => followsNode(entry, node.items, sparse));
+  }
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
   const keys = Object.keys(value);
   return (sparse || node.required.every((key) => keys.includes(key)))
@@ -45,6 +52,13 @@ function followsNode(value: unknown, node: ResponseSchemaNode, sparse: boolean):
 export function followsResponseSchema(text: string, schema: ResponseSchemaNode, sparse = false): boolean {
   const parsed = parseJsonReply(text);
   return parsed !== undefined && followsNode(parsed, schema, sparse);
+}
+
+/** Whether a JSON reply holds a number other than 0 at any depth. */
+export function holdsNonzero(text: string): boolean {
+  const nonzero = (value: unknown): boolean => (typeof value === 'number' ? value !== 0
+    : value !== null && typeof value === 'object' && Object.values(value).some(nonzero));
+  return nonzero(parseJsonReply(text));
 }
 
 /** A schema request the endpoint refused with a client error, before a text-pass answer proves the schema was why. */

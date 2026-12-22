@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { harborWorld, renderGameViewer } from '@/test/gameViewer';
 import { sseReply, sseResponse } from '@/test/aiTextFixtures';
-import { useGameplay } from '@/contexts/GameplayContext';
+
 import { serializeTurnContent } from '@/lib/turnDigest';
 import type { ChatMessage, Entity } from '@/types';
+import { useTestGameplay } from '@/test/testGameplay';
 
 /** The silent passes on a mounted game: what the status row shows, what a diary request carries, what a regenerate writes. */
 
@@ -66,7 +67,7 @@ function stubEndpoint(held: ReadonlySet<Kind>) {
 let seedHistory: (history: ChatMessage[]) => void;
 let textEditsNow: () => Record<string, unknown>;
 function Seed() {
-  const { setFullMessageHistory, turnTextEdits } = useGameplay();
+  const { setFullMessageHistory, turnTextEdits } = useTestGameplay();
   seedHistory = setFullMessageHistory;
   textEditsNow = () => turnTextEdits;
   return null;
@@ -147,7 +148,7 @@ describe('regenerating a diary entry', () => {
     await user.click(await screen.findByRole('tab', { name: 'Memory' }));
     await user.click(await screen.findByRole('button', { name: 'Manage Memories' }));
     await user.click(await screen.findByRole('tab', { name: "Aldric's Diary" }));
-    await user.click(screen.getByRole('button', { name: 'Have Aldric Write This Entry Again' }));
+    await user.click(screen.getByRole('button', { name: 'Regenerate Entry' }));
     await waitFor(() => expect(endpoint.calls.diary).toHaveLength(1));
     expect(userMessageOf(endpoint.calls.diary[0])).toContain('Aldric nods at the bell.');
     await user.click(await screen.findByRole('button', { name: 'Keep' }));
@@ -165,7 +166,8 @@ describe('regenerating a memory', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('tab', { name: 'Memory' }));
     await user.click(await screen.findByRole('button', { name: 'Manage Memories' }));
-    await user.click(await screen.findByRole('button', { name: 'Have the Story Write This Memory Again' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Regenerate Memory' }));
     await waitFor(() => expect(endpoint.calls.digest).toHaveLength(1));
 
     await view.unmountView();

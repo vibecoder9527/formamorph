@@ -4,7 +4,8 @@
  */
 import { entityStatOwners, statOwnerEntities } from './entityStats';
 import { seedEntityStats } from './entityStatSeed';
-import { inPlayLibrary, inPlayOwners } from './ownedTraitsInPlay';
+import { inPlayLibrary, inPlayOwners, allOwnerTrees } from './ownedTraitsInPlay';
+import { recordOwnedModifiers, withOwnedRecorded } from './ownedTraitState';
 import { allPlaceholders, placeholderOwners } from './placeholderHomes';
 import { startsMet } from './presence';
 import { positionedCast } from './entityPresence';
@@ -143,10 +144,12 @@ export function openingFold(
   const itemInstances = startingInstances(startWorld, ref, newId, equipRequirement({ traits: traitState, ledger: undefined }, settleWorld));
   // Seeded Item Instances apply their effects, On First Obtain included (Q59).
   const items = settleInventory(
-    { instances: itemInstances, traits: traitState, ledger: undefined },
+    { instances: itemInstances, runtimeItems: [], traits: traitState, ledger: undefined },
     { ...settleWorld, bodies: { bodies: world.bodies, slots: world.slots, entities: [...entities, ...library] } },
   );
-  traitState = items.traits;
+  // Each pick keeps the rows it starts with, whatever the author edits later (Q7).
+  const trees = allOwnerTrees(ownerWorld, library);
+  traitState = withOwnedRecorded(items.traits, (owned) => recordOwnedModifiers(owned, trees));
   const playWorld: TraitWorld = { ...traitWorld, itemInstances: [...items.instances] };
   const entityStats = traitState.entityStats ?? {};
   const ownedTraits = traitState.ownedTraits ?? {};
@@ -220,7 +223,7 @@ export function authoringFoldOf(world: OpeningFoldWorld, picks?: OpeningPicks, p
 }
 
 /** What a script reads of where the cast stands in a live game. */
-export type LivePlaces = Pick<SandboxState, 'positions' | 'genericPositions' | 'followers' | 'waiting' | 'routineNow'>;
+export type LivePlaces = Pick<SandboxState, 'positions' | 'genericPositions' | 'hides' | 'followers' | 'waiting' | 'routineNow'>;
 
 /** A script run's state outside a turn: the live places, or the Sample Placement while nobody is placed (Q10). */
 export function standaloneStateOf(world: OpeningFoldWorld, persona: OpeningPersona | undefined, live: LivePlaces): SandboxState {

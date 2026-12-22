@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { buildAiContext, type AiContextData } from '@/lib/testBench/aiContext';
 import { buildLens, EMPTY_LENS, lensLocationOptions, lensPersonaOptions, type LensState } from '@/lib/testBench/lens';
@@ -70,6 +70,8 @@ const benchProps = (groups: FindingGroup[], over: BenchOver = {}): TestBenchProp
     fixingRuleId: null,
     publishBytes: null,
     checking: false,
+    failed: false,
+    onCheckAgain: vi.fn(),
     onOpenItem: vi.fn(),
     onDismissRule: vi.fn(),
     onRestoreRule: vi.fn(),
@@ -870,5 +872,52 @@ describe('TestBenchButton', () => {
   it('caps a runaway count so the icon button cannot grow', () => {
     render(<TestBenchButton count={140} newCount={0} open={false} onClick={vi.fn()} />);
     expect(screen.getByText('99+')).toBeInTheDocument();
+  });
+
+  it('puts a described dot in the count’s place when the check failed', () => {
+    render(<TestBenchButton count={4} newCount={2} failed open={false} onClick={vi.fn()} />);
+    const button = screen.getByRole('button', { name: 'Test Bench, 2 new findings' });
+    expect(button).toHaveAccessibleDescription('Couldn’t check this world for issues');
+    expect(screen.queryByText('2')).toBeNull();
+    expect(button.querySelector('.bg-destructive')).not.toBeNull();
+  });
+});
+
+describe('the Issues list after a failed check', () => {
+  it('shows the error line and Check Again on top, never Checking or a clean world', async () => {
+    const onCheckAgain = vi.fn();
+    renderBench(world([{ id: 'e1', name: 'Maren', aliases: ['Wren'] }]), { issues: { failed: true, onCheckAgain } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t check this world for issues');
+    expect(screen.queryByText('Checking…')).toBeNull();
+    expect(screen.queryByText('No Problems Found')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Check Again' }));
+    expect(onCheckAgain).toHaveBeenCalledOnce();
+  });
+
+  it('keeps listing the rows raised outside the pass under the error line', () => {
+    renderBench(defective, { issues: { failed: true } });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Old Tobb' })).toBeInTheDocument();
+  });
+});
+
+describe('the failure row', () => {
+  const failureRow = () => screen.getByRole('button', { name: 'Copy Details' }).parentElement!;
+
+  it('offers Check Again beside Copy Details when a check timed out', async () => {
+    const onCheckAgain = vi.fn();
+    const props = benchProps(groupFindings(runRules(defective, new Set([RULES[0].id]))), { issues: { onCheckAgain } });
+    render(<TestBench {...props} />, { wrapper: TooltipProvider });
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    await userEvent.click(within(failureRow()).getByRole('button', { name: 'Check Again' }));
+    expect(onCheckAgain).toHaveBeenCalledOnce();
+  });
+
+  it('offers no Check Again when every check in it failed with an error', () => {
+    const throwing = { ...defective, worldOverview: { ...defective.worldOverview, name: `__benchThrow:${RULES[0].id}` } };
+    renderBench(throwing);
+    expect(within(failureRow()).queryByRole('button', { name: 'Check Again' })).toBeNull();
   });
 });

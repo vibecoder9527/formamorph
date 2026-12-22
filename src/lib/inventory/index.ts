@@ -5,7 +5,7 @@
 import { fixedEnglish } from '@/lib/fixedEnglish';
 import { i18n } from '@/i18n/instance';
 import {
-  byEquipOrder, isUnidentified, itemStackable, itemUsable, occupiedSlots, ruleGaps, ruleSlots, sameState, sameWhere, seededState, stateWord, usesLeft, whenEmptyOf,
+  byEquipOrder, isUnidentified, itemStackable, itemUsable, occupiedSlots, ruleGaps, ruleSlots, sameState, sameWhere, seededState, slotRuleOf, stateWord, usesLeft, whenEmptyOf,
 } from '@/lib/items';
 import { slotsInForce, type BodyWorld } from '@/lib/bodies';
 import { inCast, playsAs } from '@/lib/owners';
@@ -99,7 +99,7 @@ export function startingInstances(
 ): ItemInstance[] {
   const { instances, equips } = seedPlacements(world, persona, newId);
   if (!equips.length) return instances;
-  return applyInventoryOps(instances, equips, { world, source: 'panel', newId, persona, ...(requirement && { requirement }) }).instances;
+  return applyInventoryOps(instances, equips, { world, source: 'panel', newId, persona, runtimeItems: [], ...(requirement && { requirement }) }).instances;
 }
 
 /** The seeded Item Instances, and one equip per unit of each Equipped owner placement, in placement order (Q36). */
@@ -198,7 +198,7 @@ export interface InventoryCall {
   persona?: PersonaRef;
   presence?: Presence;
   /** The runtime items a gain may name. */
-  runtimeItems?: readonly RuntimeItem[];
+  runtimeItems: readonly RuntimeItem[];
   /** Why the owner cannot equip `instance` under `instances` (Q49), or null. Absent ⇒ no requirement is checked. */
   requirement?: (instance: ItemInstance, instances: readonly ItemInstance[]) => string | null;
 }
@@ -209,6 +209,8 @@ export interface InventoryResult {
   itemUses: ItemUse[];
   /** One line per skipped operation (Q22). */
   diagnostics: string[];
+  /** How many of the operations were skipped. */
+  skipped: number;
   /** The events of authored items, in order. Runtime items have no scripts. */
   events: ItemScriptEvent[];
 }
@@ -231,6 +233,25 @@ const refStacks = (ref: ItemRef, items: ReadonlyMap<string, Item>): boolean => {
   const item = items.get(ref.itemId);
   return !!item && itemStackable(item);
 };
+
+/** Whether carried `c` is a stack `instance` merges into: same item, visibility, place, uses left (Q27), State and identity (Q18). */
+export function sameStackRow(c: ItemInstance, instance: ItemInstance, items: ReadonlyMap<string, Item>): boolean {
+  const itemOf = (row: ItemInstance) => (row.item.kind === 'item' ? items.get(row.item.itemId) : undefined);
+  return !c.equipped && sameRef(c.item, instance.item)
+    && c.visibility === instance.visibility && sameWhere(c.where, instance.where)
+    && usesLeft(c, itemOf(c)) === usesLeft(instance, itemOf(instance))
+    && sameState(c, instance) && isUnidentified(c) === isUnidentified(instance);
+}
+
+/** `instances` with `instance` placed: merged into a carried stack it matches, else in place or appended. */
+export function putInstance(instances: readonly ItemInstance[], instance: ItemInstance, items: ReadonlyMap<string, Item>): ItemInstance[] {
+  const stack = !instance.equipped && refStacks(instance.item, items) && instances.find((c) => c.id !== instance.id && sameStackRow(c, instance, items));
+  if (stack) {
+    return instances.filter((c) => c.id !== instance.id)
+      .map((c) => (c === stack ? { ...c, quantity: c.quantity + instance.quantity } : c));
+  }
+  return instances.some((c) => c.id === instance.id) ? instances.map((c) => (c.id === instance.id ? instance : c)) : [...instances, instance];
+}
 
 const unequipped = (instance: ItemInstance): ItemInstance => {
   const { equipped: _off, ...rest } = instance;
@@ -334,12 +355,7 @@ export function applyInventoryOps(instances: readonly ItemInstance[], ops: reado
   ) => {
     if (ref.kind === 'item') events.push({ timing, itemId: ref.itemId, instanceId, where, quantity, ...side });
   };
-  const itemOf = (instance: ItemInstance): Item | undefined => (instance.item.kind === 'item' ? items.get(instance.item.itemId) : undefined);
-  /** Whether carried `c` is a stack `instance` merges into: same item, visibility, place, uses left (Q27), State and identity (Q18). */
-  const sameRow = (c: ItemInstance, instance: ItemInstance): boolean => !c.equipped && sameRef(c.item, instance.item)
-    && c.visibility === instance.visibility && sameWhere(c.where, instance.where)
-    && usesLeft(c, itemOf(c)) === usesLeft(instance, itemOf(instance))
-    && sameState(c, instance) && isUnidentified(c) === isUnidentified(instance);
+  const sameRow = (c: ItemInstance, instance: ItemInstance): boolean => sameStackRow(c, instance, items);
   /** The row `instance` ended in after a `put`: its own, or the stack it merged into. */
   const rowOf = (instance: ItemInstance): string => (list.some((c) => c.id === instance.id) ? instance.id
     : list.find((c) => sameRow(c, instance))?.id ?? instance.id);
@@ -347,14 +363,7 @@ export function applyInventoryOps(instances: readonly ItemInstance[], ops: reado
 
   /** `next` with `instance` in its row (a new one goes last), or merged into a matching carried stack when its
    *  item stacks and it is carried (Q94). */
-  const put = (next: ItemInstance[], instance: ItemInstance): ItemInstance[] => {
-    const stack = !instance.equipped && refStacks(instance.item, items) && next.find((c) => c.id !== instance.id && sameRow(c, instance));
-    if (stack) {
-      return next.filter((c) => c.id !== instance.id)
-        .map((c) => (c === stack ? { ...c, quantity: c.quantity + instance.quantity } : c));
-    }
-    return next.some((c) => c.id === instance.id) ? next.map((c) => (c.id === instance.id ? instance : c)) : [...next, instance];
-  };
+  const put = (next: ItemInstance[], instance: ItemInstance): ItemInstance[] => putInstance(next, instance, items);
 
   /** `list` with one instance of `instance`'s stack given `state`: in place when it is alone, else split off as its own
    *  row, which merges into any stack it now matches. */
@@ -371,7 +380,7 @@ export function applyInventoryOps(instances: readonly ItemInstance[], ops: reado
   const one = (op: InventoryOp, by: TriggerCause = sourceCause[call.source]): OpSkip | null => {
     if (op.kind === 'gain') {
       const item = items.get(op.itemId);
-      const runtime = item ? undefined : call.runtimeItems?.find((r) => r.id === op.itemId);
+      const runtime = item ? undefined : call.runtimeItems.find((r) => r.id === op.itemId);
       const quantity = Math.floor(op.quantity);
       if (!item && !runtime) return { kind: 'gainNoItem', item: op.itemId };
       if (!(quantity > 0)) return { kind: 'gainQuantity', quantity: op.quantity };
@@ -495,7 +504,7 @@ export function applyInventoryOps(instances: readonly ItemInstance[], ops: reado
       case 'equip': {
         if (instance.equipped) return { kind: 'alreadyEquipped', instance: instance.id };
         if (instance.where.kind === 'location') return { kind: 'noOwner', op: op.kind, instance: instance.id };
-        const rule = item?.slotRule;
+        const rule = slotRuleOf(instance.item, call.world.items ?? [], call.runtimeItems);
         if (!rule) return { kind: 'noSlot', instance: instance.id };
         const slotName = (slotId: string) => slots.find((s) => s.id === slotId)?.name ?? slotId;
         if (op.slotId !== undefined && !rule.slotIds.includes(op.slotId)) return { kind: 'cantGoIn', instance: instance.id, slot: slotName(op.slotId) };
@@ -506,7 +515,7 @@ export function applyInventoryOps(instances: readonly ItemInstance[], ops: reado
         if (lacks !== undefined) return { kind: 'lacksSlot', slot: slotName(lacks), where: whereText(instance.where) };
         // The owner's equipped items, longest equipped first (Q14, Q96).
         const worn = list.filter((c) => c.equipped && sameWhere(c.where, instance.where)).sort(byEquipOrder);
-        const slotsOf = (c: ItemInstance) => occupiedSlots(c, itemOf(c));
+        const slotsOf = (c: ItemInstance) => occupiedSlots(c, { slotRule: slotRuleOf(c.item, call.world.items ?? [], call.runtimeItems) });
         const unitsLeft = (slotId: string, gone: readonly ItemInstance[]) => (capacities.get(slotId) ?? 0)
           - worn.filter((c) => !gone.includes(c) && slotsOf(c).includes(slotId)).length;
         const taken = ruleSlots(rule, op.slotId ?? held.find((id) => unitsLeft(id, []) > 0) ?? held[0]);
@@ -549,11 +558,14 @@ export function applyInventoryOps(instances: readonly ItemInstance[], ops: reado
     }
   };
 
+  let skipped = 0;
   for (const op of ops) {
-    const skipped = one(op);
-    if (skipped) diagnostics.push(opSkipLine(call.source, skipped));
+    const skip = one(op);
+    if (!skip) continue;
+    skipped += 1;
+    diagnostics.push(opSkipLine(call.source, skip));
   }
-  return { instances: list, itemUses, diagnostics, events };
+  return { instances: list, itemUses, diagnostics, events, skipped };
 }
 
 /** What still exists for Item Instances to point at. */

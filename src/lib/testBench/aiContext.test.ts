@@ -8,7 +8,7 @@ import { YOU_TARGET } from '@/lib/entityRelationships';
 import type { Connection, Dictionary, Entity, GameLocation, Placeholder, Stat, Trait, TraitGroup } from '@/types';
 import { defaultStatUpdatesPrompt, defaultSystemPrompt } from '@/components/game/GamePrompts';
 import {
-  buildAiContext, buildStatBlock, statsChipIn, type AiContextWorld, type ContextBlockId, type RosterScope,
+  blockChipPlacedIn, buildAiContext, buildChipBlock, entitiesChipPlacedIn, statsChipIn, type AiContextWorld, type ContextBlockId, type RosterScope,
 } from './aiContext';
 import { buildLens, type LensState } from './lens';
 
@@ -168,11 +168,13 @@ describe('context blocks', () => {
     expect(block(data, 'world').empty).toBe(false);
   });
 
-  it('estimates each block from its rendered text and totals exactly the blocks it shows', () => {
+  it('estimates each block from its rendered text and counts each entity once in the total', () => {
     const data = context(at('loc-harbor'));
     const location = block(data, 'location');
     expect(location.tokens).toBe(estimateTokens(location.text.length));
-    expect(data.totalTokens).toBe(data.blocks.reduce((sum, b) => sum + b.tokens, 0));
+    const all = data.blocks.reduce((sum, b) => sum + b.tokens, 0);
+    expect(block(data, 'roster').tokens).toBeGreaterThan(0);
+    expect(data.totalTokens).toBe(all - block(data, 'roster').tokens);
     // A block with real text has to move the total, or the figure is decoration.
     expect(data.totalTokens).toBeGreaterThan(location.tokens);
   });
@@ -211,8 +213,8 @@ describe('the lens PC', () => {
     const lens = buildLens({ ...w, traitGroups: w.traitGroups ?? [] }, at('loc-harbor', 't-sedge'));
     const token = statsChipIn(defaultStatUpdatesPrompt);
     expect(token).toBe('<STATS DESCRIPTION|numbers.meaning.markdown>');
-    expect(buildStatBlock(w, lens, token!)).toBe('- **Nerve:** 5/10 — Steadiness near copper water.');
-    expect(buildStatBlock(w, lens, '<STATS DESCRIPTION|descriptions.markdown>'))
+    expect(buildChipBlock(w, lens, token!)).toBe('- **Nerve:** 5/10 — Steadiness near copper water.');
+    expect(buildChipBlock(w, lens, '<STATS DESCRIPTION|descriptions.markdown>'))
       .toBe(block(buildAiContext(w, lens), 'stats').text);
   });
 
@@ -222,8 +224,8 @@ describe('the lens PC', () => {
       statGroups: [{ id: 'mind', name: 'Mind', aiDescription: `Near ${HAIR_CHIP} water.`, parentId: null }],
     });
     const lens = buildLens({ ...w, traitGroups: w.traitGroups ?? [] }, at('loc-harbor', 't-sedge'));
-    expect(buildStatBlock(w, lens, '<STATS DESCRIPTION|numbers.markdown>')).toBe('- **Mind:** Near copper water.\n  - **Nerve:** 5/10');
-    expect(buildStatBlock(w, lens, '<STATS DESCRIPTION|descriptions.markdown>'))
+    expect(buildChipBlock(w, lens, '<STATS DESCRIPTION|numbers.markdown>')).toBe('- **Mind:** Near copper water.\n  - **Nerve:** 5/10');
+    expect(buildChipBlock(w, lens, '<STATS DESCRIPTION|descriptions.markdown>'))
       .toBe(block(buildAiContext(w, lens), 'stats').text);
   });
 
@@ -232,9 +234,9 @@ describe('the lens PC', () => {
     const calm: Stat = { ...stats[0], id: 's-calm', name: 'Calm', value: 3, description: '' };
     const w = world({ entities: [...(world().entities ?? []), { id: 'e-you', name: 'You', customPersona: true, stats: [calm] }] });
     const lens = buildLens({ ...w, traitGroups: w.traitGroups ?? [] }, at('loc-harbor', 't-sedge'));
-    expect(buildStatBlock(w, lens, '<STATS DESCRIPTION|numbers.markdown>')).toBe('- **Nerve:** 5/10\n- **Tide Sense:** 2/10');
+    expect(buildChipBlock(w, lens, '<STATS DESCRIPTION|numbers.markdown>')).toBe('- **Nerve:** 5/10\n- **Tide Sense:** 2/10');
     expect(block(buildAiContext(w, lens), 'stats').text).toBe('- **Nerve**\n- **Tide Sense**');
-    expect(buildStatBlock(w, lens, '<PERSONA|markdown>')).toContain('**Calm:** 3/10');
+    expect(buildChipBlock(w, lens, '<PERSONA|markdown>')).toContain('**Calm:** 3/10');
   });
 
   it('replaces the default trait its own exclusive group contributed', () => {
@@ -258,7 +260,7 @@ describe('the Persona block', () => {
     const text = block(buildAiContext(withYou, lens), 'persona').text;
     // The default prompts send descriptors only, so a stat with no descriptors sends its name.
     expect(text).toBe('- **You**\n  - **traits:**\n    - **Keen-Eyed:** Sees the far shore.\n  - **stats:**\n    - **Calm**\n');
-    expect(text).toBe(buildStatBlock(withYou, lens, '<PERSONA|norange.nodescription.markdown>'));
+    expect(text).toBe(buildChipBlock(withYou, lens, '<PERSONA|norange.nodescription.markdown>'));
   });
 
   it('has nothing to send in a world with no Custom Persona entity', () => {
@@ -379,12 +381,33 @@ describe('entity rosters', () => {
   });
 });
 
+describe('the Roster block', () => {
+  it('renders the chip the default narration prompt places', () => {
+    expect(blockChipPlacedIn(defaultSystemPrompt, 'roster')).toBeDefined();
+  });
+
+  it('lists every entity the four entity blocks list, with the presence line of each', () => {
+    const known = entities.map((e) => (e.id === 'e-gull' ? { ...e, knownIn: ['loc-landing'] } : e));
+    const data = context(at('loc-loft'), { entities: known });
+    const { text, note } = block(data, 'roster');
+    const listed = data.rosters.flatMap((group) => group.entities.map((e) => e.name));
+    expect(listed.length).toBeGreaterThan(1);
+    expect(listed.filter((name) => !text.includes(name))).toEqual([]);
+    expect(text.match(/presence/gi)).toHaveLength(listed.length);
+    expect(note).toContain('four blocks below');
+  });
+
+  it('is empty, with no note, when the lens stands nowhere', () => {
+    expect(block(context(at(null)), 'roster')).toMatchObject({ empty: true, tokens: 0, note: undefined });
+  });
+});
+
 describe('a malformed world', () => {
   it('assembles from a world missing every optional collection', () => {
     // World JSON is hand-editable, so a collection the type calls required can simply be absent.
     const bare = { worldOverview: {}, stats: [], locations, entities: [], traits: [] } as unknown as AiContextWorld;
     const data = buildAiContext(bare, buildLens({ ...bare, traitGroups: [] }, at('loc-harbor')));
-    expect(data.blocks).toHaveLength(14);
+    expect(data.blocks).toHaveLength(15);
     expect(data.destinations.map((d) => d.id).sort()).toEqual(['loc-landing', 'loc-loft', 'loc-market']);
   });
 
@@ -534,5 +557,19 @@ describe('under a lens persona', () => {
     const as = context({ personaId: 'e-wren', locationId: 'loc-harbor' }, { entities: cast() });
     const baseline = context(at('loc-harbor'));
     expect(here(as)).toEqual(here(baseline));
+  });
+});
+
+describe('entitiesChipPlacedIn', () => {
+  const here = '<ENTITIES|norange.nodescription.markdown|header="Entities in the Current Location">';
+  const roster = '<ENTITIES|roster.presence.markdown|header="Entities">';
+
+  it('finds the Roster chip, and the Here chip in a preset that keeps it', () => {
+    expect(entitiesChipPlacedIn(`Narrate.\n${roster}`)).toBe(roster);
+    expect(entitiesChipPlacedIn(`Narrate.\n${here}`)).toBe(here);
+  });
+
+  it('finds nothing in a preset whose entity chips list only other places', () => {
+    expect(entitiesChipPlacedIn('Narrate.\n<ENTITIES|known.summary.markdown>')).toBeUndefined();
   });
 });

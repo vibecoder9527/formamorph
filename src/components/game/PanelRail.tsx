@@ -140,13 +140,22 @@ export function RailAction({ icon, label, tip, onClick }: {
 }) {
   return (
     <Tip tip={tip} side="right">
-      <button type="button" onClick={onClick} className={RAIL_BUTTON}>
-        {icon}
-        <span aria-hidden className="text-meta leading-none">{label}</span>
-      </button>
+      <RailActionButton icon={icon} label={label} onClick={onClick} />
     </Tip>
   );
 }
+
+/** RailAction's bare button, for a caller that wraps it in its own trigger (a popover's). */
+export const RailActionButton = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  icon: React.ReactNode;
+  label: string;
+}>(({ icon, label, className, ...props }, ref) => (
+  <button ref={ref} type="button" {...props} className={cn(RAIL_BUTTON, className)}>
+    {icon}
+    <span aria-hidden className="text-meta leading-none">{label}</span>
+  </button>
+));
+RailActionButton.displayName = 'RailActionButton';
 
 /** The game view's root is the size container the docked widths read (`cqw`). */
 export const GAME_VIEW_CONTAINER = '[container-type:inline-size]';
@@ -213,9 +222,12 @@ export function useHeaderWidthVar() {
   }, []);
 }
 
-/** How far the header's buttons reach in from the view's right edge, with a gap before the story. */
+/**
+ * How far the header's buttons reach in from the view's right edge, with a gap before the story. It holds room for
+ * the Downloads circle (`DownloadsCircle`) at all times, so the story stays still when the circle comes or goes.
+ */
 // eslint-disable-next-line no-restricted-syntax -- a CSS length
-const HEADER_REACH = 'calc(0.5rem + var(--window-buttons-width, 0px) + var(--game-header-width, 0px) + 0.5rem)';
+const HEADER_REACH = 'calc(0.5rem + var(--window-buttons-width, 0px) + var(--game-header-width, 0px) + 3rem + 0.5rem)';
 
 /**
  * Holds the narration. At Reading Width it stays centered on the game view as the sides change: padding on

@@ -83,7 +83,7 @@ export interface PromptVariable {
 }
 
 /** Every prompt editor maps to one of these kinds (mirrors the Settings → Output → Turn Extras toggles). */
-export type PromptKind = 'narration' | 'thinking' | 'choices' | 'statupdates' | 'location' | 'narratedmove' | 'entitylocation' | 'summary' | 'milestone' | 'diary' | 'director' | 'character' | 'storyboard' | 'timepassed' | 'timeopening' | 'weather' | 'scenetags' | 'discover' | 'inventory';
+export type PromptKind = 'narration' | 'thinking' | 'choices' | 'statpick' | 'statupdates' | 'location' | 'movecheck' | 'narratedmove' | 'entitylocation' | 'summary' | 'diary' | 'director' | 'character' | 'storyboard' | 'timepassed' | 'timeopening' | 'weather' | 'scenetags' | 'discover' | 'inventory' | 'itempick';
 
 /** Reads one catalog text when a field is read, so the registry follows the UI Language. */
 type Text = () => string;
@@ -108,6 +108,7 @@ const LOCATION_SCOPE_AXIS: PromptVariantAxis = {
     { id: 'reachable', get label() { return i18n.t(($) => $.game.promptVariables.locationScope.reachable); }, get help() { return i18n.t(($) => $.game.promptVariables.locationScope.reachableHelp); } },
     { id: 'destinations', get label() { return i18n.t(($) => $.game.promptVariables.locationScope.destinations); },
       get help() { return i18n.t(($) => $.game.promptVariables.locationScope.destinationsHelp, { count: WALK_MOVE_CAP }); } },
+    { id: 'selected', get label() { return i18n.t(($) => $.game.promptVariables.locationScope.selected); }, get help() { return i18n.t(($) => $.game.promptVariables.locationScope.selectedHelp); } },
   ],
 };
 
@@ -120,6 +121,9 @@ const ENTITY_SCOPE_AXIS: PromptVariantAxis = {
     { id: 'reachable', get label() { return i18n.t(($) => $.game.promptVariables.entityScope.reachable); }, get help() { return i18n.t(($) => $.game.promptVariables.entityScope.reachableHelp); } },
     { id: 'known', get label() { return i18n.t(($) => $.game.promptVariables.entityScope.known); }, get help() { return i18n.t(($) => $.game.promptVariables.entityScope.knownHelp); } },
     { id: 'inscene', get label() { return i18n.t(($) => $.game.promptVariables.entityScope.inScene); }, get help() { return i18n.t(($) => $.game.promptVariables.entityScope.inSceneHelp); } },
+    { id: 'selected', get label() { return i18n.t(($) => $.game.promptVariables.entityScope.selected); }, get help() { return i18n.t(($) => $.game.promptVariables.entityScope.selectedHelp); } },
+    { id: 'roster', get label() { return i18n.t(($) => $.game.promptVariables.entityScope.roster); }, get help() { return i18n.t(($) => $.game.promptVariables.entityScope.rosterHelp); } },
+    { id: 'involved', get label() { return i18n.t(($) => $.game.promptVariables.entityScope.involved); }, get help() { return i18n.t(($) => $.game.promptVariables.entityScope.involvedHelp); } },
   ],
 };
 
@@ -226,11 +230,14 @@ const STATS_PIECE_OPTIONS: PromptVariant[] = [
   { id: 'nostats', get label() { return i18n.t(($) => $.game.promptVariables.include.noStats); } },
 ];
 
-// The Entities chip's stats piece: null is the scope's default (on for Here and In Scene), `nostats` stores off, `stats` on.
+/** The Entities scopes besides Here that list stats unless the chip switches them off. */
+const STATS_ON_SCOPES = new Set(['inscene', 'selected', 'roster', 'involved']);
+
+// The Entities chip's stats piece: null is the scope's default (on for `STATS_ON_SCOPES`), `nostats` stores off, `stats` on.
 const ENTITY_STATS_AXIS: PromptVariantAxis = {
   id: 'stats', toggle: true, onByDefault: true, row: 'include', lights: 'stats',
   get label() { return i18n.t(($) => $.game.promptVariables.include.stats); },
-  onByDefaultWhen: (selection) => selection.scope == null || selection.scope === 'inscene',
+  onByDefaultWhen: (selection) => selection.scope == null || STATS_ON_SCOPES.has(selection.scope),
   get help() { return i18n.t(($) => $.game.promptVariables.include.statsHelp); },
   options: [...STATS_PIECE_OPTIONS, { id: 'stats', get label() { return i18n.t(($) => $.game.promptVariables.include.stats); }, hideInLabel: true, on: true }],
 };
@@ -238,6 +245,10 @@ const ENTITY_STATS_AXIS: PromptVariantAxis = {
 // The Entities chip's movement piece: on in a bare token, `nomovement` turns it off.
 const ENTITY_MOVEMENT_AXIS = toggleAxis('movement', () => i18n.t(($) => $.game.promptVariables.include.movement), 'nomovement',
   () => i18n.t(($) => $.game.promptVariables.include.movementHelp), { onByDefault: true, keptInNames: true, row: 'include', lights: 'movement' });
+
+// The Entities chip's presence piece: off in a bare token, `presence` gives each entry its Presence line.
+const ENTITY_PRESENCE_AXIS = toggleAxis('presence', () => i18n.t(($) => $.game.promptVariables.include.presence), 'presence',
+  () => i18n.t(($) => $.game.promptVariables.include.presenceHelp), { keptInNames: true, row: 'include' });
 
 // The Entities chip's stranger piece: off in a bare token, `knownname` heads each unmet stranger with its label.
 const ENTITY_KNOWN_NAME_AXIS = toggleAxis('knownname', () => i18n.t(($) => $.game.promptVariables.strangers.knownNameOnly), 'knownname',
@@ -287,18 +298,26 @@ const MARKDOWN: PromptVariable = {
 const ACTIVE_CHARACTER: PromptVariable = { token: '<ACTIVE CHARACTER GUIDANCE>', get label() { return i18n.t(($) => $.game.promptVariables.chips.activeCharacterGuidance); }, color: HIGHLIGHT_PALETTE[13] };
 // Entities are one chip whose `scope` axis picks here / sub-locations / reachable siblings.
 const ENTITIES: PromptVariable = { token: '<ENTITIES>', get label() { return i18n.t(($) => $.game.promptVariables.chips.entities); }, color: HIGHLIGHT_PALETTE[8], axes: [
-  ENTITY_SCOPE_AXIS, ONLY_WITH_STATS_AXIS, ONLY_WITH_TRAITS_AXIS, CONTENT_AXIS, INCLUDE_TRAITS_AXIS, ENTITY_STATS_AXIS, ENTITY_MOVEMENT_AXIS, ENTITY_KNOWN_NAME_AXIS, ...ROSTER_STAT_DETAIL_AXES, FORMAT_AXIS,
+  ENTITY_SCOPE_AXIS, ONLY_WITH_STATS_AXIS, ONLY_WITH_TRAITS_AXIS, CONTENT_AXIS, INCLUDE_TRAITS_AXIS, ENTITY_STATS_AXIS, ENTITY_MOVEMENT_AXIS, ENTITY_PRESENCE_AXIS, ENTITY_KNOWN_NAME_AXIS, ...ROSTER_STAT_DETAIL_AXES, FORMAT_AXIS,
 ], affixable: true };
 // The activated-dictionary lore for the turn — supplied by GameViewer per turn (narration prompt only). The
 // `before` variant renders the early "## Background Lore" block; the default renders the late "## Foreground Lore".
+// The `selected` scope renders the turn's Context Selection lore in place of the keyword-triggered lore.
 const DICTIONARY: PromptVariable = {
   token: '<DICTIONARY>',
   get label() { return i18n.t(($) => $.game.promptVariables.chips.dictionary); },
   color: HIGHLIGHT_PALETTE[11],
   affixable: true,
-  variants: [
-    { id: null, get label() { return i18n.t(($) => $.game.promptVariables.dictionary.foreground); }, get help() { return i18n.t(($) => $.game.promptVariables.dictionary.foregroundHelp); } },
-    { id: 'before', get label() { return i18n.t(($) => $.game.promptVariables.dictionary.background); }, get help() { return i18n.t(($) => $.game.promptVariables.dictionary.backgroundHelp); } },
+  axes: [
+    // Unlabeled, so Chip Options names the row Mode; `variant` is the id stored tokens decode under.
+    { id: 'variant', label: '', options: [
+      { id: null, get label() { return i18n.t(($) => $.game.promptVariables.dictionary.foreground); }, get help() { return i18n.t(($) => $.game.promptVariables.dictionary.foregroundHelp); } },
+      { id: 'before', get label() { return i18n.t(($) => $.game.promptVariables.dictionary.background); }, get help() { return i18n.t(($) => $.game.promptVariables.dictionary.backgroundHelp); } },
+    ] },
+    { id: 'scope', get label() { return i18n.t(($) => $.game.promptVariables.scope); }, options: [
+      { id: null, get label() { return i18n.t(($) => $.game.promptVariables.dictionary.triggered); }, get help() { return i18n.t(($) => $.game.promptVariables.dictionary.triggeredHelp); } },
+      { id: 'selected', get label() { return i18n.t(($) => $.game.promptVariables.dictionary.selected); }, get help() { return i18n.t(($) => $.game.promptVariables.dictionary.selectedHelp); } },
+    ] },
   ],
 };
 // Runtime value-token for the staged character pass — the name of the character whose motivation is being written.
@@ -351,10 +370,6 @@ const IN_FRAME: PromptVariable = { token: '<IN FRAME>', get label() { return i18
 const FIRST_PASSAGE: PromptVariable = { token: '<FIRST PASSAGE>', get label() { return i18n.t(($) => $.game.promptVariables.chips.firstPassage); }, color: HIGHLIGHT_PALETTE[10] };
 const LATER_MATERIAL: PromptVariable = { token: '<LATER MATERIAL>', get label() { return i18n.t(($) => $.game.promptVariables.chips.laterMaterial); }, color: HIGHLIGHT_PALETTE[12] };
 
-// Milestone selector only: two headed, numbered digest lists. The remembered list is empty on a first run.
-const REMEMBERED_MOMENTS: PromptVariable = { token: '<REMEMBERED MOMENTS>', get label() { return i18n.t(($) => $.game.promptVariables.chips.rememberedMoments); }, color: HIGHLIGHT_PALETTE[11] };
-const NEW_MOMENTS: PromptVariable = { token: '<NEW MOMENTS>', get label() { return i18n.t(($) => $.game.promptVariables.chips.newMoments); }, color: HIGHLIGHT_PALETTE[15] };
-
 // Entity location request only, and parsed only: the reply lists ride after the user message, and these chips
 // render nothing.
 const MOVE_OPTIONS: PromptVariable = { token: '<MOVE OPTIONS>', get label() { return i18n.t(($) => $.game.promptVariables.chips.moveOptions); }, color: HIGHLIGHT_PALETTE[8] };
@@ -374,7 +389,7 @@ export const NOW_LINE_VARIABLES: PromptVariable[] = [LOCATION, ENTITIES, TIME, N
 /** All known variables — used by the parser to recognize any token regardless of which prompt it's in. */
 export const ALL_PROMPT_VARIABLES: PromptVariable[] = [
   WORLD, STATS, TRAITS, PERSONA, LOCATION, ENTITIES, INVENTORY, EFFECTS, NOTES, DICTIONARY, LENGTH, MARKDOWN, ACTIVE_CHARACTER, PLAYER_ACTION, NARRATION, CHARACTER, SUBJECT,
-  TIME, WEATHER, IN_FRAME, LANGUAGE, FIRST_PASSAGE, LATER_MATERIAL, REMEMBERED_MOMENTS, NEW_MOMENTS, MOVE_OPTIONS, MOVE_STATE,
+  TIME, WEATHER, IN_FRAME, LANGUAGE, FIRST_PASSAGE, LATER_MATERIAL, MOVE_OPTIONS, MOVE_STATE,
 ];
 
 /** The context chips every system prompt can reference; GameViewer substitutes them uniformly. */
@@ -387,12 +402,14 @@ export const PROMPT_KIND_VARIABLES: Record<PromptKind, PromptVariable[]> = {
   thinking: [...CONTEXT_VARS],
   // The two prompts the player reads the output of, and so the two the language directive is worded for.
   choices: [...CONTEXT_VARS, LANGUAGE],
+  statpick: [...CONTEXT_VARS],
+  itempick: [...CONTEXT_VARS],
   statupdates: [...CONTEXT_VARS],
   location: [...CONTEXT_VARS],
+  movecheck: [...CONTEXT_VARS],
   narratedmove: [...CONTEXT_VARS],
   entitylocation: [...CONTEXT_VARS],
   summary: [...CONTEXT_VARS],
-  milestone: [...CONTEXT_VARS],
   diary: [...CONTEXT_VARS],
   director: [...CONTEXT_VARS, ACTIVE_CHARACTER],
   character: [CHARACTER, ...CONTEXT_VARS],
@@ -411,17 +428,17 @@ export const PROMPT_KIND_VARIABLES: Record<PromptKind, PromptVariable[]> = {
 export const PROMPT_KIND_USER_VARIABLES: Partial<Record<PromptKind, PromptVariable[]>> = {
   narration: [PLAYER_ACTION],
   choices: [PLAYER_ACTION, NARRATION],
+  statpick: [NARRATION],
+  itempick: [PLAYER_ACTION, NARRATION],
   statupdates: [PLAYER_ACTION, NARRATION],
   location: [PLAYER_ACTION],
+  movecheck: [PLAYER_ACTION, NARRATION],
   narratedmove: [PLAYER_ACTION, NARRATION],
   entitylocation: [PLAYER_ACTION, NARRATION],
   summary: [PLAYER_ACTION, NARRATION],
-  milestone: [REMEMBERED_MOMENTS, NEW_MOMENTS],
   director: [PLAYER_ACTION, NARRATION],
   timepassed: [PLAYER_ACTION, NARRATION],
-  // The opening pass runs on turn one, where the player's action is "start the game" — only the narration
-  // carries any time signal, so the action chip is deliberately not offered.
-  timeopening: [NARRATION],
+  timeopening: [PLAYER_ACTION, NARRATION],
   weather: [PLAYER_ACTION, NARRATION],
   // The tag pass reads the prose of this turn and who the composer put in frame. The player's action is
   // deliberately absent: what was attempted is not what the picture shows.

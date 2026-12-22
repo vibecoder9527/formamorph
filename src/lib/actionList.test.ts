@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addAction, closeList, entryLine, isActionSnapshot, listCounts, mapLiveSnapshots, mapSentSnapshots, recordSent, reopenSent, restoreLive, restoreSent,
-  reversalOf, toggleHidden, toldActions, toldLines, undoNewest, type ActionList, type ListedActionFacts,
+  addAction, clockOffsetOf, closeList, entryLine, mergingClockFrom, isActionSnapshot, listCounts, mapLiveSnapshots, mapSentSnapshots, recordSent, reopenSent, restoreLive, restoreSent,
+  relandEntries, reversalOf, toggleHidden, toldActions, toldLines, undoNewest, type ActionList, type ItemEditFacts, type ListedActionFacts,
 } from './actionList';
 
 const potion = { key: 'item:potion', name: 'Healing Potion' };
@@ -283,6 +283,89 @@ describe('World Option changes in the Action List', () => {
   });
 });
 
+describe('deletes in the Action List', () => {
+  const del = (quantity = 1, place = 'yard'): ListedActionFacts => ({ kind: 'delete', item: arrow, quantity, place });
+
+  it('shows with its count, is never told and never counts as shown', () => {
+    const { list } = play([drop(), del(2)]);
+    expect(lines(list)).toEqual(['Dropped Arrow', 'Deleted 2× Arrow']);
+    expect(list[1].hidden).toBe(false);
+    expect(toldActions(list)).toEqual([{ facts: drop(), count: 1 }]);
+    expect(listCounts(list)).toEqual({ shown: 1, hidden: 1 });
+  });
+
+  it('is no reversal of a drop or a pick up', () => {
+    expect(play([drop(), del()]).list).toHaveLength(2);
+    expect(play([del(), pickup()]).list).toHaveLength(2);
+  });
+
+  it('collapses repeats at one place and undoes them one at a time', () => {
+    const { list } = play([del(), del(), del(1, 'hall')]);
+    expect(lines(list)).toEqual(['Deleted Arrow ×2', 'Deleted Arrow']);
+    const once = undoNewest(list.slice(0, 1));
+    expect(once?.restore).toBe('s1');
+    expect(once && lines(once.list)).toEqual(['Deleted Arrow']);
+  });
+
+  it('restores from a save', () => {
+    const sent = restoreSent({ t1: { told: true, entries: [{ id: 'a', count: 1, hidden: false, facts: del() }] } });
+    expect(sent.t1.entries.map((e) => e.facts)).toEqual([del()]);
+  });
+});
+
+describe('runtime item edits in the Action List', () => {
+  const glove = { key: 'runtime:glove', name: 'Leather Glove' };
+  type Fields = Omit<ItemEditFacts, 'kind' | 'item'>;
+  const edit = (fields: Fields, item = glove): ItemEditFacts => ({ kind: 'edit', item, ...fields });
+  const text = (from: string, to: string): Fields => ({ description: { from, to } });
+  const slot = (from: string[], to: string[]): Fields => ({ slotIds: { from, to } });
+
+  it('names the item, is never told and counts as hidden', () => {
+    const { list } = play([drop(), edit(text('', 'Worn.'))]);
+    expect(lines(list)).toEqual(['Dropped Arrow', 'Edited Leather Glove']);
+    expect(toldActions(list)).toEqual([{ facts: drop(), count: 1 }]);
+    expect(listCounts(list)).toEqual({ shown: 1, hidden: 1 });
+  });
+
+  it('merges a run of edits to one item, field by field, over the first snapshot', () => {
+    const { list } = play([edit(text('Old.', 'Mid.')), edit(slot([], ['hand'])), edit({ ...text('Mid.', 'New.'), ...slot(['hand'], ['head']) })]);
+    expect(list.map((e) => e.facts)).toEqual([edit({ ...text('Old.', 'New.'), ...slot([], ['head']) })]);
+    expect(list[0]).toMatchObject({ count: 1, snapshots: ['s0'] });
+  });
+
+  it('keeps the first edit when Undo takes back a second one made after another action', () => {
+    const { list } = play([edit(text('Old.', 'Mid.')), equip, edit(text('Mid.', 'New.'))]);
+    expect(lines(list)).toEqual(['Edited Leather Glove', 'Equipped Iron Sword', 'Edited Leather Glove']);
+    const undo = undoNewest(list);
+    expect(undo?.restore).toBe('s2');
+    expect(undo?.list.map((e) => e.facts)).toEqual([edit(text('Old.', 'Mid.')), equip]);
+  });
+
+  it('starts a new entry for another item', () => {
+    expect(play([edit(text('', 'A.')), edit(text('', 'B.'), { key: 'runtime:hat', name: 'Hat' })]).list).toHaveLength(2);
+  });
+
+  it('drops a field that is back where it began, and the entry once no field is left', () => {
+    const both = edit({ ...text('Old.', 'New.'), ...slot(['hand'], []) });
+    expect(play([both, edit(slot([], ['hand']))]).list.map((e) => e.facts)).toEqual([edit(text('Old.', 'New.'))]);
+    expect(play([both, edit(slot([], ['hand'])), edit(text('New.', 'Old.'))]).list).toEqual([]);
+  });
+
+  it('adds nothing for an edit that changes nothing', () => {
+    expect(play([edit({})]).list).toEqual([]);
+    expect(play([edit(text('Same.', 'Same.'))]).list).toEqual([]);
+  });
+
+  it('restores from a save, and drops an entry whose fields are malformed', () => {
+    const good = edit({ ...text('', 'Worn.'), ...slot([], ['hand']) });
+    const entry = (id: string, facts: unknown) => ({ id, count: 1, hidden: false, facts });
+    const sent = restoreSent({ t1: { told: true, entries: [
+      entry('a', good), entry('b', { ...good, description: 'Worn.' }), entry('c', { ...good, slotIds: { from: [], to: 'hand' } }), entry('d', { ...good, item: null }),
+    ] } });
+    expect(sent.t1.entries.map((e) => [e.id, e.facts])).toEqual([['a', good]]);
+  });
+});
+
 describe('sending the list', () => {
   it('tells the shown entries with their counts, in list order, and writes one line each', () => {
     const { list } = play([use, use, equip, give()]);
@@ -422,5 +505,178 @@ describe('the line on screen and the line the AI is told', () => {
   ];
   it.each(facts.flatMap((f, i) => [1, 3].map((count) => [`${i}: ${f.kind} ×${count}`, { facts: f, count }] as const)))('%s', (_name, entry) => {
     expect(toldLines([entry])).toBe(`- ${entryLine(entry)}`);
+  });
+});
+
+describe('clock edits in the Action List', () => {
+  const wait = (from: number, to: number): ListedActionFacts => ({ kind: 'clock', from, to });
+
+  it('arrives shown, with the waited span in both lines', () => {
+    const { list } = play([wait(10, 18)]);
+    expect(list[0].hidden).toBe(false);
+    expect(lines(list)).toEqual(['Waited 8 h']);
+    expect(toldLines(toldActions(list))).toBe('- 8 hours passed');
+    expect(toldLines(toldActions(play([wait(10, 35.25)]).list))).toBe('- 1 day, 1 hour and 15 minutes passed');
+    expect(toldLines(toldActions(play([wait(10, 11)]).list))).toBe('- 1 hour passed');
+  });
+
+  it('merges back-to-back edits into the newest clock entry, from its first clock and first snapshot', () => {
+    const { list } = play([wait(10, 11), wait(11, 13)]);
+    expect(list).toEqual([{ id: 'e0', facts: wait(10, 13), count: 1, hidden: false, snapshots: ['s0'] }]);
+    expect(undoNewest(list)).toEqual({ list: [], restore: 's0' });
+  });
+
+  it('keeps a hidden entry hidden through a merge, and tells the AI nothing of it', () => {
+    const hidden = toggleHidden(play([wait(10, 11)]).list, 'e0');
+    const { list } = play([wait(11, 13)], hidden);
+    expect(list[0].hidden).toBe(true);
+    expect(toldActions(list)).toEqual([]);
+  });
+
+  it('starts a new entry after another action', () => {
+    expect(lines(play([wait(10, 11), use, wait(11, 12)]).list)).toEqual(['Waited 1 h', 'Used Healing Potion', 'Waited 1 h']);
+  });
+
+  it('restores the first snapshot and leaves the list when a merged edit returns to its starting minute (Q13)', () => {
+    expect(play([wait(10, 14), wait(14, 10)])).toEqual({ list: [], restored: ['s0'] });
+    expect(play([wait(10, 11), wait(11, 13), wait(13, 10 + 1 / 200)])).toEqual({ list: [], restored: ['s0'] });
+    // A minute short of the start is still a change.
+    expect(play([wait(10, 14), wait(14, 10 + 1 / 60)]).list).toHaveLength(1);
+  });
+
+  it('lists a backward net change as setting the clock back, and keeps the sign through a merge', () => {
+    expect(lines(play([wait(10, 7)]).list)).toEqual(['Set the clock back 3 h']);
+    const { list } = play([wait(10, 14), wait(14, 8)]);
+    expect(list[0].facts).toEqual(wait(10, 8));
+    expect(lines(list)).toEqual(['Set the clock back 2 h']);
+    expect(clockOffsetOf(list)).toBe(-2);
+  });
+
+  it('tells a backward net change as a correction naming the new daypart, read on the world calendar', () => {
+    // 10 elapsed hours from an 08:00 opening is 18:00; 3 hours back is 15:00.
+    expect(toldLines(toldActions(play([wait(10, 7)]).list))).toBe('- Time correction: it is afternoon, 3 hours earlier than the last scene');
+    // Opening at 20:00, 18 elapsed hours is 14:00; back to 2 elapsed hours is 22:00.
+    expect(toldLines(toldActions(play([wait(18, 2)]).list), { startHour: 20 })).toBe('- Time correction: it is night, 16 hours earlier than the last scene');
+    // A forward net change still tells time passing.
+    expect(toldLines(toldActions(play([wait(10, 7), wait(7, 12)]).list))).toBe('- 2 hours passed');
+  });
+
+  describe('a correction measures from the last scene, not the previous clock entry (Q17)', () => {
+    // An 08:00 opening: 12 elapsed hours is 20:00.
+    const told = (list: ActionList<string>) => toldLines(toldActions(list)).split('\n');
+
+    it('tells the second of two stacked corrections its full distance from the last scene', () => {
+      expect(told(play([wait(12, 10), use, wait(10, 7)]).list)).toEqual([
+        '- Time correction: it is evening, 2 hours earlier than the last scene',
+        '- Used Healing Potion',
+        '- Time correction: it is afternoon, 5 hours earlier than the last scene',
+      ]);
+    });
+
+    it('tells a correction whose net change is forward as later, and keeps per-entry wait spans', () => {
+      expect(told(play([wait(7, 9), use, wait(9, 10), use, wait(10, 8)]).list)).toEqual([
+        '- 2 hours passed', '- Used Healing Potion', '- 1 hour passed', '- Used Healing Potion',
+        '- Time correction: it is afternoon, 1 hour later than the last scene',
+      ]);
+      expect(told(play([wait(7, 9), use, wait(9, 7)]).list).at(-1)).toBe('- Time correction: it is afternoon, the same time as the last scene');
+    });
+
+    it('measures from a hidden clock entry too, since it moved the clock', () => {
+      const list = toggleHidden(play([wait(12, 14), use, wait(14, 10)]).list, 'e0');
+      expect(told(list)).toEqual(['- Used Healing Potion', '- Time correction: it is evening, 2 hours earlier than the last scene']);
+    });
+  });
+
+  it('names the clock the next edit merges into, only when the newest entry is a clock edit', () => {
+    expect(mergingClockFrom(play([wait(10, 11)]).list)).toBe(10);
+    expect(mergingClockFrom(play([wait(10, 11), use]).list)).toBeUndefined();
+    expect(mergingClockFrom([])).toBeUndefined();
+  });
+
+  it('sums the clock change a sent list carries, hidden entries included', () => {
+    const list = toggleHidden(play([wait(10, 11), use, wait(11, 14.5)]).list, 'e0');
+    expect(clockOffsetOf(list)).toBe(4.5);
+    expect(clockOffsetOf(play([use]).list)).toBe(0);
+  });
+
+  it('reads a saved clock entry back, and rejects one whose clock is not a finite number', () => {
+    const isWord = (v: unknown): v is string => typeof v === 'string';
+    const list = play([use, wait(10, 18)]).list;
+    expect(restoreLive(JSON.parse(JSON.stringify(list)), isWord)).toEqual(list);
+    const broken = [{ ...list[1], facts: { kind: 'clock', from: 10, to: 'later' } }, { ...list[1], facts: { kind: 'clock', from: null, to: 18 } }];
+    for (const entry of broken) {
+      const sent = restoreSent({ t1: { told: true, entries: [list[0], entry] } });
+      expect(sent.t1.entries.map((e) => e.facts.kind)).toEqual(['use']);
+    }
+  });
+});
+
+describe('live entries landing again after a stat re-roll (Q14, Q16)', () => {
+  const clock = (from: number, to: number): ListedActionFacts => ({ kind: 'clock', from, to });
+  const grit = (from: number, to: number): ListedActionFacts => ({ kind: 'stat', stat: { id: 'grit', name: 'Grit' }, from, to });
+  type Outcome = ListedActionFacts | 'unlanded';
+  /**
+   * Re-lands `list` from `end`, recording each landing in order; snapshot `r<i>` is the state before the i-th. `outcome`
+   * answers each non-clock landing, landing the facts as they were by default.
+   */
+  async function reland(list: ActionList<string>, end: number, leaveAt = Infinity, outcome: (facts: ListedActionFacts, n: number) => Outcome = (f) => f) {
+    const landed: (string | [number, number])[] = [];
+    const dropped: string[] = [];
+    let taken = 0;
+    const leave = () => landed.length >= leaveAt;
+    const next = await relandEntries(list, end, {
+      snapshot: () => `r${taken++}`,
+      landClock: async (from, to) => {
+        landed.push([from, to]);
+        return !leave();
+      },
+      land: async (entry) => {
+        landed.push(entry.facts.kind);
+        return leave() ? 'left' : outcome(entry.facts, landed.length);
+      },
+      dropped: (entry) => dropped.push(entry.id),
+    });
+    return { next, landed, dropped };
+  }
+
+  it('lands every entry again in list order, clock spans chained from the end, each with its new facts and snapshot', async () => {
+    const list = toggleHidden(play([clock(10, 18), grit(53, 60), clock(18, 20), use]).list, 'e2');
+    const { next, landed } = await reland(list, 12, Infinity, (facts) => (facts.kind === 'stat' ? grit(57, 60) : facts));
+    expect(landed).toEqual([[12, 20], 'stat', [20, 22], 'use']);
+    expect(next).toEqual([
+      { ...list[0], facts: clock(12, 20), snapshots: ['r0'] },
+      { ...list[1], facts: grit(57, 60), snapshots: ['r1'] },
+      { ...list[2], facts: clock(20, 22), snapshots: ['r2'], hidden: true },
+      { ...list[3], snapshots: ['r3'] },
+    ]);
+  });
+
+  it('drops an entry that cannot land again, and the repeats of a collapsed entry that cannot, naming each entry once', async () => {
+    const list = play([equip, drop(), drop(), drop(), use]).list;
+    expect(list[1].count).toBe(3);
+    // Only the first drop finds an arrow, and the potion is gone.
+    const { next, dropped } = await reland(list, 0, Infinity, (facts, n) => (facts.kind === 'use' || n === 3 || n === 4 ? 'unlanded' : facts));
+    expect(next).toEqual([
+      { ...list[0], snapshots: ['r0'] },
+      { ...list[1], count: 1, snapshots: ['r1'] },
+    ]);
+    expect(dropped).toEqual([list[1].id, list[2].id]);
+  });
+
+  it('clamps a backward entry at the opening and lands it as a correction', async () => {
+    const { next, landed } = await reland(play([clock(10, 4)]).list, 3);
+    expect(landed).toEqual([[3, 0]]);
+    expect(next?.[0].facts).toEqual(clock(3, 0));
+  });
+
+  it('keeps an entry that comes out at the same minute, landing nothing', async () => {
+    const { next, landed } = await reland(play([clock(10, 6), use]).list, 0);
+    expect(landed).toEqual(['use']);
+    expect(next?.map((entry) => entry.facts)).toEqual([clock(0, 0), use]);
+    expect(next?.[0].snapshots).toEqual(['r0']);
+  });
+
+  it('stops when the player leaves', async () => {
+    expect((await reland(play([clock(10, 12), use, clock(12, 13)]).list, 10, 1)).next).toBeNull();
   });
 });

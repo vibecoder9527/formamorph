@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Hint } from '@/components/ui/typography';
 import { PanelTabContent, PanelTabs } from '@/components/ui/panel-tabs';
+import { useGameDataOptional } from '@/contexts/GameDataContext';
+import { focusOn } from '@/lib/formaquestion/helpFocus';
 import { useEditorMode } from '@/lib/editorMode';
 import {
   dictionaryBookPanelTabsFor, dictionaryBookTabForField, type DictionaryBookPanelTab,
@@ -33,6 +35,7 @@ const DictionaryBookManager = ({
   const { t } = useTranslation('editor');
   const { advanced } = useEditorMode();
   const tabs = dictionaryBookPanelTabsFor(advanced);
+  const placeholders = useGameDataOptional()?.placeholders;
 
   // Before the reveal, which is a timer behind this render: the field it looks for has to be mounting by then.
   useEffect(() => {
@@ -52,7 +55,7 @@ const DictionaryBookManager = ({
   );
 
   return (
-    <PanelTabs tabs={tabs} value={tab} onValueChange={onTabChange} stripLabel={t(($) => $.editor.dictionaryBookManager.fieldsStrip)} surfaceTabs="worldEditorBook">
+    <PanelTabs tabs={tabs} value={tab} onValueChange={onTabChange} stripLabel={t(($) => $.editor.dictionaryBookManager.fieldsStrip)} surfaceTabs="worldEditorBook" focus={focusOn('book', book, placeholders)}>
       <PanelTabContent value="details">{detailsPanel}</PanelTabContent>
       <PanelTabContent value="placeholders" fill>
         <ScopedPlaceholdersSection

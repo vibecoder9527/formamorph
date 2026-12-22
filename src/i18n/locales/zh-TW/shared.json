@@ -97,6 +97,9 @@
   "toast": {
     "viewDetails": "查看詳細 →"
   },
+  "storageDataLoss": {
+    "notice": "Formamorph 儲存的資料已損壞，因此已清除。如果你有備份，用備份與還原取回你的資料。"
+  },
   "import": {
     "imported": {
       "save_other": "已匯入 {{count, number}} 個存檔。",
@@ -127,6 +130,7 @@
       "avatar": "Formamorph 無法儲存這個玩家虛擬形象。"
     },
     "invalidWorldFile": "這不是有效的世界檔案。",
+    "backupFile": "這是備份檔。到設定裡的資料分頁還原。",
     "invalidDictionaryFile": "這不是有效的詞典檔案。",
     "cannotReadFile": "Formamorph 無法讀取這個檔案。",
     "couldNotImportLorebook": "無法匯入 {{fileName}} 中的世界書。",

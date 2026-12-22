@@ -46,7 +46,8 @@ export const VENDORED = ['src/components/game/statusGlyphs/animate-ui/**']
 /** Formaquestion's prompt text, tool descriptions and tool results: only the model reads them (spec Q7, Q15). */
 const HELP_PROMPT_COPY = [
   'src/lib/formaquestion/{helpPrompt,helpCodeRider,helpWorldRules,helpIntent,helpPicks,helpRoll,helpFace,helpCodeTest}.ts',
-  'src/lib/formaquestion/{docsLookup,gameWorld,storySoFar,helpCreate,surfaceHint,generalKnowledge,entityBlock,worldIndex}.ts',
+  'src/lib/formaquestion/{docsLookup,gameWorld,storySoFar,helpCreate,surfaceHint,generalKnowledge,entityBlock,openItemPage,ownedPlaceholders,tabList}.ts',
+  'src/lib/formaquestion/worldKinds/*.ts',
 ]
 
 /**
@@ -66,10 +67,12 @@ export const PROMPT_COPY = [
   'src/lib/{turnBanding,weatherPass,stagedPlanning}.ts',
   // The Effects block and the following rules of the turn prompt.
   'src/lib/{effectsContext,entityFollowing}.ts',
+  // The story planner's world index, record blocks, reply reading and name filter.
+  'src/lib/storyPlanning/{recordIndex,planRecords,fullRecords,planReply,hiddenNames}.ts',
 ]
 
 /** Rewrites of script code, and the sandbox source the script engine runs: every string in them is code. */
-export const CODE_TEXT = ['src/lib/tools/toolTextMigration.ts', 'src/lib/statCodeExecutor.ts']
+export const CODE_TEXT = ['src/lib/tools/toolTextMigration.ts', 'src/lib/{statCodeExecutor,statWriteReaders,sandboxRules}.ts']
 
 /**
  * Sample worlds behind the chip preview and the Tool Try It, and sample turns that editor runs and the reveal
@@ -154,7 +157,9 @@ export const ENGLISH_GUIDE = ['src/lib/helpTopics.ts', 'src/lib/docs/{docsChecks
 
 /** Test support outside test files: only tests import these. */
 const TEST_SUPPORT = [
-  'src/lib/turnPipeline/{turnTestInputs,parityTestInputs,turnLandingFakePort,scriptLandingFakePort}.ts',
+  'src/lib/storyPlanning/testScene.ts',
+  'src/lib/actionListRunnerFakePort.ts',
+  'src/lib/turnPipeline/{turnTestInputs,parityTestInputs,turnLandingFakePort,statRerollFakePort}.ts',
   'src/lib/surface/surfaceReportChecks.ts',
   'src/lib/componentTypeDecisions.ts',
   'site/test/**',
@@ -169,6 +174,10 @@ const TESTS = ['**/*.test.*', '**/*.spec.*', 'src/test/**', ...TEST_SUPPORT]
 const DEVELOPER_CALLEES = [
   // Translation and the one marked helper for fixed English (src/lib/fixedEnglish.ts).
   't', 'i18n(ext)?\\.\\w+', 'useTranslation', 'getFixedT', 'fixedEnglish',
+  // Why a panel reports no open item to Formaquestion, for developers (src/lib/formaquestion/worldKinds/skips.ts).
+  'temporarySkip',
+  // A failed Script landing's console label; the player sees the toast's catalog sentence (src/lib/chainFailure.ts).
+  'reportChainFailure', 'landsNothing',
   // Logging and thrown developer errors.
   // The built-in error classes only: an error class of our own is checked, since a player can read its message.
   'console\\.\\w+', 'log(ger)?\\.\\w+', 'debug', '(Type|Range|Syntax|Reference|Aggregate)?Error', 'assert\\w*', 'invariant',

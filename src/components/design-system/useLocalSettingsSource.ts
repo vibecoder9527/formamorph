@@ -4,8 +4,9 @@ import { settingsOptions } from '@/components/modals/settingsCopy';
 import {
   DEFAULT_CONTINUE_CHOICE, DEFAULT_IMAGE_ATTACHMENTS, DEFAULT_FONT, DEFAULT_FONT_TUNINGS, DEFAULT_NARRATION_FONT, DEFAULT_NARRATION_LAYOUT,
   DEFAULT_NARRATION_LINE_HEIGHT, DEFAULT_NARRATION_SCALE, DEFAULT_QUOTE_COLOR, DEFAULT_QUOTE_COLOR_DARK,
-  DEFAULT_QUOTE_COLOR_LIGHT, DEFAULT_QUOTE_ITALIC, DEFAULT_CHARACTER_MENTIONS, DEFAULT_CHARACTER_MENTIONS_MODEL, DEFAULT_CONTRIBUTE_CORRECTIONS, DEFAULT_SCENE_IMAGE_AUTO, DEFAULT_WEATHER_BACKGROUND, DEFAULT_WEATHER_FOREGROUND, DEFAULT_SEASONAL_SCENES, DEFAULT_THEME_COLOR,
+  DEFAULT_QUOTE_COLOR_LIGHT, DEFAULT_QUOTE_ITALIC, DEFAULT_CHARACTER_MENTIONS, DEFAULT_CHARACTER_MENTIONS_MODEL, DEFAULT_CONTRIBUTE_CORRECTIONS, DEFAULT_SCENE_IMAGE_AUTO, DEFAULT_WEATHER_BACKGROUND, DEFAULT_WEATHER_FOREGROUND, DEFAULT_SEASONAL_SCENES, DEFAULT_MUSIC_VOLUME, DEFAULT_THEME_COLOR,
 } from '@/contexts/settingsDefaults';
+import { IDLE_EMBEDDING_MODEL } from '@/lib/embeddingModelState';
 import { HIDDEN_SETTING_DEFAULTS } from '@/lib/settingsAdvancedData';
 import { FLAT_HOURS_PER_TURN } from '@/lib/gameClock';
 import { DEFAULT_REASONING_SETTING, resolveReasoningSetting } from '@/lib/reasoningEffort';
@@ -21,7 +22,7 @@ import {
 /** The stored values behind the local source: everything a section reads that is not derived. */
 type LocalSettingsValues = Pick<SettingsSource,
   | 'theme' | 'themeColor' | 'fontFamily' | 'fontTunings'
-  | 'bgmEnabled' | 'locationBackground' | 'weatherBackground' | 'weatherForeground' | 'seasonalScenes' | 'backgroundOverlay' | 'sceneImageAuto'
+  | 'bgmEnabled' | 'musicVolume' | 'locationBackground' | 'weatherBackground' | 'weatherForeground' | 'seasonalScenes' | 'backgroundOverlay' | 'sceneImageAuto'
   | 'narrationLayout' | 'language' | 'paragraphLimit' | 'markdownOutput' | 'stripLinksAndImages'
   | 'narrationFont' | 'narrationScale' | 'narrationLineHeight' | 'quoteColor' | 'quoteItalic'
   | 'characterMentions' | 'characterMentionsModel' | 'contributeCorrections'
@@ -31,8 +32,9 @@ type LocalSettingsValues = Pick<SettingsSource,
   | 'revealBlur' | 'revealBlurAmount' | 'revealEasing' | 'revealMinDuration' | 'revealMinStagger'
   | 'choicesEnabled' | 'statUpdatesEnabled' | 'locationChangeEnabled' | 'locationAutoApply' | 'entityMovement'
   | 'thinkingMode' | 'limitActiveCharacters' | 'activeCharacterLimit' | 'nativeReasoning' | 'toolsEnabled'
-  | 'memoryDigests' | 'semanticMemory' | 'semanticBandCap' | 'semanticRehydration'
-  | 'timeContext' | 'aiClock' | 'fixedTurnHours' | 'semanticLore' | 'describeCharacters' | 'characterDiaries' | 'semanticDiaries'
+  | 'memoryDigests' | 'limitMemories' | 'memoryLimit' | 'memoryPriority' | 'sceneRecall'
+  | 'timeContext' | 'aiClock' | 'fixedTurnHours' | 'semanticLore' | 'describeCharacters' | 'characterDiaries'
+  | 'limitDiaryEntries' | 'diaryEntryLimit' | 'diaryPriority'
   | 'continueChoiceMode' | 'concurrentTurnRequests' | 'imageAttachments'
 > & { quoteColorLight: string | null; quoteColorDark: string | null };
 
@@ -43,6 +45,7 @@ export const LOCAL_SETTINGS_DEFAULTS: LocalSettingsValues = {
   fontFamily: DEFAULT_FONT,
   fontTunings: DEFAULT_FONT_TUNINGS,
   bgmEnabled: true,
+  musicVolume: DEFAULT_MUSIC_VOLUME,
   locationBackground: true,
   weatherBackground: DEFAULT_WEATHER_BACKGROUND,
   weatherForeground: DEFAULT_WEATHER_FOREGROUND,
@@ -90,16 +93,19 @@ export const LOCAL_SETTINGS_DEFAULTS: LocalSettingsValues = {
   nativeReasoning: DEFAULT_REASONING_SETTING,
   toolsEnabled: HIDDEN_SETTING_DEFAULTS.toolsEnabled,
   memoryDigests: HIDDEN_SETTING_DEFAULTS.memoryDigests,
-  semanticMemory: HIDDEN_SETTING_DEFAULTS.semanticMemory,
-  semanticBandCap: HIDDEN_SETTING_DEFAULTS.semanticBandCap,
-  semanticRehydration: HIDDEN_SETTING_DEFAULTS.semanticRehydration,
+  limitMemories: HIDDEN_SETTING_DEFAULTS.limitMemories,
+  memoryLimit: HIDDEN_SETTING_DEFAULTS.memoryLimit,
+  memoryPriority: HIDDEN_SETTING_DEFAULTS.memoryPriority,
+  sceneRecall: HIDDEN_SETTING_DEFAULTS.sceneRecall,
   timeContext: HIDDEN_SETTING_DEFAULTS.timeContext,
   aiClock: HIDDEN_SETTING_DEFAULTS.aiClock,
   fixedTurnHours: FLAT_HOURS_PER_TURN,
   semanticLore: HIDDEN_SETTING_DEFAULTS.semanticLore,
   describeCharacters: HIDDEN_SETTING_DEFAULTS.describeCharacters,
   characterDiaries: HIDDEN_SETTING_DEFAULTS.characterDiaries,
-  semanticDiaries: HIDDEN_SETTING_DEFAULTS.semanticDiaries,
+  limitDiaryEntries: HIDDEN_SETTING_DEFAULTS.limitDiaryEntries,
+  diaryEntryLimit: HIDDEN_SETTING_DEFAULTS.diaryEntryLimit,
+  diaryPriority: HIDDEN_SETTING_DEFAULTS.diaryPriority,
   continueChoiceMode: DEFAULT_CONTINUE_CHOICE,
   concurrentTurnRequests: HIDDEN_SETTING_DEFAULTS.concurrentTurnRequests,
   imageAttachments: DEFAULT_IMAGE_ATTACHMENTS,
@@ -134,6 +140,7 @@ export function useLocalSettingsSource(report: (status: string) => void): Settin
       setFontTuning: (font: LocalSettingsValues['fontFamily'], tuning: Parameters<SettingsSource['setFontTuning']>[1]) =>
         set('fontTunings')((prev) => withFontTuning(prev, font, tuning)),
       setBgmEnabled: set('bgmEnabled'),
+      setMusicVolume: set('musicVolume'),
       setLocationBackground: set('locationBackground'),
       setWeatherBackground: set('weatherBackground'),
       setWeatherForeground: set('weatherForeground'),
@@ -181,23 +188,26 @@ export function useLocalSettingsSource(report: (status: string) => void): Settin
       setNativeReasoning: set('nativeReasoning'),
       setToolsEnabled: set('toolsEnabled'),
       setMemoryDigests: set('memoryDigests'),
-      setSemanticMemory: set('semanticMemory'),
-      setSemanticBandCap: set('semanticBandCap'),
-      setSemanticRehydration: set('semanticRehydration'),
+      setLimitMemories: set('limitMemories'),
+      setMemoryLimit: set('memoryLimit'),
+      setMemoryPriority: set('memoryPriority'),
+      setSceneRecall: set('sceneRecall'),
       setTimeContext: set('timeContext'),
       setAiClock: set('aiClock'),
       setFixedTurnHours: set('fixedTurnHours'),
       setSemanticLore: set('semanticLore'),
       setDescribeCharacters: set('describeCharacters'),
       setCharacterDiaries: set('characterDiaries'),
-      setSemanticDiaries: set('semanticDiaries'),
+      setLimitDiaryEntries: set('limitDiaryEntries'),
+      setDiaryEntryLimit: set('diaryEntryLimit'),
+      setDiaryPriority: set('diaryPriority'),
       setContinueChoiceMode: set('continueChoiceMode'),
       setConcurrentTurnRequests: set('concurrentTurnRequests'),
       setImageAttachments: set('imageAttachments'),
       embeddingModel: {
-        loading: false,
-        progress: null,
-        error: null,
+        ...IDLE_EMBEDDING_MODEL,
+        missing: true,
+        leave: () => {},
         start: () => report('The reference skipped the embedding model download. Settings downloads it at this step.'),
         dispose: () => report('The reference skipped the embedding model unload. Settings unloads it at this step.'),
       },

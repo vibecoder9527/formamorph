@@ -4,6 +4,8 @@ import { toast } from 'react-toastify';
 import { i18n, type LazyNamespace } from '@/i18n/instance';
 import { LazyNamespaceGate } from '@/i18n/LazyNamespaces';
 import { toastError } from '@/lib/linkToast';
+import { focusOn } from '@/lib/formaquestion/helpFocus';
+import { LibraryHelpWorld } from '@/lib/formaquestion/libraryWorld';
 import { ListEditor } from '@/components/ListEditor';
 import type { ListEditorAdapter } from '@/components/listEditorHooks';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -27,7 +29,7 @@ import { carriedPlaceholders, splitCarriedPlaceholders } from '@/lib/placeholder
 import { dictionaryPlacementLetters, EMPTY_LETTERS, labelPlaceholders, type PlacementLetters } from '@/lib/placementLetters';
 import { PlacementLettersProvider } from '@/contexts/PlacementLettersContext';
 import { ALWAYS_ADVANCED, EditorModeContext } from '@/lib/editorMode';
-import { dictionaryParentIds, firstDictionaryEntryId } from '@/lib/dictionaryTree';
+import { dictionaryParentIds, dictionaryTreeRows, firstDictionaryEntryId } from '@/lib/dictionaryTree';
 import { useTreeCollapseStore, type TreeCollapse } from '@/components/treeCollapse';
 import { exportedLibraryLinks } from '@/lib/componentExportLinks';
 import { buildDictionaryFile } from '@/lib/dictionaryFile';
@@ -67,12 +69,17 @@ function LibraryEntriesEditor({ selectedId, onSelect, entryTab, onEntryTabChange
   const collapse = useDictionaryCollapse(collapseState);
   // The tree hides the book row, so only the zones fold.
   const parents = useMemo(() => dictionaryParentIds(dictionaries).filter((id) => !dictionaries.some((b) => b.id === id)), [dictionaries]);
+  // With no book row, the zones are the top level.
+  const treeRows = useMemo(
+    () => dictionaryTreeRows(dictionaries, true).flatMap((row) => (row.depth ? [{ ...row, depth: row.depth - 1 }] : [])),
+    [dictionaries],
+  );
   const actions = useDictionaryActions({ selectedId, onSelect, collapse });
   const book = dictionaries[0];
   const selectedEntry = book?.entries.find((e) => e.id === selectedId);
   const adapter: ListEditorAdapter = {
     tree: <DictionaryTree selectedId={selectedId} onSelect={onSelect} hideBookRow collapse={collapse} />,
-    collapse: { noun: 'entries', parents, state: collapseState },
+    collapse: { noun: 'entries', parents, rows: treeRows, state: collapseState },
     rows: () => dictionarySearchRows(dictionaries, actions, false),
     names: { placeholders: bookPlaceholders, letters },
     noun: 'entries',
@@ -85,6 +92,7 @@ function LibraryEntriesEditor({ selectedId, onSelect, entryTab, onEntryTabChange
             placeholders={bookPlaceholders}
             tab={entryTab}
             onTabChange={onEntryTabChange}
+            surfaceTabs="dictionaryEditorEntry"
           />
         ) : (
           <Hint>{t(($) => $.game.dictionaryEditor.selectEntry)}</Hint>
@@ -126,10 +134,11 @@ function LibraryEntriesEditor({ selectedId, onSelect, entryTab, onEntryTabChange
  * in) hands the book up to the publish dialog.
  */
 // eslint-disable-next-line no-restricted-syntax -- tab id
-const DictionaryEditorModal = ({ dictionaryId, draft, onClose, onPublish, initialTab = 'dictionary' }: {
+const DictionaryEditorModal = ({ dictionaryId, draft, onClose, onPublish, initialTab = 'dictionary', initialEntryTab = 'details' }: {
   dictionaryId: string | null;
   draft?: Dictionary | null;
   initialTab?: DictionaryEditorTab;
+  initialEntryTab?: DictionaryPanelTab;
   onClose: () => void;
   onPublish?: (book: Dictionary, libraryDetails?: LibraryDetails) => void;
 }) => {
@@ -146,7 +155,7 @@ const DictionaryEditorModal = ({ dictionaryId, draft, onClose, onPublish, initia
   const [tab, setTab] = useState<DictionaryEditorTab>(initialTab);
   // The entry panel's own tabs. The modal has no editor slot, so it holds the choice itself for as long as
   // it is open: the tab survives selecting another entry and resets with the next open.
-  const [entryTab, setEntryTab] = useState<DictionaryPanelTab>('details');
+  const [entryTab, setEntryTab] = useState<DictionaryPanelTab>(initialEntryTab);
   const baselineRef = useRef('');
   // Reuses cached serialization for unedited entries on each keystroke; matches the JSON.stringify baseline.
   const stringifyCache = useRef(new WeakMap<object, string>());
@@ -154,22 +163,24 @@ const DictionaryEditorModal = ({ dictionaryId, draft, onClose, onPublish, initia
   onCloseRef.current = onClose;
 
   const isOpen = dictionaryId !== null || !!draft;
-  // Folds last while the modal is open and start over with the next open.
+  // Folds last while the modal shows one dictionary.
   const treeCollapse = useTreeCollapseStore();
   const resetTreeCollapse = treeCollapse.reset;
-  useEffect(() => { if (!isOpen) resetTreeCollapse(); }, [isOpen, resetTreeCollapse]);
 
-  // Seed the isolated store from the draft, or load a stored book; clear when closed.
+  // Seed the isolated store from the draft, or load a stored book; clear when closed. Each book's trees fit fresh.
   useEffect(() => {
     setLibraryDetails(undefined);
     detailsBaselineRef.current = canon(undefined);
     // Opens on the first entry the tree shows, or on nothing for an empty book.
     const seed = (b: Dictionary) => {
+      resetTreeCollapse();
       setDictionaries([b]); setBook(b); setSelectedId(firstDictionaryEntryId(b)); baselineRef.current = canon([b]);
     };
     setMarker(undefined);
     if (draft) { seed(draft); return; }
-    if (dictionaryId === null) { setBook(null); return; }
+    // No book while the next one loads: the store still holds the last one, which the help must not read.
+    setBook(null);
+    if (dictionaryId === null) { resetTreeCollapse(); return; }
     let cancelled = false;
     Promise.all([DictionaryStorageService.getDictionaryData(dictionaryId), DictionaryStorageService.getDictionaryMetadata()])
       .then(([b, records]) => {
@@ -184,10 +195,10 @@ const DictionaryEditorModal = ({ dictionaryId, draft, onClose, onPublish, initia
         if (!cancelled) { toastError(error, { headline: i18n.t(($) => $.game.dictionaryEditor.loadFailed) }); onCloseRef.current(); }
       });
     return () => { cancelled = true; };
-  }, [dictionaryId, draft, setDictionaries]);
+  }, [dictionaryId, draft, setDictionaries, resetTreeCollapse]);
 
   // The modal stays mounted between opens, so the tabs are reset here rather than by unmounting.
-  useEffect(() => { setTab(initialTab); setEntryTab('details'); }, [dictionaryId, draft, initialTab]);
+  useEffect(() => { setTab(initialTab); setEntryTab(initialEntryTab); }, [dictionaryId, draft, initialTab, initialEntryTab]);
 
   const hasUnsavedChanges = book != null && (canonicalStringify(dictionaries, stringifyCache.current) !== baselineRef.current
     || canon(libraryDetails) !== detailsBaselineRef.current);
@@ -243,6 +254,10 @@ const DictionaryEditorModal = ({ dictionaryId, draft, onClose, onPublish, initia
     }
   };
 
+  // A loaded book's marker is unread until it loads.
+  const helpMarker = draft ? null : book ? marker ?? null : undefined;
+  const helpBook = book ? dictionaries[0] ?? null : null;
+
   const exportBlock = supporterCopyBlock({ supporterCopy: marker }, 'exportDictionary');
   const publishBlock = supporterCopyBlock({ supporterCopy: marker }, 'publish');
 
@@ -264,6 +279,7 @@ const DictionaryEditorModal = ({ dictionaryId, draft, onClose, onPublish, initia
     <PlacementLettersProvider letters={letters}>
     {/* Around the whole body, so no field reads the world's placeholder store. */}
     <PlaceholderStoreProvider value={phStore}>
+      {isOpen && <LibraryHelpWorld book={helpBook} focus={helpBook ? focusOn('book', helpBook, bookPlaceholders) : undefined} marker={helpMarker} />}
       <EditorModalShell
         surface="dictionaryEditor"
         surfaceTabs="dictionaryEditor"

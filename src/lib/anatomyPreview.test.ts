@@ -27,8 +27,7 @@ const SETTINGS: AnatomyPreviewSettings = {
   language: 'English',
   maxTokens: 800,
   memoryDigests: true,
-  semanticMemory: true,
-  semanticRehydration: true,
+  sceneRecall: true,
   timeContext: false,
   locationAutoApply: false,
 };
@@ -59,7 +58,7 @@ const hub = (
   prompts = PROMPTS,
   settingsOver: Partial<AnatomyPreviewSettings> = {},
 ) => {
-  // The Location Change prompt is sent only while Auto mode applies moves.
+  // The Player Move: Action prompt is sent only while Auto mode applies moves.
   const settings = { ...SETTINGS, locationAutoApply: tab === 'location', ...settingsOver };
   return buildAnatomyHub(tab, prompts, valuesFor(settings), { ...ALL_ON, ...over }, settings);
 };
@@ -96,6 +95,8 @@ const contextTextOf = (blocks: AnatomyBlock[], label: string) =>
 
 const MODES: ThinkingMode[] = ['off', 'precall', 'inline', 'staged'];
 
+const DRAWN_TABS = allGroupedTabs();
+
 describe('current built-in Headers through production request builders', () => {
   it.each(['markdown', 'labels', 'xml'] as const)('%s: tiles every request and renders current user Headers', sectionStyle => {
     const values = buildStyledValues(PROMPT_TEXT_DEFAULTS, sectionStyle);
@@ -113,7 +114,7 @@ describe('current built-in Headers through production request builders', () => {
       turn,
     };
     for (const thinkingMode of MODES) {
-      for (const tab of allGroupedTabs()) {
+      for (const tab of DRAWN_TABS) {
         const requests = hub(tab, {}, prompts, { sectionStyle, thinkingMode });
         expect(requests.length, tab).toBeGreaterThan(0);
         for (const request of requests) {
@@ -331,14 +332,12 @@ describe('the narration hub under the memory settings the player chose', () => {
     expect(off.filter((l) => l === 'past-narration')).toHaveLength(4);
   });
 
-  it('leaves no recall trace with semantic rehydration off, even with the toggle forced on', () => {
-    for (const over of [{ semanticMemory: false }, { semanticRehydration: false }]) {
-      const off = labels(preview({ recall: true }, PROMPTS, over));
-      expect(off).not.toContain('recall');
-      expect(off).not.toContain('recalled');
-      // The band itself is untouched — only the pull from it is gone.
-      expect(off).toContain('condensed');
-    }
+  it('leaves no recall trace with Scene Recall off, even with the toggle forced on', () => {
+    const off = labels(preview({ recall: true }, PROMPTS, { sceneRecall: false }));
+    expect(off).not.toContain('recall');
+    expect(off).not.toContain('recalled');
+    // The band itself is untouched — only the pull from it is gone.
+    expect(off).toContain('condensed');
   });
 
   it('stamps every condensed memory with its in-world time when the clock is riding along', () => {
@@ -368,7 +367,7 @@ describe('anatomyToggleAvailability', () => {
 
   it('offers the recall toggle only where the Recall message itself is available', () => {
     expect(anatomyToggleAvailability(SETTINGS).recall).toBe(true);
-    for (const off of [{ memoryDigests: false }, { semanticMemory: false }, { semanticRehydration: false }]) {
+    for (const off of [{ memoryDigests: false }, { sceneRecall: false }]) {
       expect(anatomyToggleAvailability({ ...SETTINGS, ...off }).recall).toBe(false);
     }
   });
@@ -381,8 +380,8 @@ describe('anatomyToggleAvailability', () => {
 
   it('agrees with what the builder will actually draw', () => {
     for (const memoryDigests of [true, false]) {
-      for (const semanticRehydration of [true, false]) {
-        const over = { memoryDigests, semanticRehydration };
+      for (const sceneRecall of [true, false]) {
+        const over = { memoryDigests, sceneRecall };
         const available = anatomyToggleAvailability({ ...SETTINGS, ...over });
         const drawn = labels(preview(ALL_ON, PROMPTS, over));
         expect(drawn.includes('recap')).toBe(available.recap);
@@ -395,10 +394,10 @@ describe('anatomyToggleAvailability', () => {
 /** Which template each prompt's hub renders as its system prompt, so an edit to it can be traced through. */
 const SYSTEM_TEMPLATE: Record<string, string> = {
   narration: 'system', thinking: 'thinking', director: 'director', character: 'character',
-  storyboard: 'storyboard', choices: 'choices', statupdates: 'statUpdates',
-  location: 'locationChange', narratedmove: 'narratedMove', entitylocation: 'entityLocation', summary: 'summary', diary: 'diary',
+  storyboard: 'storyboard', choices: 'choices', statpick: 'statPick', statupdates: 'statUpdates', itempick: 'itemPick',
+  location: 'locationChange', movecheck: 'moveCheck', narratedmove: 'narratedMove', entitylocation: 'entityLocation', summary: 'summary', diary: 'diary',
   timepassed: 'timePassed', timeopening: 'openingTime', weather: 'weather', scenetags: 'sceneTags',
-  discover: 'discoverEntity', milestone: 'milestoneSelect', inventory: 'inventory',
+  discover: 'discoverEntity', inventory: 'inventory',
 };
 
 /** The same prompts with one template swapped for a marker that still carries a chip, so both the authored
@@ -413,7 +412,7 @@ const withMarker = (tab: string, marker: string): AnatomyPreviewPrompts => {
 };
 
 describe('every prompt in the rail has a hub', () => {
-  const TABS = allGroupedTabs();
+  const TABS = DRAWN_TABS;
 
   it.each(TABS)('draws the request %s is part of', (tab) => {
     const requests = hub(tab);
@@ -477,14 +476,27 @@ describe('the location hub follows the detection mode', () => {
     const { keys, narration, caption } = narrationIn('narratedmove', true);
     expect(keys).toEqual(['narratedMove']);
     expect(narration).toBe(true);
-    expect(caption).toBe('Sent after the narration when your action moved you nowhere. The move applies before the rest of the turn.');
+    expect(caption).toBe('Sent after Player Move: Check, unless its answer is no. The move applies before the rest of the turn.');
   });
 
   it('draws the offer after the narration when the mode offers the move instead', () => {
     const { keys, narration, caption } = narrationIn('narratedmove', false);
     expect(keys).toEqual(['locationSuggest']);
     expect(narration).toBe(true);
-    expect(caption).toBe('Sent after the narration. The move is offered, and you choose whether to take it.');
+    expect(caption).toBe('Sent after Player Move: Check, unless its answer is no. The move is offered, and you choose whether to take it.');
+  });
+
+  it.each([
+    [true, 'Sent after the narration when your action moved you nowhere. Player Move: Narration follows unless the answer is no.'],
+    [false, 'Sent after the narration. Player Move: Narration follows unless the answer is no.'],
+  ])('draws the check itself, not the request it leads to (Move Automatically %s)', (locationAutoApply, text) => {
+    const requests = hub('movecheck', {}, asking, { locationAutoApply });
+    expect(requests.map((r) => r.type)).toEqual(['moveCheck']);
+    expect(narrationIn('movecheck', locationAutoApply)).toMatchObject({ narration: true, caption: text });
+  });
+
+  it('draws no check when its prompt is blank', () => {
+    expect(hub('movecheck', {}, { ...PROMPTS, turn: { ...PROMPTS.turn, moveCheck: '' } })).toEqual([]);
   });
 });
 
@@ -505,20 +517,6 @@ describe('the fan-out hubs', () => {
     const user = requests[0].blocks[requests[0].blocks.length - 1];
     expect(user.content).toContain('Wren');
     expect(user.runs.some((r) => r.chip === '<FIRST PASSAGE>')).toBe(true);
-  });
-});
-
-describe('the milestone selector hub', () => {
-  it('draws a request over a kept list and a fresh list, with the reply format appended and no caption', () => {
-    const requests = hub('milestone');
-    expect(requests.map((r) => r.type)).toEqual(['milestoneSelect']);
-    // When it is sent is the description's line; a caption here would say it twice.
-    expect(requests[0].caption).toBeUndefined();
-    const user = requests[0].blocks[requests[0].blocks.length - 1];
-    expect(user.content).toMatch(/^Moments already in memory, oldest first:\n1\. .+\n\nNew moments to judge:\n2\. .+\n3\. .+\n\nReply with three lines:/);
-    expect(user.runs.map((r) => r.chip ?? r.contextLabel)).toEqual(
-      expect.arrayContaining(['<REMEMBERED MOMENTS>', '<NEW MOMENTS>', 'reply-format']),
-    );
   });
 });
 

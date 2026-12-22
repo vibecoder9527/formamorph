@@ -2,10 +2,10 @@ import type { AIRequestType, ChatMessage, Entity } from '@/types';
 import { i18n } from '@/i18n/instance';
 import type { ThinkingMode } from '@/contexts/SettingsContext';
 import { buildNarrationPrompt } from './turnPipeline/narrationPrompt';
-import { milestoneSelectPass, narrationPass, sceneTagsPass, TURN_PASSES } from './turnPipeline/turnPasses';
+import { narrationPass, sceneTagsPass, TURN_PASSES } from './turnPipeline/turnPasses';
 import {
   emptyTurnMaterial,
-  type TurnMaterial, type TurnPassId, type TurnPassRecord, type TurnPlanInput, type TurnPrompts,
+  type TurnMaterial, type TurnPassId, type TurnPassRecord, type TurnPassRequest, type TurnPlanInput, type TurnPrompts,
 } from './turnPipeline/turnPlan';
 import { parseTurns, buildBandedHistory, type BandStamp } from './turnBanding';
 import { renderPromptTemplate } from './promptTemplate';
@@ -16,7 +16,7 @@ import type { ToldAction } from './actionList';
 import type { SectionStyle } from './promptPresets';
 import { outputReserve, type ParagraphLimit } from './outputLength';
 import { toAnatomyBlocks, type AnatomyBlock } from './requestAnatomy';
-import { SAMPLE_MOMENTS, SAMPLE_TURN } from './previewValuePool';
+import { SAMPLE_TURN } from './previewValuePool';
 
 /**
  * The Anatomy hub shown in Settings → Prompts the moment a prompt is selected: the whole request that
@@ -60,8 +60,7 @@ export interface AnatomyPreviewSettings {
   /** The reply cap the length guidance is sized against; absent lets the endpoint decide. */
   maxTokens: number | undefined;
   memoryDigests: boolean;
-  semanticMemory: boolean;
-  semanticRehydration: boolean;
+  sceneRecall: boolean;
   /** In-world time riding into context, which is what stamps each remembered moment. */
   timeContext: boolean;
   /** Whether the location router resolves the move up front or offers it afterward — which decides which
@@ -81,7 +80,7 @@ export function anatomyToggleAvailability(
 ): Record<keyof AnatomyConditions, boolean> {
   return {
     recap: settings.memoryDigests,
-    recall: settings.memoryDigests && settings.semanticMemory && settings.semanticRehydration,
+    recall: settings.memoryDigests && settings.sceneRecall,
     brackets: true,
     listedActions: true,
     heldEffects: true,
@@ -229,10 +228,10 @@ function previewInput(prompts: AnatomyPreviewPrompts, settings: AnatomyPreviewSe
     settings: {
       thinkingMode: settings.thinkingMode,
       concurrentTurnRequests: true,
-      choicesEnabled: true, statUpdatesEnabled: true, statCount: 3,
+      choicesEnabled: true, statUpdatesEnabled: true, worldStatPrompt: false, statCount: 3,
       locationChangeEnabled: true, locationAutoApply: settings.locationAutoApply, entityMovement: true,
       aiClock: true, memoryDigests: recap, characterDiaries: true, describeCharacters: true,
-      inventoryDue: true, inventoryTextPass: false, entityLocationTextPass: false, clockTextPass: false, weatherTextPass: false,
+      inventoryDue: true, inventoryTextPass: false, inventorySlots: [], entityLocationTextPass: false, clockTextPass: false, weatherTextPass: false,
       imageAttachments: false, promptAttachments: {}, language: settings.language,
       stripLinksAndImages: false,
     },
@@ -265,7 +264,6 @@ function previewMaterial(values: TokenValues, action: string, plannerRecap: stri
     sceneCast: FIXTURE_SCENE_CAST,
     subject: FIXTURE_SUBJECT,
     subjects: { entityLocationAuto: [FIXTURE_SUBJECT], entityLocationSuggest: [FIXTURE_SUBJECT] },
-    milestone: SAMPLE_MOMENTS,
   };
 }
 
@@ -297,7 +295,9 @@ const hubPass: Record<string, TurnPassId> = {
   discover: 'discoverEntity',
   storyboard: 'storyboard',
   choices: 'choices',
+  statpick: 'statPick',
   statupdates: 'statUpdates',
+  itempick: 'itemPick',
   inventory: 'inventory',
   summary: 'summary',
   timepassed: 'timePassed',
@@ -324,6 +324,11 @@ const locationPasses: { id: TurnPassId; readonly caption: string }[] = [
 const narratedMovePasses: { id: TurnPassId; readonly caption: string }[] = [
   { id: 'narratedMove', get caption() { return i18n.t(($) => $.game.anatomyPreview.narratedMove); } },
   { id: 'locationSuggest', get caption() { return i18n.t(($) => $.game.anatomyPreview.locationSuggest); } },
+];
+
+const moveCheckPasses: { id: TurnPassId; readonly caption: string }[] = [
+  { id: 'narratedMove', get caption() { return i18n.t(($) => $.game.anatomyPreview.moveCheck); } },
+  { id: 'locationSuggest', get caption() { return i18n.t(($) => $.game.anatomyPreview.moveCheckSuggest); } },
 ];
 
 const locationHubs: Record<string, { id: TurnPassId; readonly caption: string }[]> = {
@@ -362,20 +367,27 @@ export function buildAnatomyHub(
   // The banded recap costs a whole narration assembly to produce, and only the planner is led with one.
   const plannerRecap = recap && tab === 'thinking' ? fixtureRecap(prompts, values, settings) : '';
   const material = previewMaterial(values, FIXTURE_ACTION, plannerRecap);
-  const draw = (pass: TurnPassRecord, caption?: string): AnatomyRequestPreview => {
-    const request = pass.buildRequest(input, material);
-    return {
-      key: pass.id,
-      type: request.type,
-      ...(caption ? { caption } : {}),
-      blocks: toAnatomyBlocks([{ role: 'system', content: request.systemPrompt }, ...request.messages], request.anatomy),
-    };
-  };
+  const drawRequest = (key: string, request: TurnPassRequest, caption?: string): AnatomyRequestPreview => ({
+    key,
+    type: request.type,
+    ...(caption ? { caption } : {}),
+    blocks: toAnatomyBlocks([{ role: 'system', content: request.systemPrompt }, ...request.messages], request.anatomy),
+  });
+  const draw = (pass: TurnPassRecord, caption?: string): AnatomyRequestPreview =>
+    drawRequest(pass.id, pass.buildRequest(input, material), caption);
   const hubPasses = locationHubs[tab];
   if (hubPasses) {
     return hubPasses
       .filter(({ id }) => passById(id).isDue(input))
       .map(({ id, caption }) => draw(passById(id), caption));
+  }
+  if (tab === 'movecheck') {
+    return moveCheckPasses
+      .filter(({ id }) => passById(id).isDue(input))
+      .flatMap(({ id, caption }) => {
+        const { check } = passById(id).buildRequest(input, material);
+        return check ? [drawRequest(id, check, caption)] : [];
+      });
   }
   if (tab === 'entitylocation') {
     return entityLocationPasses
@@ -383,7 +395,6 @@ export function buildAnatomyHub(
       .map(({ id, caption }) => draw(passById(id), caption));
   }
   if (tab === 'scenetags') return [draw(sceneTagsPass)];
-  if (tab === 'milestone') return [draw(milestoneSelectPass, hubCaption(tab))];
   const id = hubPass[tab];
   return id ? [draw(passById(id), hubCaption(tab))] : [];
 }

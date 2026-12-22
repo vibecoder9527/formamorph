@@ -14,9 +14,9 @@ An AI model can only hold so much text at once. A story that runs 50 turns doesn
 |---|---|
 | 🔍 **Recent turns** | The last few turns, sent exactly as written. Their full prose keeps the story's voice consistent. |
 | 📌 **Memories** | Everything older, compressed to a sentence each. The story writes these itself, one per turn. |
-| 🗑️ **Let Go** | Memories the story judged not worth carrying, such as an errand you already finished. |
+| 🗑️ **Let Go** | Memories you forgot. The story never sends them. |
 
-**More memory is not better memory.** A recap with everything that ever happened crowds out the part that matters, and the story starts to repeat itself. The story prunes memories on purpose.
+**Every memory stays until you forget it.** When a long story has more memories than fit, unpinned ones sit out before pinned ones. **Memory Priority** sets which go first: the oldest, or the ones furthest from your action.
 
 > [!NOTE]
 > Most memory settings are in Settings → **Output**, in the **Memory**, **Time**, **Lore** and **Characters** sections. Those sections show only in **Advanced** mode. Select **Advanced** next to the **Settings** title to see them.
@@ -32,7 +32,7 @@ An AI model can only hold so much text at once. A story that runs 50 turns doesn
 5. Rewrite the text.
 6. Select **Save**.
 
-The story always keeps your version. To go back to the story's own words, select **Revert to the Original** on that memory.
+The story always keeps your version. To go back to the story's own words, open that memory's **More** menu (⋯) and select **Revert to the Original**.
 
 ## How to Add a Memory
 <!-- keywords: remember, new, write, fact, note, summary, make ai remember, custom entry, manual, promise, backstory, insert event, teach, permanent detail, never lose -->
@@ -44,7 +44,7 @@ The story always keeps your version. To go back to the story's own words, select
 4. Type the fact the story should carry, such as a promise or a standing detail.
 5. Select **Add**.
 
-Memories you write are always kept. The story never judges them.
+Memories you write are always kept, and the story never leaves them out.
 
 ## How to Pin or Forget a Memory
 <!-- keywords: keep, remove, delete, lock, important, remember, drop, discard, always include, prioritize, force, irrelevant, stop mentioning, ignore, star, exclude, unpin -->
@@ -52,10 +52,13 @@ Memories you write are always kept. The story never judges them.
 
 1. Open the side panel's **Memory** tab.
 2. Find the memory.
-3. Select **Pin This Memory** to keep a memory the story let go. Select **Forget This Memory** to let go of a memory the story kept.
-4. To give the decision back to the story, select **Clear the Pin and Let the Story Decide**.
+3. Select the memory's pin button. A menu opens.
+4. Select **Pin** to keep the memory in when room runs short. Select **Forget** to leave it out for good.
+5. To undo either choice, select **Default**. The memory is kept, but it leaves before pinned memories when room runs short.
 
-Memories you wrote have no pin button, because the story never lets them go.
+The pin button shows the choice: a filled pin for **Pinned**, a crossed-out pin for **Forgotten**.
+
+Memories you wrote have no pin button, because the story never leaves them out.
 
 ## How to Undo Your Memory Changes
 <!-- keywords: reset, revert, restore, deleted, bring back, original, messed up, mistake, undelete, recover removed, start fresh, cancel edits, trash -->
@@ -93,13 +96,11 @@ During the game, the **How to Play** help has the same **Memory Summaries** chec
 <!-- keywords: ledger, crossed out, faded lines, filters, list in sidebar, recent divider, greyed out, icons meaning -->
 <!-- route: gameViewer.memory -->
 
-Open the side panel's **Memory** tab during the game to see the whole ledger. Faded, struck-through lines are the ones the story let go.
+Open the side panel's **Memory** tab during the game to see the whole ledger. Faded, struck-through lines are the ones you forgot.
 
 | Control | What It Does |
 |---|---|
-| 📌 **Pin This Memory** | Forces a let-go memory to stay. |
-| 🚫 **Forget This Memory** | Forces a kept memory out. |
-| ↺ **Clear the Pin and Let the Story Decide** | Gives the decision back to the story. Shows only on a pinned memory. |
+| 📌 Pin button | Opens **Pin**, **Default** and **Forget**. **Pin** keeps a memory in when room runs short. **Forget** leaves it out for good. **Default** undoes either choice. |
 | **Manage Memories** | Opens the **Memories** dialog. |
 
 The filter chips are **All · Verbatim · Summary · Held · Custom**. **Custom** shows the memories you wrote.
@@ -110,18 +111,18 @@ Memories under the **Recent** divider still go to the AI word for word. A pin on
 <!-- keywords: full editor, regenerate summary, resummarize, badges, trash, browse all, yours badge, popup, big list -->
 <!-- route: memoryManager -->
 
-**Manage Memories** opens the **Memories** dialog, the full editor. Each memory has these buttons:
+**Manage Memories** opens the **Memories** dialog, the full editor. Each memory has a pin button, **Edit This Memory**, and a **More** menu (⋯):
 
 | Button | What It Does |
 |---|---|
+| 📌 Pin button | The same **Pin**, **Default** and **Forget** menu as the **Memory** tab. |
 | ✏️ **Edit This Memory** | Rewrite a memory in your own words. The story always keeps your version. |
-| 🔄 **Have the Story Write This Memory Again** | The story summarizes that turn again and shows the new text with the text it replaces. **Keep** stores it with a **Rewritten** badge. **Discard** leaves the memory as it was. |
-| 🗑️ **Delete This Memory** | Removes a memory. Select the **Deleted** chip to bring it back. |
-| ↩️ **Revert to the Original** | Puts an edited memory back to the story's own words. |
+| 🔄 **Regenerate Memory** (in **More**) | The story summarizes that turn again and shows the new text with the text it replaces. **Keep** stores it with a **Rewritten** badge. **Discard** leaves the memory as it was. **Stop Regenerating** stops it while it waits or runs. |
+| ↩️ **Revert to the Original** (in **More**) | Puts an edited memory back to the story's own words. |
+| 🗑️ **Delete This Memory** (in **More**) | Removes a memory. Select the **Deleted** chip to bring it back. |
 | ♻️ **Restore This Memory** | Brings a deleted memory back. Shows under the **Deleted** chip. |
-| 📌 **Pin This Memory**, 🚫 **Forget This Memory**, ↺ **Clear the Pin and Let the Story Decide** | The same pin buttons as the **Memory** tab. |
 
-**Add Memory** writes a memory for something that never happened in a turn: a standing fact, a promise, a detail you want carried. Yours carry a **Yours** badge, and the story never judges them.
+**Add Memory** writes a memory for something that never happened in a turn: a standing fact, a promise, a detail you want carried. Yours carry a **Yours** badge, and the story never leaves them out.
 
 A world's script can keep a Custom memory up to date under a name, such as one memory that lists every child at a nursery. That memory shows its name as a label next to **Yours**. You can't change the name. When you rewind or regenerate a turn, the memory goes back to its text from before that turn. Rewind past the turn that made it, and it goes away. The AI reads the memory's text, never its name.
 
@@ -164,7 +165,7 @@ A character acts on its diary. Change an entry, and the character acts on your v
 | Button | What it does |
 |---|---|
 | ✏️ **Edit This Entry** | Rewrite the entry. One that said *Nothing notable* becomes a real entry. Your entry shows **Edited**, with the original under it. |
-| 🔄 **Have Bram Write This Entry Again** | Bram writes the entry again. You see the new text first: **Keep** stores it, **Discard** leaves the entry as it was. **Cancel Rewrite** stops it while it waits or runs. |
+| 🔄 **Regenerate Entry** | Bram writes the entry again. You see the new text first: **Keep** stores it, **Discard** leaves the entry as it was. **Stop Regenerating** stops it while it waits or runs. |
 | 🗑️ **Delete This Entry** | Bram forgets it. To bring it back, turn on **Show Hidden Entries**, then select **Restore This Entry**. |
 | ↩️ **Revert to the Original** | Puts back what Bram first wrote. |
 
@@ -177,8 +178,8 @@ A character acts on its diary. Change an entry, and the character acts on your v
 
 Being **kept** and being **sent** are different things.
 
-- *Kept* is a standing verdict: the story judged this memory worth carrying, or you pinned it.
-- *Sent* is about one turn. With **Semantic Memory** on, the game ranks the kept memories against what you just did. Only the most relevant ones go to the AI.
+- *Kept* means you haven't forgotten this memory.
+- *Sent* is about one turn. **Limit Memories**, or a full context, can leave some kept memories out. **Memory Priority** sets whether the newest ones go to the AI or the ones closest to what you just did. Unpinned memories leave first, then pinned ones. The story's opening and the newest two leave last.
 
 A long story keeps far more memories than any single turn sends.
 
@@ -186,7 +187,7 @@ A long story keeps far more memories than any single turn sends.
 |---|---|
 | **Left accent bar** | Sent to the AI last turn |
 | **Plain** | Kept, but not sent this turn |
-| ~~**Struck through**~~ | The story let this one go |
+| ~~**Struck through**~~ | You forgot this one |
 
 The three forms a memory can be in:
 
@@ -202,25 +203,26 @@ The three forms a memory can be in:
 > Nothing is marked until a turn has run. A save you just loaded shows no accents. Memories under the **Recent** divider are never marked, because they always go to the AI word for word.
 
 ## Memory Settings
-<!-- keywords: embeddings, rag, vector search, max count, limit number, defaults, configuration, diary, options list, small model download -->
+<!-- keywords: embeddings, rag, vector search, max count, limit number, defaults, configuration, diary, options list, small model download, delete memory model, remove semantic model -->
 
 All of these are in [Settings](Settings#memory) → **Output**, in **Advanced** mode.
 
 | Setting | Section | Default | What It Does |
 |---|---|---|---|
 | **Memory Summaries** | Memory | On | Condenses older turns into memories. One extra request per turn. |
-| **Semantic Memory** | Memory | Off | Keeps the memories most relevant to your action, not only the newest. Runs a small model on your device, a one-time download of about 23 MB. Shows when **Memory Summaries** is on. |
-| **Memory Cap** | Memory | On, 12 | Sends at most this many memories each turn, at least 3. The story opening and the newest memories always stay. Shows when **Semantic Memory** is on. |
-| **Scene Recall** | Memory | Off | Sends a past scene word for word when your action goes back to it. At most two scenes per turn. Shows when **Semantic Memory** is on. |
+| **Limit Memories** | Memory | Off, 12 when turned on | Sends at most this many memories each turn, at least 3. Off sends as many as fit. A scene that **Scene Recall** sends doesn't count. Needs **Memory Summaries** on. |
+| **Memory Priority** | Memory | All newest | Splits the memories between the newest ones and the older ones closest to your action. Drag left to send more of the older ones. With a limit, each side shows its count. Without one, each side shows a percentage. The story's opening and the newest two go in first. Unless it's all newest, it runs a small model on your device, a one-time download of about 23 MB. Newer memories go in until the model is ready. Needs **Memory Summaries** on, and a limit of 4 or more if there is one. |
+| **Scene Recall** | Memory | Off | Sends a past scene word for word when your action goes back to it. At most two scenes per turn. It can find any kept memory, even one left out this turn. In a full context, the scene goes in and some memories stay out. Runs the same on-device model as **Memory Priority**. Needs **Memory Summaries** on. |
 | **Measured Clock** | Time | Off | Measures how much story time each turn takes. See [When Each Memory Happened](#when-each-memory-happened). |
 | **Time Per Turn** | Time | 1 hour | The story time each turn adds, from minutes to weeks. 0 holds the clock still. Shows when **Measured Clock** is off. |
 | **Time in Memory** | Time | Off | Tells the AI when each memory happened. Shows when **Memory Summaries** is on. |
 | **Character Diaries** | Characters | Off | Each entity present writes a first-person diary entry as turns age out. Its recent entries shape its motivation. Shows in the Staged Thinking mode only. |
-| **Diary Recall** | Characters | Off | Adds older diary entries that are relevant to the moment. Costs nothing extra. Shows when **Character Diaries** and **Semantic Memory** are on. |
+| **Limit Diary Entries** | Characters | On, 5 | How many entries of its own diary each entity reads, at least 1. Off sends the whole diary, which uses more tokens as the story grows. Needs **Character Diaries** on. |
+| **Diary Priority** | Characters | All newest | Splits the limit between the newest entries and the older ones closest to your action. Drag left to send more of the older ones. Each side shows its count. The newest entry always goes in. Unless it's all newest, it runs the same on-device model as **Memory Priority**, and newer entries go in until the model is ready. Needs a limit of 2 or more. |
 
-**Semantic Lore**, in the **Lore** section, uses the same on-device model as **Semantic Memory**. See [Lore](Settings#lore).
+**Semantic Lore**, in the **Lore** section, uses the same on-device model as **Memory Priority**, **Scene Recall** and **Diary Priority**. See [Lore](Settings#lore).
 
-**Milestone Select** is a prompt, not a setting. Between turns, it decides which summarized turns stay in long-term memory. Edit it under Settings → **Prompts** → **Milestone Select**, in **Advanced** mode. Its tab shows while **Memory Summaries** is on.
+The model is called **Semantic Model** in Settings → **Data** → [**Downloads**](Settings#downloads). You can download it there before you play. To free the space again, see [How to Delete a Download](Settings#how-to-delete-a-download). Deleting the model turns off each of these settings, and your memories stay.
 
 ## When Each Memory Happened
 <!-- keywords: day counter, wrong time of day, starts in morning, starting hour, two days ago, flat hour, relative time, time system, stamp, evening -->
@@ -273,7 +275,7 @@ Both travel with the story, but they answer different questions.
 |---|---|---|
 | Answer | *What already happened* | *What's true right now* |
 | Written by | The story (you can edit) | You |
-| Changes over time | Yes. They age, and the story prunes them. | No. They stay until you change them. |
+| Changes over time | Yes. A new one forms each turn, and some sit out when room runs short. | No. They stay until you change them. |
 | Good for | A promise made, a fight won, a secret learned | Who you're pretending to be, what you're carrying, your current goal |
 
 If the story keeps forgetting something that should always hold, put it in **Notes**. If it forgot something that *happened*, that's a memory. Pin it, or write it yourself.

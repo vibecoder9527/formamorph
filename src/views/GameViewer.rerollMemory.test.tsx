@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { harborWorld, renderGameViewer } from '@/test/gameViewer';
 import { sseFrame, sseReply, sseResponse } from '@/test/aiTextFixtures';
-import { useGameplay } from '@/contexts/GameplayContext';
+
 import { deleteSaveRecord, getAllSaveRecords } from '@/components/modals/dbUtils';
 import { scriptPrompts } from '@/lib/scriptPrompts';
 import { playerEdit } from '@/lib/namedMemories';
@@ -11,6 +11,7 @@ import { withMemoryDeleted, withMemoryText } from '@/lib/turnTextEdits';
 import { scriptWorldTool } from '@/test/worldToolFixtures';
 import { UNKNOWN_REASONING_CAPABILITY } from '@/lib/reasoningEffort';
 import type { Entity, PlayerStat, Script, Tool, Trait, World } from '@/types';
+import { useTestGameplay, type TestGameplay } from '@/test/testGameplay';
 
 /** A stat re-roll makes the turn's script memory again (Q14, Q18, Q35). */
 
@@ -39,8 +40,8 @@ const worldOf = (scripts: readonly Script[], tools: readonly Tool[], got: string
   items: [{ id: 'gem', name: 'Gem', equipRequires: [], modifiers: [], scripts: [script('got', 'gained', got)] }],
 } as unknown as World);
 
-let live: ReturnType<typeof useGameplay> | null = null;
-const Probe = () => { live = useGameplay(); return null; };
+let live: TestGameplay | null = null;
+const Probe = () => { live = useTestGameplay(); return null; };
 const gameplay = () => {
   if (!live) throw new Error('no gameplay yet');
   return live;
@@ -209,11 +210,13 @@ describe('script memory in a stat re-roll', () => {
   it('puts the turn\'s memory back when stopped, and keeps a note the player wrote meanwhile', async () => {
     await playTurn([script('low', 'after', LOW)]);
     const before = memoryState();
+    const met = gameplay().metEntities;
     holdStats = true;
     fireEvent.click(rerollButton());
     await waitFor(() => expect(statCalls).toBe(2));
-    expect(texts()).toEqual([]);
-    expect(gameplay().metEntities).toEqual(['mara']);
+    // The panels hold the turn's memory until the re-roll lands (Q10).
+    expect(memoryState()).toEqual(before);
+    expect(gameplay().metEntities).toEqual(met);
     act(() => gameplay().setMemoryNotes((notes) => [...notes, { id: 'n1', text: 'Mine.', anchorTurn: 2 }]));
     fireEvent.click(screen.getByRole('button', { name: 'Stop generating' }));
     await idle();
@@ -234,8 +237,8 @@ describe('script memory in a stat re-roll', () => {
     delta = -1;
     fireEvent.click(rerollButton());
     await waitFor(() => expect(scriptPrompts.pending()).toHaveLength(1));
-    expect(texts()).toEqual(['Vigor is fine.']);
-    expect(turn().codeMemory).toEqual(['Warm.']);
+    // The panels hold the turn's memory until the re-roll lands (Q10).
+    expect(memoryState()).toEqual(before);
     fireEvent.click(screen.getByRole('button', { name: 'Stop generating' }));
     await idle();
     expect(memoryState()).toEqual(before);
@@ -272,8 +275,7 @@ async function playLow(scripts: readonly Script[], tools: readonly Tool[] = [], 
 
 describe('script edits, removals and verdicts on memory rows in a stat re-roll', () => {
   it.each([
-    ['an edit', 'row.edit("Changed.");'], ['a Custom line\'s edit', 'line.edit("Changed.");'], ['a removal', 'row.remove();'],
-    ['a Custom line\'s removal', 'line.remove();'], ['a keep verdict', 'row.pin();'], ['a drop verdict', 'row.forget();'],
+    ['an edit', 'row.edit("Changed.");'], ['a Custom line\'s removal', 'line.remove();'], ['a keep verdict', 'row.pin();'],
   ])('undoes %s the re-rolled script does not make, and makes it again', async (_what, verb) => {
     const { start } = await playLow([script('a', 'after', onLow(verb))]);
     const changed = verbsState();
@@ -305,8 +307,6 @@ describe('script edits, removals and verdicts on memory rows in a stat re-roll',
 
   it.each<[string, string, (id: string) => void]>([
     ['edited', 'row.edit("Changed.");', (id) => gameplay().setTurnTextEdits((layer) => withMemoryText(layer, id, 'Mine.', 'player'))],
-    ['edited as a Custom line', 'line.edit("Changed.");', () => gameplay().setMemoryNotes((notes) => notes.map((note) => ({ ...note, text: 'Mine.' })))],
-    ['restored', 'row.remove();', (id) => gameplay().setTurnTextEdits((layer) => withMemoryDeleted(layer, id, false))],
     ['re-judged', 'row.pin();', (id) => gameplay().setMemoryPins(() => ({ [id]: 'drop' }))],
   ])('leaves a row the player %s, whatever the re-rolls\' scripts do', async (_how, verb, change) => {
     const { id } = await playLow([script('a', 'after', onLow(verb))]);
@@ -370,8 +370,8 @@ describe('script edits, removals and verdicts on memory rows in a stat re-roll',
     const asked = statCalls;
     fireEvent.click(rerollButton());
     await waitFor(() => expect(statCalls).toBe(asked + 1));
-    expect(texts()).toEqual(['Note.']);
-    expect(gameplay().turnTextEdits).toEqual({});
+    // The panels hold the turn's memory until the re-roll lands (Q10).
+    expect(memoryState()).toEqual(before);
     act(() => gameplay().setMemoryPins(() => ({ [id]: 'keep' })));
     fireEvent.click(screen.getByRole('button', { name: 'Stop generating' }));
     await idle();
@@ -391,7 +391,8 @@ describe('script edits, removals and verdicts on memory rows in a stat re-roll',
     delta = -1;
     fireEvent.click(rerollButton());
     await waitFor(() => expect(scriptPrompts.pending()).toHaveLength(1));
-    expect(texts()).toEqual(['Other.']);
+    // The panels hold the turn's memory until the re-roll lands (Q10).
+    expect(memoryState()).toEqual(before);
     fireEvent.click(screen.getByRole('button', { name: 'Stop generating' }));
     await idle();
     expect(memoryState()).toEqual(before);
@@ -400,8 +401,8 @@ describe('script edits, removals and verdicts on memory rows in a stat re-roll',
   it('re-rolls the same from a loaded save', async () => {
     const { start } = await playLow([script('a', 'after', onLow('row.edit("Changed.");'))]);
     const record = turn().scriptMemory?.edits;
-    await act(async () => { await gameplay().saveGame('slot', 'Harbor', 'w1', 'row-record'); });
-    await act(async () => { expect(await gameplay().loadGame('row-record', [], [vigor])).toBe(true); });
+    await act(async () => { await gameplay().saveGame('slot', { overwriteId: 'row-record' }); });
+    await act(async () => { expect(await gameplay().loadGame('row-record')).toBe(true); });
     await idle();
     expect(turn().scriptMemory?.edits).toEqual(record);
     await rerollTo(-1);

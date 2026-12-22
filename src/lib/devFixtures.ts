@@ -21,7 +21,7 @@ const BUNDLED_PREFIX = 'bundled-';
 export const DEV_FIXTURES = [
   'whiteRoom', 'thousandTurns', 'writtenOpening', 'pickedOpening', 'entityStats', 'entityMorphs', 'entityAvatars', 'avatarIcon',
   'entityPresence', 'entityFollowers', 'mapStrangers', 'mapBackground', 'items', 'options', 'lockedPlaces', 'speakerQuotes', 'scriptImages',
-  'enterOptions', 'diaries', 'entityEffects', 'layeredImages', 'layeredPerf', 'weatherCondition', ...DEFAULT_WORLDS.map((w) => `${BUNDLED_PREFIX}${w.id}`),
+  'enterOptions', 'diaries', 'entityEffects', 'layeredImages', 'layeredPerf', 'scriptLandingMany', 'scriptLandingBig', 'weatherCondition', ...DEFAULT_WORLDS.map((w) => `${BUNDLED_PREFIX}${w.id}`),
 ];
 
 // Real-sized images for the long save, fetched from the dev server.
@@ -598,6 +598,39 @@ export async function loadDevFixture(name: string): Promise<DevFixture | null> {
           },
         },
         saveName: 'DEV: Layered Perf',
+      };
+    }
+    case 'scriptLandingMany': {
+      // The white room with Owners that link Blueprint Scripts: 21 runs on send, 52 at the landing, for `e2e/perf`.
+      const [world, save, { devScriptLandingWorld }] = await Promise.all([
+        import('./devFixtures/whiteRoomWorld.json'),
+        import('./devFixtures/whiteRoomSave.json'),
+        import('./devScriptLanding'),
+      ]);
+      return {
+        world: devScriptLandingWorld(world.default as unknown as World, WHITE_ROOM_ID),
+        save: save.default as unknown as SaveObject,
+        saveName: 'DEV: Script Landing Many Runs',
+      };
+    }
+    case 'scriptLandingBig': {
+      // The white room with a few huge Scripts over a large world's counts; `autoAnswerPrompts` answers the player's prompts.
+      const [world, save, { devScriptLandingBigWorld }, { setAutoAnswer, answeredPrompts }, { registerDevHook }] = await Promise.all([
+        import('./devFixtures/whiteRoomWorld.json'),
+        import('./devFixtures/whiteRoomSave.json'),
+        import('./devScriptLandingBig'),
+        import('./devScriptPrompts'),
+        import('./devRouter'),
+      ]);
+      registerDevHook('autoAnswerPrompts', (on: boolean = true) => setAutoAnswer(on));
+      registerDevHook('answeredPrompts', answeredPrompts);
+      const built = devScriptLandingBigWorld(world.default as unknown as World, WHITE_ROOM_ID);
+      // The Scripts' source as authored, which no diet changes.
+      registerDevHook('scriptSourceKb', () => (built.scripts ?? []).reduce((sum, script) => sum + script.code.length, 0) / 1024);
+      return {
+        world: built,
+        save: save.default as unknown as SaveObject,
+        saveName: 'DEV: Script Landing Few Huge Scripts',
       };
     }
     case 'thousandTurns': {

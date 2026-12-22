@@ -98,6 +98,18 @@ if (typeof Blob !== 'undefined' && typeof Blob.prototype.text === 'undefined') {
   };
 }
 
+// Same gap for `stream()`: a restore decompresses a picked backup with it.
+if (typeof Blob !== 'undefined' && typeof Blob.prototype.stream === 'undefined') {
+  Blob.prototype.stream = function stream(this: Blob): ReadableStream<Uint8Array<ArrayBuffer>> {
+    return new ReadableStream({
+      start: async (controller) => {
+        controller.enqueue(new Uint8Array(await this.arrayBuffer()));
+        controller.close();
+      },
+    });
+  };
+}
+
 // jsdom implements no layout, so Range has no `getBoundingClientRect` (browsers do). Lexical measures the
 // selection range to scroll it into view after restoring a history entry, and the miss surfaces as an
 // unhandled error *after* the test that caused it — a real failure elsewhere would be lost in that noise.
@@ -148,13 +160,19 @@ if (typeof Element !== 'undefined' && typeof Element.prototype.hasPointerCapture
 // exit animation from it on close, so a snapshot shows no exit and every sheet would skip its closing state.
 if (typeof window !== 'undefined') {
   const snapshot = window.getComputedStyle.bind(window);
-  window.getComputedStyle = (element, pseudo) => new Proxy(snapshot(element, pseudo), {
-    get: (_stale, key) => {
-      const fresh = snapshot(element, pseudo);
-      const value: unknown = Reflect.get(fresh, key);
-      return typeof value === 'function' ? value.bind(fresh) : value;
-    },
-  });
+  window.getComputedStyle = (element, pseudo) => {
+    // Reads in the same task share the first snapshot: a full recompute per property dominates render-heavy tests.
+    const first = snapshot(element, pseudo);
+    let sameTask = true;
+    queueMicrotask(() => { sameTask = false; });
+    return new Proxy(first, {
+      get: (_stale, key) => {
+        const fresh = sameTask ? first : snapshot(element, pseudo);
+        const value: unknown = Reflect.get(fresh, key);
+        return typeof value === 'function' ? value.bind(fresh) : value;
+      },
+    });
+  };
 }
 
 // Node's object-URL store rejects anything but its own Blob, and these tests hand it other values.

@@ -1,27 +1,34 @@
-import { useState } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { i18n } from '@/i18n/instance';
 import type { ThinkingMode } from '@/contexts/SettingsContext';
 import { TURN_TIME_UNITS, joinTurnHours, splitTurnHours, type TurnTimeUnit } from '@/lib/gameClock';
-import { CONTINUE_CHOICE_MODES, type ContinueChoiceMode } from '@/contexts/settingsDefaults';
-import { Row, CheckRow, Section, SubGroup, OptionSwitcher, CheckboxOptionGroup } from '@/components/SettingsRows';
-import { FieldError, Hint, Meta } from '@/components/ui/typography';
+import { CONTINUE_CHOICE_MODES, MIN_DIARY_ENTRY_LIMIT, MIN_MEMORY_LIMIT, type ContinueChoiceMode } from '@/contexts/settingsDefaults';
+import { Row, CheckRow, Section, SubGroup, OptionSwitcher, CheckboxOptionGroup, LimitRow } from '@/components/SettingsRows';
+import { Hint } from '@/components/ui/typography';
 import { settingsCopy, settingsOptions, reasoningEffortHelp, reasoningNotes, toolsNotes, type SettingOptionCopy } from '@/components/modals/settingsCopy';
 import { rowCopy, optionRowCopy } from '@/components/modals/settingsRowCopy';
 import { reasoningLevelOptions, reasoningOffRefused, toolsSupported, type ReasoningSetting } from '@/lib/reasoningEffort';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Progress } from '@/components/ui/progress';
 import type { SettingsMode } from '@/lib/settingsMode';
 import { targetAttribute } from '@/lib/surface/surfaceTargets';
 import { ReasoningSwitch } from './ReasoningSwitch';
 import { CapabilityRecheck } from './CapabilityRecheck';
+import { addsEmbeddingModelNeed, embeddingModelNeeds, type EmbeddingModelSettings } from '@/lib/embeddingModelNeeds';
+import type { EmbeddingModelRow } from '@/lib/embeddingModelState';
+import { changeModelUse, endModelUse } from '@/lib/embeddingModelUse';
+import { highestRelevant } from '@/lib/entrySplit';
+import { ModelHint } from './ModelHint';
+import { PrioritySlider } from './PrioritySlider';
 import type { OutputSettingsSource } from './settingsSource';
 
 // Narrows each option's `value` to the setting's union, so a drifted option fails to compile.
 const THINKING_OPTIONS: readonly SettingOptionCopy<ThinkingMode>[] = settingsOptions().thinking;
+
+/** The settings that give the model a use by going on, and the limits that do it by their number. */
+type ModelSwitch = { [K in keyof EmbeddingModelSettings]: EmbeddingModelSettings[K] extends boolean ? K : never }[keyof EmbeddingModelSettings];
+type ModelLimit = 'memoryLimit' | 'diaryEntryLimit';
 
 /** The Settings Output tab body: what the AI produces each turn, and what it carries forward. */
 export function OutputSettingsSection({ source, mode, nativeReasoningRuledOut }: {
@@ -45,16 +52,19 @@ export function OutputSettingsSection({ source, mode, nativeReasoningRuledOut }:
     capabilityModelName, recheckCapability,
     toolsEnabled, setToolsEnabled,
     memoryDigests, setMemoryDigests,
-    semanticMemory, setSemanticMemory,
-    semanticBandCap, setSemanticBandCap,
-    semanticRehydration, setSemanticRehydration,
+    limitMemories, setLimitMemories,
+    memoryLimit, setMemoryLimit,
+    memoryPriority, setMemoryPriority,
+    sceneRecall, setSceneRecall,
     timeContext, setTimeContext,
     aiClock, setAiClock,
     fixedTurnHours, setFixedTurnHours,
     semanticLore, setSemanticLore,
     describeCharacters, setDescribeCharacters,
     characterDiaries, setCharacterDiaries,
-    semanticDiaries, setSemanticDiaries,
+    limitDiaryEntries, setLimitDiaryEntries,
+    diaryEntryLimit, setDiaryEntryLimit,
+    diaryPriority, setDiaryPriority,
     continueChoiceMode, setContinueChoiceMode,
     concurrentTurnRequests, setConcurrentTurnRequests,
     imageAttachments, setImageAttachments,
@@ -65,17 +75,63 @@ export function OutputSettingsSection({ source, mode, nativeReasoningRuledOut }:
   const activeToolsSupported = toolsSupported(reasoningCapability);
   // Both capability rows carry it in every state: a stale yes sends what the model rejects.
   const capabilityRecheck = <CapabilityRecheck model={capabilityModelName} onRecheck={() => recheckCapability()} />;
-  const handleSemanticMemoryToggle = (on: boolean) => {
-    setSemanticMemory(on);
-    if (on) embeddingModel.start();
-    else if (!semanticLore) embeddingModel.dispose(); // model stays while any semantic feature needs it
+  const addsModelUse = (change: Partial<EmbeddingModelSettings>) =>
+    addsEmbeddingModelNeed(embeddingModelNeeds(source), embeddingModelNeeds({ ...source, ...change }));
+  const modelToggle = (row: EmbeddingModelRow, key: ModelSwitch, store: (on: boolean) => void) => (on: boolean) => {
+    store(on);
+    changeModelUse(embeddingModel, row, source, { [key]: on });
   };
-  const handleSemanticLoreToggle = (on: boolean) => {
-    setSemanticLore(on);
-    if (on) embeddingModel.start();
-    else if (!semanticMemory) embeddingModel.dispose();
+  // A number on the way to a longer one can end the model's use for a moment, so only leaving the field lets go of
+  // it. This holds the settings to compare with then: the last typed ones that started the model, or the ones before.
+  const settingsBeforeLimit = useRef<EmbeddingModelSettings | null>(null);
+  const modelLimit = (row: EmbeddingModelRow, key: ModelLimit, store: (limit: number) => void) => ({
+    onValueChange: (limit: number) => {
+      store(limit);
+      if (addsModelUse({ [key]: limit })) {
+        embeddingModel.start(row);
+        settingsBeforeLimit.current = { ...source, [key]: limit };
+      }
+      settingsBeforeLimit.current ??= source;
+    },
+    onValueCommit: () => {
+      if (settingsBeforeLimit.current) endModelUse(embeddingModel, settingsBeforeLimit.current, source);
+      settingsBeforeLimit.current = null;
+    },
+  });
+  const changeThinkingMode = (next: ThinkingMode) => {
+    setThinkingMode(next);
+    // This row has no line for a download, so the row that gets its use back shows it.
+    changeModelUse(embeddingModel, 'diaryPriority', source, { thinkingMode: next });
   };
-  const { loading: embedLoading, progress: embedProgress, error: embedError } = embeddingModel;
+  // A release away from Newest starts the download again after a failure, also where the use is not new.
+  const releasePriority = (key: 'memoryPriority' | 'diaryPriority', store: (share: number) => void) => (share: number) => {
+    store(share);
+    if (embeddingModelNeeds({ ...source, [key]: share })[key]) embeddingModel.start(key);
+    else endModelUse(embeddingModel, source, { ...source, [key]: share });
+  };
+  const modelRow = (row: EmbeddingModelRow, options?: Pick<ComponentProps<typeof ModelHint>, 'showsSize' | 'reason' | 'reasons'>) => ({
+    ...rowCopy(row),
+    hint: <ModelHint row={row} model={embeddingModel} description={settingsCopy()[row].description} {...options} />,
+  });
+  const limitNeedsSummaries = t(($) => $.settings.copy.limitMemories.needsMemorySummaries);
+  const sceneNeedsSummaries = t(($) => $.settings.copy.sceneRecall.needsMemorySummaries);
+  // Why Memory Priority has no effect, shown in place of its description.
+  const memoryPriorityReasons = {
+    summaries: t(($) => $.settings.copy.memoryPriority.needsMemorySummaries),
+    tooLow: t(($) => $.settings.copy.memoryPriority.limitTooLow),
+  };
+  const memoryPriorityOff = !memoryDigests ? memoryPriorityReasons.summaries
+    : limitMemories && highestRelevant('memories', memoryLimit) === 0 ? memoryPriorityReasons.tooLow : null;
+  const diaryLimitNeedsDiaries = t(($) => $.settings.copy.limitDiaryEntries.needsCharacterDiaries);
+  // Why Diary Priority has no effect, shown in place of its description.
+  const diaryPriorityReasons = {
+    diaries: t(($) => $.settings.copy.diaryPriority.needsCharacterDiaries),
+    limit: t(($) => $.settings.copy.diaryPriority.needsLimit),
+    tooLow: t(($) => $.settings.copy.diaryPriority.limitTooLow),
+  };
+  const diaryPriorityOff = !characterDiaries ? diaryPriorityReasons.diaries
+    : !limitDiaryEntries ? diaryPriorityReasons.limit
+      : highestRelevant('diaryEntries', diaryEntryLimit) === 0 ? diaryPriorityReasons.tooLow : null;
 
   return (
     <div className="grid gap-6 py-4">
@@ -115,7 +171,7 @@ export function OutputSettingsSection({ source, mode, nativeReasoningRuledOut }:
         {...optionRowCopy('thinking', THINKING_OPTIONS.find((o) => o.value === thinkingMode))}
       >
         <div>
-          <OptionSwitcher value={thinkingMode} onChange={(v) => setThinkingMode(v as ThinkingMode)} options={THINKING_OPTIONS} />
+          <OptionSwitcher value={thinkingMode} onChange={(v) => changeThinkingMode(v as ThinkingMode)} options={THINKING_OPTIONS} />
           {/* Stacked like Paragraph Limit so switching thinking modes doesn't reflow the layout. */}
           <div className="grid mt-2">
             {THINKING_OPTIONS.map((o) => (
@@ -133,22 +189,15 @@ export function OutputSettingsSection({ source, mode, nativeReasoningRuledOut }:
           unbounded. Feeds both the hard cap and the <ACTIVE CHARACTER GUIDANCE> chip in the director prompt. */}
       {advanced && thinkingMode === 'staged' && (
         <SubGroup>
-        <Row {...rowCopy('limitActiveCharacters')}>
-          <div className="flex items-center gap-3">
-            <Checkbox
-              checked={limitActiveCharacters}
-              onCheckedChange={(v) => setLimitActiveCharacters(v === true)}
-            />
-            <Input
-              type="number"
-              min={1}
-              value={activeCharacterLimit}
-              disabled={!limitActiveCharacters}
-              onChange={(e) => setActiveCharacterLimit(Math.max(1, parseInt(e.target.value) || 1))}
-              className="w-20"
-            />
-          </div>
-        </Row>
+        <LimitRow
+          id="limitActiveCharacters"
+          limited={limitActiveCharacters}
+          onLimitedChange={setLimitActiveCharacters}
+          value={activeCharacterLimit}
+          onValueChange={setActiveCharacterLimit}
+          min={1}
+          {...rowCopy('limitActiveCharacters')}
+        />
         </SubGroup>
       )}
       {/* The endpoint-wide effort, in both settings modes and every Thinking mode. Unlimited lives here.
@@ -218,72 +267,40 @@ export function OutputSettingsSection({ source, mode, nativeReasoningRuledOut }:
       <CheckRow
         htmlFor="memoryDigests"
         checked={memoryDigests}
-        onChange={setMemoryDigests}
-        {...rowCopy('memorySummaries')}
+        onChange={modelToggle('memorySummaries', 'memoryDigests', setMemoryDigests)}
+        {...modelRow('memorySummaries', { showsSize: false })}
       />
-      {memoryDigests && (
-        <SubGroup>
-        <CheckRow
-          htmlFor="semanticMemory"
-          checked={semanticMemory}
-          onChange={handleSemanticMemoryToggle}
-          {...rowCopy('semanticMemory')}
+      <SubGroup>
+      <LimitRow
+        id="limitMemories"
+        limited={limitMemories}
+        onLimitedChange={modelToggle('limitMemories', 'limitMemories', setLimitMemories)}
+        value={memoryLimit}
+        {...modelLimit('limitMemories', 'memoryLimit', setMemoryLimit)}
+        min={MIN_MEMORY_LIMIT}
+        disabled={!memoryDigests}
+        {...modelRow('limitMemories', {
+          showsSize: false, reason: memoryDigests ? null : limitNeedsSummaries, reasons: [limitNeedsSummaries],
+        })}
+      />
+      <Row muted={!!memoryPriorityOff} {...modelRow('memoryPriority', { reason: memoryPriorityOff, reasons: Object.values(memoryPriorityReasons) })}>
+        <PrioritySlider
+          kind="memories"
+          label={settingsCopy().memoryPriority.label}
+          limit={limitMemories ? memoryLimit : null}
+          share={memoryPriority}
+          onRelease={releasePriority('memoryPriority', setMemoryPriority)}
+          disabled={!!memoryPriorityOff}
         />
-        {semanticMemory && (
-          <SubGroup>
-          {/* Always-on top-K cap: derived checkbox (cap > 0), enabling seeds a sensible default. */}
-          <Row {...rowCopy('memoryCap')}>
-            <div className="flex items-center gap-3">
-              <Checkbox
-                checked={semanticBandCap > 0}
-                onCheckedChange={(v) => setSemanticBandCap(v === true ? 12 : 0)}
-              />
-              <Input
-                type="number"
-                min={3}
-                value={semanticBandCap > 0 ? semanticBandCap : 12}
-                disabled={semanticBandCap === 0}
-                onChange={(e) => setSemanticBandCap(Math.max(3, parseInt(e.target.value) || 3))}
-                className="w-20"
-              />
-            </div>
-          </Row>
-          <CheckRow
-            htmlFor="semanticRehydration"
-            checked={semanticRehydration}
-            onChange={setSemanticRehydration}
-            {...rowCopy('sceneRecall')}
-          />
-          </SubGroup>
-        )}
-        </SubGroup>
-      )}
-      {embedLoading && (
-        <Row>
-          <div className="flex items-center gap-2">
-            <Progress
-              className="h-2 flex-1"
-              value={embedProgress && embedProgress.total > 0 ? (embedProgress.loaded / embedProgress.total) * 100 : 0}
-            />
-            <Meta className="whitespace-nowrap">
-              {embedProgress && embedProgress.total > 0
-                ? t(($) => $.settings.outputSettingsSection.downloadProgress, {
-                  loaded: Math.round(embedProgress.loaded / 1048576),
-                  total: Math.round(embedProgress.total / 1048576),
-                })
-                : t(($) => $.settings.outputSettingsSection.preparing)}
-            </Meta>
-          </div>
-        </Row>
-      )}
-      {embedError && !embedLoading && (semanticMemory || semanticLore) && (
-        <Row>
-          <div className="flex items-center gap-2">
-            <FieldError as="span">{t(($) => $.settings.outputSettingsSection.downloadFailed, { error: embedError })}</FieldError>
-            <Button variant="outline" size="sm" onClick={embeddingModel.start}>{t(($) => $.settings.outputSettingsSection.retry)}</Button>
-          </div>
-        </Row>
-      )}
+      </Row>
+      </SubGroup>
+      <CheckRow
+        htmlFor="sceneRecall"
+        checked={sceneRecall}
+        onChange={modelToggle('sceneRecall', 'sceneRecall', setSceneRecall)}
+        disabled={!memoryDigests}
+        {...modelRow('sceneRecall', { reason: memoryDigests ? null : sceneNeedsSummaries, reasons: [sceneNeedsSummaries] })}
+      />
       </Section>
 
       {/* The story's clock. It runs without memories too (the Log, stat regeneration), so only Time in
@@ -306,14 +323,13 @@ export function OutputSettingsSection({ source, mode, nativeReasoningRuledOut }:
       {!aiClock && <TimePerTurnRow hours={fixedTurnHours} onChange={setFixedTurnHours} />}
       </Section>
 
-      {/* Semantic Lore acts on the dictionary. It shares Semantic Memory's on-device model, whose
-          download progress shows under Memory. */}
+      {/* Semantic Lore acts on the dictionary. It shares the on-device model of Memory Priority and Scene Recall. */}
       <Section title={t(($) => $.settings.outputSettingsSection.loreTitle)} hint={t(($) => $.settings.outputSettingsSection.loreHint)}>
       <CheckRow
         htmlFor="semanticLore"
         checked={semanticLore}
-        onChange={handleSemanticLoreToggle}
-        {...rowCopy('semanticLore')}
+        onChange={modelToggle('semanticLore', 'semanticLore', setSemanticLore)}
+        {...modelRow('semanticLore')}
       />
       </Section>
 
@@ -332,19 +348,33 @@ export function OutputSettingsSection({ source, mode, nativeReasoningRuledOut }:
         <CheckRow
           htmlFor="characterDiaries"
           checked={characterDiaries}
-          onChange={setCharacterDiaries}
-          {...rowCopy('characterDiaries')}
+          onChange={modelToggle('characterDiaries', 'characterDiaries', setCharacterDiaries)}
+          {...modelRow('characterDiaries', { showsSize: false })}
         />
-        {characterDiaries && semanticMemory && (
-          <SubGroup>
-          <CheckRow
-            htmlFor="semanticDiaries"
-            checked={semanticDiaries}
-            onChange={setSemanticDiaries}
-            {...rowCopy('diaryRecall')}
+        <SubGroup>
+        <LimitRow
+          id="limitDiaryEntries"
+          limited={limitDiaryEntries}
+          onLimitedChange={modelToggle('limitDiaryEntries', 'limitDiaryEntries', setLimitDiaryEntries)}
+          value={diaryEntryLimit}
+          {...modelLimit('limitDiaryEntries', 'diaryEntryLimit', setDiaryEntryLimit)}
+          min={MIN_DIARY_ENTRY_LIMIT}
+          disabled={!characterDiaries}
+          {...modelRow('limitDiaryEntries', {
+            showsSize: false, reason: characterDiaries ? null : diaryLimitNeedsDiaries, reasons: [diaryLimitNeedsDiaries],
+          })}
+        />
+        <Row muted={!!diaryPriorityOff} {...modelRow('diaryPriority', { reason: diaryPriorityOff, reasons: Object.values(diaryPriorityReasons) })}>
+          <PrioritySlider
+            kind="diaryEntries"
+            label={settingsCopy().diaryPriority.label}
+            limit={limitDiaryEntries ? diaryEntryLimit : null}
+            share={diaryPriority}
+            onRelease={releasePriority('diaryPriority', setDiaryPriority)}
+            disabled={!!diaryPriorityOff}
           />
-          </SubGroup>
-        )}
+        </Row>
+        </SubGroup>
         </>
       )}
       </Section>

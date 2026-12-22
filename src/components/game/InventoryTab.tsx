@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { forwardRef, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { ArrowDownToLine, ArrowUpFromLine, Gift, Shirt, Sparkles, Undo2 } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Gift, Shirt, Sparkles, Trash2, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CompactSelectionRow } from '@/components/ui/compact-selection-row';
 import { Input } from '@/components/ui/input';
@@ -14,10 +14,10 @@ import { fillBoxes } from '@/lib/bodyLayout';
 import { instanceWorthFacts, type BalanceRow } from '@/lib/currency';
 import { instanceItemIcon } from '@/lib/itemIcons';
 import type { Picture } from '@/lib/layeredImages';
-import { byEquipOrder, instanceFace, instanceName, instanceFacts, instanceState, itemUsable, occupiedSlots, ruleGaps, usesLeft, usesLine, wholeCount } from '@/lib/items';
+import { byEquipOrder, instanceDescription, instanceName, instanceFacts, instanceState, itemUsable, occupiedSlots, ruleGaps, slotRuleOf, usesLeft, usesLine, wholeCount } from '@/lib/items';
 import type { InventoryOp } from '@/lib/inventory';
-import type { Body, Currency, Item, ItemInstance, ItemInstanceWhere, RuntimeItem, Slot } from '@/types';
-import { ItemModal } from '../modals/ItemModal';
+import type { Body, Currency, Item, ItemInstance, ItemInstanceWhere, RuntimeItem, Slot, SlotRule } from '@/types';
+import { ItemModal, type ItemEditing } from '../modals/ItemModal';
 import { EquippedSection } from './EquippedSection';
 import { BodySourceLine } from './modifiers/SourceLines';
 import type { BodySourceView } from './modifiers/types';
@@ -59,6 +59,8 @@ export interface InventoryTabProps {
   entityCard?: ReactNode;
   /** What set the Body in force. Absent shows no line. */
   bodySource?: BodySourceView;
+  /** The popup's edit form for an Item Instance, undefined for an authored item. Absent = no item is edited. */
+  editingOf?: (instance: ItemInstance) => ItemEditing | undefined;
 }
 
 const YOU: ItemInstanceWhere = { kind: 'you' };
@@ -78,7 +80,7 @@ ItemRowButton.displayName = 'ItemRowButton';
 /** The count a typed quantity means: a whole number from 1 to `max`, 1 for a blank field. */
 const countOf = (text: string, max: number) => Math.min(max, Math.max(1, wholeCount(text) ?? 1));
 
-/** A count field with an All choice, for Drop and Give on a stack (Q92). */
+/** A count field with an All choice, for Drop, Pick Up, Delete and Give on a stack (Q92). */
 function CountField({ max, text, onChange }: { max: number; text: string; onChange: (text: string) => void }) {
   const { t } = useTranslation('play');
   return (
@@ -110,13 +112,18 @@ function useCountPopover(disabled: boolean) {
   return { open, onOpenChange, close: () => setOpen(false), text, setText };
 }
 
-/** Drop or Pick Up: at once for one Item Instance, through a count for a stack. */
+/** Drop, Pick Up or Delete: at once for one Item Instance, through a count for a stack. */
 function MoveButton({ verb, icon, instance, name, disabled, onMove }: {
-  verb: 'drop' | 'pickUp'; icon: typeof Shirt; instance: ItemInstance; name: string; disabled: boolean; onMove: (quantity: number) => void;
+  verb: 'drop' | 'pickUp' | 'delete'; icon: typeof Shirt; instance: ItemInstance; name: string; disabled: boolean; onMove: (quantity: number) => void;
 }) {
   const { t } = useTranslation('play');
   const { open, onOpenChange, close, text, setText } = useCountPopover(disabled);
-  const label = verb === 'drop' ? t(($) => $.play.inventory.dropItem, { name }) : t(($) => $.play.inventory.pickUpItem, { name });
+  const label = {
+    drop: () => t(($) => $.play.inventory.dropItem, { name }),
+    pickUp: () => t(($) => $.play.inventory.pickUpItem, { name }),
+    delete: () => t(($) => $.play.inventory.deleteItem, { name }),
+  }[verb]();
+  const confirm = { drop: () => t(($) => $.play.inventory.drop), pickUp: () => t(($) => $.play.inventory.pickUp), delete: () => t(($) => $.play.inventory.delete) }[verb]();
   if (instance.quantity === 1) return <ItemRowButton label={label} icon={icon} disabled={disabled} onClick={() => onMove(1)} />;
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -127,7 +134,7 @@ function MoveButton({ verb, icon, instance, name, disabled, onMove }: {
         <p className="text-label font-medium">{label}</p>
         <CountField max={instance.quantity} text={text} onChange={setText} />
         <div className="flex justify-end">
-          <Button size="xs" onClick={() => { onMove(countOf(text, instance.quantity)); close(); }}>{verb === 'drop' ? t(($) => $.play.inventory.drop) : t(($) => $.play.inventory.pickUp)}</Button>
+          <Button size="xs" onClick={() => { onMove(countOf(text, instance.quantity)); close(); }}>{confirm}</Button>
         </div>
       </PopoverContent>
     </Popover>
@@ -182,14 +189,13 @@ function UseButton({ instance, item, name, disabled, onOps }: {
 }
 
 /** Equip: at once with no choice of slot, through a list of the slots when Either of leaves two or more (Q37). */
-function EquipButton({ instance, item, name, slots, disabled, resolveText, onOps }: {
-  instance: ItemInstance; item: Item | undefined; name: string; slots: readonly BodySlot[]; disabled: boolean;
+function EquipButton({ instance, rule, name, slots, disabled, resolveText, onOps }: {
+  instance: ItemInstance; rule: SlotRule | undefined; name: string; slots: readonly BodySlot[]; disabled: boolean;
   resolveText: (text: string) => string; onOps: InventoryTabProps['onOps'];
 }) {
   const { t } = useTranslation('play');
   const [open, setOpen] = useState(false);
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
-  const rule = item?.slotRule;
   if (instance.equipped || !rule || ruleGaps(rule, (slotId) => slots.some((s) => s.slot.id === slotId)).length) return null;
   const choices = rule.mode === 'either' ? rule.slotIds.flatMap((slotId) => slots.filter((s) => s.slot.id === slotId)) : [];
   const label = t(($) => $.play.inventory.equipItem, { name });
@@ -218,7 +224,7 @@ function EquipButton({ instance, item, name, slots, disabled, resolveText, onOps
 /** The game panel's Inventory tab: the played Persona's figure with their equipped items, then carried items,
  *  then a card for what lies at the location. */
 export function InventoryTab({
-  ownerName, instances, lying, items, currencies = [], balances = [], runtimeItems = [], body, slots, worldSlots, present, locationId, locationName, disabled, resolveText, imageOf, onOps, entityCard, bodySource,
+  ownerName, instances, lying, items, currencies = [], balances = [], runtimeItems = [], body, slots, worldSlots, present, locationId, locationName, disabled, resolveText, imageOf, onOps, entityCard, bodySource, editingOf,
 }: InventoryTabProps) {
   const { t } = useTranslation('play');
   const byId = new Map(items.map((item) => [item.id, item]));
@@ -226,12 +232,13 @@ export function InventoryTab({
   // Hidden Item Instances never show in the panel (story 79).
   const shown = instances.filter((c) => c.visibility === 'visible');
   const itemOf = (instance: ItemInstance) => (instance.item.kind === 'item' ? byId.get(instance.item.itemId) : undefined);
+  const ruleOf = (instance: ItemInstance) => ({ slotRule: slotRuleOf(instance.item, items, runtimeItems) });
   // An unidentified instance goes by its unidentified face (Q17).
   const nameOf = (instance: ItemInstance) => instanceName(instance, items, runtimeItems, resolveText);
   const shownIconOf = (instance: ItemInstance) => {
-    return instanceItemIcon(instance, itemOf(instance), { name: nameOf(instance), slots: worldSlots, readText: resolveText, image: imageOf?.(instance) });
+    return instanceItemIcon(instance, { icon: itemOf(instance)?.icon, ...ruleOf(instance) }, { name: nameOf(instance), slots: worldSlots, readText: resolveText, image: imageOf?.(instance) });
   };
-  const occupies = (c: ItemInstance, slotId: string) => occupiedSlots(c, itemOf(c)).includes(slotId);
+  const occupies = (c: ItemInstance, slotId: string) => occupiedSlots(c, ruleOf(c)).includes(slotId);
   const equipped = shown.filter((c) => slots.some((s) => occupies(c, s.slot.id))).sort(byEquipOrder);
   // An entry whose slot is gone draws nothing.
   const entries = body?.entries.filter((e) => e.boxes.length > 0 && slots.some((s) => s.slot.id === e.slotId)) ?? [];
@@ -249,11 +256,6 @@ export function InventoryTab({
   }, [devRoute?.modal, firstShown]);
   // An instance that left the panel closes its popup.
   const viewing = [...shown, ...lyingHere].find((c) => c.id === viewingId);
-  const descriptionOf = (instance: ItemInstance) => {
-    const item = itemOf(instance);
-    return (instance.item.kind === 'runtime'
-      ? runtimeById.get(instance.item.runtimeItemId)?.description : resolveText(item ? instanceFace(item, instance).description ?? '' : '')) ?? '';
-  };
   const factsOf = (instance: ItemInstance) => {
     const item = itemOf(instance);
     return [...instanceFacts(instance, item), ...instanceWorthFacts(instance, item, currencies, resolveText, items), ...(item?.bound ? [boundTip()] : [])];
@@ -304,7 +306,7 @@ export function InventoryTab({
             slotName={slotNameOf}
             nameOf={nameOf}
             shownIconOf={shownIconOf}
-            listRow={(instance) => row(instance, equippedActions(instance), { slotLine: occupiedSlots(instance, itemOf(instance)).map(slotNameOf).filter(Boolean).join(', ') })}
+            listRow={(instance) => row(instance, equippedActions(instance), { slotLine: occupiedSlots(instance, ruleOf(instance)).map(slotNameOf).filter(Boolean).join(', ') })}
             popoverRow={(instance) => row(instance, equippedActions(instance), { wrapName: true })}
           />
         )}
@@ -339,7 +341,7 @@ export function InventoryTab({
                       onClick={() => onOps([{ kind: 'unequip', instanceId: instance.id }])}
                     />
                   )}
-                  <EquipButton instance={instance} item={item} name={name} slots={slots} disabled={disabled} resolveText={resolveText} onOps={onOps} />
+                  <EquipButton instance={instance} rule={ruleOf(instance).slotRule} name={name} slots={slots} disabled={disabled} resolveText={resolveText} onOps={onOps} />
                   {bound ? (
                     <>
                       <ItemRowButton label={t(($) => $.play.inventory.dropBound, { name })} icon={ArrowDownToLine} disabled />
@@ -371,10 +373,16 @@ export function InventoryTab({
         ) : (
           <ul aria-label={t(($) => $.play.inventory.lyingHere)}>
             {lyingHere.map((instance) => row(instance, (
-              <MoveButton
-                verb="pickUp" icon={ArrowUpFromLine} instance={instance} name={nameOf(instance)} disabled={disabled}
-                onMove={(quantity) => onOps([{ kind: 'transfer', instanceId: instance.id, to: YOU, quantity }])}
-              />
+              <div className="flex shrink-0 items-center">
+                <MoveButton
+                  verb="pickUp" icon={ArrowUpFromLine} instance={instance} name={nameOf(instance)} disabled={disabled}
+                  onMove={(quantity) => onOps([{ kind: 'transfer', instanceId: instance.id, to: YOU, quantity }])}
+                />
+                <MoveButton
+                  verb="delete" icon={Trash2} instance={instance} name={nameOf(instance)} disabled={disabled}
+                  onMove={(quantity) => onOps([{ kind: 'lose', instanceId: instance.id, quantity }])}
+                />
+              </div>
             )))}
           </ul>
         )}
@@ -385,8 +393,9 @@ export function InventoryTab({
           name={nameOf(viewing)}
           icon={shownIconOf(viewing)}
           image={imageOf?.(viewing)}
-          description={descriptionOf(viewing)}
+          description={instanceDescription(viewing, items, runtimeItems, resolveText)}
           facts={factsOf(viewing)}
+          editing={editingOf?.(viewing)}
           isOpen
           onOpenChange={(open) => { if (!open) setViewingId(null); }}
         />

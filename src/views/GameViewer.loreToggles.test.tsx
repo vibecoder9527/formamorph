@@ -3,10 +3,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { harborWorld, renderGameViewer } from '@/test/gameViewer';
 import { stubChatLayout } from '@/test/gamePanels';
 import { sseReply, sseResponse } from '@/test/aiTextFixtures';
-import { useGameplay } from '@/contexts/GameplayContext';
+
 import { presetStoreCodec, type PromptPresetStore } from '@/lib/promptPresets';
 import { embedTexts } from '@/lib/embeddingWorkerClient';
 import type { ChatMessage, Dictionary, LoreToggles, PlayerStat, Script, World } from '@/types';
+import { useTestGameplay } from '@/test/testGameplay';
 
 /** A script's lore writes shape the prompts its timing reaches, and the overlay rewinds with the turn (Q11, Q16, Q28). */
 
@@ -44,7 +45,7 @@ let lore: LoreToggles = {};
 let history: ChatMessage[] = [];
 let waiting = false;
 function Probe() {
-  const play = useGameplay();
+  const play = useTestGameplay();
   lore = play.loreToggles;
   history = play.fullMessageHistory;
   waiting = play.isWaitingForAI;
@@ -150,10 +151,10 @@ describe('lore writes in play', () => {
     renderGameViewer(world([script('before', 'if (turn.number === 2) dictionaries.Lore.entries.Sealed.enabled = true;')]), { inGameplay: <Probe /> });
     const narration = stubEndpoint();
     await playTurn('I wait.');
-    expect(vi.mocked(embedTexts)).not.toHaveBeenCalledWith([sealedText], expect.any(Number));
+    expect(vi.mocked(embedTexts)).not.toHaveBeenCalledWith([sealedText], 'document', expect.any(Number));
     await playTurn('I open the vault.');
     expect(narration[1]).toContain('SEALED-LORE');
-    await waitFor(() => expect(vi.mocked(embedTexts)).toHaveBeenCalledWith([sealedText], expect.any(Number)));
+    await waitFor(() => expect(vi.mocked(embedTexts)).toHaveBeenCalledWith([sealedText], 'document', expect.any(Number)));
   });
 
   it('queues an entry switched on while another drain runs, once that drain ends (Q28)', async () => {
@@ -168,12 +169,12 @@ describe('lore writes in play', () => {
     });
     renderGameViewer(world([script('before', 'if (turn.number === 2) dictionaries.Lore.entries.Sealed.enabled = true;')]), { inGameplay: <Probe /> });
     stubEndpoint();
-    await waitFor(() => expect(vi.mocked(embedTexts)).toHaveBeenCalledWith([beaconText], expect.any(Number)));
+    await waitFor(() => expect(vi.mocked(embedTexts)).toHaveBeenCalledWith([beaconText], 'document', expect.any(Number)));
     await playTurn('I wait.');
     await playTurn('I open the vault.');
-    expect(vi.mocked(embedTexts)).not.toHaveBeenCalledWith([sealedText], expect.any(Number));
+    expect(vi.mocked(embedTexts)).not.toHaveBeenCalledWith([sealedText], 'document', expect.any(Number));
     releaseBeacon();
-    await waitFor(() => expect(vi.mocked(embedTexts)).toHaveBeenCalledWith([sealedText], expect.any(Number)));
+    await waitFor(() => expect(vi.mocked(embedTexts)).toHaveBeenCalledWith([sealedText], 'document', expect.any(Number)));
   });
 
   describe('in the chat layout', () => {

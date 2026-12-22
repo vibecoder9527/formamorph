@@ -22,13 +22,18 @@ Use semantic values from the app. Do not sample colors from screenshots; HDR and
 
 Cards use `card` rather than inventing a second panel color. Destructive, success, warning, and information states keep their semantic colors across palettes.
 
-## Rule: Selections Never Move Their Choices
+## Rule: The Same Spot Keeps Doing What the User Expects
 
-A user who steps through choices clicks again where the last choice was. If a selection moves the next choice, that click lands on the wrong thing.
+After a click, a second click in the same place repeats the action on the next item, undoes it, or does nothing. It never triggers a different action. The rule protects the **action** under the cursor, so other movement is fine.
 
-- 🎯 **Applies to:** any row or column of choices (tiles, tabs, list rows, segmented options), and any control clicked several times in a row, such as **Next** and **Previous**.
-- 🚫 **Never:** a selection adds, removes, or resizes anything before, between, or around the choices, or changes the size of a choice itself.
-- ✅ **Instead:** give content that changes with the selection a fixed size. When it has nothing to show, keep its space: show the same controls disabled, or leave the space empty.
+| Control | A second click means | So the layout |
+|---|---|---|
+| **Next**, **+**, or **Delete** in a list | Do it again, to the next one | Puts the next one's button under the cursor. Rows in a list with **Delete** share one height. |
+| Chevron, checkbox, star | Undo it | Keeps that same control under the cursor |
+| **Send**, **Confirm**, **Buy** | Nothing, it was an accident | Puts no different action there |
+
+- ⏳ **Changes the user didn't cause:** a page load, a live list, or a finished download never moves a control the user could be about to click. Keep the space of anything that comes and goes. In a Settings row, a download's progress, error, and **Retry** take the place of the description, at the height of its tallest text.
+- 🎯 **Choices the user steps through:** tiles, tabs, and segmented options stay put when one is selected. The content under them can change height.
 - 🖼️ **Example:** the image gallery. The framed picture's actions sit over the frame, and its name row stays on every slot, disabled on the empty one. The tile strip under it never moves.
 - ⚖️ **Exception:** the [Collapsing Segmented Control](#pattern-collapsing-segmented-control)'s middle step, where only the selected segment keeps its label, stays as it is.
 
@@ -46,6 +51,8 @@ A user who steps through choices clicks again where the last choice was. If a se
 - Put a short description below its control or beside a checkbox. Keep necessary detail behind the information control.
 - Use several suitable widget types. Do not convert every setting into the same control for visual uniformity.
 - Use the responsive option switcher for mutually exclusive choices: segmented options at `sm` and wider, a select below `sm`.
+- Use the two-ended slider where one amount divides between two choices. Name both choices above the track, each with its count. The thumb divides the track, and each side is as long as its share. The left side and its label take the theme's quote color, and the right side takes the text color, so both stay readable in every theme. The thumb stops where a side has a minimum.
+- A slider whose value starts a download reports it when the drag ends, never during it.
 - Inside a dense control, a short pick-many set can use the [segmented multi-select](#pattern-segmented-multi-select). A long or grouped one uses the [grouped pick list](#pattern-grouped-pick-list-in-a-chip).
 - Keep long values inside the control column. A select whose options are app text sizes its trigger to the widest option; one whose options are player content truncates.
 
@@ -57,11 +64,17 @@ A user who steps through choices clicks again where the last choice was. If a se
 | Section heading with a help button | `SectionHeading` in [`SettingsRows.tsx`](../src/components/SettingsRows.tsx), as in `EntityListSection` |
 | Label/control alignment | `Row` and `RowLabel` in [`SettingsRows.tsx`](../src/components/SettingsRows.tsx) |
 | Checkbox plus description | `CheckRow` in [`SettingsRows.tsx`](../src/components/SettingsRows.tsx) |
+| Description that changes to other text, progress, or an error: a line that keeps its height | `HeldLine` in [`SettingsRows.tsx`](../src/components/SettingsRows.tsx), as in [`ModelHint.tsx`](../src/components/modals/ModelHint.tsx) |
+| A file the app downloads to the device | `DownloadRow`; see [Pattern: Download Row](#pattern-download-row) |
+| Progress of everything that downloads, beside other buttons | `DownloadsCircle`; see [Pattern: Downloads Circle](#pattern-downloads-circle) |
 | Segmented desktop / select mobile | `OptionSwitcher` in [`SettingsRows.tsx`](../src/components/SettingsRows.tsx) |
-| Slider plus current value | `ValueSlider` in [`SettingsRows.tsx`](../src/components/SettingsRows.tsx) |
+| Number with a minimum and a maximum: a slider plus its current value | `ValueSlider` in [`SettingsRows.tsx`](../src/components/SettingsRows.tsx) |
+| One amount divided between two choices: a slider with a named count at each end | `PrioritySlider` in [`PrioritySlider.tsx`](../src/components/modals/PrioritySlider.tsx), on `Slider` with `divided` |
+| Number with no maximum that can be off: a checkbox plus its limit | `LimitRow` in [`SettingsRows.tsx`](../src/components/SettingsRows.tsx) |
 | Optional detail | `HintInfo` in [`SettingsRows.tsx`](../src/components/SettingsRows.tsx); in an editor panel, `InfoLabel` in [`InfoLabel.tsx`](../src/components/editor/InfoLabel.tsx) sets it beside the field's label |
 | Inputs and choices | `Input`, `Checkbox`, `Slider`, `Select`, and `ToggleGroup` in [`src/components/ui`](../src/components/ui) |
 | Color | `ColorPicker` in [`color-picker.tsx`](../src/components/ui/color-picker.tsx); see [Pattern: Color Picker](#pattern-color-picker) |
+| Color from a fixed set | `QuoteColorPicker` in [`QuoteColorPicker.tsx`](../src/components/editor/QuoteColorPicker.tsx); see [Pattern: Dot Grid](#pattern-dot-grid) |
 | Display tab body | `DisplaySettingsSection` in [`DisplaySettingsSection.tsx`](../src/components/modals/DisplaySettingsSection.tsx) |
 | Output tab body | `OutputSettingsSection` in [`OutputSettingsSection.tsx`](../src/components/modals/OutputSettingsSection.tsx) |
 | What a section reads and writes | `SettingsSource` in [`settingsSource.ts`](../src/components/modals/settingsSource.ts) |
@@ -95,6 +108,35 @@ Open `#dev?modal=designSystem&tab=settings`.
 - 🔌 **No game dependency.** The picker takes optional `onPickStart` and `onPickEnd` callbacks. The Avatar viewers use them to hold the Avatar still while it is sampled.
 
 The **Control States** card in the showcase shows it. Open `#dev?modal=designSystem&tab=settings`. The eyedropper button shows there in a browser that has the interface.
+
+## Pattern: Dot Grid
+
+**Purpose:** Pick one color from a fixed set, and compare all of them at a glance. An entity's **Quote Color** uses it.
+
+Use [`QuoteColorPicker`](../src/components/editor/QuoteColorPicker.tsx). Use `ColorPicker` for a free color.
+
+### Composition
+
+- 🎛️ **Trigger.** It shows the dot and the picked name in its color. A checker dot stands for **Auto**.
+- 🔘 **Popover.** **Auto** sits on top, then the dots by hue in rows of eight, then a sample quote line.
+- 👀 **Sample.** The quote takes the color of the dot under the pointer or with keyboard focus, else the current pick. **Auto** has no one color, so its line is the word **Auto** in plain text. The line keeps one height.
+- ✅ **A pick closes the popover.** The trigger then shows the sample on touch screens.
+
+### Keyboard and focus
+
+- The dots are one `grid` with one tab stop. Each dot is a `gridcell` button with the color name.
+- Arrow keys move by row and column, and stop at the edges.
+- The popover opens with focus on the picked dot, or on **Auto**.
+
+### States
+
+| State | Treatment |
+| --- | --- |
+| Selected | A two-pixel ring in the text color around the dot. It stays visible under focus. |
+| Hover | The accent fill behind the dot. |
+| Focus | The accent fill and the shared inset focus ring. |
+
+Open `#dev?modal=designSystem&tab=dot-grid`.
 
 ## Pattern: Mode Select
 
@@ -1314,6 +1356,101 @@ One flat bar that shows the parts of one whole: what fills a disk, or what fills
 | A disk's or the R2 buckets' segments | [`storageReport.ts`](../src/lib/storageReport.ts) |
 | Isolated reference | [`SegmentedBarReference.tsx`](../src/components/design-system/SegmentedBarReference.tsx) |
 
+## Pattern: Download Row
+
+**Purpose:** Show one thing the app downloads to the device, with its size, and let the player get it, stop it, or delete it.
+
+### Composition
+
+| Part | Treatment |
+| --- | --- |
+| Label | The name, in the label column of the [Aligned Settings Stack](#pattern-aligned-settings-stack). |
+| Status line | What the download does. Progress, an error, or the reason this device can't use it takes its place. It keeps the height of the tallest text that can show while the list is open, and centers shorter text in it. A device reason doesn't come or go, so only a row that shows one makes room for it. |
+| Size line | The size to download, or the size on this device. It keeps its height while the size is not known. |
+| Action slot | One button: **Download**, **Cancel** or **Retry**. It is as wide as the longest of the three, and the slot is empty when nothing is left to do. |
+| Delete slot | `QuietTrashButton`. It is off while no file is on the device. |
+
+### State reference
+
+| State | Status line | Action | Delete |
+| --- | --- | --- | --- |
+| Not downloaded | Description | **Download** | Off |
+| Downloading | Progress | **Cancel** | On once a file arrived |
+| Failed | Error | **Retry** | On once a file arrived |
+| On the device | Description | None | On |
+| A step after the transfer | What the step does, such as "Installing…" | None | On |
+| Stopped, and the next download continues | Description; the size line says how much arrived | **Download** | On |
+| Older files that this version can't use | Says that new files are needed | **Download** | On |
+| An update downloads | “Updating to a new version” before the progress. It takes a line of its own where the row is narrow. The size line stays on the version in use, if there is one. | **Cancel** | On |
+| Not for this device | The reason | **Download**, off | On while files are left |
+
+- 📌 **Nothing moves.** A state change never moves a control in the list or under it. **Cancel** takes the place of **Download**, so a second click undoes the first.
+- ✂️ **Long errors.** The line has room for every error the app words itself. A longer one is cut there, and its full text opens on hover, on focus, and on a tap.
+- 🗑️ **Delete asks first.** The dialog names the settings that turn off and the space it frees. It also says what else stops at that moment, such as a running engine. **Cancel** on a download does not ask.
+- 🙈 **A row for some devices.** An item can be hidden where it is no use. The list chooses its rows as it opens, so a row never comes or goes under the pointer.
+- 📏 **One wording per item.** An item that has a panel elsewhere uses that panel's units and errors.
+
+### Production mapping
+
+| Need | Component |
+| --- | --- |
+| The row, and its status line and buttons on their own | `DownloadRow`, `DownloadStatus` and `DownloadControls` in [`DownloadRow.tsx`](../src/components/downloads/DownloadRow.tsx) |
+| A download error outside the list, such as in the Text to Speech window | `HeldError`, in a box of a fixed height |
+| A row per item | [`DownloadsList.tsx`](../src/components/downloads/DownloadsList.tsx) |
+| The words of each item | [`downloadCopy.ts`](../src/components/downloads/downloadCopy.ts) |
+| State and actions | [`downloads.ts`](../src/lib/downloads/downloads.ts), with one adapter file per item beside it |
+| Isolated reference | [`DownloadRowReference.tsx`](../src/components/design-system/DownloadRowReference.tsx) |
+
+Open `#dev?modal=designSystem&tab=download-row` for every state. `#dev?modal=settings&tab=data&subtab=downloads` shows the list in Settings.
+
+## Pattern: Downloads Circle
+
+**Purpose:** Show that something downloads, or that a download failed, on the screens where the player spends time. It leads to the full list.
+
+### Placement
+
+| Place | Where it is | Look |
+| --- | --- | --- |
+| Main menu | Left of the social links, bottom right. On mobile, left of the **⋯** button. | `secondary`, 48px |
+| Game, desktop | Left of **Save Game**, top right | `default`, 40px, with the ring inside its edge |
+| Game, mobile | No circle. The ring is on the **⋯** button, and its menu starts with a **Downloads** row. | The **⋯** button as it is |
+
+### Composition
+
+| Part | Treatment |
+| --- | --- |
+| Ring | One ring for everything that downloads. A finished download counts as full until the last one ends. The ring is empty while no size is known. |
+| Icon | `Download`. It is `TriangleAlert` after a failure the player has not seen. |
+| Dot | Red, for the same failure. On the **⋯** button, which keeps its icon, the dot holds the warning icon. |
+| Popover | The status, the size and the action slot of a [Download Row](#pattern-download-row) for each download, under its name, then **Manage Downloads**. There is no delete. |
+
+### State reference
+
+| State | Circle | Popover row |
+| --- | --- | --- |
+| Nothing downloads | None | None |
+| Downloading | Ring and percent in its name | Progress and **Cancel**. An update says so, as in the list. |
+| Finished | Goes away with the last download, or when its popover closes | **Done** |
+| Canceled | As above | Description, and **Download** when nothing is on the device |
+| Failed | Dot and warning icon until the popover was opened and closed. In a mobile game, until the **Downloads** row was selected. | Error and **Retry** |
+
+- 📌 **Nothing moves.** The circle takes no room in the row it stands beside, so no button moves when it comes or goes. In a game, the story keeps clear of its place at all times.
+- 🔼 **The popover grows away from the circle.** **Manage Downloads** is beside the circle, and a new row takes the far end. A row that ends stays until the popover closes.
+- 📋 **An open menu keeps its rows.** The **Downloads** row of the **⋯** menu is decided when the menu opens.
+- 🗣️ **Access.** The circle's name says what it is and the progress or the failure, such as "Downloads: 39%".
+
+### Production mapping
+
+| Need | Component |
+| --- | --- |
+| The circle and its popover | `DownloadsCircle` in [`DownloadsCircle.tsx`](../src/components/downloads/DownloadsCircle.tsx) |
+| The ring and the dot | [`DownloadRing.tsx`](../src/components/downloads/DownloadRing.tsx) |
+| The row and the ring of the **⋯** menu | [`MenuModal.tsx`](../src/components/modals/MenuModal.tsx) |
+| What the circle shows, and what the player has seen | `getActivity` and `markFailuresSeen` in [`downloads.ts`](../src/lib/downloads/downloads.ts) |
+| Isolated reference | [`DownloadsCircleReference.tsx`](../src/components/design-system/DownloadsCircleReference.tsx) |
+
+Open `#dev?modal=designSystem&tab=downloads-circle` for every state. `#dev?view=mainMenu&downloads=two` shows it in place; `view=gameViewer` shows it in a game.
+
 ## Pattern: Header Line
 
 **Purpose:** Line every Surface's top row up on one height, so the app reads as one header and nothing sits under the window buttons.
@@ -1593,8 +1730,9 @@ Speaker Quote Colors give each character's quotes their own color, so the player
 
 ### Composition
 
-- 🎨 **Eight palette tokens.** `--speaker-0` to `--speaker-7`: orange, green, violet, rose, teal, ochre, olive and indigo. One set for light mode and one for dark. They stay the same in every palette, so a character keeps one color when the player changes the palette.
-- 🔑 **A stable slot.** The entity's place in the cast picks the slot: world entities first, then runtime characters in the order they joined. The player takes no slot. A character keeps its color in every turn and after a reload, and the first eight never share one. Reordering the world's entities changes the colors.
+- 🎨 **32 palette tokens, 21 for Auto.** `--speaker-0` to `--speaker-20` are the Auto colors, most distinct first. The other 11 are pin-only. One set for light mode and one for dark. They stay the same in every palette, so a character keeps one color when the player changes the palette.
+- 🔑 **A stable slot.** The entity's place in the cast picks the slot: world entities first, then runtime characters in the order they joined. The player takes no slot. A character keeps its color in every turn and after a reload, and the first 21 never share one. Reordering the world's entities changes the colors.
+- 🔘 **Picking.** An author pins any of the 32 in the entity's **Quote Color**, a [Dot Grid](#pattern-dot-grid).
 - 💬 **The whole quote.** The color covers the quote and its marks, across bold and italic inside it.
 - ⚪ **Unresolved quotes.** A quote with no speaker keeps the player's Quote Color, or the palette's dialogue color.
 
@@ -2882,7 +3020,9 @@ Editor detail panels, the game's side panels, the library editors' headers and t
 - 💰 **Money.** Above Carried, while the played Persona has a Currency with Items or a visible stat. One row per Currency: the Currency's name, and its amount in meta text at the end.
 - 🔢 **Count.** Drop on one Item Instance acts at once. Drop on a stack and Give open a popover. It holds a number field that starts at 1, an **All** button and "of N". Give adds the entities in the scene, each under its label, as `CompactSelectionRow`s, or "Nobody is in the scene."
 - 🔒 **Bound.** Drop and Give stay in place, disabled, with the reason in their tooltips.
-- 🔍 **Item popup.** The name's button covers the row, and the row's buttons sit above it. It opens an [Entity Popup](#pattern-entity-popup)'s layout with the item's image, description, with State, count and uses beside its name. With no image it is a short 520px window.
+- 🔍 **Item popup.** The name's button covers the row, and the row's buttons sit above it. It opens an [Entity Popup](#pattern-entity-popup)'s layout with the item's image, description, with State, count and uses beside its name. With no image it is a short 520px window, tall enough for the whole form when the item has one.
+- ✏️ **Item edit.** A runtime item's popup has a ghost **Edit** button in a row at the bottom of the window, disabled while a turn runs and on a past page. It swaps the description for a form: the description, a slot Select that starts with **None**, then **Cancel** and **Save**. While any instance is equipped the Select is disabled, with the wearers in its tooltip. The slot field is absent in a world with no Bodies or no slots.
+- ↪️ **Item Redo.** After the player undoes an edit, a ghost **Redo** button sits left of **Edit**. The row keeps its place whatever the description's length, so repeated Redo clicks land. It is disabled with Edit, and also while the undone edit changed the slot and an instance is equipped, with the slot lock's tooltip. The form hides both buttons.
 - 🏷️ **Tab strip.** The side panels' strips are [collapsing tab strips](#as-a-tab-strip): every label, then only the selected tab's, then icons alone. A folded tab's tooltip names it.
 
 ### Production mapping
@@ -2892,6 +3032,7 @@ Editor detail panels, the game's side panels, the library editors' headers and t
 | The tab body | `InventoryTab` in [`InventoryTab.tsx`](../src/components/game/InventoryTab.tsx) |
 | The figure | `BodyDoll` in [`BodyDoll.tsx`](../src/components/game/BodyDoll.tsx) |
 | Its data and its one write | `useInventoryPanel` in [`useInventoryPanel.ts`](../src/components/game/useInventoryPanel.ts), through `applyInventoryOps` in [`inventory/index.ts`](../src/lib/inventory/index.ts) |
+| A runtime item's edit form | `useRuntimeItemEditing` in [`useRuntimeItemEditing.ts`](../src/components/game/useRuntimeItemEditing.ts) |
 | The measured tab strip | `CollapsingTabsList` in [`collapsing-tabs-list.tsx`](../src/components/ui/collapsing-tabs-list.tsx) |
 | The host | `RightPanel` in [`GamePanels.tsx`](../src/components/game/GamePanels.tsx) |
 | The item popup, also opened from `EntityEquipped` in [`EntityEquipped.tsx`](../src/components/game/EntityEquipped.tsx) | `ItemModal` in [`ItemModal.tsx`](../src/components/modals/ItemModal.tsx) |
@@ -3233,6 +3374,7 @@ Open `#dev?view=mainMenu&date=2026-12-18`. `date=` takes any local day as `YYYY-
 | Show rule and placement | `useDueTranslationNotice`, `TranslationNoticeHost` in the same file |
 | Slot above the bottom controls | [`menuCornerSlot.ts`](../src/lib/menuCornerSlot.ts) |
 | Tour wait | `useTutorialNoteWaiting` in [`tutorials.ts`](../src/lib/tutorials.ts) |
+| Second card in the same place | [`BackupReminder`](../src/components/menu/BackupReminder.tsx): icon, title, one paragraph, then a ghost and a primary button. It never shows in a launch that shows this notice, so a second click on **Got It** hits nothing. |
 
 ### Responsive behavior
 
@@ -3240,7 +3382,7 @@ The card keeps `w-80` and shrinks to the screen width less `2rem` on mobile.
 
 ### State reference
 
-Open `#dev?modal=designSystem&tab=translation-notice`. In the app, `#dev?view=mainMenu&modal=translationNotice&tab=ru` shows the card for any language.
+Open `#dev?modal=designSystem&tab=translation-notice`. In the app, `#dev?view=mainMenu&modal=translationNotice&tab=ru` shows the card for any language. `#dev?view=mainMenu&modal=backupReminder` shows the backup reminder, and `&tab=app` shows its Android 10 text.
 
 | State | Card shows |
 |---|---|

@@ -1,14 +1,17 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { useGameplay } from '@/contexts/GameplayContext';
+import { useGameView } from '@/contexts/useGameViewSlice';
 import { resolveAvatarLook, type AvatarLook, type LookStats } from '@/lib/avatarLook';
 import { statsInTreeOrder } from '@/lib/statGroupTree';
 import type { ColorChannel, Entity } from '@/types';
+import { useViewed } from '@/contexts/usePlayView';
 
 const NO_STATS: LookStats['stats'] = [];
 
 /** The stats and traits an entity's own Avatar reads, for the turn on screen: live, or paged back. */
 export function useEntityLookStats(entity: Pick<Entity, 'id' | 'stats' | 'statGroups'> | undefined): LookStats {
-  const { viewEntityStats, viewEntityStatEnabled, viewEntityLookTraits } = useGameplay();
+  const viewEntityStatEnabled = useGameView('viewEntityStatEnabled');
+  const viewEntityLookTraits = useGameView('viewEntityLookTraits');
+  const viewEntityStats = useViewed('entityStats');
   const values = entity ? viewEntityStats[entity.id] : undefined;
   const enabled = entity ? viewEntityStatEnabled[entity.id] : undefined;
   const traits = entity ? viewEntityLookTraits[entity.id] : undefined;
@@ -20,6 +23,13 @@ export function useEntityLookStats(entity: Pick<Entity, 'id' | 'stats' | 'statGr
     () => ({ stats: values ?? NO_STATS, authored, enabled, ...(traits && { traits }) }),
     [values, authored, enabled, traits],
   );
+}
+
+/** The look one view reads: the played side's shared look when `played`, else the entity's own. */
+export function useViewLook(entity: Pick<Entity, 'id' | 'stats' | 'statGroups'> | undefined, played: boolean): LookStats {
+  const playerLookStats = useGameView('playerLookStats');
+  const own = useEntityLookStats(played ? undefined : entity);
+  return played ? playerLookStats : own;
 }
 
 /** The player's look choices an Avatar wears. */
@@ -54,7 +64,8 @@ export function useAvatarMorphs(look: LookStats, customization: AvatarCustomizat
   return { morphs: resolved.morphs, colors: resolved.colors, onCatalog };
 }
 
-/** The slider values an entity's own stats drive on its model, for the turn on screen. */
-export function useEntityStatMorphs(entity: Pick<Entity, 'id' | 'stats' | 'statGroups'> | undefined) {
-  return useAvatarMorphs(useEntityLookStats(entity), undefined, entity?.id);
+/** The slider values a model wears for the turn on screen: the played side's shared look when `played`, else the
+ *  entity's own stats. */
+export function useEntityStatMorphs(entity: Pick<Entity, 'id' | 'stats' | 'statGroups'> | undefined, played = false) {
+  return useAvatarMorphs(useViewLook(entity, played), undefined, entity?.id);
 }

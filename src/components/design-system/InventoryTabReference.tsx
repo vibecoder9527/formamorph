@@ -1,17 +1,21 @@
 import { useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Tabs } from '@/components/ui/tabs';
 import { Hint, Meta } from '@/components/ui/typography';
 import { InventoryTab } from '@/components/game/InventoryTab';
+import type { ItemEditing } from '@/components/modals/ItemModal';
 import type { BalanceRow } from '@/lib/currency';
 import { CollapsingTabsList } from '@/components/ui/collapsing-tabs-list';
 import { applyInventoryOps, type InventoryOp } from '@/lib/inventory';
 import { EffectIcon, ItemIcon, LocationIcon, StatIcon, TraitIcon } from '@/lib/elementIcons';
 import { randomUUID } from '@/lib/uuid';
 import { bodySlots, parseBodies } from '@/lib/bodies';
-import type { Body, Item, ItemInstance, Slot } from '@/types';
+import { editedSlotOf, editRuntimeItem, NO_ITEM_REDOS, setRuntimeItem, withUndoneEdit, type EditedItem } from '@/lib/inventory/edit';
+import { actionItemKey, type ItemEditFacts } from '@/lib/actionList';
+import type { Body, Item, ItemInstance, RuntimeItem, Slot } from '@/types';
 
 const SLOTS: Slot[] = [{ id: 'hand', name: 'Main Hand' }, { id: 'off-hand', name: 'Off Hand' }, { id: 'ring', name: 'Ring' }];
 const BODIES: Body[] = parseBodies([{
@@ -41,8 +45,10 @@ const START: ItemInstance[] = [
   { id: 't', item: { kind: 'item', itemId: 'tonic' }, where: you, quantity: 5, visibility: 'visible' },
   { id: 'w', item: { kind: 'item', itemId: 'wand' }, where: you, quantity: 1, visibility: 'visible', state: { uses: 2 } },
   { id: 'r', item: { kind: 'item', itemId: 'ring' }, where: you, quantity: 1, visibility: 'visible', equipped: { slotId: 'ring', order: 2 } },
+  { id: 'm', item: { kind: 'runtime', runtimeItemId: 'mitten' }, where: you, quantity: 1, visibility: 'visible' },
   { id: 'l', item: { kind: 'item', itemId: 'tonic' }, where: { kind: 'location', id: 'sample-room' }, quantity: 2, visibility: 'visible' },
 ];
+const FOUND: RuntimeItem[] = [{ id: 'mitten', name: 'Wool Mitten', description: 'A thick gray mitten with a patched thumb.' }];
 const BALANCES: BalanceRow[] = [
   { currencyId: 'crowns', name: 'Crowns', amount: '1 Gold, 5 Copper' },
   { currencyId: 'credits', name: 'Credits', amount: '40' },
@@ -71,9 +77,39 @@ const Strip = ({ width }: { width: number }) => (
  *  state, and Drop leaves Item Instances in the Here section. */
 export function InventoryTabReference() {
   const [instances, setInstances] = useState(START);
+  const [found, setFound] = useState(FOUND);
+  // The Mitten's edits, newest last, each with the item before it.
+  const [edits, setEdits] = useState<{ before: RuntimeItem; facts: ItemEditFacts }[]>([]);
+  const [redos, setRedos] = useState(NO_ITEM_REDOS);
   const [busy, setBusy] = useState(false);
+  const editingOf = ({ item: ref }: ItemInstance): ItemEditing | undefined => {
+    const item = ref.kind === 'runtime' ? found.find((r) => r.id === ref.runtimeItemId) : undefined;
+    if (!item) return undefined;
+    const worn = instances.some((c) => c.equipped && c.item.kind === 'runtime' && c.item.runtimeItemId === item.id);
+    const slotLocked = worn ? 'Locked while equipped by you' : null;
+    const key = actionItemKey(ref);
+    const commit = (edited: EditedItem | null, left: typeof redos) => {
+      if (!edited) return;
+      setFound([edited.item]);
+      setEdits((now) => [...now, { before: item, facts: { kind: 'edit', item: { key, name: item.name }, ...edited.fields } }]);
+      setRedos(left);
+    };
+    const redo = redos[key]?.at(-1);
+    return {
+      description: item.description ?? '', slotId: editedSlotOf(item, SLOTS), slots: SLOTS, disabled: busy, slotLocked,
+      onSave: (edit) => commit(editRuntimeItem(item, edit, SLOTS), NO_ITEM_REDOS),
+      redo: redo ? { locked: redo.slotIds ? slotLocked : null, onRedo: () => commit(setRuntimeItem(item, redo), { [key]: redos[key].slice(0, -1) }) } : null,
+    };
+  };
+  const undoEdit = () => {
+    const last = edits.at(-1);
+    if (!last) return;
+    setFound([last.before]);
+    setEdits(edits.slice(0, -1));
+    setRedos(withUndoneEdit(redos, last.facts));
+  };
   const onOps = (ops: InventoryOp[]) => setInstances((now) => applyInventoryOps(now, ops, {
-    world: { items: ITEMS, slots: SLOTS, bodies: BODIES }, source: 'panel', newId: randomUUID,
+    world: { items: ITEMS, slots: SLOTS, bodies: BODIES }, source: 'panel', newId: randomUUID, runtimeItems: found,
     presence: { locationId: HERE, entityIds: new Set(PRESENT.map((e) => e.id)) },
   }).instances);
   return (
@@ -91,6 +127,7 @@ export function InventoryTabReference() {
           <li><strong>Drop</strong> and <strong>Give</strong> on a stack ask how many.</li>
           <li><strong>Use</strong> spends one Healing Tonic or one Ash Wand use, and turns off at zero uses.</li>
           <li>The Ash Wand is Bound, so you can&apos;t drop or give it.</li>
+          <li>The Wool Mitten is an item the story invented, so its popup has <strong>Edit</strong>. Give it a slot and equip it to see the slot lock. <strong>Undo Edit</strong> stands in for the tray, and adds <strong>Redo</strong> to the popup.</li>
           <li><strong>Money</strong> lists one row per kind of money, with Items as their largest pieces first.</li>
           <li><strong>Effects</strong> lists the Effects the player holds, with the time left.</li>
           <li><strong>Give</strong> lists the entities in the scene first, then the rest at the location.</li>
@@ -102,12 +139,15 @@ export function InventoryTabReference() {
           <div className="flex items-center gap-2">
             <Checkbox id="inventory-busy" checked={busy} onCheckedChange={(v) => setBusy(v === true)} />
             <Label htmlFor="inventory-busy">Turn Running</Label>
+            <Button variant="outline" size="sm" className="ml-auto" disabled={busy || !edits.length} onClick={undoEdit}>Undo Edit</Button>
           </div>
           <InventoryTab
             ownerName="Kate"
             instances={instances.filter((c) => c.where.kind === 'you')}
             lying={instances.filter((c) => c.where.kind === 'location')}
             items={ITEMS}
+            runtimeItems={found}
+            editingOf={editingOf}
             balances={BALANCES}
             body={BODIES[0]}
             slots={BODY_SLOTS}

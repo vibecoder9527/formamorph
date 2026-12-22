@@ -7,7 +7,7 @@ import { heldEffectRows } from './modifierSettle';
 import type { Effect, Entity, Item, ItemInstance, ItemInstanceWhere, ItemScriptTiming, Placeholder, Stat, Trait } from '@/types';
 import {
   EMPTY_REPLY, executeStatCode, keyedEntities, type EntityTraitWrites, type KeyedEntities, type NarrationInput, type SandboxEntity, type SandboxPlace,
-  type SandboxBodyDef, type SandboxCurrency, type SandboxEffect, type SandboxHeldEffect, type SandboxItem, type SandboxItemEvent, type SandboxMoney, type SandboxItemInstance, type SandboxLocationLinks, type SandboxPlaceholderNode, type SandboxPlaces, type SandboxStats, type SandboxTrait, type StatCodeResult, type StatCodeRunOptions, type StatTurnInputs,
+  type SandboxBodyDef, type SandboxCurrency, type SandboxEffect, type SandboxHeldEffect, type SandboxItem, type SandboxItemEvent, type SandboxItemInstance, type SandboxLocationLinks, type SandboxPlaceholderNode, type SandboxPlaces, type SandboxStats, type SandboxTrait, type StatCodeResult, type StatCodeRunOptions, type StatTurnInputs,
   type SandboxTurn, type SwitchedTrait, type TraitWrite,
 } from './statCodeExecutor';
 import { bodyDefsOf, bodyReadingOf, type SlotOwner } from './bodies';
@@ -22,7 +22,7 @@ import {
 import { codeEntities, sandboxTraits, worldTraitPlaces, type CodeEntities, type CodeEntity } from './statCodeTraits';
 import { sampleNarration, sampleSwitchedTrait } from './scriptTestSamples';
 import { randomUUID } from './uuid';
-import { scriptMoney } from './scriptMoney';
+import type { ScriptMoneyState } from './scriptMoney';
 import { withLoreToggles } from './loreToggles';
 import { gateSnapshot, gateStatsOf, type TraitRuntimeState, type TraitSwitchEvent, type TraitWorld } from './traitRuntime';
 import { activeStatEnabled } from './traitEffects';
@@ -30,7 +30,7 @@ import type { GateStats } from './traitGates';
 import type { RunTiming } from './statCodeTiming';
 import { isItemTiming } from './scripts';
 import { SAMPLE_ITEM_ARGS, SAMPLE_SWITCH_ARGS, type ItemEventArgs, type SwitchEventArgs } from './triggerArgs';
-import { instanceState, isUnidentified, occupiedSlots, usesLeft } from './items';
+import { instanceState, isUnidentified, occupiedSlots, slotRuleOf, usesLeft } from './items';
 import type { ScriptPromptHost } from './scriptPrompts';
 import type { ResolveText, SandboxState, StatePlaces } from './statCodeTurn';
 
@@ -227,9 +227,11 @@ interface PlayLookup {
 
 /** The fields `entity` adds from play: its text resolved, where it stands, whether it follows, and its routine. */
 function playFields(
-  entity: Entity, { positions, genericPositions, followers, waiting, routineNow }: Pick<SandboxState, 'positions' | 'genericPositions' | 'followers' | 'waiting' | 'routineNow'>,
+  entity: Entity,
+  { positions, genericPositions, hides, followers, waiting, routineNow }: Pick<SandboxState, 'positions' | 'genericPositions' | 'hides' | 'followers' | 'waiting' | 'routineNow'>,
   resolve: ResolveText, { runtime, placeName }: PlayLookup,
 ): Partial<CodeEntity> {
+  const standsAt = positionAmong(entity, positions ?? {}, genericPositions ?? {}, hides ?? {});
   const at = positions?.[entity.id];
   const routine = routineNow?.[entity.id];
   // A runtime character runs as a Unique entity (Q56, Q224).
@@ -245,8 +247,8 @@ function playFields(
     description: resolve(entity.aiDescription ?? '', entity), summary: resolve(entity.aiSummary ?? '', entity),
     aliases: (entity.aliases ?? []).map((alias) => resolve(alias, entity)),
     pronouns: resolve(entity.pronouns ?? '', entity),
-    ...(at ? { locationId: at } : {}),
-    locationIds: positionAmong(entity, positions ?? {}, genericPositions ?? {}),
+    ...(at && standsAt.includes(at) ? { locationId: at } : {}),
+    locationIds: standsAt,
     ...(followers?.includes(entity.id) ? { following: true } : {}),
     ...(waiting?.includes(entity.id) ? { waiting: true } : {}),
   };
@@ -278,8 +280,8 @@ interface Board {
   currencies: SandboxCurrency[];
   effects: SandboxEffect[];
   heldEffects: Record<string, SandboxHeldEffect[]>;
-  /** A run's money, over the state as it stands at the start of the run. Absent, the world has no Currency. */
-  money?: () => SandboxMoney;
+  /** The state a run's money settles over, as it stands at the start of the run. Absent, the world has no Currency. */
+  money?: ScriptMoneyState;
 }
 
 /** `inPlay` with each owner's Body in force, as `body` reads it. The played entity reads as the played Persona. */
@@ -356,11 +358,12 @@ function boardOf(state: SandboxState, { readings, pendingPersona, assumedStats =
   const itemInstance = (instance: ItemInstance): SandboxItemInstance => {
     const item = instance.item.kind === 'item' ? authoredItems.get(instance.item.itemId) : undefined;
     const uses = usesLeft(instance, item);
-    const occupies = occupiedSlots(instance, item).map((id) => slotName.get(id) ?? '');
+    const slotRule = slotRuleOf(instance.item, state.items ?? [], state.runtimeItems ?? []);
+    const occupies = occupiedSlots(instance, { slotRule }).map((id) => slotName.get(id) ?? '');
     const word = instanceState(instance);
     return {
       id: instance.id, where: instance.where, quantity: instance.quantity, equipped: !!instance.equipped, slot: occupies[0] ?? '', occupies,
-      allowed: (item?.slotRule?.slotIds ?? []).map((id) => ({ id, name: slotName.get(id) ?? '' })),
+      allowed: (slotRule?.slotIds ?? []).map((id) => ({ id, name: slotName.get(id) ?? '' })),
       hidden: instance.visibility === 'hidden', ...(isUnidentified(instance) && { unidentified: true }), ...(uses !== undefined && { uses }), ...(word && { state: word }),
     };
   };
@@ -371,18 +374,21 @@ function boardOf(state: SandboxState, { readings, pendingPersona, assumedStats =
     instances: (state.itemInstances ?? []).filter((instance) => instance.item.kind === 'item' && instance.item.itemId === item.id).map(itemInstance),
   }));
   const currencyList = state.money?.currencies ?? [];
-  const ownerEnabled = new Map((state.owners ?? []).map((owner) => [owner.id, owner.enabled]));
+  const offIn = (enabled: Readonly<Record<string, boolean>> | undefined) => Object.keys(enabled ?? {}).filter((id) => enabled?.[id] === false);
   const played = inPlay.persona.id;
-  const money = currencyList.length ? (): SandboxMoney => scriptMoney({
+  const money = currencyList.length ? {
     currencies: currencyList, items: state.items ?? [], itemNames: (state.items ?? []).map((item) => ({ id: item.id, name: resolve(item.name, null) })),
-    slots: state.slots ?? [], placements: state.money?.placements ?? [], instances: state.itemInstances ?? [],
+    slots: state.slots ?? [], placements: state.money?.placements ?? [], instances: state.itemInstances ?? [], runtimeItems: state.runtimeItems ?? [],
     stats: {
       globalStats: statCodeNamed(state.stats, placeholderDefs),
       entityStats: Object.fromEntries((state.owners ?? []).map((owner) => [owner.id, statCodeNamed(owner.stats, placeholderDefs)])),
     },
-    playedIds: played && played !== PENDING_PERSONA_ID ? [played] : [],
-    statsOn: (ownerId, stats) => stats.filter((stat) => (ownerId === null ? state.enabled : ownerEnabled.get(ownerId))?.[stat.id] !== false),
-  }) : undefined;
+    playedIds: [
+      ...(played && played !== PENDING_PERSONA_ID ? [played] : []),
+      ...inPlay.entities.filter((entity) => entity.holdsAsPlayer && entity.id !== played).map((entity) => entity.id),
+    ],
+    statsOff: { world: offIn(state.enabled), owners: Object.fromEntries((state.owners ?? []).map((owner) => [owner.id, offIn(owner.enabled)])) },
+  } satisfies ScriptMoneyState : undefined;
   const authoredEffects = state.effects?.authored ?? [];
   const effectsById = new Map(authoredEffects.map((effect) => [effect.id, effect]));
   const effectName = (effect: Effect) => statCodeName(effect.name, placeholderDefs);
@@ -512,7 +518,7 @@ export function snapshotOf(state: SandboxState, options: SnapshotOptions = {}): 
       ...(itemEvent ? { items: itemEvent.items } : read.items.length && { items: read.items }),
       ...(read.currencies.length && { currencies: read.currencies }),
       ...(read.effects.length && { effects: read.effects, heldEffects: read.heldEffects }),
-      ...(read.money && { money: read.money() }),
+      ...(read.money && { money: read.money }),
       ...(read.bodyDefs.length && { bodies: read.bodyDefs }),
       ...(state.media && { media: state.media }),
       ...(state.weather && { weather: state.weather }),

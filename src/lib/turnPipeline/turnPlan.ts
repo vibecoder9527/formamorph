@@ -1,7 +1,8 @@
+import type { WorldCalendar } from '@/lib/gameClock';
 import type { AIRequestType, ChatMessage, Entity, GameLocation, ImageAttachment, RequestMessage, WeatherKind } from '@/types';
 import type { AnatomyRun, RequestAnatomy } from '@/lib/requestAnatomy';
 import type { ThinkingMode } from '@/contexts/SettingsContext';
-import type { StatRequestSnapshot } from '@/lib/statRequest';
+import type { StatRequestSnapshot, StatRequestTarget } from '@/lib/statRequest';
 import type { StatText } from '@/lib/statTextPrompts';
 import type { TokenValues } from '@/lib/promptValues';
 import type { ResponseSchema } from '@/lib/aiRequest/responseSchema';
@@ -30,6 +31,7 @@ export type TurnPassId =
   | 'narration'
   | 'narratedMove'
   | 'choices'
+  | 'statPick'
   | 'statUpdates'
   | 'locationSuggest'
   | 'entityLocationSuggest'
@@ -40,7 +42,7 @@ export type TurnPassId =
   | 'diary'
   | 'discoverEntity'
   | 'sceneTags'
-  | 'milestoneSelect'
+  | 'itemPick'
   | 'inventory';
 
 /** Where a pass sits relative to the narration. Passes run in stage order, then in plan order. */
@@ -56,6 +58,8 @@ export interface TurnSettings {
   concurrentTurnRequests: boolean;
   choicesEnabled: boolean;
   statUpdatesEnabled: boolean;
+  /** The world's own Stat Updates prompt runs, which the preset's Stat Pick does not read. */
+  worldStatPrompt: boolean;
   /** Live stats the request could hold: the player's and every entity's that can be present. With none, the
    *  stat pass would only invent names that match nothing. */
   statCount: number;
@@ -72,6 +76,8 @@ export interface TurnSettings {
   inventoryDue: boolean;
   /** The inventory endpoint refused a response schema before, so the pass sends its text request alone. */
   inventoryTextPass: boolean;
+  /** The slots the Inventory pass can give a new item, by name. Empty in a world with no Bodies. */
+  inventorySlots: readonly string[];
   /** The entity location endpoint refused a response schema before, so the request sends its text form alone. */
   entityLocationTextPass: boolean;
   /** The clock endpoint refused a response schema before, so the clock pass sends its text request alone. */
@@ -93,6 +99,9 @@ export interface TurnSettings {
 export interface TurnPrompts {
   locationChange: string;
   locationChangeUser: string;
+  /** Blank sends no check, so Player Move: Narration always goes out. */
+  moveCheck: string;
+  moveCheckUser: string;
   narratedMove: string;
   narratedMoveUser: string;
   entityLocation: string;
@@ -113,14 +122,14 @@ export interface TurnPrompts {
   openingCue: string;
   choices: string;
   choicesUser: string;
+  statPick: string;
+  statPickUser: string;
   statUpdates: string;
   statUpdatesUser: string;
   /** The built-in preset's text pass prompts. */
   statText: StatText;
   summary: string;
   summaryUser: string;
-  milestoneSelect: string;
-  milestoneSelectUser: string;
   timePassed: string;
   timePassedUser: string;
   openingTime: string;
@@ -134,6 +143,8 @@ export interface TurnPrompts {
   sceneTagsUser: string;
   inventory: string;
   inventoryUser: string;
+  itemPick: string;
+  itemPickUser: string;
 }
 
 /** Everything the planner decides from. Plain values only — no React, no clock, no globals. */
@@ -159,6 +170,8 @@ export interface TurnPlanInput {
   attachments?: ImageAttachment[];
   /** The panel actions this send tells the AI: shown entries only, oldest first. Absent ⇒ none. */
   toldActions?: ToldAction[];
+  /** The world's calendar, which a told clock correction reads its daypart from. */
+  calendar?: WorldCalendar;
   settings: TurnSettings;
   prompts: TurnPrompts;
 }
@@ -202,6 +215,14 @@ export interface TurnPassSubject {
  */
 export interface TurnMaterial {
   statRequest?: StatRequestSnapshot;
+  /** The stats the Stat Pick named: empty skips the stat pass, null is a reply it could not read. Absent when
+   *  no pick answered. */
+  statPick?: StatRequestTarget[] | null;
+  /** The changes the Item Pick named: empty skips the Inventory pass, null is a reply it could not read. Absent
+   *  when no pick answered. */
+  itemPick?: unknown[] | null;
+  /** The stat request and its readings over only the `picked` stats, as the stat pass sends them after a pick. */
+  pickedStatRequest?: (picked: readonly StatRequestTarget[]) => Pick<TurnMaterial, 'statRequest' | 'statCtx'>;
   /** The present items whose stat effects the game applies, which the stat request names (Q53). */
   statItemNames?: string[];
   /** The context values the stat pass renders from: `ctx` over a scene whose stats carry their request keys.
@@ -269,8 +290,6 @@ export interface TurnMaterial {
   subjects?: Partial<Record<TurnPassId, TurnPassSubject[]>>;
   /** The being this request is about, for a fan-out pass. */
   subject?: TurnPassSubject;
-  /** The milestone selector's digests, oldest first: the ones memory already keeps, then the ones to judge. */
-  milestone?: { kept: string[]; fresh: string[] };
 }
 
 /** The values a turn knows before any pass has answered. Everything else is derived mid-run. */
@@ -325,6 +344,8 @@ export interface TurnPassRequest<TMessage extends RequestMessage = RequestMessag
   quiet: boolean;
   /** Rebuilds the request with a smaller trimmable part when it is over the Formamorph AI window. */
   fit?: FitCallback<Pick<TurnPassRequest<TMessage>, 'systemPrompt' | 'messages' | 'anatomy'>>;
+  /** A yes/no request sent first. A no answers the pass with an empty reply, and this request is not sent. */
+  check?: TurnPassRequest<TMessage>;
 }
 
 /**
@@ -343,6 +364,11 @@ export interface TurnPassRecord<TParsed = unknown> {
    * nothing to ask about. Absent means always ready.
    */
   isReady?(material: TurnMaterial): boolean;
+  /**
+   * The pass whose answer this one reads. In a batch it is built once that pass settles, with its answer folded
+   * in; the stage's other passes do not wait.
+   */
+  after?: TurnPassId;
   /**
    * Sent in the same dispatch as its stage's other passes when the concurrency is parallel, after them when
    * it is serial. A failed request is dropped instead of ending the turn.

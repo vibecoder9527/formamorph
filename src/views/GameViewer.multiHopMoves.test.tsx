@@ -3,8 +3,9 @@ import { migrateEntityRoutine } from '@/lib/version';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { harborWorld, renderGameViewer } from '@/test/gameViewer';
 import { playTurn as playOneTurn, resetMoveTurnStorage, stubMoveEndpoint as stubEndpoint } from '@/test/moveTurns';
-import { useGameplay } from '@/contexts/GameplayContext';
+
 import type { Connection, Entity, GameLocation, Item, PlayerStat, World } from '@/types';
+import { useTestGameplay, type TestGameplay } from '@/test/testGameplay';
 
 /** Moves of more than one step on a mounted game: where the player ends the turn, who comes along, and what the
  *  passes after the move read. */
@@ -35,6 +36,7 @@ const following = (ids: string[], positions: Record<string, string>) => ({
   positions: { ...play.entityPositions, ...positions },
   uniques: { ...play.uniqueStates, ...Object.fromEntries(ids.map((id) => [id, { ...play.uniqueStates[id], follow: { mode: 'following' as const } }])) },
   generics: play.genericStates,
+  hides: play.entityHides,
 });
 const vigor: PlayerStat = { id: 'vigor', name: 'Vigor', type: 'number', description: '', min: 0, max: 100, value: 50, regen: 0, descriptors: [] };
 // Lies in the store; its stat effect puts its name in the stat request where it is present.
@@ -61,9 +63,9 @@ const worldWith = (over: Partial<World> = {}): World => ({
   ...over,
 } as unknown as World);
 
-let play: ReturnType<typeof useGameplay>;
+let play: TestGameplay;
 function Probe() {
-  play = useGameplay();
+  play = useTestGameplay();
   return null;
 }
 
@@ -96,13 +98,13 @@ describe('a move of more than one step in Auto mode', () => {
     expect(endpoint.after.inventory).toContain('Shop Ledger');
   });
 
-  it('moves the player to a far place a Narrated Move answer names', async () => {
+  it('moves the player to a far place a Player Move: Narration answer names', async () => {
     await openInBarn();
     const endpoint = stubEndpoint('A cart carries you down the lane and drops you at the store door; you go in.', { router: 'NONE', narrated: 'Store' });
 
     await playTurn('I climb onto the cart.');
 
-    expect(endpoint.sent).toEqual(['router', 'narrated']);
+    expect(endpoint.sent).toEqual(['router', 'check', 'narrated']);
     await waitFor(() => expect(play.currentLocation?.id).toBe('store'));
     expect(endpoint.after.choices).toContain(CURRENT_STORE);
     expect(endpoint.after.stats).toContain('Shop Ledger');
@@ -175,6 +177,39 @@ describe('a move of more than one step in Suggest mode', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Go' }));
     await waitFor(() => expect(play.currentLocation?.id).toBe('store'));
     expect(play.entityPositions.bram).toBe('store');
+  });
+
+  it('keeps the scene row of a character who comes along on Go', async () => {
+    localStorage.setItem('FORMAMORPH_locationAutoApply', 'false');
+    await openInBarn();
+    stubEndpoint('You walk down the lane into town and step into the store, Maela at your side.', {
+      narrated: 'Store', entities: { Maela: 'Come along' },
+    });
+    await playTurn('Maela, come with me to the store.');
+    await screen.findByText(/Move to/);
+    expect(play.visibleEntities.map((row) => row.name)).toContain('Maela');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+
+    await waitFor(() => expect(play.currentLocation?.id).toBe('store'));
+    expect(play.entityFollowers).toEqual(['maela']);
+    expect(play.visibleEntities.map((row) => row.name)).toEqual(['Maela']);
+  });
+
+  it('leaves behind on Go a character the player hid after the offer', async () => {
+    localStorage.setItem('FORMAMORPH_locationAutoApply', 'false');
+    await openInBarn();
+    stubEndpoint('You walk down the lane into town and step into the store.', { narrated: 'Store', entities: { Maela: 'Come along' } });
+    await playTurn('I walk to the store in town.');
+    await screen.findByText(/Move to/);
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Entities/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Hide Maela' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+
+    await waitFor(() => expect(play.currentLocation?.id).toBe('store'));
+    expect(play.entityPositions.maela).toBe('barn');
+    expect(play.entityFollowers).toEqual([]);
   });
 
   it('brings the character who agreed to come along when Go is clicked before the turn finishes', async () => {

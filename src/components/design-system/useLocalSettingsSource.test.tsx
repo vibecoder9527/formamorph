@@ -36,9 +36,9 @@ describe('the local source', () => {
   it('keeps changes in memory', () => {
     const rootTheme = document.documentElement.getAttribute('data-theme');
     const { result } = renderHook(() => useLocalSettingsSource(noReport));
-    act(() => result.current.setSemanticBandCap(20));
+    act(() => result.current.setMemoryLimit(20));
     act(() => result.current.setThemeColor('purple'));
-    expect(result.current.semanticBandCap).toBe(20);
+    expect(result.current.memoryLimit).toBe(20);
     expect(result.current.themeColor).toBe('purple');
     expect(localStorage).toHaveLength(0);
     expect(document.documentElement.getAttribute('data-theme')).toBe(rootTheme);
@@ -48,7 +48,7 @@ describe('the local source', () => {
     const reports: string[] = [];
     const { result } = renderHook(() => useLocalSettingsSource((status) => reports.push(status)));
     act(() => result.current.setTheme('dark'));
-    act(() => result.current.embeddingModel.start());
+    act(() => result.current.embeddingModel.start('semanticLore'));
     act(() => result.current.embeddingModel.dispose());
     expect(result.current.theme).toBe('dark');
     expect(result.current.resolvedTheme).toBe('dark');

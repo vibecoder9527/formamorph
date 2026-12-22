@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
 import { useGameData } from '@/contexts/GameDataContext';
-import { useGameplay } from '@/contexts/GameplayContext';
+import { useGameView } from '@/contexts/useGameViewSlice';
+import { usePlaythroughSlice } from '@/contexts/usePlaythroughSlice';
 import { useResolvedWorld } from '@/lib/useResolvedWorld';
 import { playedVrmPick, playVrmContext } from '@/lib/vrmResolver';
 import { traitNameOf, type AvatarLock } from '@/lib/customizationLock';
+import { inPlayOwners } from '@/lib/ownedTraitsInPlay';
 import type { VRMCapabilities } from '@/views/VRMViewer';
 import type { BodyTraitOn, VrmPick } from '@/types';
 
@@ -20,8 +22,16 @@ export interface AvatarEditTarget {
 
 export function useAvatarEditTarget(): AvatarEditTarget {
   const { entities: allEntities, worldOverview } = useGameData();
-  const { characterData, playerLookStats, globalTraits } = useGameplay();
-  const { persona, entities, traits } = useResolvedWorld();
+  const playerLookStats = useGameView('playerLookStats');
+  const characterData = usePlaythroughSlice('characterData');
+  const globalTraits = usePlaythroughSlice('globalTraits');
+  const personaRef = usePlaythroughSlice('personaRef');
+  const { persona, traits, traitGroups, traitEntities, traitLibrary } = useResolvedWorld();
+  // Each owner's traits with its links expanded, so a linked trait that holds a slider reads by its name.
+  const owners = useMemo(
+    () => inPlayOwners({ traits, traitGroups, entities: traitEntities }, personaRef, traitLibrary).owners,
+    [traits, traitGroups, traitEntities, personaRef, traitLibrary],
+  );
   const chosen = characterData?.chosenVrm;
   const vrm = useMemo<VrmPick>(() => {
     // An old save's choice replaces the whole played side, so it stays as set.
@@ -35,8 +45,8 @@ export function useAvatarEditTarget(): AvatarEditTarget {
   const lock = useMemo<AvatarLock>(() => ({
     traits: lookTraits,
     nameOf: (holder: BodyTraitOn) => traitNameOf(holder, [...globalTraits, ...traits],
-      (ownerId) => [persona?.entity, ...entities, ...allEntities].find((e) => e?.id === ownerId)?.traits),
-  }), [lookTraits, globalTraits, traits, persona, entities, allEntities]);
+      (ownerId) => owners.find((owner) => owner.id === ownerId)?.traits),
+  }), [lookTraits, globalTraits, traits, owners]);
   return { vrm, locked: vrm.kind !== 'default', lock };
 }
 

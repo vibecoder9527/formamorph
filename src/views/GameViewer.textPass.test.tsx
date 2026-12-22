@@ -2,11 +2,12 @@ import { act, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { harborWorld, renderGameViewer } from '@/test/gameViewer';
 import { playTurn as playMoveTurn } from '@/test/moveTurns';
-import { useGameplay } from '@/contexts/GameplayContext';
+
 import { sseReply, sseResponse } from '@/test/aiTextFixtures';
 import { migrateEntityRoutine } from '@/lib/version';
 import { UNKNOWN_REASONING_CAPABILITY } from '@/lib/reasoningEffort';
 import type { Entity, GameLocation, Item, World } from '@/types';
+import { useTestGameplay, type TestGameplay } from '@/test/testGameplay';
 
 /** The schema passes on a mounted game: an endpoint that refused a response schema gets each pass's text request. */
 
@@ -51,6 +52,7 @@ function stubEndpoint() {
     }
     if (system.includes('player choice writer')) return sseResponse(sseReply('1. Wait\n2. Go'));
     if (system.includes('stat tracker')) return sseResponse(sseReply(''));
+    if (system.includes('answer one question about the player character')) return sseResponse(sseReply('Yes'));
     if (system.includes('You keep track of where the player character is')) return sseResponse(sseReply('NONE'));
     return sseResponse(sseReply('Bram nods at you across the quiet harbor.'));
   }));
@@ -79,9 +81,9 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
-let play: ReturnType<typeof useGameplay>;
+let play: TestGameplay;
 function Probe() {
-  play = useGameplay();
+  play = useTestGameplay();
   return null;
 }
 
@@ -94,7 +96,7 @@ async function playTurns() {
   act(() => play.applyFollowerState({
     positions: { ...play.entityPositions, bram: 'harbor' },
     uniques: { ...play.uniqueStates, bram: { ...play.uniqueStates.bram, follow: { mode: 'following' as const } } },
-    generics: play.genericStates,
+    generics: play.genericStates, hides: {},
   }));
   const sent = stubEndpoint();
   await playMoveTurn(() => play, 'I wave to Bram.');

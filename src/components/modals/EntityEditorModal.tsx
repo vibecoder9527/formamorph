@@ -3,12 +3,16 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 import { i18n, type LazyNamespace } from '@/i18n/instance';
 import { LazyNamespaceGate } from '@/i18n/LazyNamespaces';
+import { focusOn } from '@/lib/formaquestion/helpFocus';
+import { LibraryHelpWorld } from '@/lib/formaquestion/libraryWorld';
 import { toastError } from '@/lib/linkToast';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import EditorModalShell from './EditorModalShell';
 import { FieldColumn } from './FieldColumn';
 import { DETAIL_PALETTE_CLASS, LIBRARY_EDITOR_CONTENT_CLASS } from './libraryEditorLayout';
-import { EntityDescriptionFields, EntityProfileFields } from '@/managers/EntityFields';
+import { EntityDescriptionFields, EntityProfileFields, EntityStrangerDescriptionField } from '@/managers/EntityFields';
+import EntityRelationshipsField from '@/managers/EntityRelationshipsField';
+import { LIBRARY_EDITOR_SHOWS } from '@/lib/libraryEditorShows';
 import { EntityOpenings } from '@/managers/OpeningsPanel';
 import {
   ENTITY_EDITOR_SUBTABS, ENTITY_EDITOR_TABS, entityEditorTabForField, entityEditorTabLabel, entityPanelTabLabel,
@@ -100,18 +104,19 @@ const EntityEditorModal = ({
   onCloseRef.current = onClose;
 
   const isOpen = entityId !== null || !!draft;
-  // The list tabs unmount on a tab switch, so the modal keeps their folds until it closes.
+  // The list tabs unmount on a tab switch, so the modal keeps their folds while it shows one entity.
   const treeCollapse = useTreeCollapseStore();
   const resetTreeCollapse = treeCollapse.reset;
-  useEffect(() => { if (!isOpen) resetTreeCollapse(); }, [isOpen, resetTreeCollapse]);
 
-  // Seed from the draft, or load the character from storage; clear when closed.
+  // Seed from the draft, or load the character from storage; clear when closed. Each entity's trees fit fresh.
   useEffect(() => {
     setLibraryDetails(undefined);
     setMarker(undefined);
     detailsBaselineRef.current = canon(undefined);
-    if (draft) { setEntity(draft); baselineRef.current = canon(draft); return; }
-    if (entityId === null) { setEntity(null); return; }
+    if (draft) { resetTreeCollapse(); setEntity(draft); baselineRef.current = canon(draft); return; }
+    // No entity while the next one loads, so the help never reads the last one without its marker.
+    setEntity(null);
+    if (entityId === null) { resetTreeCollapse(); return; }
     let cancelled = false;
     Promise.all([EntityStorageService.getEntityData(entityId), EntityStorageService.getEntityMetadata()])
       .then(([e, records]) => {
@@ -120,6 +125,7 @@ const EntityEditorModal = ({
         setMarker(records.find((record) => record.id === entityId)?.supporterCopy);
         setLibraryDetails(details);
         detailsBaselineRef.current = canon(details);
+        resetTreeCollapse();
         setEntity(e);
         baselineRef.current = canon(e);
       })
@@ -127,7 +133,7 @@ const EntityEditorModal = ({
         if (!cancelled) { toastError(error, { headline: i18n.t(($) => $.game.entityEditor.loadFailed) }); onCloseRef.current(); }
       });
     return () => { cancelled = true; };
-  }, [entityId, draft]);
+  }, [entityId, draft, resetTreeCollapse]);
 
   const hasUnsavedChanges = entity != null && (canonicalStringify(entity, stringifyCache.current) !== baselineRef.current
     || canon(libraryDetails) !== detailsBaselineRef.current);
@@ -199,6 +205,9 @@ const EntityEditorModal = ({
     }
   };
 
+  // A loaded item's marker is unread until it loads.
+  const helpMarker = draft ? null : entity ? marker ?? null : undefined;
+
   const exportBlock = supporterCopyBlock({ supporterCopy: marker }, 'exportEntity');
   const publishBlock = supporterCopyBlock({ supporterCopy: marker }, 'publish');
 
@@ -222,6 +231,7 @@ const EntityEditorModal = ({
     {/* Around the whole body, so no field reads the world's placeholder store. */}
     <PlaceholderStoreProvider value={phStore}>
     <RuleSourceContext.Provider value={ruleSource}>
+      {isOpen && <LibraryHelpWorld entity={entity} focus={entity ? focusOn('entity', entity, pool) : undefined} marker={helpMarker} />}
       <EditorModalShell
         surface="entityEditor"
         surfaceTabs="entityEditor"
@@ -255,7 +265,7 @@ const EntityEditorModal = ({
             <FieldColumn fill>
               <PanelTabs
                 surfaceTabs="entityEditorEntity"
-                focus={{ kind: 'entity', id: entity.id, name: entity.name }}
+                focus={focusOn('entity', entity, pool)}
                 tabs={withTabLabels(ENTITY_EDITOR_SUBTABS, entityPanelTabLabel)}
                 value={subTab}
                 onValueChange={setSubTab}
@@ -278,10 +288,25 @@ const EntityEditorModal = ({
                       // Two columns need ~570px, which the field column has from `lg`.
                       // eslint-disable-next-line i18next/no-literal-string -- class list
                       columnsClassName="lg:grid-cols-[18rem_minmax(0,1fr)]"
+                      locations={LIBRARY_EDITOR_SHOWS.relationships && (
+                        <EntityRelationshipsField
+                          entity={entity}
+                          entities={[entity]}
+                          labelOf={(e) => labelPlaceholders(e.name, pool, { letters })}
+                          placeholders={pool}
+                          // eslint-disable-next-line i18next/no-literal-string -- entity field key, not text
+                          onChange={(relationships) => handleChange('relationships', relationships)}
+                        />
+                      )}
                     />
                   </PanelTabContent>
                   <PanelTabContent value="descriptions">
-                    <EntityDescriptionFields value={entity} onChange={handleChange} placeholders={pool} />
+                    <EntityDescriptionFields
+                      value={entity}
+                      onChange={handleChange}
+                      placeholders={pool}
+                      afterPlayer={<EntityStrangerDescriptionField value={entity} onChange={handleChange} placeholders={pool} home="library" />}
+                    />
                   </PanelTabContent>
                   <PanelTabContent value="openings">
                     <EntityOpenings

@@ -199,10 +199,9 @@
     "restoreMemory": "還原這段記憶",
     "revertToOriginal": "復原成原始版本",
     "editMemory": "編輯這段記憶",
-    "cancelRewrite": "取消改寫",
-    "rewriteMemory": "讓故事再寫一次這段記憶",
-    "forgetMemory": "忘記這則記憶",
-    "pinMemory": "釘選這則記憶",
+    "regenerateMemory": "重新生成記憶",
+    "stopRegenerating": "停止重新生成",
+    "more": "更多",
     "deleteMemory": "刪除這段記憶",
     "yours": "你的",
     "scene": "場景",
@@ -233,8 +232,8 @@
     "restoreEntry": "還原此項目",
     "revertToOriginal": "復原成原始版本",
     "editEntry": "編輯此項目",
-    "cancelRewrite": "取消改寫",
-    "rewriteEntry": "讓 {{name}} 再寫一次此項目",
+    "regenerateEntry": "重新生成條目",
+    "stopRegenerating": "停止重新生成",
     "deleteEntry": "刪除此項目"
   },
   "regeneratePreview": {
@@ -254,6 +253,14 @@
     "waitsForStory": "等待故事完成",
     "regenerate": "重新生成",
     "diaryLink_other": "{{name}} 的日記 · {{count, number}} 則"
+  },
+  "itemModal": {
+    "edit": "編輯",
+    "redo": "重做",
+    "description": "描述",
+    "slot": "欄位",
+    "noSlot": "無",
+    "save": "儲存"
   },
   "locationModal": {
     "title": "變更地點",
@@ -341,6 +348,7 @@
     "exitFullScreen": "結束全螢幕",
     "exitToMainMenu": "回到主選單",
     "moreActions": "更多動作",
+    "moreActionsDownloads": "更多動作（{{downloads}}）",
     "saveNamePlaceholder": "輸入存檔名稱",
     "save": "儲存",
     "saveSceneImages_other": "也把這 {{count, number}} 張場景圖片存進存檔",
@@ -498,7 +506,7 @@
       "characterMentions": {
         "label": "角色提及",
         "description": "把敘事裡的每個名稱和代名詞連到它的實體",
-        "info": "在每段文字結束後，判斷「she」、「he」或「the courier」是誰。\n\n- 在**你的裝置**上執行模型\n- 開啟時下載一次\n- 只適用於英文故事\n- 關閉後會刪除下載的內容"
+        "info": "在每段文字結束後，判斷「she」、「he」或「the courier」是誰。\n\n- 在**你的裝置**上執行模型\n- 開啟時下載一次\n- 只適用於英文故事\n- 關閉後會刪除下載的內容\n- 它的大小與**刪除**位於**資料** › **下載**"
       },
       "characterMentionsModel": {
         "label": "提及模型",
@@ -512,6 +520,18 @@
       "localCuda": {
         "label": "CUDA",
         "description": "下載適用於你的 NVIDIA 顯示卡的 CUDA 版引擎"
+      },
+      "memoryPriority": {
+        "label": "記憶優先"
+      },
+      "sceneRecall": {
+        "label": "場景回溯"
+      },
+      "semanticLore": {
+        "label": "語意傳說"
+      },
+      "diaryPriority": {
+        "label": "日記優先"
       }
     },
     "notes": {
@@ -671,7 +691,8 @@
     "deleteToolEveryPreset": "從每個預設組合刪除「{{name}}」？此動作無法復原。"
   },
   "cudaEngineRow": {
-    "driverTooOld": "你的 NVIDIA 驅動程式太舊，無法使用 CUDA。更新到 {{version}} 或以上版本。<ext>取得最新驅動程式</ext>",
+    "driverTooOld": "你的 NVIDIA 驅動程式太舊，無法使用 CUDA。更新到 {{version}} 或以上版本。",
+    "latestDriver": "取得最新驅動程式",
     "cardTooOld": "你的 {{card}} 太舊，無法使用 CUDA。",
     "cardTooOldUnnamed": "你的顯示卡太舊，無法使用 CUDA。",
     "driverUnreadable": "無法讀取你的 NVIDIA 驅動程式資訊，因此無法使用 CUDA。",
@@ -703,8 +724,65 @@
     "notChecked": "尚未檢查",
     "recheck": "重新檢查"
   },
+  "downloads": {
+    "title": "下載",
+    "download": "下載",
+    "downloadNamed": "下載 {{name}}",
+    "cancelNamed": "取消 {{name}} 下載",
+    "retry": "重試",
+    "retryNamed": "重試 {{name}} 下載",
+    "delete": "刪除",
+    "deleteNamed": "刪除 {{name}}",
+    "progressLabel": "{{name}} 下載",
+    "updating": "正在更新至新版本",
+    "failed": "下載失敗：{{error}}",
+    "megabytes": "{{megabytes, number}} MB",
+    "sizeToDownload": "{{size}} 下載",
+    "sizeOnDevice": "{{size}} 在此裝置上",
+    "nothingOnDevice": "此裝置上沒有任何內容",
+    "deleteTitle": "刪除 {{name}}？",
+    "deleteDescription": "{{frees}} {{afterDelete}}",
+    "deleteDescriptionWithWarning": "{{frees}} {{warning}} {{afterDelete}}",
+    "turnsOffAndFrees": "這會關閉 {{settings}}，並釋放 {{size}}。",
+    "frees": "這會釋放 {{size}}。",
+    "deleteFailed": "無法刪除 {{name}}",
+    "done": "完成",
+    "circle": {
+      "preparing": "下載：準備中",
+      "progress": "下載：{{percent, number}}%",
+      "failed": "下載：有一項下載失敗",
+      "preparingFailed": "下載：準備中，且有一項下載失敗",
+      "progressFailed": "下載：{{percent, number}}%，且有一項下載失敗",
+      "manage": "管理下載"
+    },
+    "semanticModel": {
+      "name": "語意模型",
+      "description": "依語意找出記憶、傳說與說明章節",
+      "afterDelete": "你可以隨時再次下載。",
+      "notStored": "無法在此裝置上儲存檔案"
+    },
+    "characterMentions": {
+      "afterDelete": "你可以隨時再次下載。"
+    },
+    "textToSpeech": {
+      "name": "文字轉語音",
+      "description": "朗讀敘事",
+      "afterDelete": "你下次使用文字轉語音時，語音模型會再次下載。"
+    },
+    "nvidiaEngine": {
+      "name": "CUDA 引擎",
+      "description": "在 NVIDIA 顯示卡上更快執行內建引擎",
+      "afterDelete": "沒有 CUDA 時，內建引擎會使用 Vulkan。"
+    },
+    "linkedImages": {
+      "name": "連結圖片",
+      "description": "保留你各個世界的連結圖片副本，以便離線時顯示",
+      "afterDelete": "你的世界和存檔不會改變。連線時圖片會再次下載。"
+    }
+  },
   "characterMentionsRows": {
     "downloadFailed": "模型下載失敗：{{error}}",
+    "startFailed": "無法啟動模型：{{error}}",
     "retry": "重試",
     "downloadSize": "{{megabytes, number}} MB 下載"
   },
@@ -1456,26 +1534,27 @@
       "storyboard": "正在生成分鏡…",
       "narration": "正在生成敘事…",
       "choices": "正在生成選項…",
+      "statPick": "正在生成數值挑選…",
       "statUpdates": "正在生成數值更新…",
-      "locationChange": "正在生成地點變更…",
-      "narratedMove": "正在生成敘述移動…",
-      "entityLocation": "正在生成實體地點…",
+      "locationChange": "正在生成玩家移動：行動…",
+      "moveCheck": "正在生成玩家移動：檢查…",
+      "narratedMove": "正在生成玩家移動：敘事…",
+      "entityLocation": "正在生成實體移動…",
       "summary": "正在生成摘要…",
-      "milestoneSelect": "正在生成里程碑選取…",
       "diary": "正在生成日記…",
       "discoverEntity": "正在生成發現實體…",
       "timePassed": "正在生成時鐘…",
       "openingTime": "正在生成開場…",
       "weather": "正在生成天氣…",
       "sceneTags": "正在生成場景標籤…",
-      "inventory": "正在生成物品欄…",
+      "itemPick": "正在生成物品挑選…",
+      "inventory": "正在生成物品欄更新…",
       "response": "正在生成回應…"
     },
     "waitingForAnswer": "正在等待你的回答…"
   },
   "backgroundPass": {
     "digest": "正在摘要回合…",
-    "milestone": "正在選取記憶…",
     "diary": "正在寫日記…",
     "discover": "正在描述角色…",
     "describeItem": "正在描述物品…"
@@ -1505,13 +1584,15 @@
       "narration": "{{hint}}。點一下即可開啟敘事提示詞。",
       "thinking": "{{hint}}。點一下即可開啟規劃提示詞。",
       "choices": "{{hint}}。點一下即可開啟選項提示詞。",
+      "statpick": "{{hint}}。點一下即可開啟數值挑選提示詞。",
       "statupdates": "{{hint}}。點一下即可開啟數值更新提示詞。",
-      "inventory": "{{hint}}。點一下即可開啟物品欄提示詞。",
-      "location": "{{hint}}。點一下即可開啟地點變更提示詞。",
-      "narratedmove": "{{hint}}。點一下即可開啟敘事移動提示詞。",
-      "entitylocation": "{{hint}}。點一下即可開啟實體地點提示詞。",
+      "itempick": "{{hint}}。點一下即可開啟物品挑選提示詞。",
+      "inventory": "{{hint}}。點一下即可開啟物品欄更新提示詞。",
+      "location": "{{hint}}。點一下即可開啟玩家移動：行動提示詞。",
+      "movecheck": "{{hint}}。點一下即可開啟玩家移動：檢查提示詞。",
+      "narratedmove": "{{hint}}。點一下即可開啟玩家移動：敘事提示詞。",
+      "entitylocation": "{{hint}}。點一下即可開啟實體移動提示詞。",
       "summary": "{{hint}}。點一下即可開啟摘要提示詞。",
-      "milestone": "{{hint}}。點一下即可開啟里程碑選擇提示詞。",
       "timepassed": "{{hint}}。點一下即可開啟時鐘提示詞。",
       "timeopening": "{{hint}}。點一下即可開啟開場提示詞。",
       "weather": "{{hint}}。點一下即可開啟天氣提示詞。",
@@ -2042,6 +2123,14 @@
     "notNow": "現在不要",
     "download": "下載"
   },
+  "backupReminder": {
+    "region": "備份提醒",
+    "title": "備份你的資料",
+    "bodyBrowser": "你的瀏覽器可能會清除你的世界和存檔。下載備份以保留它們的副本。",
+    "bodyApp": "解除安裝應用程式會刪除你的世界、存檔及其自動備份。儲存備份檔案以保留副本。",
+    "remindLater": "7 天後再提醒",
+    "backUp": "備份"
+  },
   "translationNotice": {
     "region": "新翻譯",
     "title": "{{language}} 翻譯（未完成）",
@@ -2290,10 +2379,18 @@
     "backup": "備份",
     "restore": "還原",
     "reading": "正在讀取備份…",
+    "pickBackup": "選取一份自動備份以選擇要還原的內容，或選擇備份檔案",
+    "findingBackups": "正在尋找自動備份…",
+    "noAutoBackups": "找不到自動備份",
+    "listFailed": "應用程式無法讀取備份資料夾。你仍可以選擇檔案。",
+    "chooseFile": "選擇檔案",
+    "folderHint": "自動備份位於 {{folder}}。如果其中一份不在清單裡，選取<strong>選擇檔案</strong>，再從該資料夾挑選。",
     "checking": "正在檢查你的收藏庫…",
     "nothingToBackUp": "目前沒有可備份的內容",
     "selectBackup": "選擇要備份的內容",
+    "unreadable_other": "應用程式無法讀取你的收藏庫中的 {{count, number}} 個項目。備份會略過它們。",
     "saved": "已儲存備份。請把檔案放在安全的地方。",
+    "savedWithout_other": "備份已儲存，但不含應用程式無法讀取的 {{count, number}} 個項目。把檔案放在安全的地方。",
     "empty": "這份備份是空的，因此沒有可還原的內容。",
     "selectRestore": "選擇要還原的內容。標示為 <tag>已存在</tag> 的物品已儲存。對該群組開啟 <strong>覆寫現有內容</strong>，即可取代它。",
     "restored": "已還原備份。正在重新載入…",
@@ -2598,6 +2695,8 @@
     "hostedStopped": "Formamorph AI 停止了回覆",
     "noBody": "回應沒有可串流的主體",
     "unreachable": "無法連上你的 AI 伺服器。",
+    "serverDown": "你的 AI 伺服器沒有回應。稍後再試。",
+    "tokenRefused": "你的 AI 伺服器沒有接受你的「API Token」。",
     "fixConnection": "修復連線 →",
     "failed": "無法處理 AI 請求",
     "extraParamsError": "這個端點的額外參數有錯誤。請求送出時不會帶上它們。",
@@ -2681,6 +2780,7 @@
     "needsNewer": "此模型需要較新版本的 Formamorph",
     "checksumMismatch": "下載的檔案與檢查碼不符",
     "fileMissing": "快取中缺少模型檔案",
+    "modelStopped": "模型已停止回應",
     "downloadFailed": "無法下載模型檔案（錯誤 {{status}}）"
   },
   "imageGen": {
@@ -2809,6 +2909,8 @@
       "tooFewAt": "物品欄（pass）略過 {{label}}：「{{owner}}」處沒有或數量太少",
       "sameSum": "物品欄（pass）略過 {{label}}：回覆中有一筆購買金額相同",
       "repeats": "物品欄（pass）略過 {{label}}：回覆重複了它",
+      "priceNotTold": "物品欄（通過）略過 {{label}} 的價格「{{price}}」：故事中並無此價格",
+      "sumNotTold": "物品欄（通過）略過 {{label}}：故事中並無此總數",
       "buyCovers": "物品欄（pass）略過 {{label}}：回覆中的一筆購買已涵蓋此物品",
       "payCovers": "物品欄（pass）略過 {{label}}：回覆中的一筆付款已涵蓋此金錢",
       "undone": "物品欄（pass）略過 {{label}}：{{line}}",
@@ -2950,7 +3052,9 @@
   },
   "tts": {
     "voiceFailed": "語音「{{voice}}」載入失敗（{{status}}）。",
-    "phonemesFailed": "音素資料載入失敗（{{status}}）。"
+    "phonemesFailed": "音素資料載入失敗（{{status}}）。",
+    "noWebGpu": "這個瀏覽器不支援 WebGPU，所以文字轉語音無法執行。用支援 WebGPU 的瀏覽器開啟 Formamorph，例如 Chrome 或 Edge。",
+    "fileIncomplete": "有一個下載的檔案不完整"
   },
   "openingPick": {
     "world": "世界",
@@ -3044,7 +3148,8 @@
     },
     "newLayer": "新圖層",
     "supporterFallbackName": "支持者吉祥物",
-    "numberedMascotName": "{{name}} {{n}}"
+    "numberedMascotName": "{{name}} {{n}}",
+    "semanticSearch": "語意搜尋"
   },
   "statTemplates": {
     "notJson": "該檔案不是有效的 JSON。",
@@ -3110,7 +3215,6 @@
     "processingSave": "正在處理存檔...",
     "converted": "舊存檔格式已成功轉成新格式",
     "convertFailedToast": "舊存檔格式轉換失敗。部分功能可能無法正常運作。",
-    "convertFailed": "舊存檔格式轉換失敗",
     "loadFailed": "遊戲載入失敗"
   },
   "corefContributions": {
@@ -3150,6 +3254,8 @@
     "gave": "已將 {{item}} 交給 {{to}}",
     "dropped": "已丟下 {{item}}",
     "pickedUp": "已拾取 {{item}}",
+    "deleted": "已刪除 {{item}}",
+    "edited": "已編輯 {{item}}",
     "stat": "{{stat}} {{from, number}} → {{to, number}}",
     "statOwned": "{{owner}} 的 {{stat}} {{from, number}} → {{to, number}}",
     "traitOn": "已開啟 {{trait}}",
@@ -3160,6 +3266,8 @@
     "persona": "已將人設切換為 {{persona}}",
     "personaNone": "已將人設切換為無",
     "option": "{{option}} {{from}} → {{to}}",
+    "waited": "已等待 {{span}}",
+    "setBack": "已將時鐘往回撥 {{span}}",
     "repeated": "{{line}} ×{{times, number}}"
   },
   "componentUpdateRun": {
@@ -3209,8 +3317,10 @@
   "anatomyPreview": {
     "example": "此範例是 {{name}}。",
     "locationAuto": "在敘事之前送出。移動會先生效，因此整個回合都在新地點進行。",
-    "narratedMove": "當你的行動沒有移動你時，會在敘事之後送出。此移動會在回合其餘部分之前套用。",
-    "locationSuggest": "在敘事之後送出。系統會提出這次移動，由你決定要不要走。",
+    "moveCheck": "當你的行動沒有移動你時，會在敘事之後送出。除非回答為否，否則接著會送出玩家移動：敘事。",
+    "moveCheckSuggest": "在敘事之後送出。除非回答為否，否則接著會送出玩家移動：敘事。",
+    "narratedMove": "在玩家移動：檢查之後送出，除非其回答為否。此移動會在回合其餘部分之前套用。",
+    "locationSuggest": "在玩家移動：檢查之後送出，除非其回答為否。系統會提出這次移動，由你決定要不要走。",
     "entityLocation": "會連同地點請求送出一次，對象是每個能跟隨你的實體。此範例是 {{name}}。"
   },
   "crashReport": {
@@ -3336,14 +3446,31 @@
     "saveFile": "那是存檔，不是詞典。",
     "notRecognized": "此檔案不是詞典。匯入 Formamorph 詞典，或 SillyTavern、Agnai、NovelAI 或 RisuAI 世界書。"
   },
+  "restoreOffer": {
+    "title": "要還原你的資料嗎？",
+    "description": "你的世界、存檔和收藏庫項目都不在應用程式裡。你有一份 {{date}} 的自動備份（{{size}}），可以選擇要從中還原的內容。",
+    "later": "你也可以稍後在<strong>設定</strong>的<strong>資料</strong>分頁中還原。",
+    "notNow": "現在不要",
+    "restore": "還原備份"
+  },
+  "autoBackup": {
+    "failed": "你的資料自動備份失敗。",
+    "failedDiskFull": "你的資料自動備份失敗，因為磁碟已滿。",
+    "failedNoAccess": "你的資料自動備份失敗，因為應用程式無法儲存到備份資料夾。",
+    "failedDelete": "有一份舊的自動備份無法刪除。你最新的備份是安全的。",
+    "failedSkipped_other": "自動備份無法讀取 {{count, number}} 個項目，已略過它們。"
+  },
   "backup": {
     "notJson": "不是有效的 JSON 檔案。",
     "notBackup": "此檔案不是 Formamorph 備份。",
+    "damaged": "這個備份檔案已損壞或不完整。",
+    "nothingRead": "應用程式無法讀取你選取的任何項目。",
     "categories": {
       "worlds": "世界",
       "saves": "存檔",
       "entities": "實體",
-      "dictionaries": "詞典"
+      "dictionaries": "詞典",
+      "avatars": "虛擬形象"
     }
   },
   "imageSource": {
@@ -4043,7 +4170,7 @@
         "info": "列在「自訂」下的記憶為 true：玩家所寫，或腳本所釘選"
       },
       "kept": {
-        "info": "故事保留此記憶時為 true，但召回仍可能讓它不進入某個回合"
+        "info": "除非此記憶已遺忘，否則為 true，但它仍可能不進入某個回合"
       },
       "inContext": {
         "info": "上一個回合此記憶有送進 AI 時為 true"
@@ -4055,10 +4182,10 @@
         "info": "此記憶被釘選為遺忘時為 true"
       },
       "pin": {
-        "info": "回合結束時把記憶釘選為保留，作用同記憶管理員的「釘選此記憶」。若是自訂記憶，此呼叫會被忽略，且該次執行會把它列出。"
+        "info": "回合結束時把記憶釘選為留下，作用同記憶管理員的「釘選」。若是自訂記憶，此呼叫會被忽略，且該次執行會把它列出。"
       },
       "forget": {
-        "info": "回合結束時把記憶釘選為遺忘，作用同記憶管理員的「忘記此記憶」。若是自訂記憶，此呼叫會被忽略，且該次執行會把它列出。"
+        "info": "回合結束時把記憶釘選為離開，作用同記憶管理員的「忘記」。若是自訂記憶，此呼叫會被忽略，且該次執行會把它列出。"
       },
       "edit": {
         "info": "回合結束時改寫這則記憶，就像在記憶管理員裡編輯一樣。摘要會保留原文並維持釘選；具名記憶的這次編輯會隨回合一起倒回。"
@@ -5228,8 +5355,6 @@
       "inFrame": "在畫面中",
       "firstPassage": "第一段敘事",
       "laterMaterial": "後續內容",
-      "rememberedMoments": "記得的時刻",
-      "newMoments": "新時刻",
       "moveOptions": "移動選項",
       "moveState": "移動狀態",
       "language": "語言"
@@ -5256,7 +5381,9 @@
       "reachable": "可抵達",
       "reachableHelp": "送出上層地點和相鄰地點",
       "destinations": "目的地",
-      "destinationsHelp_other": "送出故事可以將玩家移至的每個地點，最遠 {{count, number}} 步，並包含沿途地點"
+      "destinationsHelp_other": "送出故事可以將玩家移至的每個地點，最遠 {{count, number}} 步，並包含沿途地點",
+      "selected": "已選取",
+      "selectedHelp": "送出目前地點與玩家的行動所指的地點，若沒有找到則改為「目前」、「子地點」與「可到達」"
     },
     "entityScope": {
       "here": "這裡",
@@ -5268,7 +5395,13 @@
       "known": "已知",
       "knownHelp": "送出已知於涵蓋此地點的實體摘要",
       "inScene": "在場景中",
-      "inSceneHelp": "送出最近幾個回合的實體，不論它們在哪裡"
+      "inSceneHelp": "送出最近幾個回合的實體，不論它們在哪裡",
+      "selected": "已選取",
+      "selectedHelp": "送出玩家的行動所指的實體，若沒有找到則改為「名冊」",
+      "roster": "名冊",
+      "rosterHelp": "送出在這裡、在附近、在這裡已知，或在玩家的行動或上一則敘事中被點名的實體，離得越遠，細節就越少",
+      "involved": "相關",
+      "involvedHelp": "送出在這裡的實體，以及與這些實體或玩家有關係，或在玩家的行動或上一則敘事中被點名的其他實體"
     },
     "content": {
       "label": "內容",
@@ -5325,7 +5458,9 @@
       "statsHelp": "送出每個實體的數值：範圍、描述詞和說明",
       "personaStatsHelp": "送出人設自己的數值：範圍、描述詞和說明",
       "movement": "移動",
-      "movementHelp": "標示每個跟隨玩家、等候玩家，或目前無法離開的實體"
+      "movementHelp": "標示每個跟隨玩家、等候玩家，或目前無法離開的實體",
+      "presence": "所在",
+      "presenceHelp": "說明每個實體的所在：在這裡、在附近、在別處或不在"
     },
     "strangers": {
       "knownNameOnly": "僅已知名稱",
@@ -5335,7 +5470,11 @@
       "foreground": "前景",
       "foregroundHelp": "在提示詞較後的位置送出關鍵字觸發的傳說，放在 \"## Foreground Lore\" 底下",
       "background": "背景",
-      "backgroundHelp": "在世界設定的前段送出傳說，放在 \"## Background Lore\" 底下"
+      "backgroundHelp": "在世界設定的前段送出傳說，放在 \"## Background Lore\" 底下",
+      "triggered": "已觸發",
+      "triggeredHelp": "送出其關鍵字被本回合觸發的傳說",
+      "selected": "已選取",
+      "selectedHelp": "送出玩家的行動所指的傳說，若沒有找到則送出被觸發的傳說"
     },
     "time": {
       "format": "格式",
@@ -5753,6 +5892,7 @@
   "promptGroups": {
     "groups": {
       "story": "故事",
+      "movement": "移動",
       "trackers": "追蹤",
       "memory": "記憶",
       "images": "圖片"
@@ -5761,11 +5901,14 @@
       "narration": "敘事",
       "thinking": "規劃",
       "choices": "選項",
+      "statpick": "數值挑選",
       "statupdates": "數值更新",
-      "inventory": "物品欄",
-      "location": "地點變更",
-      "narratedmove": "敘事移動",
-      "entitylocation": "實體地點",
+      "itempick": "物品挑選",
+      "inventory": "物品欄更新",
+      "location": "玩家移動：行動",
+      "movecheck": "玩家移動：檢查",
+      "narratedmove": "玩家移動：敘事",
+      "entitylocation": "實體移動",
       "summary": "摘要",
       "milestone": "里程碑選擇",
       "timepassed": "時鐘",
@@ -5782,13 +5925,15 @@
       "narration": "寫出故事本身，也就是你每回合讀到的文字",
       "thinking": "在寫下之前先規劃這一回合：誰在場，以及接下來會發生什麼",
       "choices": "提供你這一回合的選項，以你自己的口吻寫成",
+      "statpick": "列出本回合變更的數值。若沒有，就不會送出數值更新。",
       "statupdates": "讀取發生的事，並記錄改變了哪些數值",
+      "itempick": "列出本回合變更的物品與金錢。若沒有，就不會送出物品欄更新。",
       "inventory": "讀取發生的事，並記錄誰獲得、失去、移動、使用或找到物品",
       "location": "判斷你的行動是否帶你前往新地點",
-      "narratedmove": "判斷敘事結束時你是否到了新地點",
+      "movecheck": "判斷敘事是否把你帶離你所在的地點。若沒有，就不會送出玩家移動：敘事。",
+      "narratedmove": "判斷敘事結束時你留在哪裡",
       "entitylocation": "判斷這裡的每個實體是跟你走，還是留下",
       "summary": "把較早的回合濃縮成一行，讓 AI 之後仍能讀取",
-      "milestone": "在回合之間，決定哪些已摘要的回合留在長期記憶",
       "diary": "記錄每個在場角色對這一回合的私人第一人稱筆記",
       "timepassed": "衡量一個回合經過了多少世界內時間",
       "timeopening": "讀取一次開場場景，決定故事開始的時段",
@@ -5854,7 +5999,8 @@
     },
     "ownerAndTiming": "{{owner}} · {{timing}}",
     "replaceCodeTitle": "取代現有程式碼",
-    "replaceCodeDescription": "這個區塊已有程式碼。插入此範本會覆寫它。"
+    "replaceCodeDescription": "這個區塊已有程式碼。插入此範本會覆寫它。",
+    "stopped": "世界的腳本在完成前就停止了。它們的變更沒有被套用。"
   },
   "placeholderBlueprints": {
     "ownedName": "{{owner}}的{{name}}",
@@ -6450,7 +6596,12 @@
     },
     "sentAsScene": "上一回合以完整場景送給 AI",
     "sent": "上一回合已送給 AI",
-    "clearPin": "清除釘選並讓故事決定"
+    "pin": "釘選",
+    "default": "預設",
+    "forget": "忘記",
+    "pinned": "已釘選",
+    "forgotten": "已遺忘",
+    "pinChoice": "釘選或忘記"
   },
   "onMap": {
     "always": "總是",

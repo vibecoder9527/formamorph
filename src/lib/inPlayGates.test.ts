@@ -74,6 +74,14 @@ describe('an entity Enabled gate', () => {
     expect(on(gate({ kind: 'time', dayparts: ['night'] }), {}, 'mira')).toBe(true);
   });
 
+  it('keeps the Custom Persona entity on under a library persona, and gates it under a world persona', () => {
+    const custom: Entity = { id: 'you', name: 'You', customPersona: true, enabledWhen: gate({ kind: 'time', dayparts: ['night'] }) };
+    const world = { entities: [entity(undefined), custom], locations: [], connections: [] };
+    const off = (playedEntityId: string) => evaluateGates(world, { playedEntityId, gate: input() }).offEntityIds.has('you');
+    expect(off('library-hero')).toBe(false);
+    expect(off('mira')).toBe(true);
+  });
+
   it('gates library and runtime entities by their own rows', () => {
     const drifter: Entity = { id: 'drifter', name: 'Drifter', enabledWhen: gate({ kind: 'time', dayparts: ['night'] }) };
     const verdicts = evaluateGates({ entities: [], locations: [], connections: [], others: [drifter] }, { gate: input() });
@@ -102,7 +110,7 @@ describe('the resolver at a world\'s start', () => {
         enabledWhen: gate({ kind: 'stat', id: 'trust', operator: '>=', value: 3, unit: 'raw' }) }],
       locations: [], connections: [],
     };
-    const view = resolveInPlayWorld(world, { playedEntityId: null, gate: startGateInput(world, null) });
+    const view = resolveInPlayWorld(world, { playedEntityId: null, gate: startGateInput({ ...world, worldOverview: undefined }, null) });
     expect(view.entities).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { positionsIn } from '@/lib/entityPlaces';
 import { chipValues, sceneEntityChipValues } from './chipValues';
-import type { ChipScene } from './chipScene';
+import type { ChipScene, ChipSelection } from './chipScene';
 import { knownPersonaLine } from '../personaContext';
 import { NONE_PLACEHOLDER } from '../promptFallbacks';
 import { baseToken, decodeVariant, encodeVariant, joinToken, tokenVariant, variableForToken, withVariant } from '../promptVariables';
@@ -55,7 +55,7 @@ const lore: DictionaryEntry[] = [
 
 const scene = (over: Partial<ChipScene> = {}): ChipScene => ({
   overview: 'A quiet stretch of coast.',
-  placesOf: positionsIn({ positions: {}, generics: {} }),
+  placesOf: positionsIn({ positions: {}, generics: {}, hides: {} }),
   stats: [health],
   traits: [saltborn, lightSleeper],
   traitGroups,
@@ -282,12 +282,12 @@ describe('entity stats on the Entities chip', () => {
 });
 
 describe('the scene-roster override for the Choices prompt', () => {
-  it('covers every unscoped Entities token, so no chip can slip the scene filter, and leaves the scoped ones', () => {
+  it('covers every unscoped and Involved Entities token, so no chip can slip the scene filter, and leaves the other scopes', () => {
     const entitiesChip = variableForToken('<ENTITIES>')!;
     const values = sceneEntityChipValues(scene(), ['guard']);
     for (const token of spelledTokens('<ENTITIES>')) {
-      const unscoped = decodeVariant(entitiesChip, tokenVariant(token)).scope == null;
-      if (unscoped) expect(values(token), token).toBeTruthy();
+      const scope = decodeVariant(entitiesChip, tokenVariant(token)).scope;
+      if (scope == null || scope === 'involved') expect(values(token), token).toBeTruthy();
       else expect(values(token), token).toBeUndefined();
     }
   });
@@ -327,7 +327,8 @@ describe("a scene's stranger labels", () => {
     for (const token of spelledTokens('<ENTITIES>')) {
       const unlabeled = Object.values(strangerLabels).reduce(
         (text, label) => {
-          const stripped = text.replaceAll(` (${label})`, '');
+          // A folded Presence line follows the label: `Name (label; Here)`.
+          const stripped = text.replaceAll(` (${label})`, '').replaceAll(`${label}; `, '');
           return token.includes('knownname') ? stripped.replaceAll(label, trueNames[label]) : stripped;
         },
         values(token)!.replace(/^.*stranger[ _]name.*\n/gm, ''),
@@ -558,6 +559,295 @@ describe('the lore blocks', () => {
     const values = chipValues(scene({ lore: [] }));
     expect(values('<DICTIONARY>')).toBe(NONE_PLACEHOLDER);
     expect(values('<DICTIONARY|before>')).toBe(NONE_PLACEHOLDER);
+  });
+});
+
+describe('the roster scope', () => {
+  // The Harbor is far: no road from North Gate. The Herald is known here, the Nun pulled by the Guard's tie,
+  // the Smuggler and the Drifter named this turn; the Hermit is none of these.
+  const harbor: GameLocation = { id: 'harbor', name: 'Harbor', aiDescription: 'Wet planks.' };
+  const trust: PlayerStat = { id: 'trust', name: 'Trust', type: 'number', description: 'How far they trust you.', min: 0, max: 100, value: 40, regen: 0, descriptors: [] };
+  const far = (id: string, name: string, over: Partial<Entity> = {}): Entity => ({ id, name, locations: ['harbor'], aiDescription: `${name} in full. More.`, ...over });
+  const cast: Entity[] = [
+    { ...guard, relationships: [{ targetId: 'nun', label: 'sister' }] },
+    merchant,
+    { ...watchman, aiSummary: 'Paces the stalls.' },
+    wanderer,
+    far('herald', 'Herald', { pronouns: 'she/her', knownIn: ['north-gate'], aiSummary: 'Reads the decrees.' }),
+    far('nun', 'Nun'),
+    far('smuggler', 'Smuggler'),
+    far('hermit', 'Hermit'),
+    { id: 'drifter', name: 'Drifter', aiDescription: 'Sleeps rough. Owes money.' },
+  ];
+  const mention = { action: 'I ask about the Smuggler.', narration: 'A drunk mutters about the Drifter.' };
+  const roster = (over: Partial<ChipScene> = {}) => chipValues(scene({
+    entities: cast, locations: [...locations, harbor], presentIds: ['guard', 'wanderer'], inSceneIds: ['wanderer'], mention, ...over,
+  }));
+
+  it('lists the place first, those taking part leading, then Nearby, then the Elsewhere set in cast order', () => {
+    expect(roster()('<ENTITIES|roster.name>')).toBe('Wanderer, Guard, Merchant, Watchman, Herald, Nun, Smuggler, Drifter');
+  });
+
+  it('holds Known Here, relationship pulls and the named in the Elsewhere set, never the whole cast', () => {
+    expect(roster({ mention: null })('<ENTITIES|roster.name>')).toBe('Wanderer, Guard, Merchant, Watchman, Herald, Nun');
+    expect(roster({ mention: { action: 'I wave.', narration: 'The Hermit coughs.' } })('<ENTITIES|roster.name>')).toContain('Nun, Hermit');
+  });
+
+  it('sets detail by presence: here in full, Nearby as a summary, the rest one line with the place', () => {
+    const text = roster()('<ENTITIES|roster.presence.markdown>')!;
+    expect(text).toContain('- **Guard**\n  - **pronouns:** he/him\n  - **description:** A burly guard in full plate.\n');
+    expect(text).toContain('- **Watchman**\n  - **summary:** Paces the stalls.\n  - **presence:** Nearby (Market)\n');
+    expect(text).toContain('- **Herald** (she/her): Reads the decrees.\n  - **presence:** Elsewhere (Harbor)\n');
+    expect(text).toContain('- **Smuggler**: Smuggler in full.\n  - **presence:** Elsewhere (Harbor)\n');
+    expect(text).toContain('- **Drifter**: Sleeps rough.\n  - **presence:** Away, cannot appear\n');
+    expect(text).not.toMatch(/\n\n/);
+  });
+
+  it('lowers a tier by the chip\'s detail axes, never raises one', () => {
+    const values = roster({ ownedStats: { guard: [trust], watchman: [trust], herald: [trust] } });
+    const summary = values('<ENTITIES|roster.summary.markdown>')!;
+    expect(summary).toContain('- **Guard**\n  - **pronouns:** he/him\n  - **summary:** A burly guard.\n');
+    expect(summary).toContain('- **Herald** (she/her): Reads the decrees.\n');
+    // Stats on reaches the place alone; Full content never gives Nearby its description.
+    const statsOn = values('<ENTITIES|roster.stats.markdown>')!;
+    expect(statsOn.match(/Trust/g)).toHaveLength(1);
+    expect(statsOn.indexOf('Trust')).toBeLessThan(statsOn.indexOf('- **Merchant**'));
+    expect(statsOn).not.toContain('Paces the stalls. More');
+    expect(statsOn).toContain('  - **summary:** Paces the stalls.\n');
+    expect(values('<ENTITIES|roster.nostats.markdown>')).not.toContain('Trust');
+  });
+
+  it('folds the Movement tag into the Presence line', () => {
+    const values = roster({ movement: { guard: { follow: 'waiting', strict: false }, watchman: { strict: true } } });
+    const text = values('<ENTITIES|roster.presence.markdown>')!;
+    expect(text).toContain('  - **presence:** Here, waiting here\n');
+    expect(text).toContain('  - **presence:** Nearby (Market), stays there\n');
+    expect(text).not.toContain('**movement:**');
+    expect(values('<ENTITIES|roster.markdown>')).toContain('  - **movement:** waiting here\n');
+    expect(values('<ENTITIES|roster.nomovement.presence.markdown>')).toContain('  - **presence:** Here\n');
+    expect(values('<ENTITIES|roster.name.presence>')).toContain('Guard (Here, waiting here), Merchant (Nearby (Gatehouse)), Watchman (Nearby (Market), stays there)');
+  });
+
+  it('renders each format', () => {
+    expect(roster()('<ENTITIES|roster.presence>')).toContain('Herald (she/her): Reads the decrees.\n  presence: Elsewhere (Harbor)\n');
+    expect(roster()('<ENTITIES|roster.presence.xml>')).toContain(
+      '<entity>\n  <name>Herald</name>\n  <pronouns>she/her</pronouns>\n  <summary>Reads the decrees.</summary>\n  <presence>Elsewhere (Harbor)</presence>\n</entity>\n',
+    );
+  });
+
+  it('gives the other scopes the Presence line under the presence field', () => {
+    const values = roster();
+    expect(values('<ENTITIES|presence>')).toContain("  relationship: Nun is Guard's sister\n  presence: Here\n");
+    expect(values('<ENTITIES|reachable.presence>')).toContain('  presence: Nearby (Market)\n');
+    expect(values('<ENTITIES|known.presence>')).toContain('  presence: Elsewhere (Harbor)\n');
+    expect(values('<ENTITIES|known>')).not.toContain('presence');
+  });
+
+  it('renders the placeholder when nobody is listed', () => {
+    expect(chipValues(scene({ entities: [], presentIds: [] }))('<ENTITIES|roster.presence>')).toBe(NONE_PLACEHOLDER);
+  });
+
+  it("prints an unmet stranger's label in a one-line entry, and heads it with the label under Known Name Only", () => {
+    const values = roster({ strangerLabels: { herald: 'a woman with a scroll' } });
+    expect(values('<ENTITIES|roster.presence.markdown>'))
+      .toContain('- **Herald** (she/her): Reads the decrees.\n  - **stranger name:** a woman with a scroll\n  - **presence:** Elsewhere (Harbor)\n');
+    expect(values('<ENTITIES|roster.presence.xml>'))
+      .toContain('<name>Herald</name>\n  <stranger_name>a woman with a scroll</stranger_name>\n');
+    const known = values('<ENTITIES|roster.presence.knownname.markdown>')!;
+    expect(known).toContain('- **a woman with a scroll** (she/her): Reads the decrees.\n  - **presence:** Elsewhere (Harbor)\n');
+    expect(known).not.toContain('Herald');
+  });
+});
+
+describe('the involved scope', () => {
+  // The Guard and the Wanderer stand at North Gate. The Nun is the Guard's sister and the Cook the Wanderer's friend.
+  const harbor: GameLocation = { id: 'harbor', name: 'Harbor', aiDescription: 'Wet planks.' };
+  const far = (id: string, name: string, over: Partial<Entity> = {}): Entity => ({ id, name, locations: ['harbor'], aiDescription: `${name} in full. More.`, ...over });
+  const cast: Entity[] = [
+    { ...guard, relationships: [{ targetId: 'nun', label: 'sister' }] },
+    merchant,
+    watchman,
+    { ...wanderer, relationships: [{ targetId: 'cook', label: 'friend' }] },
+    far('herald', 'Herald', { knownIn: ['north-gate'] }),
+    far('nun', 'Nun'),
+    far('cook', 'Cook'),
+    far('smuggler', 'Smuggler'),
+  ];
+  const base = scene({ entities: cast, locations: [...locations, harbor], presentIds: ['guard', 'wanderer'], inSceneIds: ['guard'] });
+  const names = '<ENTITIES|involved.name>';
+  const passage = { action: 'I wave.', narration: 'The Watchman points at the Smuggler.' };
+
+  it('lists who is here and their relationships, and drops the unrelated nearby and Known Here entities', () => {
+    expect(chipValues(base)(names)).toBe('Guard, Wanderer, Nun, Cook');
+    expect(chipValues(base)('<ENTITIES|roster.name>')).toBe('Guard, Wanderer, Merchant, Watchman, Herald, Nun, Cook');
+  });
+
+  it('adds whom the action or the narration names, at their tier of detail', () => {
+    const named = chipValues({ ...base, mention: passage });
+    expect(named(names)).toBe('Guard, Wanderer, Watchman, Nun, Cook, Smuggler');
+    const text = named('<ENTITIES|involved.summary.presence.markdown>')!;
+    expect(text).toContain('- **Watchman**\n  - **description:** Walks the stalls.\n  - **presence:** Nearby (Market)\n');
+    expect(text).toContain('- **Smuggler**: Smuggler in full.\n  - **presence:** Elsewhere (Harbor)\n');
+    expect(chipValues({ ...base, mention: { action: 'I ask for the Herald.', narration: '' } })(names)).toBe('Guard, Wanderer, Herald, Nun, Cook');
+  });
+
+  it('starts from who is in the scene under the override, with only their relationships', () => {
+    expect(sceneEntityChipValues(base, ['guard'])(names)).toBe('Guard, Nun');
+  });
+
+  it('lists someone here but out of the scene once named, and says they are here', () => {
+    const values = sceneEntityChipValues({ ...base, mention: { action: 'I nod to the Wanderer.', narration: '' } }, ['guard']);
+    expect(values(names)).toBe('Guard, Wanderer, Nun');
+    expect(values('<ENTITIES|involved.name.presence>')).toContain('Wanderer (Here)');
+  });
+
+  it('lists stats for who is here alone, and the placeholder when nobody is involved', () => {
+    const trust: PlayerStat = { id: 'trust', name: 'Trust', type: 'number', description: '', min: 0, max: 100, value: 40, regen: 0, descriptors: [] };
+    const owned = chipValues({ ...base, mention: passage, ownedStats: { guard: [trust], watchman: [trust], nun: [trust] } });
+    expect(owned('<ENTITIES|involved.markdown>')!.match(/Trust/g)).toHaveLength(1);
+    expect(sceneEntityChipValues(base, [])(names)).toBe(NONE_PLACEHOLDER);
+  });
+});
+
+describe('the selected scopes', () => {
+  const tide: DictionaryEntry = { id: 'tide', name: 'Tide Bell', key: ['bell'], value: 'Rings when the water turns.' };
+  // The Watchman is named from the Market, the Guard is here and found by meaning, the Wanderer idles here.
+  const selection: ChipSelection = {
+    records: [
+      { kind: 'entity', id: 'watchman', tier: 'full', keys: [{ key: 'names' }] },
+      { kind: 'location', id: 'market', tier: 'summary', keys: [{ key: 'names' }] },
+      { kind: 'entity', id: 'guard', tier: 'summary', keys: [{ key: 'meaning' }] },
+      { kind: 'lore', id: 'tide', keys: [{ key: 'keyword' }] },
+      { kind: 'location', id: 'north-gate', tier: 'full', keys: [] },
+      { kind: 'entity', id: 'wanderer', tier: 'nameOnly', keys: [] },
+    ],
+    lore: [tide],
+  };
+  const picked = () => chipValues(scene({ presentIds: ['guard', 'wanderer'], selection }));
+  /** A markdown list with every head line but the first part's marked not here. */
+  const markedMarkdown = (text: string) => text.replace(/^(- \*\*.+)\n/gm, '$1\n  - Not here\n');
+  const parts = (values: ReturnType<typeof chipValues>, tokens: string[], mark = (t: string, i: number) => (i ? markedMarkdown(t) : t)) =>
+    tokens.map((token) => values(token)!).map(mark).filter((text) => text !== NONE_PLACEHOLDER).join('\n');
+
+  it('renders every spelled token with a selection', () => {
+    const values = picked();
+    for (const token of SCENE_CHIPS.flatMap(spelledTokens)) expect(values(token), token).toBeTruthy();
+  });
+
+  it('renders the Full blocks, then the Summary blocks, then the Name Only list, with no here mark', () => {
+    const values = picked();
+    expect(values('<ENTITIES|selected>')).toBe(
+      'Watchman\n  description: Walks the stalls.\n\nGuard\n  pronouns: he/him\n  summary: A burly guard.\n\nWanderer',
+    );
+    expect(values('<ENTITIES|selected.xml>')).toContain('<entity>\n  <name>Watchman</name>');
+    expect(values('<ENTITIES|selected.xml>')).not.toContain('here="false"');
+  });
+
+  it('gives each pick its Presence line under the presence field', () => {
+    const values = picked();
+    expect(values('<ENTITIES|selected.presence>')).toBe(
+      'Watchman\n  description: Walks the stalls.\n  presence: Nearby (Market)\n\n'
+      + 'Guard\n  pronouns: he/him\n  summary: A burly guard.\n  presence: Here\n\nWanderer (Here)',
+    );
+    expect(values('<ENTITIES|selected.presence.markdown>')).not.toContain('Not here');
+  });
+
+  it('prints the relationship lines of a selected entity no scope around the location lists', () => {
+    // The Wanderer has no place, so only the selection brings it in.
+    const kin: Entity = { ...wanderer, relationships: [{ targetId: 'watchman', label: 'brother' }] };
+    const records: ChipSelection['records'] = [{ kind: 'entity', id: 'wanderer', tier: 'full', keys: [{ key: 'names' }] }];
+    const values = chipValues(scene({ entities: [guard, merchant, watchman, kin], selection: { records, lore: [] } }));
+    expect(values('<ENTITIES|known>')).not.toContain('Wanderer');
+    expect(values('<ENTITIES|selected>')).toContain('  relationship: ');
+  });
+
+  it('takes the tier from the selection, not the Content option', () => {
+    const values = picked();
+    expect(values('<ENTITIES|selected.summary>')).toBe(values('<ENTITIES|selected>'));
+    expect(values('<ENTITIES|selected.name>')).toBe(values('<ENTITIES|selected>'));
+  });
+
+  it('renders the placeholder when the selection holds no entity', () => {
+    const values = chipValues(scene({ selection: { records: [], lore: [] } }));
+    expect(values('<ENTITIES|selected>')).toBe(NONE_PLACEHOLDER);
+    expect(values('<LOCATION|selected.name>')).toBe(values('<LOCATION>'));
+    expect(values('<DICTIONARY|selected>')).toBe(NONE_PLACEHOLDER);
+  });
+
+  it('renders the Roster without a selection', () => {
+    const herald: Entity = { id: 'herald', name: 'Herald', knownIn: ['old-town'], aiSummary: 'Reads the decrees.' };
+    const values = chipValues(scene({ entities: [...entities, herald] }));
+    for (const variant of ['', '.presence', '.summary.presence', '.name.presence', '.presence.markdown', '.presence.xml', '.nostats.presence.markdown']) {
+      expect(values(`<ENTITIES|selected${variant}>`), variant).toBe(values(`<ENTITIES|roster${variant}>`));
+    }
+    expect(values('<ENTITIES|selected.name.presence>')).toBe('Guard (Here), Merchant (Nearby (Gatehouse)), Watchman (Nearby (Market)), Herald (Away, cannot appear)');
+  });
+
+  it('renders the current location in full and each other selected place as a summary marked not here', () => {
+    const values = picked();
+    expect(values('<LOCATION|selected.markdown>')).toBe(
+      `${values('<LOCATION|markdown>')}\n- **Market:** Stalls under canvas.\n  - Not here\n`,
+    );
+    expect(values('<LOCATION|selected>')).toContain('\nMarket (not here): Stalls under canvas.');
+    expect(values('<LOCATION|selected.xml>')).toContain('<location here="false">\n  <name>Market</name>');
+    expect(values('<LOCATION|selected.summary.markdown>')).toBe(values('<LOCATION|selected.markdown>'));
+  });
+
+  it('renders Current, Sub and Reachable without a selection, the outer places marked not here', () => {
+    const values = chipValues(scene());
+    expect(values('<LOCATION|selected.name>')).toBe('North Gate, Gatehouse (not here), Old Town (not here), Market (not here)');
+    const tokens = ['<LOCATION|summary.markdown>', '<LOCATION|sublocations.summary.markdown>', '<LOCATION|reachable.summary.markdown>'];
+    expect(values('<LOCATION|selected.summary.markdown>')).toBe(parts(values, tokens));
+  });
+
+  it('renders the current location at the token’s content and the outer places as summaries, without a selection', () => {
+    const at = (location: GameLocation) => chipValues(scene({ location, locations: [oldTown, northGate, market, { ...gatehouse, aiSummary: 'Guard room.' }] }));
+    expect(at(northGate)('<LOCATION|selected.markdown>')).toBe(
+      '- **name:** North Gate\n- **description:** A towering stone gate, portcullis raised.\n\n'
+      + '- **Gatehouse:** Guard room.\n  - Not here\n\n'
+      + '- **Old Town:** Terraced streets above the river.\n  - Not here\n- **Market:** Stalls under canvas.\n  - Not here\n',
+    );
+  });
+
+  describe('with one-liners', () => {
+    // The Merchant stands in the Gatehouse below; the Herald is known in Old Town and has no summary.
+    const herald: Entity = { id: 'herald', name: 'Herald', pronouns: 'she/her', knownIn: ['old-town'], aiDescription: 'Reads the decrees. Wears a red sash.' };
+    const lined = () => chipValues(scene({ entities: [...entities, herald], presentIds: ['guard', 'wanderer'], selection: { ...selection, oneLiners: true } }));
+
+    it('adds one line for each entity the broad scopes list and the selection leaves out, after the Name Only list', () => {
+      const values = lined();
+      expect(values('<ENTITIES|selected>')).toBe(
+        'Watchman\n  description: Walks the stalls.\n\nGuard\n  pronouns: he/him\n  summary: A burly guard.\n\nWanderer\n'
+        + 'Merchant: Sells maps.\nHerald (she/her): Reads the decrees.\n',
+      );
+      expect(values('<ENTITIES|selected.presence.markdown>')).toContain(
+        '- **Merchant**: Sells maps.\n  - **presence:** Nearby (Gatehouse)\n- **Herald** (she/her): Reads the decrees.\n  - **presence:** Away, cannot appear\n',
+      );
+      expect(values('<ENTITIES|selected.xml>')).toContain('<entity>\n  <name>Herald</name>\n  <pronouns>she/her</pronouns>\n  <summary>Reads the decrees.</summary>\n</entity>\n');
+    });
+
+    it('adds one line for each place Sub and Reachable list and the selection leaves out, after the selected places', () => {
+      const values = lined();
+      expect(values('<LOCATION|selected.markdown>')).toBe(
+        `${values('<LOCATION|markdown>')}\n- **Market:** Stalls under canvas.\n  - Not here\n\n`
+        + '- **Gatehouse:** A cramped guard room.\n  - Not here\n- **Old Town:** Terraced streets above the river.\n  - Not here\n',
+      );
+    });
+
+    it('leaves the selected blocks as they are without the flag', () => {
+      const plain = chipValues(scene({ entities: [...entities, herald], presentIds: ['guard', 'wanderer'], selection }));
+      expect(plain('<ENTITIES|selected>')).not.toContain('Merchant');
+      expect(plain('<LOCATION|selected>')).not.toContain('Gatehouse');
+    });
+  });
+
+  it('renders the selected lore by position, and the triggered lore without a selection', () => {
+    expect(picked()('<DICTIONARY|selected>')).toBe('Tide Bell: Rings when the water turns.');
+    expect(picked()('<DICTIONARY|before.selected>')).toBe(NONE_PLACEHOLDER);
+    expect(picked()('<DICTIONARY>')).toBe('Salt Glass: Green glass the tide grinds smooth.');
+    const values = chipValues(scene());
+    expect(values('<DICTIONARY|selected>')).toBe(values('<DICTIONARY>'));
+    expect(values('<DICTIONARY|before.selected>')).toBe(values('<DICTIONARY|before>'));
   });
 });
 

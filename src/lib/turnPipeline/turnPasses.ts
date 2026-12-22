@@ -27,11 +27,11 @@ import type { ResponseSchema } from '@/lib/aiRequest/responseSchema';
 import { parseJsonReply } from '@/lib/aiRequest/jsonReply';
 import { parseChoices } from '@/lib/choices';
 import { parseStatUpdates } from '@/lib/statChanges';
-import { INVENTORY_JSON_FORMAT, INVENTORY_TEXT_FORMAT, inventoryPassSchema, parseInventoryReply } from '@/lib/inventory/pass';
+import { INVENTORY_JSON_FORMAT, INVENTORY_TEXT_FORMAT, inventoryPassSchema, inventorySlotsFormat, parseInventoryReply } from '@/lib/inventory/pass';
 import { backingStatIds } from '@/lib/currency';
 import { toldLines } from '@/lib/actionList';
 import type { Currency, InventoryPassOp } from '@/types';
-import { statRequestSchema, textPassTargets, type StatRequestSnapshot } from '@/lib/statRequest';
+import { statRequestSchema, textPassTargets, type StatRequestSnapshot, type StatRequestTarget } from '@/lib/statRequest';
 import {
   CLOCK_SCHEMA_FORMAT, CLOCK_TEXT_FORMAT, clockReadingSchema, parseClockReply, parseOpeningDaypart, type ClockReading,
 } from '@/lib/gameClock';
@@ -41,13 +41,13 @@ import { ALL_WEATHER_KINDS } from '@/lib/weather';
 import type { OverWindow } from '@/lib/hostedAi/hostedPromptCount';
 import { cleanDiscoveredDescription, DISCOVER_LATER_LABEL, DISCOVER_PASSAGE_LABEL } from '@/lib/runtimeCharacters';
 import {
-  milestoneMomentValues, milestoneReplyFormat, parseIncrementalMilestoneReply, type IncrementalVerdict,
-} from '@/lib/milestoneMemory';
-import {
   hasOocDirective,
   stripOocDirectives,
   planDirective,
   INLINE_THINKING_DIRECTIVE,
+  STAT_PICK_FORMAT,
+  ITEM_PICK_DEEDS,
+  ITEM_PICK_FORMAT,
 } from '@/components/game/GamePrompts';
 
 /**
@@ -85,10 +85,14 @@ export const TURN_PASS_CAPS = {
   sceneTags: 120,
   /** A handful of short options; room for the last one on a verbose model. */
   choices: 256,
-  /** Three short number lines. */
-  milestoneSelect: 300,
+  /** A yes or no. */
+  moveCheck: 8,
   /** A handful of item operations: a busy turn moves five or six. */
   inventory: 320,
+  /** The same turn with a slot on each new item: about 65 tokens an operation, and an equip for each item put on. */
+  inventorySlots: 800,
+  /** A few short `who`/`did`/`item` entries, or none. */
+  itemPick: 160,
 } as const;
 
 /** One stat line (a name, a sign and a number) per live stat, plus slack for a stray word. */
@@ -281,16 +285,26 @@ const locationAutoPass: TurnPassRecord<string | null> = {
   fold: (parsed) => (parsed === null ? {} : { moved: true }),
 };
 
-/** The narrated-move request: where the narration left the player, among the places they can go. The opening
- *  has no action of the player's. */
-const narratedMoveRequest = (input: TurnPlanInput, material: TurnMaterial, quiet: boolean) => labeledRequest(
-  { type: 'narratedMove', maxTokens: locationChangeCap(material.destinations), silent: false, quiet },
-  systemTiled(input.prompts.narratedMove, material.ctx),
-  userTiled(input.prompts.narratedMoveUser, {
-    '<PLAYER ACTION>': isOpening(input) ? '' : material.action,
-    '<NARRATION>': material.narration,
-  }),
-);
+/** The narrated-move request: where the narration left the player, among the places they can go. A yes/no
+ *  check goes first, so the place question is asked only of a narration that moved them. The opening has no
+ *  action of the player's. */
+const narratedMoveRequest = (input: TurnPlanInput, material: TurnMaterial, quiet: boolean): TurnPassRequest<ChatMessage> => {
+  const turn = { '<PLAYER ACTION>': isOpening(input) ? '' : material.action, '<NARRATION>': material.narration };
+  return {
+    ...labeledRequest(
+      { type: 'narratedMove', silent: false, quiet, maxTokens: locationChangeCap(material.destinations) },
+      systemTiled(input.prompts.narratedMove, material.ctx),
+      userTiled(input.prompts.narratedMoveUser, turn),
+    ),
+    ...(input.prompts.moveCheck !== '' && {
+      check: labeledRequest(
+        { type: 'moveCheck', silent: false, quiet, maxTokens: TURN_PASS_CAPS.moveCheck },
+        systemTiled(input.prompts.moveCheck, material.ctx),
+        userTiled(input.prompts.moveCheckUser, turn),
+      ),
+    }),
+  };
+};
 
 /** After the narration, follow a move the story made. Auto mode only, and only when nothing moved the player
  *  before the narration. */
@@ -651,7 +665,7 @@ export const narrationPass: TurnPassRecord<string> = {
               ? [{ text: '\n\n', glue: true }, { text: input.prompts.oocDirective, source: 'direction' as const }]
               : []),
             // The told panel actions (Q19), then the player's own Effects.
-            ...listPieces(input.prompts.actionList, input.toldActions?.length ? toldLines(input.toldActions) : '', 'action-list', 'listed-actions'),
+            ...listPieces(input.prompts.actionList, input.toldActions?.length ? toldLines(input.toldActions, input.calendar) : '', 'action-list', 'listed-actions'),
             ...listPieces(input.prompts.effects, material.playerEffects ?? '', 'effects', 'held-effects'),
           ]
         : [{ text: actionText, contextLabel: 'action' }];
@@ -712,10 +726,19 @@ export const statItemEffectsLine = (names: readonly string[]): string =>
 
 The game applies what these items do to stats when they are equipped, used or consumed: ${names.join(', ')}. The readings already hold those changes; record the other changes this turn made.`;
 
-/** A system prompt with the item line after it, when there are items to name. */
-const withItemLine = (system: TiledRuns, names: readonly string[] | undefined): TiledRuns => {
-  if (!names?.length) return system;
-  const line = statItemEffectsLine(names);
+/** What the Inventory pass's schema request adds to the prompt in a world with Bodies: the slots a new item can take (Q2). */
+export const inventorySlotsLine = (names: readonly string[]): string =>
+  `
+
+The world's slots: ${names.join(', ')}.
+A new item is one that Items Here does not list. It arrives by a gain, or by a buy from its seller, and never by a transfer. An item Items Here marks hidden is already listed, so it has a reveal when it comes into view.`;
+
+/** A system prompt with the line `lineOf` words after it, when there are names for it. */
+const withNamesLine = (system: TiledRuns, names: readonly string[] | undefined, lineOf: (names: readonly string[]) => string): TiledRuns =>
+  (names?.length ? withModeLine(system, lineOf(names)) : system);
+
+/** A system prompt with `line` after it, out of the author's reach. */
+const withModeLine = (system: TiledRuns, line: string): TiledRuns => {
   const end = system.content.length;
   return { content: system.content + line, runs: [...system.runs, { start: end, end: end + line.length, contextLabel: 'mode-directive' }] };
 };
@@ -744,13 +767,13 @@ export function statUpdatesRequest(
   const textStats = statRequest ? textPassTargets(statRequest).length : base.statCount;
   const textRequest = labeledRequest(
     { ...shared, maxTokens: statUpdatesCap(textStats) },
-    withItemLine(systemTiled(text.system, layerValues(values.ctx, statRequest?.context)), base.itemNames),
+    withNamesLine(systemTiled(text.system, layerValues(values.ctx, statRequest?.context)), base.itemNames, statItemEffectsLine),
     userTiled(text.user, user),
   );
   if (!statRequest || statRequest.textPass) return textRequest;
   const schemaRequest = labeledRequest(
     { ...shared, maxTokens: statSchemaCap(statRequest.targets.length, new Set(statRequest.targets.map((t) => t.ownerKey)).size) },
-    withItemLine(systemTiled(prompts.system, layerValues(values.ctx, statRequest.context)), base.itemNames),
+    withNamesLine(systemTiled(prompts.system, layerValues(values.ctx, statRequest.context)), base.itemNames, statItemEffectsLine),
     userTiled(prompts.user, user),
   );
   const responseSchema = statRequestSchema(statRequest);
@@ -762,24 +785,134 @@ export function statUpdatesRequest(
 export const statRequestReady = (snapshot: StatRequestSnapshot | undefined): boolean =>
   !snapshot || (snapshot.textPass ? textPassTargets(snapshot) : snapshot.targets).length > 0;
 
+// A world with no live stats would only get hallucinated stat names that match nothing.
+const statPassDue = (input: TurnPlanInput): boolean => input.settings.statUpdatesEnabled && input.settings.statCount > 0;
+
+/** Whether a turn picks before its stat pass: a schema stat request with a stat to ask about. */
+export const statPickReady = (snapshot: StatRequestSnapshot | undefined): snapshot is StatRequestSnapshot =>
+  !!snapshot && !snapshot.textPass && snapshot.targets.length > 0;
+
+/** A short reply: a few ids, or none. */
+export const statPickCap = (statCount: number): number => 16 * statCount + 40;
+
+/** A stat as the pick names it: its owner's key, a slash, and its own key. */
+const statPickId = (target: StatRequestTarget): string => `${target.ownerKey}/${target.key}`;
+
+/** The pick's schema: the moved stats, each one of the request's ids. */
+export const statPickSchema = (snapshot: StatRequestSnapshot): ResponseSchema => ({
+  name: 'stat_pick',
+  schema: {
+    type: 'object', additionalProperties: false, required: ['stats'],
+    properties: { stats: { type: 'array', items: { type: 'string', enum: snapshot.targets.map(statPickId) } } },
+  },
+});
+
+/** The Stat Pick's schema request. Its format line sits outside the author's prompt, since the reader depends on it. */
+export function statPickRequest(
+  prompts: { system: string; user: string },
+  values: { ctx: TokenValues; narration: string },
+  base: { statCount: number; statRequest?: StatRequestSnapshot; quiet: boolean; itemNames?: readonly string[] },
+): TurnPassRequest<ChatMessage> {
+  const { statRequest } = base;
+  const shared = {
+    type: 'statPick' as const, silent: false, quiet: base.quiet, statRequest,
+    maxTokens: statPickCap(statRequest ? statRequest.targets.length : base.statCount),
+  };
+  const readings = layerValues(values.ctx, statRequest?.context);
+  const system = (format: string, ctx: TokenValues) =>
+    withNamesLine(withModeLine(systemTiled(prompts.system, ctx), format), base.itemNames, statItemEffectsLine);
+  const user = userTiled(prompts.user, { '<NARRATION>': values.narration });
+  const request = labeledRequest(shared, system(STAT_PICK_FORMAT, readings), user);
+  return statRequest ? { ...request, responseSchema: statPickSchema(statRequest) } : request;
+}
+
+/** `Owner/Stat`, `Owner - Stat` or `Owner: Stat`, read against the request's targets. */
+const pickedTarget = (id: string, targets: readonly StatRequestTarget[]): StatRequestTarget | undefined =>
+  targets.find((target) => {
+    if (!id.startsWith(target.ownerKey)) return false;
+    const rest = id.slice(target.ownerKey.length);
+    return [/^\s*\/\s*/, /^\s+-\s+/, /^\s*:\s*/].some((sep) => sep.test(rest) && rest.replace(sep, '') === target.key);
+  });
+
+/** One field of a JSON-object reply, any code fence removed. Undefined when the reply is not an object. */
+function replyField(raw: string, field: string): unknown {
+  const text = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  const reply = text.startsWith('{') ? parseJsonReply(text) : null;
+  return reply && typeof reply === 'object' && !Array.isArray(reply) ? (reply as Record<string, unknown>)[field] : undefined;
+}
+
+/** The stats a pick reply's `stats` array names, in reply order. Null when it is unreadable or names a stat not asked. */
+export function readStatPick(raw: string, snapshot: StatRequestSnapshot): StatRequestTarget[] | null {
+  const ids = replyField(raw, 'stats');
+  if (!Array.isArray(ids)) return null;
+  const picked = ids.map((id) => (typeof id === 'string' ? pickedTarget(id.trim(), snapshot.targets) : undefined));
+  return picked.every((target) => target !== undefined) ? [...new Set(picked as StatRequestTarget[])] : null;
+}
+
+/**
+ * The stats the turn moved, named before the stat pass. Its answer decides whether the stat pass goes out; a failed
+ * call drops it and the stat pass goes out as without it.
+ */
+export const statPickPass: TurnPassRecord<StatRequestTarget[] | null> = {
+  id: 'statPick',
+  type: 'statPick',
+  stage: 'postNarration',
+  fanOut: false,
+  companion: true,
+  isDue: (input) => statPassDue(input) && !input.settings.worldStatPrompt,
+  isReady: (material) => statPickReady(material.statRequest),
+  buildRequest: (input, material) => statPickRequest(
+    { system: input.prompts.statPick, user: input.prompts.statPickUser },
+    { ctx: material.statCtx ?? material.ctx, narration: material.narration },
+    {
+      statCount: input.settings.statCount, statRequest: material.statRequest, quiet: quietInBatch(input),
+      ...(input.settings.inventoryDue && { itemNames: material.statItemNames }),
+    },
+  ),
+  parseResponse: (raw, material) => (material.statRequest ? readStatPick(raw, material.statRequest) : null),
+  fold: (statPick) => ({ statPick }),
+};
+
+/**
+ * A stat pass sent outside a turn, behind its Stat Pick as a turn sends it. Null when the pick named no stat, so no
+ * stat request went out; any other pick outcome sends it, given the picked stats or null for the full request.
+ */
+export async function statsAfterPick<T>(
+  snapshot: StatRequestSnapshot,
+  sendPick: () => Promise<string>,
+  sendStats: (picked: readonly StatRequestTarget[] | null) => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T | null> {
+  if (!statPickReady(snapshot)) return sendStats(null);
+  const picked = await sendPick().then((raw) => readStatPick(raw, snapshot), (error: unknown) => {
+    if (signal?.aborted) throw error;
+    return null;
+  });
+  return picked?.length === 0 ? null : sendStats(picked);
+}
+
 /** How the turn moved every present owner's stats. */
 export const statUpdatesPass: TurnPassRecord<ReturnType<typeof parseStatUpdates>> = {
   id: 'statUpdates',
   type: 'statUpdates',
   stage: 'postNarration',
   fanOut: false,
-  // A world with no live stats would only get hallucinated stat names that match nothing.
-  isDue: (input) => input.settings.statUpdatesEnabled && input.settings.statCount > 0,
-  // Entities join once the narration names who is present, and the text pass skips them.
-  isReady: (material) => statRequestReady(material.statRequest),
-  buildRequest: (input, material) => statUpdatesRequest(
-    { system: input.prompts.statUpdates, user: input.prompts.statUpdatesUser, text: input.prompts.statText },
-    { ctx: material.statCtx ?? material.ctx, action: material.effectiveAction, narration: material.narration },
-    {
-      statCount: input.settings.statCount, statRequest: material.statRequest, quiet: quietInBatch(input),
-      ...(input.settings.inventoryDue && { itemNames: material.statItemNames }),
-    },
-  ),
+  isDue: statPassDue,
+  after: 'statPick',
+  // Entities join once the narration names who is present, and the text pass skips them. An empty pick sends none.
+  isReady: (material) => statRequestReady(material.statRequest) && material.statPick?.length !== 0,
+  buildRequest: (input, turn) => {
+    // A pick narrows the request to the stats it named.
+    const material = turn.statPick?.length && turn.pickedStatRequest ? { ...turn, ...turn.pickedStatRequest(turn.statPick) } : turn;
+    return statUpdatesRequest(
+      { system: input.prompts.statUpdates, user: input.prompts.statUpdatesUser, text: input.prompts.statText },
+      { ctx: material.statCtx ?? material.ctx, action: material.effectiveAction, narration: material.narration },
+      {
+        statCount: input.settings.statCount, statRequest: material.statRequest, quiet: quietInBatch(input),
+        ...(input.settings.inventoryDue && { itemNames: material.statItemNames }),
+      },
+    );
+  },
   parseResponse: (raw) => parseStatUpdates(raw),
 };
 
@@ -791,14 +924,19 @@ export const statUpdatesPass: TurnPassRecord<ReturnType<typeof parseStatUpdates>
 export function inventoryRequest(
   prompts: { system: string; user: string },
   values: { ctx: TokenValues; action: string; narration: string },
-  base: { textPass: boolean; quiet: boolean },
+  base: { textPass: boolean; quiet: boolean; slotNames?: readonly string[] },
 ): TurnPassRequest<ChatMessage> {
+  const slotNames = [...new Set(base.slotNames?.map((name) => name.trim()).filter(Boolean))];
   const system = systemTiled(prompts.system, values.ctx);
   const user = userTiled(prompts.user, { '<PLAYER ACTION>': values.action, '<NARRATION>': values.narration });
   const shared = { type: 'inventory' as const, maxTokens: TURN_PASS_CAPS.inventory, silent: false, quiet: base.quiet };
   const textRequest = labeledRequest(shared, system, withReplyFormat(user, INVENTORY_TEXT_FORMAT));
   if (base.textPass) return textRequest;
-  return withTextFallback(textRequest, labeledRequest(shared, system, withReplyFormat(user, INVENTORY_JSON_FORMAT)), inventoryPassSchema());
+  // Only the schema request asks for slots: cloud leaves them out of a text line, and asking costs it other changes.
+  const schemaRequest = slotNames.length
+    ? labeledRequest({ ...shared, maxTokens: TURN_PASS_CAPS.inventorySlots }, withNamesLine(system, slotNames, inventorySlotsLine), withReplyFormat(user, inventorySlotsFormat(slotNames)))
+    : labeledRequest(shared, system, withReplyFormat(user, INVENTORY_JSON_FORMAT));
+  return withTextFallback(textRequest, schemaRequest, inventoryPassSchema(slotNames));
 }
 
 /** How the story changed who has which item and money (R1, Q23). Due only in a world with items or money that settles (Q37, Q55). */
@@ -808,12 +946,74 @@ export const inventoryPass: TurnPassRecord<InventoryPassOp[]> = {
   stage: 'postNarration',
   fanOut: false,
   isDue: (input) => input.settings.inventoryDue && input.prompts.inventory !== '',
+  after: 'itemPick',
+  // An empty pick skips it; an unreadable or failed pick leaves it due.
+  isReady: (material) => material.itemPick?.length !== 0,
   buildRequest: (input, material) => inventoryRequest(
     { system: input.prompts.inventory, user: input.prompts.inventoryUser },
     { ctx: material.ctx, action: material.effectiveAction, narration: material.narration },
-    { textPass: input.settings.inventoryTextPass, quiet: quietInBatch(input) },
+    { textPass: input.settings.inventoryTextPass, quiet: quietInBatch(input), slotNames: input.settings.inventorySlots },
   ),
   parseResponse: (raw) => parseInventoryReply(raw),
+};
+
+/** The Item Pick's schema: at most eight changes, each a person, a deed from the closed list, and an item or "money". */
+export const ITEM_PICK_SCHEMA: ResponseSchema = {
+  name: 'item_pick',
+  schema: {
+    type: 'object', additionalProperties: false, required: ['changes'],
+    properties: {
+      changes: {
+        type: 'array', maxItems: 8,
+        items: {
+          type: 'object', additionalProperties: false, required: ['who', 'did', 'item'],
+          properties: { who: { type: 'string' }, did: { type: 'string', enum: [...ITEM_PICK_DEEDS] }, item: { type: 'string' } },
+        },
+      },
+    },
+  },
+};
+
+/** The Item Pick's schema request. Its format line sits outside the author's prompt, since the reader depends on it. */
+export function itemPickRequest(
+  prompts: { system: string; user: string },
+  values: { ctx: TokenValues; action: string; narration: string },
+  base: { quiet: boolean },
+): TurnPassRequest<ChatMessage> {
+  return {
+    ...labeledRequest(
+      { type: 'itemPick', maxTokens: TURN_PASS_CAPS.itemPick, silent: false, quiet: base.quiet },
+      withModeLine(systemTiled(prompts.system, values.ctx), ITEM_PICK_FORMAT),
+      userTiled(prompts.user, { '<PLAYER ACTION>': values.action, '<NARRATION>': values.narration }),
+    ),
+    responseSchema: ITEM_PICK_SCHEMA,
+  };
+}
+
+/** The changes a pick reply's `changes` array holds. Null when the reply is unreadable; only emptiness is read. */
+export function readItemPick(raw: string): unknown[] | null {
+  const changes = replyField(raw, 'changes');
+  return Array.isArray(changes) ? changes : null;
+}
+
+/**
+ * The item and money changes the turn made, named before the Inventory pass. Due when that pass is due as a schema
+ * request. An empty pick skips the Inventory pass; any other outcome sends it unchanged.
+ */
+export const itemPickPass: TurnPassRecord<unknown[] | null> = {
+  id: 'itemPick',
+  type: 'itemPick',
+  stage: 'postNarration',
+  fanOut: false,
+  companion: true,
+  isDue: (input) => inventoryPass.isDue(input) && !input.settings.inventoryTextPass,
+  buildRequest: (input, material) => itemPickRequest(
+    { system: input.prompts.itemPick, user: input.prompts.itemPickUser },
+    { ctx: material.ctx, action: material.effectiveAction, narration: material.narration },
+    { quiet: quietInBatch(input) },
+  ),
+  parseResponse: (raw) => readItemPick(raw),
+  fold: (itemPick) => ({ itemPick }),
 };
 
 /** The stats the stat pass can't write this turn: what backs a Currency, while the Inventory pass settles money (Q9, Q27). */
@@ -864,6 +1064,13 @@ const timePassedPass: TurnPassRecord<ClockReading | null> = {
   parseResponse: (raw) => parseClockReply(raw),
 };
 
+/** The opening action the opening-time pass reads, where a stated time often lives after the narration drops
+ *  it. Empty for the stand-in, a written page one, and the generic cue, which carry no time. */
+const openingActionFor = (input: TurnPlanInput, material: TurnMaterial): string => {
+  const action = stripOocDirectives(material.action).trim();
+  return action === OPENING_STAND_IN || action === input.prompts.openingCue.trim() ? '' : action;
+};
+
 /**
  * What time of day the story starts at. Opening turn only: it reads the scene the world was written to
  * open on, and a retroactive answer would re-date every memory stamp already written.
@@ -877,7 +1084,7 @@ const openingTimePass: TurnPassRecord<number | null> = {
   buildRequest: (input, material) => labeledRequest(
     { type: 'openingTime', maxTokens: TURN_PASS_CAPS.openingTime, ...silentOn(material) },
     systemTiled(input.prompts.openingTime, material.ctx),
-    userTiled(input.prompts.openingTimeUser, { '<NARRATION>': material.narration }),
+    userTiled(input.prompts.openingTimeUser, { '<PLAYER ACTION>': openingActionFor(input, material), '<NARRATION>': material.narration }),
   ),
   parseResponse: (raw) => parseOpeningDaypart(raw),
 };
@@ -1005,49 +1212,6 @@ export const sceneTagsPass: TurnPassRecord<string> = {
   parseResponse: (raw) => raw,
 };
 
-const milestoneOf = (material: TurnMaterial): { kept: string[]; fresh: string[] } => {
-  if (!material.milestone) throw new Error('the milestone selector needs its kept and fresh lists');
-  return material.milestone;
-};
-
-/**
- * Which older digests stay in long-term memory. The reply format rides after the template, out of the
- * author's reach, because the parser depends on it.
- *
- * A pass record for its request assembly, not for the turn runner: the view runs the selector between
- * turns, so it is absent from {@link TURN_PASSES}.
- */
-export const milestoneSelectPass: TurnPassRecord<IncrementalVerdict | null> = {
-  id: 'milestoneSelect',
-  type: 'milestoneSelect',
-  stage: 'postNarration',
-  fanOut: false,
-  isDue: (input) => input.settings.memoryDigests,
-  buildRequest: (input, material) => {
-    const { kept, fresh } = milestoneOf(material);
-    // An empty kept list leaves blank lines behind; they collapse, as the character note's do.
-    const template = trimTiled(tilePieces(collapseBlankLines(promptTemplatePieces(
-      input.prompts.milestoneSelectUser,
-      milestoneMomentValues(strippedEntries(kept, input), strippedEntries(fresh, input)),
-      { source: 'user-template', tokens: { '<REMEMBERED MOMENTS>': 'condensed', '<NEW MOMENTS>': 'condensed' } },
-    ))));
-    const format = milestoneReplyFormat(kept.length > 0);
-    const end = template.content.length;
-    return labeledRequest(
-      { type: 'milestoneSelect', maxTokens: TURN_PASS_CAPS.milestoneSelect, ...silentOn(material) },
-      systemTiled(input.prompts.milestoneSelect, material.baseCtx),
-      {
-        content: template.content + format,
-        runs: [...template.runs, { start: end, end: end + format.length, contextLabel: 'reply-format' }],
-      },
-    );
-  },
-  parseResponse: (raw, material) => {
-    const { kept, fresh } = milestoneOf(material);
-    return parseIncrementalMilestoneReply(raw, kept.length, fresh.length);
-  },
-};
-
 /**
  * Every pass, in dispatch order: the up-front move, the planning stages, the narration, then the passes
  * that depend on it. The runner keeps this order in both concurrency modes.
@@ -1062,7 +1226,9 @@ export const TURN_PASSES: TurnPassRecord[] = [
   narrationPass,
   narratedMovePass,
   choicesPass,
+  statPickPass,
   statUpdatesPass,
+  itemPickPass,
   inventoryPass,
   locationSuggestPass,
   entityLocationSuggestPass,

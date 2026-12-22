@@ -9,6 +9,24 @@ import type { UpdateDownloadResult } from '@/lib/updates/updateBridge';
 import type { VramClass } from '@/lib/vramClass';
 import type { WindowChromeBridge } from '@/lib/windowChromeBridge';
 
+/** The preload's `backups` bridge. */
+export interface BackupBridge {
+  info: () => Promise<{ folder: string; installId: string }>;
+  list: () => Promise<{ name: string; time: number; size: number }[]>;
+  /** Starts a file under a temp name; the id names it in the calls after it. */
+  begin: (name: string) => Promise<number>;
+  write: (id: number, bytes: Uint8Array) => Promise<void>;
+  commit: (id: number) => Promise<void>;
+  discard: (id: number) => Promise<void>;
+  clearTemps: () => Promise<void>;
+  /** This install's marks (see `BackupMarks`). The site bundle reaches this file, so it can't import that type. */
+  marks: () => Promise<{ held: string | null; partials: string[]; releaseDue: boolean }>;
+  setMarks: (marks: { held: string | null; partials: string[]; releaseDue: boolean }) => Promise<void>;
+  /** Bytes from `offset`, empty at the end of the file. */
+  read: (name: string, offset: number) => Promise<Uint8Array>;
+  remove: (name: string) => Promise<void>;
+}
+
 export interface DesktopFetchRequest {
   url: string;
   method?: string;
@@ -242,6 +260,8 @@ export type CudaStatus = {
   support: CudaSupport | null;
   /** Both zips, summed. */
   downloadBytes: number;
+  /** Everything Remove deletes: each tag's folder and the partial files. */
+  storedBytes: number;
 } & (
   | { state: 'not-installed' | 'stale'; tag?: string; partialBytes: number; error?: CudaInstallError }
   | {
@@ -254,11 +274,7 @@ export type CudaStatus = {
       /** CUDA failed to load on this tag and driver, so Auto uses Vulkan until Retry. */
       failedLastTime?: true;
     }
-  | {
-      state: 'unsupported';
-      /** An older tag's CUDA folder is still on disk, so the row offers Remove. */
-      hasFiles?: true;
-    }
+  | { state: 'unsupported' }
 );
 
 declare global {
@@ -335,6 +351,8 @@ declare global {
         /** Subscribe to download progress; returns an unsubscribe fn. */
         onDownloadProgress: (cb: (progress: LocalDownloadProgress) => void) => () => void;
       };
+      /** Auto backup files in the Documents folder (electron/backupFiles.cjs). */
+      backups?: BackupBridge;
       /** The AppData profile merge (electron/profileMergeSource.cjs). */
       profileMerge?: ProfileMergeBridge;
       /** Desktop auto-updater bridge (implemented in preload.cjs / electron/updater.cjs). Detection is done

@@ -4,6 +4,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { CollapsingToggleGroup, type CollapsingToggleOption } from '@/components/ui/collapsing-toggle-group';
 import type { TreeCollapse } from '@/components/treeCollapse';
+import type { TreePlace } from '@/lib/treeFit';
 import { Hint, Meta } from '@/components/ui/typography';
 import { HelpButton } from '@/components/HelpButton';
 import { DropRefusalNotice } from '@/components/editor/DropRefusalNotice';
@@ -16,6 +17,7 @@ import { BlueprintIcon, EffectIcon, ELEMENT_ICONS, EntityIcon, ItemIcon, StatIco
 import { WorldToolCodeArea } from '@/components/modals/ToolEditor';
 import { fieldFrame } from '@/lib/historyField';
 import { useCodeUseReveal } from '@/lib/codeUseReveal';
+import { focusOn, useHelpFocus, type HelpFocus } from '@/lib/formaquestion/helpFocus';
 import { registerScriptInsert, reportScriptInsert } from '@/lib/formaquestion/scriptInsert';
 import { newScript } from '@/lib/scriptRows';
 import {
@@ -27,7 +29,7 @@ import {
   reorderWrites, scriptEntryKey, scriptOwnerGroups, scriptsByTiming, timingsOfHome, toolScriptEntries, worldScriptEntries,
   type ScriptEdit, type ScriptEntry, type ScriptHomeRef, type ScriptOwnerKind, type ScriptSlices,
 } from '@/lib/worldScripts';
-import type { ItemScriptTiming, Script, ScriptTiming } from '@/types';
+import type { ItemScriptTiming, Placeholder, Script, ScriptTiming } from '@/types';
 import { SortableTree, type SortableTreeAdapter } from './SortableTree';
 import { ScriptsAddMenu } from './ScriptsAddMenu';
 import { ScriptRow } from './ScriptsSection';
@@ -185,6 +187,18 @@ export function useScriptWrites() {
   }, [updateStat, updateTrait, editEntity, setWorldScripts, updateWorldScript, updateItem, updateEffect, updateWorldTool]);
 }
 
+/** The item a script's box shows, for Formaquestion: the world script, or what holds any other. A linked row is its Blueprint. */
+function scriptFocus({ home, script, ownerName: name }: ScriptEntry, placeholders: readonly Placeholder[]): HelpFocus {
+  switch (home.kind) {
+    case 'world': return focusOn('script', script, placeholders);
+    case 'stat': case 'entity': case 'link': return focusOn('stat', { id: home.statId, name }, placeholders);
+    case 'trait': case 'entityTrait': case 'traitLink': return focusOn('trait', { id: home.traitId, name }, placeholders);
+    case 'item': return focusOn('item', { id: home.itemId, name }, placeholders);
+    case 'tool': return focusOn('tool', { id: home.toolId, name }, placeholders);
+    case 'effect': return focusOn('effect', { id: home.effectId, name }, placeholders);
+  }
+}
+
 /** A script's box in the tab: the owner's own row. */
 function WorldScriptDetail({ entry, home, onWrite, autoFocus }: {
   entry: ScriptEntry;
@@ -194,6 +208,8 @@ function WorldScriptDetail({ entry, home, onWrite, autoFocus }: {
 }) {
   const { script } = entry;
   const context = useScriptBoxContext(home);
+  const { placeholders } = useGameData();
+  useHelpFocus(scriptFocus(entry, placeholders));
   // A stat's, trait's, item's or Effect's Find All Uses row opens its owner's tab, so only a world script's lands here.
   const reveal = useCodeUseReveal(script.id, null, 'world');
   const patch = (change: ScriptPatch) => onWrite([{ home, edit: (scripts) => patchScript(scripts, script.id, change) }]);
@@ -217,6 +233,7 @@ function ToolScriptDetail({ entry, toolId, onWrite }: { entry: ScriptEntry; tool
   const { t } = useTranslation('editor');
   const { worldTools, placeholders } = useGameData();
   const worldCode = useWorldToolCode();
+  useHelpFocus(scriptFocus(entry, placeholders));
   const tool = worldTools.find((each) => each.id === toolId);
   if (!tool) return null;
   const write = (code: string) => onWrite([{ home: entry.home, edit: (scripts) => patchScript(scripts, tool.id, { code }) }]);
@@ -577,6 +594,9 @@ export function useWorldScriptsAdapter({ selectedId, onSelect, collapse, active 
   };
 
   const collapseParents: Record<ScriptsView, string[]> = { turn: parents, each: [], items: itemParents, owners: ownerParents };
+  const viewTrees: Record<ScriptsView, { getVisible: (collapsed: Set<string>) => TreePlace[] }> = {
+    turn: tree, each: eachTurnTree, items: itemsTree, owners: ownersTree,
+  };
 
   return {
     tree: (
@@ -610,7 +630,7 @@ export function useWorldScriptsAdapter({ selectedId, onSelect, collapse, active 
     rows: () => entries.map((entry) => ({ id: entry.key, name: entry.label, actions: [] })),
     names: { placeholders },
     noun: 'scripts',
-    collapse: { noun: 'scripts', parents: collapseParents[view], state: collapse },
+    collapse: { noun: 'scripts', parents: collapseParents[view], rows: viewTrees[view].getVisible(new Set()), view, state: collapse },
     detail,
     footer: (id) => {
       const entry = byKey.get(id);

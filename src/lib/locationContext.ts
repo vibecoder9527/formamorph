@@ -65,16 +65,24 @@ function appendAllowedFields<T>(
   return out;
 }
 
+// The here mark: a record listed though it is elsewhere carries one of these, by format.
+export const NOT_HERE_SUFFIX = " (not here)";
+export const NOT_HERE_LINE = "  - Not here\n";
+const NOT_HERE_ATTRIBUTE = ' here="false"';
+
+/** How a location list renders. `notHere` marks every listed place as elsewhere. */
+export type LocationListOpts = { preferSummary?: boolean; format?: ContextFormat; nameOnly?: boolean; notHere?: boolean };
+
 /** Emit a one-line-per-location list (`name: summary` / `- **name:** summary`) — the shared body of the
  *  sublocations / destinations / reachable builders, which differ only in which locations they pass. */
-function buildLocationList(
+export function buildLocationList(
   items: GameLocation[],
-  opts: { preferSummary?: boolean; format?: ContextFormat; nameOnly?: boolean; hints?: Map<string, string> } = {},
+  opts: LocationListOpts & { hints?: Map<string, string> } = {},
 ): string {
-  const { preferSummary = false, format = "simple", nameOnly = false, hints } = opts;
+  const { preferSummary = false, format = "simple", nameOnly = false, hints, notHere = false } = opts;
   // Names alone, for a chip used mid-sentence. Format is deliberately ignored: a bare list has no
   // headings or fields to decorate, so all three styles would render identically anyway.
-  if (nameOnly) return items.map((i) => i.name).join(", ");
+  if (nameOnly) return items.map((i) => (notHere ? `${i.name}${NOT_HERE_SUFFIX}` : i.name)).join(", ");
   let output = "";
   for (const item of items) {
     const desc = pickDescription(preferSummary, item.aiSummary, item.aiDescription);
@@ -85,14 +93,58 @@ function buildLocationList(
       const key = descriptionKey(preferSummary, item.aiSummary);
       if (hasDesc) inner += `  <${key}>${xmlEscape(desc!)}</${key}>\n`;
       if (hint) inner += `  <via>${xmlEscape(hint)}</via>\n`;
-      output += `<location>\n${inner}</location>\n`;
+      output += `<location${notHere ? NOT_HERE_ATTRIBUTE : ""}>\n${inner}</location>\n`;
       continue;
     }
     const suffix = hint ? ` — via ${hint}` : "";
-    if (format === "markdown") output += hasDesc ? `- **${item.name}:** ${desc}${suffix}\n` : `- **${item.name}**${suffix}\n`;
-    else output += hasDesc ? `${item.name}: ${desc}${suffix}\n` : `${item.name}${suffix}\n`;
+    if (format === "markdown") {
+      output += (hasDesc ? `- **${item.name}:** ${desc}${suffix}\n` : `- **${item.name}**${suffix}\n`) + (notHere ? NOT_HERE_LINE : "");
+      continue;
+    }
+    const name = notHere ? `${item.name}${NOT_HERE_SUFFIX}` : item.name;
+    output += hasDesc ? `${name}: ${desc}${suffix}\n` : `${name}${suffix}\n`;
   }
   return output;
+}
+
+/** An item's one-line summary: its authored summary, else the first sentence of its description. */
+export function oneLineSummary(item: { aiSummary?: string; aiDescription?: string }): string {
+  const summary = item.aiSummary?.trim();
+  if (summary) return summary;
+  const description = item.aiDescription?.trim() ?? "";
+  return description.split(/(?<=[.!?])\s+/)[0] ?? "";
+}
+
+/** One entry per entity at the lowest detail: name, pronouns and {@link oneLineSummary}, then its stranger name and Presence lines. */
+export function presenceOneLinerRuns(
+  ids: readonly string[], entities: readonly Entity[], opts: Pick<RosterOpts, "format" | "presenceLines" | "strangerLabels" | "knownNameOnly"> = {},
+): MarkedRun[] {
+  const { format = "simple", presenceLines, strangerLabels, knownNameOnly } = opts;
+  const field = rosterField(format);
+  return ids.flatMap((id) => {
+    const entity = entities.find((e) => e.id === id);
+    if (!entity) return [];
+    const stranger = strangerLabels?.[id];
+    const name = (knownNameOnly && stranger) || entity.name;
+    const strangerLine = stranger && !knownNameOnly ? field(format === "xml" ? "stranger_name" : "stranger name", stranger) : "";
+    const pronouns = entity.pronouns?.trim();
+    const summary = oneLineSummary(entity);
+    const presence = presenceLines?.[id];
+    const presenceLine = presence !== undefined ? field("presence", presence) : "";
+    if (format === "xml") {
+      return runs("<entity>\n", field("name", name), strangerLine, pronouns ? field("pronouns", pronouns) : "",
+        summary ? mark(["content"], field("summary", summary)) : "", presenceLine, "</entity>\n");
+    }
+    const head = format === "markdown" ? `- **${name}**` : name;
+    return runs(head, pronouns ? ` (${pronouns})` : "", summary ? mark(["content"], `: ${summary}`) : "", "\n", strangerLine, presenceLine);
+  });
+}
+
+/** The places the Sub and Reachable location scopes list from `current`, each once. */
+export function nearbyPlaceList(current: MaybeLocation, locations: GameLocation[]): GameLocation[] {
+  if (!current) return [];
+  const kids = locations.filter((l) => (l.parentId ?? null) === current.id);
+  return [...new Map([...kids, ...reachableLocations(current, locations)].map((l) => [l.id, l])).values()];
 }
 
 /**
@@ -163,7 +215,12 @@ export type RosterOpts = {
   noMovement?: boolean;
   /** Head each labeled stranger with its label alone: no true name and no aliases. */
   knownNameOnly?: boolean;
+  /** The Presence line each entity's block prints, which carries its Movement tag. None when absent. */
+  presenceLines?: PresenceLines;
 };
+
+/** Entity id → its Presence line. */
+export type PresenceLines = Readonly<Record<string, string>>;
 
 /** Entity id → a stranger's label. */
 export type StrangerLabels = Readonly<Record<string, string>>;
@@ -288,9 +345,11 @@ export function entityRosterRuns(
 ): MarkedRun[] {
   const {
     preferSummary = false, format = "simple", nameOnly = false, ownedTraits, ownedStats, noTraits, noStats, statPieces, relationshipLines, strangerLabels,
-    movementLabels, noMovement, knownNameOnly,
+    movementLabels, noMovement, knownNameOnly, presenceLines,
   } = opts;
-  const movementOf = (id: string) => (noMovement ? undefined : movementLabels?.[id]);
+  const presenceOf = (id: string) => presenceLines?.[id];
+  // A Presence line carries the Movement tag, so an entry with one prints no movement field.
+  const movementOf = (id: string) => (noMovement || presenceOf(id) !== undefined ? undefined : movementLabels?.[id]);
   const entityIds = allIds.filter((id) => passesOnlyWith(id, opts));
   if (nameOnly) {
     const named = entityIds.flatMap((id) => {
@@ -300,9 +359,12 @@ export function entityRosterRuns(
       const name = knownNameOnly && stranger ? stranger : trueName;
       const label = name === trueName ? stranger : undefined;
       const movement = movementOf(id);
+      const presence = presenceOf(id);
       const kinds = ["content" as const, ...ownedKinds(id, opts)];
+      const open = label ? `${name} (${label}; ` : `${name} (`;
+      if (presence !== undefined) return [mark(kinds, open, presence, ")")];
       if (!movement) return [mark(kinds, label ? `${name} (${label})` : name)];
-      return [mark(kinds, label ? `${name} (${label}; ` : `${name} (`, mark(["movement"], movement), ")")];
+      return [mark(kinds, open, mark(["movement"], movement), ")")];
     });
     return named.length ? joinRuns(named, ", ") : emptyRosterRuns(opts);
   }
@@ -344,6 +406,7 @@ export function entityRosterRuns(
       (relationshipLines?.[entityItem.id] ?? []).map((line) => field("relationship", line)).join(""),
       ownedLines,
       movement ? mark(["movement"], field("movement", movement)) : "",
+      presenceOf(entityItem.id) !== undefined ? field("presence", presenceOf(entityItem.id)!) : "",
     );
     const block = xml
       ? runs("<entity>\n", field("name", knownName ?? entityItem.name), fields, "</entity>\n")
@@ -364,7 +427,7 @@ export function entityRosterRuns(
 export function buildSublocationsContext(
   current: MaybeLocation,
   locations: GameLocation[],
-  opts: { preferSummary?: boolean; format?: ContextFormat; nameOnly?: boolean } = {},
+  opts: LocationListOpts = {},
 ): string {
   if (!current) return NONE_PLACEHOLDER;
   const kids = locations.filter((l) => (l.parentId ?? null) === current.id);
@@ -683,7 +746,7 @@ export function knownEntityRuns(
 export function buildReachableLocationsContext(
   current: MaybeLocation,
   locations: GameLocation[],
-  opts: { preferSummary?: boolean; format?: ContextFormat; nameOnly?: boolean } = {},
+  opts: LocationListOpts = {},
 ): string {
   if (!current) return NONE_PLACEHOLDER;
   const reachable = reachableLocations(current, locations);
@@ -728,6 +791,8 @@ export function reachableEntityRuns(
 export type ContextOpts = {
   preferSummary?: boolean; nameOnly?: boolean; format?: ContextFormat; noStats?: boolean; statsOn?: boolean;
   onlyWith?: OnlyWith; noTraits?: boolean; statPieces?: StatPieces; noMovement?: boolean; knownNameOnly?: boolean;
+  /** Each entry prints its Presence line. */
+  presence?: boolean;
 };
 
 // What each registry option means to the builders. The ids come from the registry; only their meaning is
@@ -769,6 +834,7 @@ function chipRoster(selection: Record<string, string | null | undefined>): Conte
     ...(selection.traits != null ? { noTraits: true } : {}),
     ...(selection.movement != null ? { noMovement: true } : {}),
     ...(selection.knownname != null ? { knownNameOnly: true } : {}),
+    ...(selection.presence != null ? { presence: true } : {}),
     ...(pieces.values && pieces.status && pieces.meaning ? {} : { statPieces: pieces }),
   };
 }

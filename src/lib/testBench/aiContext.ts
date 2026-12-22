@@ -26,7 +26,7 @@ import { estimateTokens } from '@/lib/memoryUtils';
 import { NONE_PLACEHOLDER } from '@/lib/promptFallbacks';
 import { placedChip } from '@/lib/promptTemplate';
 import type { ValueLookup } from '@/lib/promptValues';
-import { splitToken, variableForToken } from '@/lib/promptVariables';
+import { decodeVariant, splitToken, tokenVariant, variableForToken } from '@/lib/promptVariables';
 import { enabledStats } from '@/lib/traitEffects';
 import type { Entity, GameLocation, PlayerStat } from '@/types';
 import { samplePlacement } from '@/lib/entityPlaces';
@@ -48,7 +48,7 @@ export type AiContextWorld = Pick<
 export type ContextBlockId =
   | 'world' | 'persona' | 'stats' | 'traits'
   | 'location' | 'sublocations' | 'parent' | 'reachable' | 'destinations'
-  | 'entities' | 'subEntities' | 'reachableEntities' | 'knownEntities'
+  | 'roster' | 'entities' | 'subEntities' | 'reachableEntities' | 'knownEntities'
   | 'dictionary';
 
 /** One context block as the panel lists it: what it is, what it renders to, and what that costs. */
@@ -105,7 +105,7 @@ export interface AiContextData {
   blocks: ContextBlock[];
   destinations: DestinationRow[];
   rosters: RosterGroup[];
-  /** The sum of every block's estimate — every block a prompt can pull from here. */
+  /** The sum of the blocks' estimates, less the Roster block: it repeats the four entity blocks. */
   totalTokens: number;
 }
 
@@ -129,6 +129,7 @@ const BLOCK_TOKENS: Record<ContextBlockId, { token: string; parts?: string[] }> 
   parent: { token: '<LOCATION|parent.summary.markdown>' },
   reachable: { token: '<LOCATION|reachable.summary.markdown>' },
   destinations: { token: '<LOCATION|destinations.summary.markdown>' },
+  roster: { token: '<ENTITIES|roster.presence.norange.nodescription.markdown>' },
   entities: { token: '<ENTITIES|norange.nodescription.markdown>' },
   subEntities: { token: '<ENTITIES|sublocations.markdown>' },
   reachableEntities: { token: '<ENTITIES|reachable.summary.markdown>' },
@@ -137,6 +138,7 @@ const BLOCK_TOKENS: Record<ContextBlockId, { token: string; parts?: string[] }> 
 };
 
 const STATS_TOKEN = '<STATS DESCRIPTION>';
+const ENTITIES_TOKEN = '<ENTITIES>';
 /* eslint-enable no-restricted-syntax */
 
 /** A block's name, as the panel's row heads it. */
@@ -151,11 +153,21 @@ function blockLabel(id: ContextBlockId): string {
     case 'parent': return i18n.t(($) => $.editor.bench.aiContext.blocks.parent);
     case 'reachable': return i18n.t(($) => $.editor.bench.aiContext.blocks.reachable);
     case 'destinations': return i18n.t(($) => $.editor.bench.aiContext.blocks.destinations);
+    case 'roster': return i18n.t(($) => $.editor.bench.aiContext.blocks.roster);
     case 'entities': return i18n.t(($) => $.editor.bench.aiContext.blocks.entities);
     case 'subEntities': return i18n.t(($) => $.editor.bench.aiContext.blocks.subEntities);
     case 'reachableEntities': return i18n.t(($) => $.editor.bench.aiContext.blocks.reachableEntities);
     case 'knownEntities': return i18n.t(($) => $.editor.bench.aiContext.blocks.knownEntities);
     case 'dictionary': return i18n.t(($) => $.editor.bench.aiContext.blocks.dictionary);
+  }
+}
+
+/** Why a block's contents are what they are, for the two whose row does not say it by itself. */
+function blockNote(id: ContextBlockId, entries: number): string | undefined {
+  switch (id) {
+    case 'roster': return i18n.t(($) => $.editor.bench.aiContext.rosterRepeats);
+    case 'dictionary': return i18n.t(($) => $.editor.bench.aiContext.dictionaryAllEntries, { entries });
+    default: return undefined;
   }
 }
 
@@ -195,9 +207,17 @@ export function blockChipPlacedIn(template: string, id: ContextBlockId, position
   return placedChip(template, (key) => key === want);
 }
 
-/** The stats block any Stats chip renders for the lens PC, with the PC's chips resolved. An unregistered token
- *  throws, as `blockValue` does. */
-export function buildStatBlock(world: AiContextWorld, lens: BenchLens, token: string): string {
+/** The chip `template` lists the people here with, affixes and Header kept: the block's own chip, else a Roster chip. */
+export function entitiesChipPlacedIn(template: string): string | undefined {
+  return blockChipPlacedIn(template, 'entities') ?? placedChip(template, (key) => {
+    const variable = variableForToken(key);
+    return variable?.token === ENTITIES_TOKEN && decodeVariant(variable, tokenVariant(key)).scope === 'roster';
+  });
+}
+
+/** The block any chip renders for the lens PC, with the PC's chips resolved. An unregistered token throws, as
+ *  `blockValue` does. */
+export function buildChipBlock(world: AiContextWorld, lens: BenchLens, token: string): string {
   const value = chipValues(lensScene(world, lens))(token);
   if (value === undefined) throw new Error(`Chip Values has no value for ${token}`);
   return value;
@@ -304,9 +324,7 @@ export function buildAiContext(world: AiContextWorld, lens: BenchLens): AiContex
       text,
       tokens: empty ? 0 : estimateTokens(text.length),
       empty,
-      note: id === 'dictionary' && !empty
-        ? i18n.t(($) => $.editor.bench.aiContext.dictionaryAllEntries, { entries: scene.lore.length })
-        : undefined,
+      note: empty ? undefined : blockNote(id, scene.lore.length),
     };
   });
 
@@ -338,6 +356,6 @@ export function buildAiContext(world: AiContextWorld, lens: BenchLens): AiContex
       prefersSummary: prefersSummary(scope.block),
       entities: roster(scopeIds[scope.scope], prefersSummary(scope.block)),
     })),
-    totalTokens: blocks.reduce((sum, block) => sum + block.tokens, 0),
+    totalTokens: blocks.reduce((sum, block) => (block.id === 'roster' ? sum : sum + block.tokens), 0),
   };
 }

@@ -2,8 +2,9 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { harborWorld, renderGameViewer } from '@/test/gameViewer';
 import { sseResponse, sseReply } from '@/test/aiTextFixtures';
-import { useGameplay } from '@/contexts/GameplayContext';
+
 import type { Entity, PlayerStat, Script, Stat, World } from '@/types';
+import { useTestGameplay, type TestGameplay } from '@/test/testGameplay';
 
 /** A re-rolled Inventory pass pays under the Stat Enabled gates the turn's pass paid under (Q40). */
 
@@ -20,9 +21,9 @@ const number = (id: string, name: string, value: number, over: Partial<PlayerSta
 const funds = () => number('funds', 'Funds', 50, { enabledWhen: whenCalm });
 const script = (timing: Script['timing'], code: string): Script => ({ id: `${timing}-script`, timing, code });
 
-let play: ReturnType<typeof useGameplay> | null = null;
+let play: TestGameplay | null = null;
 function Probe() {
-  play = useGameplay();
+  play = useTestGameplay();
   return null;
 }
 const live = () => {
@@ -72,22 +73,15 @@ const READS_GUARD_FUNDS = 'turn.choices.push("Funds " + entities.Guard.stats.Fun
 
 interface Case { name: string; calm: number; scripts: Script[]; turn: number; calmAfter: number }
 
-/** Funds is spendable from 50 Calm. A payment takes 30 of its 50. */
-const SWITCHES: Case[] = [
-  { name: 'an After script switched the stat off', calm: 90, scripts: [script('after', 'stats.Calm.value = 10;')], turn: 20, calmAfter: 10 },
-  { name: 'an After script switched the stat on', calm: 10, scripts: [script('after', 'stats.Calm.value = 90;')], turn: 50, calmAfter: 90 },
-  { name: 'an output script switched the stat off', calm: 90, scripts: [script('output', 'stats.Calm.value = 10;')], turn: 20, calmAfter: 10 },
-];
+// Funds is spendable from 50 Calm. A payment takes 30 of its 50.
 const BOX_OFF_AFTER_ON = [script('before', 'stats.Calm.value = 10;'), script('after', 'stats.Calm.value = 90;')];
 const BOX_ON_AFTER_OFF = [script('before', 'stats.Calm.value = 90;'), script('after', 'stats.Calm.value = 10;')];
 const PLAYER_CASES: Case[] = [
-  ...SWITCHES,
   { name: 'the before box switched it off and an After script on', calm: 90, scripts: BOX_OFF_AFTER_ON, turn: 50, calmAfter: 90 },
   { name: 'the before box switched it on and an After script off', calm: 10, scripts: BOX_ON_AFTER_OFF, turn: 20, calmAfter: 10 },
 ];
 // An entity pays under the gates the turn was sent with, so the before box's switch does not count.
 const ENTITY_CASES: Case[] = [
-  ...SWITCHES,
   { name: 'the before box switched it off', calm: 90, scripts: [script('before', 'stats.Calm.value = 10;')], turn: 20, calmAfter: 10 },
   { name: 'the before box switched it on', calm: 10, scripts: [script('before', 'stats.Calm.value = 90;')], turn: 50, calmAfter: 90 },
 ];

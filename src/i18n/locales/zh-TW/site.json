@@ -17,7 +17,8 @@
     "light": "淺色",
     "dark": "深色",
     "system": "跟隨系統",
-    "signOut": "登出"
+    "signOut": "登出",
+    "language": "語言"
   },
   "translate": {
     "title": "訂正 Formamorph 的文字",

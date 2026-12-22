@@ -41,6 +41,26 @@ export function statOwnerOf(where: ItemInstanceWhere, world: ItemEffectWorld, en
   return played.find((id) => entityStats[id]) ?? played[0] ?? 'you';
 }
 
+/** `rows` grouped by the holder each goes to, in first-seen order. A row with no holder is left out. */
+export function rowsByHolder<R>(rows: readonly R[], holderOf: (row: R) => string | null): Map<string, R[]> {
+  const out = new Map<string, R[]>();
+  for (const row of rows) {
+    const holder = holderOf(row);
+    if (holder !== null) out.set(holder, [...out.get(holder) ?? [], row]);
+  }
+  return out;
+}
+
+/** The entity an item stat row on `where` moves: for `you`, the first played entity owning that stat (library entity first,
+ *  Q4), else `statOwnerOf`'s holder, so the settle reports the missing stat. */
+export function statRowOwnerOf(where: ItemInstanceWhere, statId: string, world: ItemEffectWorld, entityStats: EntityStatValues): string | null {
+  if (where.kind === 'you' && world.persona) {
+    const owner = playedEntityIds(world.persona, world.entities).find((id) => entityStats[id]?.some((s) => s.id === statId));
+    if (owner) return owner;
+  }
+  return statOwnerOf(where, world, entityStats);
+}
+
 /** The item sources the Item Instances hold, in instance order: While Owned once per owner and item (Q11), While Equipped
  *  per equipped Item Instance (Q109). Stat rows hold one copy per source; each Apply Effect row holds its own Effect
  *  Copy. Hidden Item Instances count (Q63). */
@@ -50,13 +70,19 @@ export function heldWants(
   const items = new Map((world.items ?? []).map((item) => [item.id, item]));
   const held = new Map<string, HeldWant & { sighting: SourceSighting }>();
   const heldEffects = new Map<string, HeldEffectWant & { sighting: SourceSighting }>();
-  const want = (holderId: string, item: Item, source: HeldItemSource, sighting: SourceSighting) => {
+  const want = (holderId: string, item: Item, source: HeldItemSource, sighting: SourceSighting, where: ItemInstanceWhere) => {
     const rows = item.modifiers.filter((row) => row.when === source.when);
-    const base = `${holderId}\u0000${source.itemId}\u0000${source.when === 'equipped' ? source.instanceId : ''}`;
-    if (rows.some((row) => row.kind === 'stat')) {
-      const seen = held.get(base);
+    const suffix = `\u0000${source.itemId}\u0000${source.when === 'equipped' ? source.instanceId : ''}`;
+    const base = `${holderId}${suffix}`;
+    // Each stat row goes to the entity that owns its stat, so a `you` item can hold on more than one.
+    const statRows = rows.filter((row) => row.kind === 'stat');
+    const byHolder = rowsByHolder(statRows, (row) => statRowOwnerOf(where, row.statId, world, entityStats));
+    for (const [owner, own] of byHolder) {
+      const rowIds = own.map((row) => row.id);
+      const statBase = `${owner}${suffix}`;
+      const seen = held.get(statBase);
       if (seen) foldSighting(seen.sighting, sighting);
-      else held.set(base, { holderId, source, sighting: { ...sighting } });
+      else held.set(statBase, { holderId: owner, source, sighting: { ...sighting }, rowIds });
     }
     for (const row of rows) {
       if (row.kind !== 'effect' || !row.effectId) continue;
@@ -76,8 +102,8 @@ export function heldWants(
     const holderId = statOwnerOf(instance.where, world, entityStats);
     if (!item || holderId === null) continue;
     const sighting = instanceSighting(instance);
-    want(holderId, item, { itemId: item.id, when: 'owned' }, sighting);
-    if (instance.equipped) want(holderId, item, { itemId: item.id, when: 'equipped', instanceId: instance.id }, sighting);
+    want(holderId, item, { itemId: item.id, when: 'owned' }, sighting, instance.where);
+    if (instance.equipped) want(holderId, item, { itemId: item.id, when: 'equipped', instanceId: instance.id }, sighting, instance.where);
   }
   return { held: [...held.values()], heldEffects: [...heldEffects.values()] };
 }

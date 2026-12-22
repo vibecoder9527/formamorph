@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import * as GamePrompts from './GamePrompts';
 import {
   defaultSystemPrompt,
   defaultChoicesPrompt,
@@ -49,12 +50,9 @@ describe('default prompts carry the expected variable chips', () => {
       '<WEATHER>',
       '<LOCATION|sublocations.summary.markdown>',
       '<LOCATION|reachable.summary.markdown>',
-      '<ENTITIES|norange.nodescription.markdown>',
+      '<ENTITIES|roster.presence.norange.nodescription.markdown>',
       '<INVENTORY|markdown>',
       '<EFFECTS|markdown>',
-      '<ENTITIES|sublocations.markdown>',
-      '<ENTITIES|reachable.summary.markdown>',
-      '<ENTITIES|known.summary.markdown>',
       '<DICTIONARY>',
       // Last, where recency makes a small model honor it — and where the code-side append used to sit.
       '<LANGUAGE>',
@@ -68,12 +66,9 @@ describe('default prompts carry the expected variable chips', () => {
       '<TRAITS DESCRIPTION|markdown>',
       '<NOTES>',
       '<LOCATION|summary.markdown>',
-      '<LOCATION|sublocations.summary.markdown>',
-      '<LOCATION|reachable.summary.markdown>',
-      '<ENTITIES|summary.knownname.norange.nodescription.markdown>',
-      '<ENTITIES|sublocations.summary.knownname.markdown>',
-      '<ENTITIES|reachable.summary.knownname.markdown>',
-      '<ENTITIES|known.summary.knownname.markdown>',
+      '<LOCATION|sublocations.name.markdown>',
+      '<LOCATION|reachable.name.markdown>',
+      '<ENTITIES|involved.summary.presence.knownname.norange.nodescription.markdown>',
       '<STATS DESCRIPTION|descriptions.markdown>',
       '<PERSONA|summary.norange.nodescription.markdown>',
       '<LANGUAGE>',
@@ -243,5 +238,15 @@ describe('markdownGuidance', () => {
   it('defines the syntax while Markdown is on and sends nothing while it is off', () => {
     expect(markdownGuidance(true)).toContain('`**text**` displays text in bold.');
     expect(markdownGuidance(false)).toBe('');
+  });
+});
+
+describe('default prompt text', () => {
+  // A doubled backslash at a line end keeps a literal "\" in the prompt instead of joining the lines.
+  it('holds no backslash before a line break in any exported prompt', () => {
+    const texts: [string, unknown][] = Object.entries(GamePrompts).flatMap(([name, value]): [string, unknown][] =>
+      value && typeof value === 'object' ? Object.entries(value).map(([key, text]): [string, unknown] => [`${name}.${key}`, text]) : [[name, value]]);
+    const strays = texts.filter(([, text]) => typeof text === 'string' && /\\\r?\n/.test(text)).map(([name]) => name);
+    expect(strays).toEqual([]);
   });
 });

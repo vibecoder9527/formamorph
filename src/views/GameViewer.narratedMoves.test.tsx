@@ -3,8 +3,9 @@ import { migrateEntityRoutine } from '@/lib/version';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { harborWorld, renderGameViewer } from '@/test/gameViewer';
 import { playTurn as playOneTurn, resetMoveTurnStorage, stubMoveEndpoint, type MoveReplies } from '@/test/moveTurns';
-import { useGameplay } from '@/contexts/GameplayContext';
+
 import type { Entity, GameLocation, World } from '@/types';
+import { useTestGameplay, type TestGameplay } from '@/test/testGameplay';
 
 /** Narrated moves in Auto mode on a mounted game: where the player ends the turn, and who the story pulls there. */
 
@@ -27,6 +28,7 @@ const following = (ids: string[], positions: Record<string, string>) => ({
   positions: { ...play.entityPositions, ...positions },
   uniques: { ...play.uniqueStates, ...Object.fromEntries(ids.map((id) => [id, { ...play.uniqueStates[id], follow: { mode: 'following' as const } }])) },
   generics: play.genericStates,
+  hides: play.entityHides,
 });
 
 const worldWith = (over: Partial<World> = {}): World => ({
@@ -42,16 +44,17 @@ const worldWith = (over: Partial<World> = {}): World => ({
   ...over,
 } as unknown as World);
 
-let play: ReturnType<typeof useGameplay>;
+let play: TestGameplay;
 function Probe() {
-  play = useGameplay();
+  play = useTestGameplay();
   return null;
 }
 
 const stubEndpoint = (narration: string, replies: MoveReplies) => stubMoveEndpoint(narration, replies, 'Village');
 
-/** The entities a prompt lists in its "Entities in Reachable Locations" section. */
-const reachableIn = (system: string) => /## Entities in Reachable Locations([\s\S]*?)(?=\n\n[^-\n]|\s*$)/.exec(system)?.[1] ?? '';
+/** Where a prompt's Entities block says `name` is, or undefined when it does not list them. */
+const presenceIn = (system: string, name: string) =>
+  system.split(/^- /m).find((entry) => entry.startsWith(`**${name}**`))?.match(/\*\*presence:\*\* (.*)/)?.[1];
 
 beforeEach(resetMoveTurnStorage);
 
@@ -69,7 +72,7 @@ describe('a narrated move in Auto mode', () => {
 
     await playTurn('Begin.');
 
-    expect(endpoint.sent).toEqual(['narrated']);
+    expect(endpoint.sent).toEqual(['check', 'narrated']);
     await waitFor(() => expect(play.currentLocation?.id).toBe('hut'));
     // Judged at the village, the child pull would have brought Asha down out of her own hut.
     expect(whereIs('asha')).toBe('hut');
@@ -100,7 +103,7 @@ describe('a narrated move in Auto mode', () => {
     });
     await playTurn('Maela, wait for us here.');
 
-    expect(endpoint.sent).toEqual(['router', 'narrated']);
+    expect(endpoint.sent).toEqual(['router', 'check', 'narrated']);
     await waitFor(() => expect(play.currentLocation?.id).toBe('hut'));
     expect(play.entityPositions.bram).toBe('hut');
     expect(play.entityFollowers).toEqual(['bram']);
@@ -117,9 +120,8 @@ describe('a narrated move in Auto mode', () => {
     // The passes after the narration already read the hut, with Bram beside the player and Maela left behind.
     const choices = endpoint.after.choices;
     expect(choices).toContain('## Current Location\n- **name:** Hut');
-    const elsewhere = reachableIn(choices);
-    expect(elsewhere).toContain('Maela');
-    expect(elsewhere).not.toContain('Bram');
+    expect(presenceIn(choices, 'Bram')).toBe('Here, following the player');
+    expect(presenceIn(choices, 'Maela')).toContain('Nearby (Village)');
   });
 
   it('leaves the player and a follower where they stand when the story went Elsewhere', async () => {
@@ -134,10 +136,23 @@ describe('a narrated move in Auto mode', () => {
     });
     await playTurn('I walk over the hills to the next town.');
 
-    expect(endpoint.sent).toEqual(['router', 'narrated']);
+    expect(endpoint.sent).toEqual(['router', 'check', 'narrated']);
     expect(play.currentLocation?.id).toBe('village');
     expect(play.entityPositions.bram).toBe('village');
     expect(endpoint.after.choices).toContain('## Current Location\n- **name:** Village');
+  });
+
+  it('leaves the player where they stand when the check says they never left', async () => {
+    renderGameViewer(worldWith(), { inGameplay: <Probe /> });
+    await screen.findByPlaceholderText(/Type your action/);
+    stubEndpoint('The square is quiet.', { narrated: 'Village' });
+    await playTurn('Begin.');
+
+    const endpoint = stubEndpoint('"Asha never leaves her hut," the old man says.', { router: 'NONE', moved: 'No', narrated: 'Hut' });
+    await playTurn('I ask about Asha.');
+
+    expect(endpoint.sent).toEqual(['router', 'check']);
+    expect(play.currentLocation?.id).toBe('village');
   });
 
   it('never runs after the router moved the player', async () => {

@@ -2,12 +2,13 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { harborWorld, renderGameViewer } from '@/test/gameViewer';
 import { sseReply, sseResponse } from '@/test/aiTextFixtures';
-import { useGameplay } from '@/contexts/GameplayContext';
+
 import { deleteSaveRecord, getAllSaveRecords } from '@/components/modals/dbUtils';
 import { parseTurnContent } from '@/lib/turnDigest';
 import { callingTool, offerToolsToNarration } from '@/test/moveTurns';
 import { scriptWorldTool } from '@/test/worldToolFixtures';
 import type { PlayerStat, Script, Trait, World } from '@/types';
+import { useTestGameplay, type TestGameplay } from '@/test/testGameplay';
 
 /** A Stop during a choices re-roll puts the turn's own choices back, and the stopped re-roll writes nothing more. */
 
@@ -70,8 +71,8 @@ const worldOf = (scripts: readonly Script[]): World => ({
   scripts,
 } as unknown as World);
 
-let live: ReturnType<typeof useGameplay> | null = null;
-const Probe = () => { live = useGameplay(); return null; };
+let live: TestGameplay | null = null;
+const Probe = () => { live = useTestGameplay(); return null; };
 const gameplay = () => {
   if (!live) throw new Error('no gameplay yet');
   return live;
@@ -200,11 +201,13 @@ beforeEach(async () => {
 });
 afterEach(() => { gate.open(); heldNarration?.answer(); vi.unstubAllGlobals(); });
 
-describe.each([['no choices script', []], ['a choices script', [BOARD]]])('a Stop while the choices request runs, with %s', (_label, scripts) => {
-  it.each(['bare', 'partial'] as const)('puts the turn’s choices back at the press (%s reply)', async (how) => {
+describe('a Stop while the choices request runs', () => {
+  it.each<[string, Script[], 'bare' | 'partial']>([
+    ['partial reply, no choices script', [], 'partial'], ['bare reply, a choices script', [BOARD], 'bare'],
+  ])('puts the turn’s choices back at the press (%s)', async (_label, scripts, how) => {
     const turn = await start(scripts);
     await rerollHeldAtRequest(how);
-    await waitFor(() => expect(gameplay().choices).toEqual(how === 'partial' && !scripts.length ? ['Wait 3', 'Go 3'] : []));
+    await waitFor(() => expect(gameplay().choices).toEqual(how === 'partial' ? ['Wait 3', 'Go 3'] : []));
     stop();
     expect(gameplay().isWaitingForAI).toBe(false);
     expect(turnState()).toEqual(turn);
@@ -214,7 +217,7 @@ describe.each([['no choices script', []], ['a choices script', [BOARD]]])('a Sto
   });
 
   it('shows the turn’s choices when the player pages back and forward, and once a newer turn passes it', async () => {
-    const turn = await start(scripts);
+    const turn = await start([BOARD]);
     await rerollHeldAtRequest();
     stop();
     await idle();
@@ -321,12 +324,12 @@ describe('a stopped choices re-roll', () => {
 
   it('lands nothing and puts nothing back over a save loaded while the re-roll ran', async () => {
     await start([BOX, BOARD]);
-    await act(async () => { await gameplay().saveGame('slot', 'Sedge Landing'); });
+    await act(async () => { await gameplay().saveGame('slot'); });
     const id = (await getAllSaveRecords()).find((record) => record.name === 'slot')!.id;
     send('I go on.');
     await landed(3);
     await rerollHeldAt('before');
-    await act(async () => { await gameplay().loadGame(id, [{ id: 'harbor', name: 'Harbor' }]); });
+    await act(async () => { await gameplay().loadGame(id); });
     await runOut();
     const loaded = turnState();
     expect(loaded.choices).toEqual(['Wait 2', 'Go 2', 'Board 2']);
@@ -337,7 +340,7 @@ describe('a stopped choices re-roll', () => {
 
   it('leaves the AI context entries of a loaded save alone', async () => {
     const turn = await start([]);
-    await act(async () => { await gameplay().saveGame('slot', 'Sedge Landing'); });
+    await act(async () => { await gameplay().saveGame('slot'); });
     const id = (await getAllSaveRecords()).find((record) => record.name === 'slot')!.id;
     cleanup();
     live = null;

@@ -6,8 +6,11 @@ import { useGestureStart } from "@/components/ui/gesture-group"
 
 const Slider = React.forwardRef<
   React.ElementRef<typeof SliderPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof SliderPrimitive.Root>
->(({ className, "aria-label": ariaLabel, "aria-valuetext": ariaValueText, onPointerDown, ...props }, ref) => {
+  React.ComponentPropsWithoutRef<typeof SliderPrimitive.Root> & {
+    /** One amount divided between two sides: a color on each side of the thumb, and no empty track. */
+    divided?: boolean
+  }
+>(({ className, divided = false, "aria-label": ariaLabel, "aria-valuetext": ariaValueText, onPointerDown, ...props }, ref) => {
   const startGesture = useGestureStart()
   return (
     <SliderPrimitive.Root
@@ -19,8 +22,8 @@ const Slider = React.forwardRef<
       onPointerDown={(event) => { startGesture(event); onPointerDown?.(event) }}
       {...props}>
       <SliderPrimitive.Track
-        className="relative h-2 w-full grow overflow-hidden rounded-full bg-secondary">
-        <SliderPrimitive.Range className="absolute h-full bg-primary" />
+        className={cn("relative h-2 w-full grow overflow-hidden rounded-full", divided ? "bg-foreground" : "bg-secondary")}>
+        <SliderPrimitive.Range className={cn("absolute h-full", divided ? "bg-dialogue" : "bg-primary")} />
       </SliderPrimitive.Track>
       {/* The label goes on the thumb: that is the element carrying role="slider", not the root. */}
       <SliderPrimitive.Thumb

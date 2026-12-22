@@ -4,7 +4,11 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { SettingsModal } from '@/components/modals/SettingsModal';
 import LlmSetupGuide from '@/components/modals/LlmSetupGuide';
 import { AiSetupGate, type GateReason } from '@/components/AiSetupGate';
-import { BackupRestoreDialog, type BackupStart } from '@/components/menu/BackupRestoreDialog';
+import { BackupRestoreDialog, type BackupSide, type BackupStart, type RestoreSource } from '@/components/menu/BackupRestoreDialog';
+import { RestoreOfferDialog } from '@/components/menu/RestoreOfferDialog';
+import { useAutoBackupState } from '@/lib/autoBackup/appAutoBackup';
+import type { BackupFile } from '@/lib/autoBackup/target';
+import { profileMergeBridge } from '@/lib/profileMerge/bridge';
 import { asSettingsTab, type SettingsTabId } from '@/components/modals/settingsTabs';
 import { useAiReachable, type AiReachable } from '@/lib/useAiReachable';
 import { useDevRoute } from '@/lib/devRouter';
@@ -39,6 +43,7 @@ import { toastFeedbackNotify } from '@/lib/feedbackToast';
 import { WhatsNewHost } from '@/components/whatsNew/WhatsNewHost';
 import { FirstRunStep } from '@/components/FirstRunStep';
 import { EventAckModal } from '@/components/events/EventAckModal';
+import { BackupReminderHost } from '@/components/menu/BackupReminder';
 import { CudaNoticeHost } from '@/components/menu/CudaNotice';
 import { TranslationNoticeHost, useDueTranslationNotice } from '@/components/menu/TranslationNotice';
 import { ProfileMergeHost } from '@/components/menu/ProfileMergeHost';
@@ -55,7 +60,10 @@ export interface ViewRequests {
 
 /** What the active view lends Settings. */
 export interface SettingsExtras {
-  previewValues?: TokenValues;
+  /** The live prompt values, built when Settings asks. */
+  readPreviewValues?: () => TokenValues;
+  /** Calls the listener when what `readPreviewValues` builds may have changed. */
+  subscribePreviewValues?: (listener: () => void) => () => void;
   toolWorld?: () => ToolSnapshot;
 }
 
@@ -119,8 +127,11 @@ export function useViewRequests(view: DevView, requests: ViewRequests): void {
 /** Lends Settings the active view's extras while it is mounted. */
 export function useSettingsExtras(extras: SettingsExtras): void {
   const { setSettingsExtras } = useDialogHost();
-  const { previewValues, toolWorld } = extras;
-  useEffect(() => { setSettingsExtras({ previewValues, toolWorld }); }, [setSettingsExtras, previewValues, toolWorld]);
+  const { readPreviewValues, subscribePreviewValues, toolWorld } = extras;
+  useEffect(
+    () => { setSettingsExtras({ readPreviewValues, subscribePreviewValues, toolWorld }); },
+    [setSettingsExtras, readPreviewValues, subscribePreviewValues, toolWorld],
+  );
   useEffect(() => () => setSettingsExtras(null), [setSettingsExtras]);
 }
 
@@ -143,6 +154,10 @@ export function DialogHost({ view, onWorldsRestored, introActive = false, introS
   const { settingsRequest, clearSettingsRequest, surfaceRequest, clearSurfaceRequest } = settings;
   const devRoute = useDevRoute();
   const translationNotice = useDueTranslationNotice();
+  // A launch that owes the translation notice shows no backup reminder: a second click on
+  // Got It would hit its buttons.
+  const [translationOwed, setTranslationOwed] = useState(false);
+  if (COMMUNITY_ENABLED && translationNotice && !translationOwed) setTranslationOwed(true);
 
   // --- Settings ------------------------------------------------------------------------------------
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -172,6 +187,16 @@ export function DialogHost({ view, onWorldsRestored, introActive = false, introS
   const [backupOpen, setBackupOpen] = useState(false);
   const [backupStart, setBackupStart] = useState<BackupStart>({ kind: 'backup' });
   const showBackup = useCallback((start: BackupStart) => { setBackupStart(start); setBackupOpen(true); }, []);
+  // The offer to restore the newest auto backup into an empty library. The profile merge offer goes first, and a merge
+  // fills the library, so there is nothing left to offer.
+  const autoBackup = useAutoBackupState();
+  const [mergePending, setMergePending] = useState(() => profileMergeBridge() !== null);
+  const [merges, setMerges] = useState(0);
+  const [offerAnswer, setOfferAnswer] = useState<'accepted' | 'declined' | null>(null);
+  const [devBackups, setDevBackups] = useState<{ source: RestoreSource; offer: BackupFile | null } | null>(null);
+  const [devBackupSide, setDevBackupSide] = useState<BackupSide | null>(null);
+  const offer = devBackups?.offer ?? autoBackup?.offer ?? null;
+  const offerDue = offer !== null && offerAnswer === null && merges === 0;
 
   // --- Views ---------------------------------------------------------------------------------------
   const views = useRef(new Map<DevView, ViewRequests>());
@@ -254,6 +279,12 @@ export function DialogHost({ view, onWorldsRestored, introActive = false, introS
     aiGateOpen: gate !== null,
     ai,
     requestGate: setGate,
+    restore: {
+      unknown: autoBackup !== null && !autoBackup.startChecked,
+      mergePending,
+      due: offerDue,
+      restoring: offerAnswer === 'accepted' && backupOpen,
+    },
     devFirstRun: import.meta.env.DEV && devRoute?.modal === 'firstRun',
   });
   const { quickStartWorld } = useWorldEntry();
@@ -265,7 +296,6 @@ export function DialogHost({ view, onWorldsRestored, introActive = false, introS
 
   // --- Profile merge -------------------------------------------------------------------------------
   const { refresh: refreshLibrary } = useLibraryStore();
-  const [merges, setMerges] = useState(0);
   const onMerged = useCallback(() => {
     refreshLibrary();
     setMerges((n) => n + 1);
@@ -354,6 +384,28 @@ export function DialogHost({ view, onWorldsRestored, introActive = false, introS
     if (modal === 'profile') setProfileOpen(true);
     if (modal === 'feedbackHub') setFeedbackOpen(true);
     if (modal === 'corrections') setCorrectionsOpen(true);
+    const restoreSide = modal === 'backup' && devRoute?.fixture === 'autoBackups';
+    if (modal === 'restoreOffer' || restoreSide) {
+      let live = true;
+      void import('@/lib/devAutoBackupSample').then(({ DEV_BACKUPS, devRestoreSource }) => {
+        if (!live) return;
+        setOfferAnswer(null);
+        setDevBackups({ source: devRestoreSource, offer: restoreSide ? null : DEV_BACKUPS[0] });
+        if (restoreSide) showBackup({ kind: 'restoreList' });
+      });
+      return () => { live = false; };
+    }
+    if (modal === 'backup' && devRoute?.fixture?.startsWith('leftOut')) {
+      const fixture = devRoute.fixture;
+      let live = true;
+      void import('@/lib/devBackupLeftOutSample').then(({ DEV_LEFT_OUT }) => {
+        if (!live || !DEV_LEFT_OUT[fixture]) return;
+        setDevBackupSide(DEV_LEFT_OUT[fixture].side);
+        showBackup(DEV_LEFT_OUT[fixture].start);
+      });
+      return () => { live = false; };
+    }
+    setDevBackupSide(null);
     if (modal === 'backup') setSettingsTab('data');
     if (modal !== 'backup') return;
     // Backup opens with Settings closed. It waits a task, so Settings hides the page before it opens and
@@ -361,7 +413,7 @@ export function DialogHost({ view, onWorldsRestored, introActive = false, introS
     setSettingsOpen(true);
     const timer = setTimeout(() => showBackup({ kind: 'backup' }), 0);
     return () => clearTimeout(timer);
-  }, [devRoute?.modal, showBackup]);
+  }, [devRoute?.modal, devRoute?.fixture, showBackup]);
 
   const actions = useMemo<DialogHostActions>(() => ({
     openSettings,
@@ -428,6 +480,7 @@ export function DialogHost({ view, onWorldsRestored, introActive = false, introS
             <CudaNoticeHost held={startup.cudaHeld || !!translationNotice} />
           </>
         )}
+        <BackupReminderHost held={startup.cudaHeld || translationOwed} onBackUp={() => openBackup({ kind: 'backup' })} />
         <FeedbackHubDialog
           open={feedbackOpen}
           onOpenChange={setFeedbackOpen}
@@ -442,7 +495,7 @@ export function DialogHost({ view, onWorldsRestored, introActive = false, introS
           onOpenChange={setCorrectionsOpen}
           initialTab={nav.tab('corrections') ?? (devRoute?.modal === 'corrections' && isCorrectionsTab(devRoute.tab) ? devRoute.tab : undefined)}
         />
-        <ProfileMergeHost onMerged={onMerged} held={view !== 'mainMenu' || screenInFront} />
+        <ProfileMergeHost onMerged={onMerged} onPendingChange={setMergePending} held={startup.mergeHeld} />
         <LazyNamespaceGate namespaces={['settings']}>
           <SettingsModal
             isOpen={settingsOpen}
@@ -450,7 +503,8 @@ export function DialogHost({ view, onWorldsRestored, introActive = false, introS
               setSettingsOpen(open);
               if (!open) { setSettingsTab(undefined); setEndpointTab(undefined); }
             }}
-            previewValues={extras?.previewValues}
+            readPreviewValues={extras?.readPreviewValues}
+            subscribePreviewValues={extras?.subscribePreviewValues}
             toolWorld={extras?.toolWorld}
             initialTab={settingsTab ?? asSettingsTab(devRoute?.tab)}
             initialEndpointTab={endpointTab}
@@ -475,7 +529,15 @@ export function DialogHost({ view, onWorldsRestored, introActive = false, introS
           onReady={() => setGate(null)}
         />
         <LlmSetupGuide open={guideOpen} onOpenChange={setGuideOpen} endpointUrl={settings.activeEndpointUrl} />
-        <BackupRestoreDialog open={backupOpen} start={backupStart} onOpenChange={setBackupOpen} />
+        {offer && (
+          <RestoreOfferDialog
+            open={startup.restoreOfferOpen}
+            backup={offer}
+            onRestore={() => { setOfferAnswer('accepted'); showBackup({ kind: 'restoreAuto', name: offer.name }); }}
+            onDecline={() => setOfferAnswer('declined')}
+          />
+        )}
+        <BackupRestoreDialog open={backupOpen} start={backupStart} onOpenChange={setBackupOpen} devSource={devBackups?.source} devSide={devBackupSide} />
       </StateContext.Provider>
     </ActionsContext.Provider>
   );

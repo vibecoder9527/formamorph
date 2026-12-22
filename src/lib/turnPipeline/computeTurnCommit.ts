@@ -36,6 +36,8 @@ export interface TurnDiscovery {
 export interface TurnCommitContext {
   /** Who took part, from the narration parse — stored on the turn and read back by the choices filter. */
   participants: string[];
+  /** Whom the player hid when the narration was requested. */
+  hiddenEntityIds?: readonly string[];
   /** Where the turn took place, after any auto-resolved move. */
   locationId?: string;
   /** The name of that location. A router reply naming it is a suggestion to stay put, so nothing is offered. */
@@ -51,6 +53,8 @@ export interface TurnCommitContext {
   playerInFrame?: boolean;
   /** Story hours elapsed before this turn. */
   gameTime: number;
+  /** The net clock edits since the previous turn's end, signed. Absent ⇒ none. */
+  clockOffset?: number;
   /** Story hours a turn costs while Measured Clock is off: the player's Time Per Turn. Defaults to the flat
    *  hour. */
   fixedTurnHours?: number;
@@ -214,6 +218,7 @@ export function computeTurnCommit({ result, plan, context }: TurnCommitInput): T
     ...(statAsks ? { statAsks } : {}),
     turnId: material.turnId,
     entities: context.participants,
+    ...(context.hiddenEntityIds?.length ? { hiddenEntityIds: [...context.hiddenEntityIds] } : {}),
     ...(context.locationId !== undefined ? { locationId: context.locationId } : {}),
     ...(context.notes ? { notes: context.notes } : {}),
     ...(context.reasoning.text ? { reasoning: context.reasoning } : {}),
@@ -221,6 +226,7 @@ export function computeTurnCommit({ result, plan, context }: TurnCommitInput): T
     ...(summary ? { summary } : {}),
     // A turn without a stored delta reads back as the flat hour, so only a time that differs is stored.
     ...(measuredHours !== null || turnHours !== FLAT_HOURS_PER_TURN ? { timeDelta: turnHours } : {}),
+    ...(context.clockOffset ? { clockOffset: context.clockOffset } : {}),
     ...(Object.keys(diaries).length ? { diaries } : {}),
     ...(context.toolCalls?.length ? { toolCalls: [...context.toolCalls] } : {}),
     ...(inventoryOps.length ? { inventoryOps } : {}),

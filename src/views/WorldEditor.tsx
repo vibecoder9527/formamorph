@@ -29,6 +29,7 @@ import {
 import { randomUUID } from '@/lib/uuid';
 import type { EntityDraft } from '@/lib/formaquestion/entityBlock';
 import { chipsFromText } from '@/lib/formaquestion/worldIndex';
+import { WORLD_KINDS } from '@/lib/formaquestion/worldKinds';
 import {
   TOUR_STEPS, replayTourSteps, tourStepIndex, type TourItems, type TourStep,
 } from '@/lib/authoringTour/steps';
@@ -694,22 +695,39 @@ const WorldEditorInner = ({
       case 'location': return navigateToBenchItem('locations', item.locationId);
     }
   }, [navigateToBenchItem]);
-  // A Formaquestion world source opens its item; an entity's own stat or trait opens on the entity.
-  const openWorldSource = useCallback(({ worldKind, id }: WorldSource) => {
-    const entities = getWorldData().entities;
-    switch (worldKind) {
-      case 'stat': return openCodeCardItem({ kind: 'stat', statId: id, entityId: entities.find((entity) => entity.stats?.some((stat) => stat.id === id))?.id });
-      case 'trait': return openCodeCardItem({ kind: 'trait', traitId: id, entityId: entities.find((entity) => entity.traits?.some((trait) => trait.id === id))?.id });
-      case 'entity': return navigateToBenchItem('entities', id);
-      case 'location': return navigateToBenchItem('locations', id);
-      case 'item': return navigateToBenchItem('items', id);
-      case 'dictionary': return navigateToBenchItem('dictionary', id);
-      case 'script': return navigateToBenchItem('scripts', scriptEntryKey({ kind: 'world' }, id));
-      case 'tool': return navigateToBenchItem('tools', id);
-      // eslint-disable-next-line i18next/no-literal-string -- a tab id, not text
-      case 'prompt': return setActiveTab('overview');
+  // An owned placeholder opens under its owner; a shared one on the Placeholders tab.
+  const openPlaceholder = useCallback((id: string) => {
+    const owner = placeholderOwners.get(id);
+    if (!owner) return navigateToBenchItem('placeholders', id);
+    switch (owner.kind) {
+      case 'entity':
+        setEntityPlaceholderId(id);
+        return navigateToBenchItem('entities', owner.id, 'placeholders');
+      case 'item':
+        setItemPlaceholderId(id);
+        setItemTab('placeholders');
+        return navigateToBenchItem('items', owner.id);
+      case 'dictionary':
+        setBookPlaceholderId(id);
+        setBookTab('placeholders');
+        return navigateToBenchItem('dictionary', owner.id);
     }
-  }, [getWorldData, openCodeCardItem, navigateToBenchItem]);
+  }, [placeholderOwners, navigateToBenchItem]);
+  // A Formaquestion world source opens its item; an entity's own stat or trait opens on the entity.
+  const openWorldSource = useCallback(({ worldKind, id }: WorldSource) => WORLD_KINDS[worldKind].open(id, {
+    entities: () => getWorldData().entities,
+    // A source on a tab Simple hides is a request for Advanced, for this visit only. The tour keeps Simple.
+    showAdvanced: () => { if (!touring) setMode('advanced', { store: false }); },
+    openPlaceholder,
+    select: navigateToBenchItem,
+    selectOwned: (kind, entityId, ownedId) => openCodeCardItem(kind === 'stat' ? { kind, statId: ownedId, entityId } : { kind, traitId: ownedId, entityId }),
+    overviewPlace,
+    showOverview: (place) => {
+      setOverviewPlace(place);
+      // eslint-disable-next-line i18next/no-literal-string -- a tab id, not text
+      setActiveTab('overview');
+    },
+  }), [getWorldData, openCodeCardItem, navigateToBenchItem, openPlaceholder, setMode, touring, overviewPlace]);
   // An entity card's Add: a blank entity at the root with the block's two fields, shown on the Entities tab.
   const addEntityDraft = useCallback(({ name, aiDescription }: EntityDraft) => {
     const world = getWorldData();
@@ -1246,6 +1264,7 @@ const WorldEditorInner = ({
     onSelect: selectOpeningsOwner,
     search,
     collapse: collapseFor('openings'),
+    shown: activeTab === 'openings',
     defaultToWorld: !isMobile,
     onOpenEntity: (id) => navigateToBenchItem('entities', id, 'openings'),
     onOpenLocation: (id) => { navigateToBenchItem('locations', id); setLocationTab('openings'); },
@@ -1411,6 +1430,7 @@ const WorldEditorInner = ({
         <TestBenchButton
           count={bench.count}
           newCount={bench.newCount}
+          failed={bench.failed}
           open={bench.active}
           onClick={bench.toggleFlask}
         />

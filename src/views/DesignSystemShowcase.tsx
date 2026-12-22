@@ -39,7 +39,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FieldError, Hint, Meta } from '@/components/ui/typography';
 import { FONT_OPTIONS, SYSTEM_FONT_STACK, fontSizeAdjust } from '@/contexts/settingsDefaults';
 import type { ParagraphLimit } from '@/lib/outputLength';
-import { settingsOptions } from '@/components/modals/settingsCopy';
+import { PrioritySlider } from '@/components/modals/PrioritySlider';
+import { settingsCopy, settingsOptions } from '@/components/modals/settingsCopy';
 import { optionRowCopy, rowCopy } from '@/components/modals/settingsRowCopy';
 import { DisplaySettingsSection } from '@/components/modals/DisplaySettingsSection';
 import { OutputSettingsSection } from '@/components/modals/OutputSettingsSection';
@@ -61,6 +62,7 @@ import { ContextMenuReferences } from '@/components/design-system/ContextMenuRef
 import { FooterActionOrderReference } from '@/components/design-system/FooterActionOrderReference';
 import { NarrationTurnReference } from '@/components/design-system/NarrationTurnReference';
 import { SpeakerQuotesReference } from '@/components/design-system/SpeakerQuotesReference';
+import { DotGridReference } from '@/components/design-system/DotGridReference';
 import { WhatsNewTilesReference } from '@/components/design-system/WhatsNewTilesReference';
 import { MentionCardsReference } from '@/components/design-system/MentionCardsReference';
 import { InlineScriptImageReference } from '@/components/design-system/InlineScriptImageReference';
@@ -75,6 +77,8 @@ import { WindowCornerReference } from '@/components/design-system/WindowCornerRe
 import { AllowanceRingReference } from '@/components/design-system/AllowanceRingReference';
 import { HereMarkReference } from '@/components/design-system/HereMarkReference';
 import { UsageReportReference } from '@/components/design-system/UsageReportReference';
+import { DownloadRowReference } from '@/components/design-system/DownloadRowReference';
+import { DownloadsCircleReference } from '@/components/design-system/DownloadsCircleReference';
 import { SegmentedBarReference } from '@/components/design-system/SegmentedBarReference';
 import { SurfaceAppBarReference } from '@/components/design-system/SurfaceAppBarReference';
 import { HistoryControlsReference } from '@/components/design-system/HistoryControlsReference';
@@ -149,6 +153,7 @@ function StateReference() {
   const invalidContext = Number(contextWindow) > 65536;
   const [modelName, setModelName] = useState('Silver Siren 12B');
   const [paragraphLimit, setParagraphLimit] = useState<ParagraphLimit>('auto');
+  const [priority, setPriority] = useState(0.5);
   const [dialogueColor, setDialogueColor] = useState(REFERENCE_COLOR);
 
   return (
@@ -169,6 +174,9 @@ function StateReference() {
               onChange={setParagraphLimit}
               options={settingsOptions().paragraphLimit}
             />
+          </Row>
+          <Row {...rowCopy('diaryPriority')}>
+            <PrioritySlider kind="diaryEntries" label={settingsCopy().diaryPriority.label} limit={5} share={priority} onRelease={setPriority} />
           </Row>
           <Row label="Color" htmlFor="reference-color" hint="Accepts 6-digit hex values only">
             <ColorPicker
@@ -426,6 +434,18 @@ const DESIGN_SYSTEM_REFERENCES: readonly ReferenceDefinition[] = [
     Component: SegmentedBarReference,
   },
   {
+    id: 'download-row',
+    label: 'Download Row',
+    description: 'A download’s state, size, and its two held buttons',
+    Component: DownloadRowReference,
+  },
+  {
+    id: 'downloads-circle',
+    label: 'Downloads Circle',
+    description: 'A progress ring that comes and goes beside held buttons',
+    Component: DownloadsCircleReference,
+  },
+  {
     id: 'surface-app-bar',
     label: 'Surface App Bar',
     description: 'A surface-wide top row with its tools on the center line',
@@ -454,6 +474,12 @@ const DESIGN_SYSTEM_REFERENCES: readonly ReferenceDefinition[] = [
     label: 'Speaker Quote Colors',
     description: 'Each speaker’s quotes in their own palette color',
     Component: SpeakerQuotesReference,
+  },
+  {
+    id: 'dot-grid',
+    label: 'Dot Grid',
+    description: 'One color from a grid of dots, with a sample line',
+    Component: DotGridReference,
   },
   {
     id: 'mention-cards',

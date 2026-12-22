@@ -17,7 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tip } from '@/components/ui/tooltip';
 import { Meta } from '@/components/ui/typography';
 import { cn } from '@/lib/utils';
-import { SEVERITIES, SOURCE_UNAVAILABLE, type FindingGroup, type Severity } from '@/lib/testBench/rules';
+import { BENCH_CHECK_FAILED, SEVERITIES, SOURCE_UNAVAILABLE, type FindingGroup, type Severity } from '@/lib/testBench/rules';
+import { copyWithToast } from '@/lib/clipboard';
 import { isSourceRule, sourceSection } from '@/lib/testBench/missingSources';
 import { REPAIR_CHOICES, type MissingSource, type RepairAction } from '@/lib/sourceChecks';
 import type { ScriptPromptStore } from '@/lib/scriptPrompts';
@@ -105,15 +106,18 @@ const NewMarker = () => {
 
 /** One collapsed row: the problem in a line, then every item it names as its own way in. A row whose rule
  *  knows the repair also carries it — one button for the row, never a fix-everything across rows. */
-const FindingRow = ({ group, fixing, onOpen, onFix, onDismiss }: {
+const FindingRow = ({ group, fixing, onOpen, onFix, onDismiss, onCheckAgain }: {
   group: FindingGroup;
   /** This row's repair is in flight — the one that re-encodes images, which takes long enough to show. */
   fixing: boolean;
   onOpen: OpenFindingItem;
   onFix: (ruleId: string) => void;
   onDismiss: (ruleId: string) => void;
+  /** Runs the checks that timed out again. */
+  onCheckAgain: () => void;
 }) => {
   const { t } = useTranslation('editor');
+  const failureRow = group.ruleId === BENCH_CHECK_FAILED.id;
   return (
   <div className="flex items-start gap-2 rounded-md border p-2">
     <SeverityIcon severity={group.severity} />
@@ -150,6 +154,21 @@ const FindingRow = ({ group, fixing, onOpen, onFix, onDismiss }: {
           : group.findings.length > 1
             ? t(($) => $.editor.issuesInstrument.fixAll)
             : t(($) => $.editor.issuesInstrument.fix)}
+      </Button>
+    )}
+    {failureRow && group.findings.some((f) => f.failureKind === 'timed-out') && (
+      <Button variant="outline" size="sm" className="h-6 shrink-0 px-2 text-meta" onClick={onCheckAgain}>
+        {t(($) => $.editor.issuesInstrument.checkAgain)}
+      </Button>
+    )}
+    {failureRow && (
+      <Button
+        variant="outline"
+        size="sm"
+        className="h-6 shrink-0 px-2 text-meta"
+        onClick={() => copyWithToast(group.findings.map((f) => f.details ?? '').join('\n\n'))}
+      >
+        {t(($) => $.editor.issuesInstrument.copyDetails)}
       </Button>
     )}
     <Tip tip={t(($) => $.editor.issuesInstrument.dismiss)} labelsChild={false}>
@@ -423,6 +442,16 @@ export function IssuesInstrument({ issues, onFix }: IssuesInstrumentProps) {
   const { t } = useTranslation('editor');
   return (
     <div className="pr-2">
+      {issues.failed && (
+        <div role="alert" className="mb-2 flex items-center gap-2">
+          <CircleX className="h-4 w-4 shrink-0 text-destructive" aria-hidden />
+          <p className="min-w-0 flex-grow text-label font-medium">{t(($) => $.editor.testBench.failedLabel)}</p>
+          <Button variant="outline" size="sm" className="h-6 shrink-0 px-2 text-meta" onClick={issues.onCheckAgain}>
+            <RefreshCw className="mr-1 h-3 w-3" aria-hidden />
+            {t(($) => $.editor.issuesInstrument.checkAgain)}
+          </Button>
+        </div>
+      )}
       {issues.newCount > 0 && (
         <div className="mb-2 flex items-center gap-2">
           <span className="text-meta font-medium text-warning">
@@ -440,8 +469,8 @@ export function IssuesInstrument({ issues, onFix }: IssuesInstrumentProps) {
         </div>
       ) : issues.groups.length === 0 ? (
         // Only when there is genuinely nothing: a world whose every finding is folded away is not clean, and
-        // the fold below is what says so.
-        issues.advancedOnlyCount === 0 && (
+        // the fold below says so; a failed pass is not clean either, and its error line says so.
+        !issues.failed && issues.advancedOnlyCount === 0 && (
           <div className="flex flex-col items-center gap-1 py-8 text-center">
             <p className="text-label font-medium">{t(($) => $.editor.issuesInstrument.noProblems)}</p>
             <Meta as="p">{t(($) => $.editor.issuesInstrument.rulesChecked, { count: issues.ruleCount })}</Meta>
@@ -472,6 +501,7 @@ export function IssuesInstrument({ issues, onFix }: IssuesInstrumentProps) {
                     onOpen={issues.onOpenItem}
                     onFix={onFix}
                     onDismiss={issues.onDismissRule}
+                    onCheckAgain={issues.onCheckAgain}
                   />
                 )))}
               </div>

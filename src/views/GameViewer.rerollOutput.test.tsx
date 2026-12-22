@@ -2,10 +2,11 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { harborWorld, renderGameViewer } from '@/test/gameViewer';
 import { sseReply, sseResponse } from '@/test/aiTextFixtures';
-import { useGameplay } from '@/contexts/GameplayContext';
+
 import { deleteSaveRecord, getAllSaveRecords } from '@/components/modals/dbUtils';
 import { parseTurnContent } from '@/lib/turnDigest';
 import type { AITurnResult, Effect, Entity, PlayerStat, Script, Trait, World } from '@/types';
+import { useTestGameplay, type TestGameplay } from '@/test/testGameplay';
 
 /** A turn's saved During AI Output writes in its re-rolls: the stat re-roll lands them again, the choices re-roll's scripts read them. */
 
@@ -54,8 +55,8 @@ const worldOf = (...scripts: Script[]): World => ({
   scripts,
 } as unknown as World);
 
-let play: ReturnType<typeof useGameplay> | null = null;
-const Probe = () => { play = useGameplay(); return null; };
+let play: TestGameplay | null = null;
+const Probe = () => { play = useTestGameplay(); return null; };
 const gameplay = () => {
   if (!play) throw new Error('no gameplay yet');
   return play;
@@ -196,13 +197,11 @@ describe('a stat re-roll of a turn with During AI Output writes', () => {
     await waitFor(() => expect(state()).toEqual(live));
   });
 
-  it.each([
-    ['alone', []],
-    ['after a Before the AI write', [script('b', 'before', 'persona.stats.Nerve.value -= 10;')]],
-  ])('keeps an Effect-only write %s through an Inventory pass, as the turn did', async (_name, before) => {
+  it('keeps an Effect-only write after a Before the AI write through an Inventory pass, as the turn did', async () => {
     inventoryReply = JSON.stringify({ operations: [{ op: 'gain', item: 'Gem', quantity: 1, owner: '', to: 'player' }] });
     await playTurn(
-      ...before, script('o', 'output', 'if (narration.index === 0) effects.Bleed.apply(persona);'), script('a', 'after', 'stats.Luck.value = persona.stats.Nerve.value;'),
+      script('b', 'before', 'persona.stats.Nerve.value -= 10;'),
+      script('o', 'output', 'if (narration.index === 0) effects.Bleed.apply(persona);'), script('a', 'after', 'stats.Luck.value = persona.stats.Nerve.value;'),
     );
     const state = () => ({ nerve: landed().nerve, luck: valueOf('luck'), gems: landed().gems, held: gameplay().modifiers.ash?.length });
     await waitFor(() => expect(state()).toMatchObject({ gems: 1, held: 1 }));

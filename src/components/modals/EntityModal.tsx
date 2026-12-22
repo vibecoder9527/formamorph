@@ -7,6 +7,7 @@ import { Pencil, RefreshCw, Loader2, X } from "lucide-react";
 import { EntityCardBody, EntityDescription } from '../game/EntityCard';
 import { EntityAvatar } from '../game/EntityAvatar';
 import { EntityEquipped } from '../game/EntityEquipped';
+import type { ItemEditSettle } from '../game/useRuntimeItemEditing';
 import { EntityBodySource } from '../game/EntityBodySource';
 import { EntityEffects } from '../game/EntityEffects';
 import { usePlayAvatars } from '@/lib/usePlayAvatars';
@@ -30,20 +31,22 @@ export interface EntityDescriptionEditing {
   waiting: boolean;
 }
 
-export const EntityModal = ({ entity, isOpen, onOpenChange, editing, diary }: {
+export const EntityModal = ({ entity, isOpen, onOpenChange, editing, diary, inventorySettle }: {
   entity: Entity | null;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   editing?: EntityDescriptionEditing;
   /** The diary line under the description: entries the AI reads, and the route into Memories. */
   diary?: { count: number; onOpen: () => void };
+  /** Lists the edits of a runtime item the entity wears. Absent = not listed. */
+  inventorySettle?: ItemEditSettle;
 }) => {
   const { t } = useTranslation(['game', 'shared']);
   const resolveEntityText = useEntityTextResolver();
   const { preference, onPreferenceChange } = useEntityVisualPreference(entity?.id);
   const { images, imageIndex, onImageStep } = useEntityGallery(entity);
-  const { morphs: morphValues, onCatalog: onMorphNames } = useEntityStatMorphs(entity ?? undefined);
   const avatars = usePlayAvatars();
+  const { morphs: morphValues, onCatalog: onMorphNames } = useEntityStatMorphs(entity ?? undefined, avatars.isPlayed(entity));
   const avatarSource = entity ? avatars.sourceOf(entity) : undefined;
 
   // 'edit' and 'preview' are mutually exclusive: entering one leaves the other.
@@ -132,7 +135,7 @@ export const EntityModal = ({ entity, isOpen, onOpenChange, editing, diary }: {
           entity={entity}
           images={images}
           avatar={avatarSource && (
-            <EntityAvatar entity={entity} source={avatarSource} played={entity.id === avatars.playedId} resolving={avatars.resolving} />
+            <EntityAvatar entity={entity} source={avatarSource} played={avatars.isPlayed(entity)} resolving={avatars.resolving} />
           )}
           preference={preference}
           onPreferenceChange={onPreferenceChange}
@@ -210,7 +213,7 @@ export const EntityModal = ({ entity, isOpen, onOpenChange, editing, diary }: {
               )}
               <div>
                 <EntityBodySource entity={entity} />
-                <EntityEquipped entity={entity} />
+                <EntityEquipped entity={entity} settle={inventorySettle} />
               </div>
               <EntityEffects entity={entity} />
         </EntityCardBody>

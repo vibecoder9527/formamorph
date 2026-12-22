@@ -10,6 +10,8 @@ import type { TurnPlanInput, TurnPrompts, TurnSettings, TurnWeatherInput } from 
 export const TEST_PROMPTS: TurnPrompts = {
   locationChange: 'ROUTER <WORLD DESCRIPTION>',
   locationChangeUser: 'Action: <PLAYER ACTION>',
+  moveCheck: 'MOVED <WORLD DESCRIPTION>',
+  moveCheckUser: 'Moved: <PLAYER ACTION> | <NARRATION>',
   narratedMove: 'CARRIED <WORLD DESCRIPTION>',
   narratedMoveUser: 'Carried: <PLAYER ACTION> | <NARRATION>',
   entityLocation: 'MOVER <WORLD DESCRIPTION> for <CHARACTER NAME>',
@@ -26,13 +28,13 @@ export const TEST_PROMPTS: TurnPrompts = {
   openingCue: OPENING_SCENE_CUE,
   choices: 'CHOICES <WORLD DESCRIPTION> <ENTITIES>',
   choicesUser: 'Choices: <PLAYER ACTION> | <NARRATION>',
+  statPick: 'PICK <STATS DESCRIPTION>',
+  statPickUser: 'Pick: <NARRATION>',
   statUpdates: 'STATS <WORLD DESCRIPTION>',
   statUpdatesUser: 'Stats: <PLAYER ACTION> | <NARRATION>',
   statText: { system: null, user: null },
   summary: 'SUMMARY <WORLD DESCRIPTION>',
   summaryUser: 'Digest: <PLAYER ACTION> | <NARRATION>',
-  milestoneSelect: 'MILESTONE <WORLD DESCRIPTION>',
-  milestoneSelectUser: 'Kept: <REMEMBERED MOMENTS> | New: <NEW MOMENTS>',
   timePassed: 'TIME <WORLD DESCRIPTION>',
   timePassedUser: 'Time: <PLAYER ACTION> | <NARRATION>',
   openingTime: 'OPENING <WORLD DESCRIPTION>',
@@ -46,6 +48,8 @@ export const TEST_PROMPTS: TurnPrompts = {
   sceneTagsUser: 'Draw: <NARRATION> | In frame: <IN FRAME>',
   inventory: 'ITEMS <WORLD DESCRIPTION>',
   inventoryUser: 'Items: <PLAYER ACTION> | <NARRATION>',
+  itemPick: 'ITEMPICK',
+  itemPickUser: 'Item pick: <PLAYER ACTION> | <NARRATION>',
 };
 
 /** Everything on — the shape the parity capture ran in, so switching one thing off isolates it. */
@@ -54,6 +58,7 @@ export const TEST_SETTINGS: TurnSettings = {
   concurrentTurnRequests: true,
   choicesEnabled: true,
   statUpdatesEnabled: true,
+  worldStatPrompt: false,
   statCount: 3,
   locationChangeEnabled: true,
   locationAutoApply: true,
@@ -64,7 +69,7 @@ export const TEST_SETTINGS: TurnSettings = {
   describeCharacters: true,
   // The parity capture's world had no items.
   inventoryDue: false,
-  inventoryTextPass: false, entityLocationTextPass: false, clockTextPass: false, weatherTextPass: false,
+  inventoryTextPass: false, inventorySlots: [], entityLocationTextPass: false, clockTextPass: false, weatherTextPass: false,
   imageAttachments: false,
   promptAttachments: {},
   language: 'English',

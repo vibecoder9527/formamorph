@@ -41,6 +41,7 @@ export const touchedSince = (base) => (base.startsWith('@') ? listedFiles(base) 
  */
 export const ALWAYS_RUN = {
   'eslint.literal-guard.test.ts': 'scans every source file so no file belongs to two guard lines, and lints its typed fixture by path',
+  'eslint.regexp.test.ts': 'checks that each Test Bench regex helper the lint config names still exists',
   'scripts/buildDecision.test.mjs': 'scans every tracked source file and glob import to keep the build skip set honest',
   'scripts/changelogFormat.test.mjs': 'reads docs/Changelog.md and runs scripts/extractReleaseNotes.mjs as a child process',
   'scripts/noPersonalPaths.test.mjs': 'scans every tracked text file for personal details',
@@ -55,6 +56,7 @@ export const ALWAYS_RUN = {
   'src/lib/codeHighlight.test.ts': 'reads src/index.css',
   'src/lib/coref/contributionNames.test.tsx': 'pins the names src/views/GameViewer.tsx hands a contribution',
   'src/lib/coref/speakerPalette.test.ts': 'reads src/index.css',
+  'src/lib/formaquestion/helpPackBoundary.test.ts': 'scans the app sources for an import of the help pack',
   'src/lib/helpTopics.test.ts': 'checks that each help topic page exists in docs/',
   'src/lib/personaReaders.test.ts': 'pins the lists GameViewer.tsx, GamePanels.tsx and liveScene.ts hand each reader',
   'src/lib/supporterTokens.test.ts': 'reads src/index.css',
@@ -76,6 +78,8 @@ export const NEVER_SKIP = {
 
 /** Tests, and modules that tests import, that read from disk, but only what the module graph already covers. */
 export const GRAPH_COVERED = {
+  'scripts/catalog/catalogTools.mjs': 'reads the catalogs, whose path triggers name its tests; a change to it runs the full suite',
+  'scripts/catalog/languageSummaryPlugin.mjs': 'reads the catalogs, whose path trigger names its test; a change to it runs the full suite',
   'scripts/catalog/keyTests.mjs': 'tests call only keySelections, which reads nothing',
   'electron/modelDownload.test.mjs': 'reads only its own temp folder',
   'src/lib/surface/surfaceLabels.test.ts': 'reads only surfaceLabels.ts, which it also imports',
@@ -85,7 +89,6 @@ export const GRAPH_COVERED = {
   'electron/profileMergeModelFolder.test.mjs': 'reads only its own temp folder',
   'electron/profileMergeModels.test.mjs': 'reads only its own temp folder',
   'electron/samePath.test.mjs': 'reads only its own temp folder',
-  'scripts/typecheck.test.mjs': 'reads only its own temp folder',
   'scripts/slowTestReporter.test.mjs': 'reads only its own temp folder',
   'scripts/slowTestReporter.mjs': 'reads its timing cache in node_modules/.cache and git history, which no source change alters',
   'scripts/versionSiteImages.test.mjs': 'reads only its own temp folder',
@@ -98,11 +101,21 @@ export const GRAPH_COVERED = {
   'electron/llmEngineProxy.test.mjs': 'reads only its own temp folder; its engine child reads the shell catalogs through electron/shellLanguage.cjs',
   'scripts/moveReach.test.mjs':'reads its own temp folder and walks src/lib/uuid.ts, whose closure it never asserts',
   'testing/baseline/harness/planning-parser-probe.test.ts': 'reads files only under PARSER_PROBE=1',
+  'testing/baseline/harness/planning/sample.ts': 'writes only the file its caller passes',
+  'testing/baseline/harness/planning/sample.test.ts': 'reads only its own temp folder',
+  'testing/baseline/harness/planning/run.ts': 'reads and writes only the run folder its caller passes',
+  'testing/baseline/harness/planning/armRun.ts': 'writes only into the run folder its caller passes',
+  'testing/baseline/harness/planning/run.test.ts': 'reads only its own temp folder',
+  'testing/baseline/harness/runRecord.mjs': 'writes only the run folder its caller passes, and reads the git commit, which no source change alters',
+  'testing/baseline/viewer/runStore.mjs': 'reads only the runs folder its caller passes',
+  'testing/baseline/viewer/exportRun.mjs': 'reads only its own viewer sources and the runs folder its caller passes',
+  'testing/baseline/viewer/runLoader.test.ts': 'reads only its own temp folder',
   'testing/coref/manifest.test.ts': 'reads only its own temp folder',
   'testing/coref/manifest.mjs': 'reads only the paths its caller passes',
   'testing/coref/seedEditorServer.test.ts': 'reads only its own temp folder',
   'testing/coref/seed-editor-server.mjs': 'reads its own page files and the data files under the root its caller passes',
   'src/test/bundledRevisions.ts': 'reads the worlds from fixed commits, which no change alters',
+  'src/test/saveFixtures/stored.ts': 'writes its fixtures only under CAPTURE_SAVE_FIXTURES=1, and reads them through an import glob',
   'src/test/typeClosure.test.ts': 'reads only its own temp folder',
   'electron/modelDownload.cjs': 'reads only the paths its caller passes',
   'electron/modelMove.cjs': 'reads only the paths its caller passes',
@@ -114,8 +127,8 @@ export const GRAPH_COVERED = {
   'electron/llamaServer.test.mjs': 'reads only its own temp folder',
   'electron/nvidiaFacts.cjs': 'runs nvidia-smi only in its default runner, which tests replace',
   'electron/cudaInstall.cjs': 'reads only the engines folder its caller passes; runs tar only in its default extractor, which tests replace',
+  'electron/backupFiles.test.mjs': 'reads only its own temp folder',
   'electron/cudaInstall.test.mjs': 'reads only its own temp folder',
-  'scripts/typecheck.mjs':'checks only the folder its caller passes; runs git only in mainCheckoutRoot, which no test calls',
   'scripts/versionSiteImages.mjs': 'reads only the folder its caller passes',
   'scripts/copySweep.mjs': 'reads files only in its command-line sweep, which no test calls',
   'scripts/moveReach.mjs': 'reads only the probe file its caller passes; the compiler walks the files the probe names',
@@ -145,6 +158,10 @@ export const GRAPH_COVERED = {
   'scripts/remoteOrtRuntime.mjs': 'reads only the onnxruntime-web package.json; a change to it runs the full suite',
   'scripts/stashSourceMaps.mjs': 'moves only the maps under the folders its caller names; a change to it runs the full suite',
   'scripts/stashSourceMaps.test.mjs': 'reads only its own temp folder',
+  'scripts/pruneViteCaches.mjs': 'reads only the cache folder its caller names; a change to it runs the full suite',
+  'scripts/pruneViteCaches.test.mjs': 'reads only its own temp folders',
+  'scripts/buildWiki.mjs': 'reads only the folders its caller names',
+  'scripts/buildWiki.test.mjs': 'reads its own temp folder and docs/, which a path trigger covers',
   'scripts/mapStack.mjs': 'reads only the maps folder and stack file its caller names',
   'scripts/mapStack.test.mjs': 'reads only its own temp folder',
   'scripts/noticesList.mjs': 'reads only the folders its caller names',
@@ -163,21 +180,24 @@ export const GRAPH_COVERED = {
  * selects its importers.
  */
 export const PATH_TRIGGERS = {
-  'docs/*.md': ['src/lib/docs/bundledDocsIndex.ts', 'src/lib/docs/docsCoverage.test.ts', 'src/lib/docs/bundledDocsIndex.test.ts', 'src/lib/codeGuideLinks.test.ts'],
+  'docs/*.md': ['src/lib/docs/bundledDocsIndex.ts', 'src/lib/docs/docsCoverage.test.ts', 'src/lib/docs/bundledDocsIndex.test.ts', 'src/lib/codeGuideLinks.test.ts', 'scripts/buildWiki.test.mjs'],
   'src/index.css': ['src/lib/landingPulse.test.ts', 'electron/windowChrome.test.mjs'],
   'src/fonts.ts': ['src/fonts.test.ts'],
   'THIRD-PARTY-NOTICES.md': ['src/lib/itemIcons.test.ts', 'scripts/shipNotices.test.ts', 'src/lib/noticesFormat.test.ts', 'src/components/modals/LicensesPanel.test.tsx'],
   'index.html': ['src/components/themeBootstrap.test.ts'],
   // The counter's contract test reads the fixture shared with FormamorphServer as raw bytes, to check its hash.
   'src/test/fixtures/hostedWindowFit.json': ['src/lib/hostedAi/hostedPromptCount.test.ts'],
+  // The turn save parity test reads its record by path, since a re-record writes it.
+  'src/views/GameViewer.turnSaveParity.record.json': ['src/views/GameViewer.turnSaveParity.test.tsx'],
   // The generator reads its template and each language's landing and site catalogs by path, and the page's tests its scripts.
   'landing/template.html': ['landing/generate.mjs', 'landing/generate.test.ts', 'landing/pageScripts.test.ts', 'site/headerLanguage.test.tsx'],
   'src/i18n/locales/*/{landing,site}.json': ['landing/generate.mjs', 'landing/generate.test.ts', 'landing/pageScripts.test.ts', 'site/headerLanguage.test.tsx'],
   // The shell reads its catalogs by path; its tests read main.cjs and the preload as text.
   'src/i18n/{locales,testLocales}/*/shell.json': ['electron/shellLanguage.cjs'],
   // The catalog tooling reads every catalog and status file by path, the real ones and its fixtures; the summary plugin through it.
-  'src/i18n/{locales,testLocales}/*/*.json': ['scripts/catalog/catalogTools.mjs', 'scripts/catalog/catalogTools.test.ts', 'scripts/catalog/exportCorrections.test.ts', 'scripts/catalog/draftStep.test.ts', 'scripts/catalog/languageSummaryPlugin.mjs', 'src/i18n/languageSummary.test.ts'],
-  'scripts/fixtures/{catalog,catalog-server}/**': ['scripts/catalog/catalogTools.mjs', 'scripts/catalog/catalogTools.test.ts', 'scripts/catalog/exportCorrections.test.ts', 'scripts/catalog/draftStep.test.ts', 'scripts/catalog/serverRoot.test.ts'],
+  // These name the tooling's tests, not its modules: the Vite config imports the modules, so naming one runs the full suite.
+  'src/i18n/{locales,testLocales}/*/*.json': ['scripts/catalog/catalogTools.test.ts', 'scripts/catalog/exportCorrections.test.ts', 'scripts/catalog/draftStep.test.ts', 'scripts/catalog/serverRoot.test.ts', 'src/i18n/languageSummary.test.ts'],
+  'scripts/fixtures/{catalog,catalog-server}/**': ['scripts/catalog/catalogTools.test.ts', 'scripts/catalog/exportCorrections.test.ts', 'scripts/catalog/draftStep.test.ts', 'scripts/catalog/serverRoot.test.ts'],
   // The wrapper tests run the CLI as a child process, so no import reaches it.
   'scripts/catalog/{cli,server}.mjs': ['scripts/catalog/exportCorrections.test.ts', 'scripts/catalog/serverRoot.test.ts'],
   // Its test reads the catalog loaders' globs as text.
@@ -191,22 +211,25 @@ export const PATH_TRIGGERS = {
   'testing/g2p/pins.json': ['src/lib/tts/arpabet.test.ts'],
   'testing/g2p/sets/*.json': ['testing/g2p/score.mjs', 'testing/g2p/score.test.ts'],
   'testing/g2p/espeak-reference.json': ['testing/g2p/score.test.ts'],
-  'src/defaultworlds/*.json': ['src/lib/bundledWorldText.ts', 'src/test/bundledWorldFiles.ts', 'src/lib/bundledPlayerStats.test.ts', 'src/lib/bundledOnMap.test.ts', 'src/lib/bundledWorlds.test.ts', 'src/views/GameViewer.bundledSaves.test.tsx', 'src/contexts/GameplayContext.bundledSaves.test.tsx', 'src/lib/ownerTreeParity.test.ts', 'src/lib/statToggleMigration.test.ts', 'src/lib/seedRule.bundled.test.ts', 'src/lib/shippedWorld.test.ts', 'scripts/shipBundledWorlds.test.ts', 'scripts/bundledWorldHashes.test.ts', 'scripts/bundledRevisions.test.ts', 'testing/baseline/harness/world-question-cases.ts', 'testing/baseline/harness/world-question-cases.test.ts'],
+  'src/defaultworlds/*.json': ['src/lib/bundledWorldText.ts', 'src/test/bundledWorldFiles.ts', 'src/lib/bundledPlayerStats.test.ts', 'src/lib/bundledOnMap.test.ts', 'src/lib/gateMemo.bundled.test.ts', 'src/lib/bundledWorlds.test.ts', 'src/views/GameViewer.bundledSaves.test.tsx', 'src/lib/gameActions/saveActions.bundledSaves.test.tsx', 'src/lib/ownerTreeParity.test.ts', 'src/lib/statToggleMigration.test.ts', 'src/lib/seedRule.bundled.test.ts', 'src/lib/shippedWorld.test.ts', 'scripts/shipBundledWorlds.test.ts', 'scripts/bundledWorldHashes.test.ts', 'scripts/bundledRevisions.test.ts', 'testing/baseline/harness/world-question-cases.ts', 'testing/baseline/harness/world-question-cases.test.ts', 'testing/baseline/harness/world-question-open-cases.test.ts'],
+  'testing/baseline/world-question-control.json': ['testing/baseline/harness/world-question-control.ts', 'testing/baseline/harness/world-question-control.test.ts'],
   'src/lib/__parity__/*.json': ['src/lib/ownerTreeParity.test.ts'],
   'src/lib/formaquestion/__bodies__/*.json': ['src/lib/formaquestion/helpSession.parity.test.ts'],
   'src/defaultworlds/drone.json': ['src/lib/droneWorld.test.ts', 'testing/art-harness/artHarness.test.ts'],
-  'src/defaultworlds/emberwatch.json': ['src/lib/emberwatchWorld.test.ts', 'src/lib/emberwatchWorld.scripts.test.ts', 'src/views/GameViewer.emberwatchItems.test.tsx', 'src/components/game/GamePrompts.globalBlocks.test.ts'],
+  'src/defaultworlds/emberwatch.json': ['src/lib/emberwatchWorld.test.ts', 'src/lib/emberwatchWorld.scripts.test.ts', 'src/views/GameViewer.emberwatchItems.test.tsx', 'src/components/game/GamePrompts.globalBlocks.test.ts', 'src/lib/testBench/rules.traitGateGrowth.test.ts', 'testing/baseline/harness/presenceCases.ts', 'testing/baseline/harness/presenceCases.test.ts'],
   'src/defaultworlds/slime.json': ['src/lib/slimeWorld.test.ts'],
-  'src/defaultworlds/rampage.json': ['src/lib/rampageWorld.test.ts', 'src/components/game/GamePrompts.globalBlocks.test.ts', 'src/contexts/GameplayContext.entityPlaces.test.tsx'],
+  'src/defaultworlds/rampage.json': ['src/lib/rampageWorld.test.ts', 'src/components/game/GamePrompts.globalBlocks.test.ts', 'src/lib/gameActions/saveActions.entityPlaces.test.tsx'],
   'src/defaultworlds/open-chat.json': ['src/lib/openChatWorld.test.ts', 'src/components/game/GamePrompts.globalBlocks.test.ts'],
   'src/defaultworlds/sugarscape.json': ['src/lib/sugarscapeWorld.test.ts'],
   'src/defaultworlds/valentines.json': ['src/lib/valentinesWorld.test.ts', 'src/services/WorldStorageService.strippedSeed.test.ts'],
   'src/defaultworlds/veilwood.json': ['src/lib/veilwoodWorld.test.ts'],
   'src/lib/formaquestion/mascotAssets/*.webp': ['src/lib/formaquestion/mascotAssets.ts'],
   'testing/parity/turn-pipeline-parity.json': ['src/lib/turnPipeline/parityFixture.test.ts', 'src/lib/turnPipeline/parityTestInputs.ts'],
+  'testing/baseline/{vane-hollow,retrieval-labels,retrieval-choice-labels,retrieval-scripts}.json': ['testing/baseline/harness/capturedTurns.ts', 'testing/baseline/harness/planning/cases.test.ts'],
   'testing/baseline/help-baseline-cases.json': ['testing/baseline/harness/help-baseline-cases.ts'],
   'testing/baseline/help-recall-blind-cases.json': ['testing/baseline/harness/help-recall-cases.ts'],
   'testing/baseline/harness/memory-story-*.json': ['testing/baseline/harness/memory-story.ts'],
+  'testing/baseline/harness/memory-long-*.json': ['testing/baseline/harness/memory-long.ts', 'testing/baseline/harness/memory-long.test.ts'],
   'testing/baseline/help-intent-cases.json': ['testing/baseline/harness/help-intent-score.ts'],
   'src/lib/coref/__fixtures__/*': ['src/lib/coref/corefHost.test.ts', 'src/lib/coref/wordTokenizer.test.ts'],
   // The seed editor server serves this page, and its test fetches it.
@@ -448,6 +471,17 @@ const atBase = (base, file) => {
   }
 };
 
+/**
+ * The changed files without a `package.json` that differs from the base only in its npm scripts: no test or lint rule
+ * reads those, and the file itself runs everything. A listed change has no base to compare, so it keeps the file.
+ */
+export function withoutScriptOnlyPackage(changed, base) {
+  if (!changed.includes('package.json') || base.startsWith('@') || !existsSync('package.json')) return changed;
+  const [old, now] = [parsed(atBase(base, 'package.json')), parsed(readFileSync('package.json', 'utf8'))];
+  const rest = ({ json }) => JSON.stringify({ ...json, scripts: null });
+  return old?.json && now?.json && rest(old) === rest(now) ? changed.filter((file) => file !== 'package.json') : changed;
+}
+
 /** The catalog changes among the touched paths, each with its changed keys or the reason they cannot be read. */
 export function catalogChangesOnDisk(touched, base) {
   return touched.flatMap((file) => {
@@ -488,7 +522,8 @@ export function cjsRequirersOnDisk() {
 }
 
 /** `relatedFiles` read from the working tree, reaching deleted files' importers and the sources of catalog keys changed since `base`. */
-export function relatedOnDisk(changed, base) {
+export function relatedOnDisk(touched, base) {
+  const changed = withoutScriptOnlyPackage(touched, base);
   const reached = [...importersOfGoneOnDisk(changed), ...catalogReachOnDisk(changed, base)];
   return relatedFiles(changed, cjsRequirersOnDisk(), { manifests: typeManifestsOnDisk(), reached });
 }

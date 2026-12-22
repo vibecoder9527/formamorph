@@ -22,15 +22,15 @@ const guide = createGuide(index);
 const mira: WorldSource = { kind: 'world', worldKind: 'entity', id: 'e-1', name: 'Mira' };
 
 /** An answered exchange whose sources hold a guide section and a world item. */
-function exchange(lean?: WorldLean): HelpExchange {
+function exchange(lean?: WorldLean, item = mira): HelpExchange {
   const base = devHelpTraceSample(index);
   const trace = base.trace!;
   const section = index.search('trait', 1)[0];
-  return { ...base, lean, sources: [section, mira], trace: { ...trace, sent: [...trace.sent, mira] } };
+  return { ...base, lean, sources: [section, item], trace: { ...trace, sent: [...trace.sent, item] } };
 }
 
-const renderAnswer = (lean?: WorldLean) => {
-  render(<Answer guide={guide} exchange={exchange(lean)} settings={helpSettingsOf()} onSettingsChange={() => {}} onOpen={() => {}} onGo={() => {}} />);
+const renderAnswer = (lean?: WorldLean, item = mira) => {
+  render(<Answer guide={guide} exchange={exchange(lean, item)} settings={helpSettingsOf()} onSettingsChange={() => {}} onOpen={() => {}} onGo={() => {}} />);
   return screen.getByRole('group', { name: 'Sources' });
 };
 
@@ -56,6 +56,19 @@ describe('a world source in an answer', () => {
     }
   });
 
+  it('reads by its kind when the item has no name', () => {
+    const leave = helpWorld.register({ ...openWorld(), lean: 'editor', open: vi.fn() });
+    try {
+      const button = within(renderAnswer('editor', { ...mira, name: '' })).getByRole('button', { name: 'Entity' });
+      // No arrow that points at nothing.
+      expect(button.querySelector('.lucide-chevron-right')).toBeNull();
+      cleanup();
+      expect(within(renderAnswer('game', { ...mira, name: '' })).getByText('Entity')).toBeInTheDocument();
+    } finally {
+      leave();
+    }
+  });
+
   it('stays a plain name for a game answer after the editor opens', () => {
     const leave = helpWorld.register({ ...openWorld(), lean: 'editor', open: vi.fn() });
     try {
@@ -71,6 +84,19 @@ describe('a world source in an answer', () => {
     const leave = helpWorld.register({ ...openWorld(), lean: 'game' });
     try {
       const sources = renderAnswer('editor');
+      expect(within(sources).getByText('Mira')).toBeInTheDocument();
+      expect(within(sources).queryByRole('button', { name: /Mira/ })).toBeNull();
+    } finally {
+      leave();
+    }
+  });
+
+  it('stays a plain name for a library editor answer once the World Editor under it reads again', () => {
+    const open = vi.fn();
+    const leave = helpWorld.register({ ...openWorld(), lean: 'editor', open });
+    try {
+      render(<Answer guide={guide} exchange={{ ...exchange('editor'), library: true }} settings={helpSettingsOf()} onSettingsChange={() => {}} onOpen={() => {}} onGo={() => {}} />);
+      const sources = screen.getByRole('group', { name: 'Sources' });
       expect(within(sources).getByText('Mira')).toBeInTheDocument();
       expect(within(sources).queryByRole('button', { name: /Mira/ })).toBeNull();
     } finally {

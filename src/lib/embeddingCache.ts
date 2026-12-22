@@ -1,5 +1,5 @@
 /**
- * Persistent cache of digest embedding vectors for semantic memory, in its own IndexedDB database
+ * Persistent cache of digest embedding vectors for the settings that match by meaning, in its own IndexedDB database
  * (never a new store on an existing DB). Keyed by model id + content hash of the digest text
  * (lib/memoryRelevance.vectorKey), so an edited or regenerated digest is a cache miss that simply
  * re-embeds, and a model swap invalidates everything without a migration. Vectors are derived data —
@@ -52,5 +52,12 @@ export const putVector = async (key: string, vector: Float32Array): Promise<void
 export const pruneVectors = async (maxEntries = MAX_ENTRIES): Promise<void> => {
   const tx = (await openDB()).transaction([STORE_NAME], 'readwrite');
   pruneLeastRecent<VectorRecord>(tx.objectStore(STORE_NAME), maxEntries, (r) => r.cachedAt, (r) => r.key);
+  await transactionDone(tx);
+};
+
+/** Deletes every vector of one model, by the model id its key starts with. */
+export const deleteModelVectors = async (modelId: string): Promise<void> => {
+  const tx = (await openDB()).transaction([STORE_NAME], 'readwrite');
+  tx.objectStore(STORE_NAME).delete(IDBKeyRange.bound(`${modelId}:`, `${modelId}:\uffff`));
   await transactionDone(tx);
 };

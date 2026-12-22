@@ -5,7 +5,7 @@ import { readHostedDevice, writeHostedDevice } from '@/lib/hostedAi/hostedAllowa
 import { isHostedChatUrl } from '@/lib/hostedAi/hostedUrls';
 import { PROMPT_TEXT_DEFAULTS } from '../components/game/GamePrompts';
 import { EXPERIMENTAL_PROMPT_VALUES } from '../components/game/ExperimentalPrompts';
-import { DEFAULT_EDITOR_AUTO_SAVE_IDLE_S, clampEditorAutoSaveIdle, DEFAULT_ENDPOINT, DEFAULT_API_TOKEN, DEFAULT_MODEL_NAME, DEFAULT_MAX_TOKENS, DEFAULT_CONTEXT_WINDOW, DEFAULT_LOCAL_CONTEXT_SIZE, DEFAULT_LOCAL_GPU_LAYERS, DEFAULT_LOCAL_FLASH_ATTENTION, DEFAULT_LOCAL_UNIFIED_KV_CACHE, DEFAULT_LOCAL_K_CACHE_TYPE, DEFAULT_LOCAL_V_CACHE_TYPE, DEFAULT_LOCAL_KV_CACHE_IN_RAM, LOCAL_CACHE_TYPES, DEFAULT_LOCAL_CONTEXT_OVERFLOW, LOCAL_CONTEXT_OVERFLOW_POLICIES, DEFAULT_LOCAL_PARALLEL_REQUESTS, DEFAULT_LOCAL_GPU_DEVICE, DEFAULT_LOCAL_ENGINE_BACKEND, LOCAL_ENGINE_BACKENDS, DEFAULT_LOCAL_AUTO_LOAD, DEFAULT_GEN_TEMPERATURE, DEFAULT_GEN_TOP_P, DEFAULT_GEN_REPETITION_PENALTY, DEFAULT_GEN_TOP_K, DEFAULT_GEN_MIN_P, DEFAULT_THEME_COLOR, BASE_THEME_COLOR, THEME_COLORS, DEFAULT_FONT, DEFAULT_FONT_TUNINGS, FONT_OPTIONS, SYSTEM_FONT_STACK, DEFAULT_NARRATION_FONT, DEFAULT_NARRATION_SCALE, DEFAULT_NARRATION_LINE_HEIGHT, DEFAULT_QUOTE_COLOR, DEFAULT_QUOTE_ITALIC, DEFAULT_QUOTE_COLOR_LIGHT, DEFAULT_QUOTE_COLOR_DARK, DEFAULT_CHARACTER_MENTIONS, DEFAULT_CHARACTER_MENTIONS_MODEL, DEFAULT_CONTRIBUTE_CORRECTIONS, CHARACTER_MENTIONS_MODELS, type CharacterMentionsModel, NARRATION_FONT_OPTIONS, fontStack, fontSizeAdjust, DEFAULT_UPDATE_CHANNEL, DEFAULT_SCENE_IMAGE_AUTO, DEFAULT_WEATHER_BACKGROUND, DEFAULT_WEATHER_FOREGROUND, DEFAULT_SEASONAL_SCENES, DEFAULT_CONTINUE_CHOICE, DEFAULT_IMAGE_ATTACHMENTS, CONTINUE_CHOICE_MODES, DEFAULT_NARRATION_LAYOUT, NARRATION_LAYOUTS, DEFAULT_TOOLS_ENABLED, DEFAULT_EDITOR_AUTO_SAVE, DEFAULT_DAILY_SEND_ENABLED, type LocalCacheType, type LocalContextOverflow, type LocalEngineBackend, type ContinueChoiceMode, type NarrationLayout, type ThemeColor, type FontChoice, type NarrationFont, type UpdateChannel } from './settingsDefaults';
+import { DEFAULT_MEMORY_LIMIT, DEFAULT_MEMORY_PRIORITY, clampMemoryLimit, DEFAULT_DIARY_ENTRY_LIMIT, DEFAULT_DIARY_PRIORITY, DIARY_RECALL_PRIORITY, clampDiaryEntryLimit, DEFAULT_EDITOR_AUTO_SAVE_IDLE_S, clampEditorAutoSaveIdle, DEFAULT_AUTO_BACKUPS_KEPT, clampAutoBackupsKept, DEFAULT_ENDPOINT, DEFAULT_API_TOKEN, DEFAULT_MODEL_NAME, DEFAULT_MAX_TOKENS, DEFAULT_CONTEXT_WINDOW, DEFAULT_LOCAL_CONTEXT_SIZE, DEFAULT_LOCAL_GPU_LAYERS, DEFAULT_LOCAL_FLASH_ATTENTION, DEFAULT_LOCAL_UNIFIED_KV_CACHE, DEFAULT_LOCAL_K_CACHE_TYPE, DEFAULT_LOCAL_V_CACHE_TYPE, DEFAULT_LOCAL_KV_CACHE_IN_RAM, LOCAL_CACHE_TYPES, DEFAULT_LOCAL_CONTEXT_OVERFLOW, LOCAL_CONTEXT_OVERFLOW_POLICIES, DEFAULT_LOCAL_PARALLEL_REQUESTS, DEFAULT_LOCAL_GPU_DEVICE, DEFAULT_LOCAL_ENGINE_BACKEND, LOCAL_ENGINE_BACKENDS, DEFAULT_LOCAL_AUTO_LOAD, DEFAULT_GEN_TEMPERATURE, DEFAULT_GEN_TOP_P, DEFAULT_GEN_REPETITION_PENALTY, DEFAULT_GEN_TOP_K, DEFAULT_GEN_MIN_P, DEFAULT_THEME_COLOR, BASE_THEME_COLOR, THEME_COLORS, DEFAULT_FONT, DEFAULT_FONT_TUNINGS, FONT_OPTIONS, SYSTEM_FONT_STACK, DEFAULT_NARRATION_FONT, DEFAULT_NARRATION_SCALE, DEFAULT_NARRATION_LINE_HEIGHT, DEFAULT_QUOTE_COLOR, DEFAULT_QUOTE_ITALIC, DEFAULT_QUOTE_COLOR_LIGHT, DEFAULT_QUOTE_COLOR_DARK, DEFAULT_CHARACTER_MENTIONS, DEFAULT_CHARACTER_MENTIONS_MODEL, DEFAULT_CONTRIBUTE_CORRECTIONS, CHARACTER_MENTIONS_MODELS, type CharacterMentionsModel, NARRATION_FONT_OPTIONS, fontStack, fontSizeAdjust, DEFAULT_UPDATE_CHANNEL, DEFAULT_SCENE_IMAGE_AUTO, DEFAULT_WEATHER_BACKGROUND, DEFAULT_WEATHER_FOREGROUND, DEFAULT_SEASONAL_SCENES, DEFAULT_MUSIC_VOLUME, DEFAULT_CONTINUE_CHOICE, DEFAULT_IMAGE_ATTACHMENTS, CONTINUE_CHOICE_MODES, DEFAULT_NARRATION_LAYOUT, NARRATION_LAYOUTS, DEFAULT_TOOLS_ENABLED, DEFAULT_EDITOR_AUTO_SAVE, DEFAULT_DAILY_SEND_ENABLED, type LocalCacheType, type LocalContextOverflow, type LocalEngineBackend, type ContinueChoiceMode, type NarrationLayout, type ThemeColor, type FontChoice, type NarrationFont, type UpdateChannel } from './settingsDefaults';
 import { isDesktop, setDesktopComfyEndpoint } from '../lib/imageGen/desktop';
 import { resolveImageEndpoint, type ImageProviderId } from '../lib/imageGen';
 import { useLocalLlmStatus } from '../lib/useLocalLlmStatus';
@@ -35,6 +35,7 @@ import { ProbeBackoff, PROBE_RETRY_MIN_MS, nextProbeDelay } from '../lib/probeBa
 import { normalizeEndpointUrl } from '../lib/endpointUrl';
 import { registerDevHook } from '../lib/devRouter';
 import { AUTOSAVE_SLOTS } from '../lib/autosave';
+import { clampShare } from '../lib/entrySplit';
 import { usePersistentState, stringCodec, boolCodec, intCodec, floatCodec } from '../lib/usePersistentState';
 import { usePrefersReducedMotion } from '../lib/usePrefersReducedMotion';
 import { useRootSnapshot, readRootMode } from '../lib/useRootSnapshot';
@@ -79,7 +80,7 @@ import type { ParagraphLimit } from '../lib/outputLength';
 import {
   resolveReasoningCapability, storedAfterResolve, withSchemaRejected, reasoningRereadsPerSession, isReasoningEngaged, parseReasoningSetting,
   parsePromptReasoningSetting, resolveReasoningSetting, resolvePromptReasoningSetting, DEFAULT_REASONING_SETTING,
-  parseReasoningCapability, reasoningNeedsResolve, reasoningAwaitingProof, UNKNOWN_REASONING_CAPABILITY,
+  parseReasoningCapability, reasoningNeedsResolve, reasoningAwaitingProof, sameReasoningCapability, UNKNOWN_REASONING_CAPABILITY,
   type PromptReasoning, type ReasoningSetting, type PromptReasoningSetting, type ReasoningCapability,
   type ReasoningEffortField,
 } from '../lib/reasoningEffort';
@@ -202,6 +203,31 @@ function seedTextPresetStore(): TextEndpointPresetStore {
   const id = randomUUID();
   return { activeId: toggleOn ? id : DEFAULT_TEXT_PRESET_ID, presets: [{ id, name: i18n.t(($) => $.shared.settingsStore.customPresetName), values: stashed }] };
 }
+
+/** A whole number that `clamp` keeps in its range. */
+const clampedIntCodec = (clamp: (value: number) => number) => ({
+  parse: (raw: string): number => clamp(intCodec.parse(raw)),
+  serialize: intCodec.serialize,
+});
+const memoryLimitCodec = clampedIntCodec(clampMemoryLimit);
+const diaryEntryLimitCodec = clampedIntCodec(clampDiaryEntryLimit);
+const shareCodec = { parse: (raw: string): number => clampShare(floatCodec.parse(raw)), serialize: floatCodec.serialize };
+const storedOn = (...keys: string[]) => keys.every((key) => localStorage.getItem(`${APP_ID}_${key}`) === 'true');
+/** The memory settings that keep what the older Semantic Memory and Memory Cap sent. Semantic Memory also needed Memory
+ *  Summaries, and without both the cap did nothing. A cap of 0 was no cap. */
+function memorySettingsFromOlder(): { limited: boolean; limit: number; priority: number } {
+  const ranked = storedOn('semanticMemory', 'memoryDigests');
+  const cap = parseInt(localStorage.getItem(`${APP_ID}_semanticBandCap`) ?? '');
+  const storedCap = Number.isNaN(cap) ? DEFAULT_MEMORY_LIMIT : cap;
+  const limited = ranked && storedCap > 0;
+  return { limited, limit: limited ? clampMemoryLimit(storedCap) : DEFAULT_MEMORY_LIMIT, priority: ranked ? 1 : DEFAULT_MEMORY_PRIORITY };
+}
+/** Whether the older Diary Recall switch was stored as on and working; it needed Semantic Memory and Character Diaries. */
+const hadDiaryRecall = () => storedOn('semanticDiaries', 'semanticMemory', 'characterDiaries');
+/** Whether Scene Recall's older key was stored as on and working; it needed Semantic Memory and Memory Summaries. */
+const hadSceneRecall = () => storedOn('semanticRehydration', 'semanticMemory', 'memoryDigests');
+const idleCodec = clampedIntCodec(clampEditorAutoSaveIdle);
+const autoBackupsCodec = clampedIntCodec(clampAutoBackupsKept);
 
 /** A stored account id, or empty for none. */
 const nullableIdCodec = {
@@ -348,6 +374,7 @@ function useProvideSettings() {
   }
 
   const [bgmEnabled, setBgmEnabled] = usePersistentState<boolean>('bgmEnabled', true, boolCodec);
+  const [musicVolume, setMusicVolume] = usePersistentState<number>(`${APP_ID}_musicVolume`, DEFAULT_MUSIC_VOLUME, floatCodec);
   // eslint-disable-next-line i18next/no-literal-string -- the AI Language default, a value the prompts read
   const [language, setLanguage] = usePersistentState<string>(LANGUAGE_KEY, 'English', stringCodec);
 
@@ -424,36 +451,31 @@ function useProvideSettings() {
   // Synthesize narration audio sentence-by-sentence as the story streams (vs. after the full text).
   // Default off: streaming TTS competes with the LLM for the GPU when both run on one machine.
   const [streamNarrationAudio, setStreamNarrationAudio] = usePersistentState<boolean>(`${APP_ID}_streamNarrationAudio`, false, boolCodec);
-  // The single summaries toggle: generate a lazy per-turn memory digest as turns age out of the
-  // verbatim window AND feed those digests into context (recent-verbatim floor + a "story so far" band,
-  // milestone-filtered past the recent window — see lib/milestoneMemory). Default on since milestone
-  // memory landed: condensed history holds dialogue as well as full history at a fraction of the
-  // context. Note the persistent-state hook writes the default on first run, so this flip only reaches
-  // installs that have never opened the app — existing stores keep their recorded value.
+  // Digest turns as they leave the verbatim window and send the digests as the "story so far" band.
   const [memoryDigests, setMemoryDigests] = usePersistentState<boolean>(`${APP_ID}_memoryDigests`, true, boolCodec);
-  // EXPERIMENTAL semantic memory: trim the digest band by relevance to the current action (local
-  // embedding model in a worker) instead of oldest-first. Default off — enabling downloads the ~23 MB
-  // model, and the context change needs probe evidence before it can default on. Everything fails open
-  // to oldest-first while the model is absent, so a stale-on toggle can never lose memories.
-  const [semanticMemory, setSemanticMemory] = usePersistentState<boolean>(`${APP_ID}_semanticMemory`, false, boolCodec);
+  // Which memories a request holds: up to the limit, or as many as fit with the limit off. memoryPriority is the share
+  // that goes to the ones most relevant to the action (lib/entrySplit.ts). The defaults come once from the older keys,
+  // so an install that had Semantic Memory on keeps the memories it sent.
+  const [olderMemory] = useState(memorySettingsFromOlder);
+  const [limitMemories, setLimitMemories] = usePersistentState<boolean>(`${APP_ID}_limitMemories`, olderMemory.limited, boolCodec);
+  const [memoryLimit, setMemoryLimit] = usePersistentState<number>(`${APP_ID}_memoryLimit`, olderMemory.limit, memoryLimitCodec);
+  const [memoryPriority, setMemoryPriority] = usePersistentState<number>(`${APP_ID}_memoryPriority`, olderMemory.priority, shareCodec);
   // EXPERIMENTAL semantic lore: dictionary entries also activate on meaning-similarity to the player's
-  // action (additive over keyword matching, never replacing it). Shares the local embedding model with
-  // semanticMemory but is independent of memoryDigests — lore has no digest dependency. Default off.
+  // action (additive over keyword matching, never replacing it). Uses the local embedding model, and is
+  // independent of memoryDigests — lore has no digest dependency. Default off.
   const [semanticLore, setSemanticLore] = usePersistentState<boolean>(`${APP_ID}_semanticLore`, false, boolCodec);
-  // EXPERIMENTAL semantic rehydration: when the action returns to an old scene, that turn's full
-  // narration rides back as a framed remembered-scene exchange (roadmap step 2 — near-duplicate and
-  // temporal-framing guards). Requires semanticMemory (same model, same digest vectors). Default off.
-  const [semanticRehydration, setSemanticRehydration] = usePersistentState<boolean>(`${APP_ID}_semanticRehydration`, false, boolCodec);
-  // EXPERIMENTAL diary retrieval: a character's motivation pass carries its recent diary tail plus
-  // the RELEVANT older entries instead of pure recency (roadmap step 4). Requires semanticMemory
-  // (shared model) and characterDiaries (the entries themselves). Default off.
-  const [semanticDiaries, setSemanticDiaries] = usePersistentState<boolean>(`${APP_ID}_semanticDiaries`, false, boolCodec);
-  // Memory cap (roadmap T5, default on since the 50-turn A/B): with semanticMemory on, the digest
-  // band keeps at most this many memories every turn — the most relevant ones — even when more
-  // would fit. 0 = no cap (the band carries everything that fits, trimming only under budget
-  // pressure). usePersistentState stores the default on first mount, so the flip reaches fresh
-  // installs only — existing installs keep their stored value.
-  const [semanticBandCap, setSemanticBandCap] = usePersistentState<number>(`${APP_ID}_semanticBandCap`, 12, intCodec);
+  // Scene Recall: when the action returns to an old scene, that turn's full narration rides back as a framed
+  // remembered-scene exchange (near-duplicate and temporal-framing guards). Requires
+  // memoryDigests and the embedding model. Default off.
+  const [recalledScenes] = useState(hadSceneRecall);
+  const [sceneRecall, setSceneRecall] = usePersistentState<boolean>(`${APP_ID}_sceneRecall`, recalledScenes, boolCodec);
+  // What a character reads of its own diary: up to the limit, or all of it with the limit off. diaryPriority is
+  // the share of the limit that goes to the entries most relevant to the action (lib/entrySplit.ts). Its default
+  // comes from the older Diary Recall switch, so an install that had it on keeps the entries it sent.
+  const [hadRecall] = useState(hadDiaryRecall);
+  const [limitDiaryEntries, setLimitDiaryEntries] = usePersistentState<boolean>(`${APP_ID}_limitDiaryEntries`, true, boolCodec);
+  const [diaryEntryLimit, setDiaryEntryLimit] = usePersistentState<number>(`${APP_ID}_diaryEntryLimit`, DEFAULT_DIARY_ENTRY_LIMIT, diaryEntryLimitCodec);
+  const [diaryPriority, setDiaryPriority] = usePersistentState<number>(`${APP_ID}_diaryPriority`, hadRecall ? DIARY_RECALL_PRIORITY : DEFAULT_DIARY_PRIORITY, shareCodec);
   // EXPERIMENTAL in-world time labels: each remembered moment carries when it happened ("Day 3, evening —
   // two days ago") and the recap's now-line states the present, so the model reads when before what.
   // Default off — it changes the digest band's text, which needs probe evidence before defaulting on
@@ -480,15 +502,13 @@ function useProvideSettings() {
   const [autosaveEnabled, setAutosaveEnabled] = usePersistentState<boolean>(`${APP_ID}_autosaveEnabled`, true, boolCodec);
   // How many autosaves each world keeps, the oldest deleted. One by default.
   const [autosaveSlots, setAutosaveSlots] = usePersistentState<number>(`${APP_ID}_autosaveSlots`, AUTOSAVE_SLOTS, intCodec);
+  // How many auto backups this install keeps; 0 is Off. Device-local.
+  const [autoBackupsKept, setAutoBackupsKept] = usePersistentState<number>(`${APP_ID}_autoBackupsKept`, DEFAULT_AUTO_BACKUPS_KEPT, autoBackupsCodec);
   // The World Editor saves on its own, in both hosts. One preference for every world.
   const [editorAutoSave, setEditorAutoSave] = usePersistentState<boolean>(`${APP_ID}_editorAutoSave`, DEFAULT_EDITOR_AUTO_SAVE, boolCodec);
   // The Daily Send. Installs that lack the key read the default.
   const [dailySendEnabled, setDailySendEnabled] = usePersistentState<boolean>(`${APP_ID}_dailySendEnabled`, DEFAULT_DAILY_SEND_ENABLED, boolCodec);
   // Seconds of quiet before the editor autosaves a small change. A stored value outside the slider's range is pulled in.
-  const idleCodec = {
-    parse: (r: string) => clampEditorAutoSaveIdle(intCodec.parse(r)),
-    serialize: intCodec.serialize,
-  };
   const [editorAutoSaveIdleSeconds, setEditorAutoSaveIdleSeconds] = usePersistentState<number>(`${APP_ID}_editorAutoSaveIdleSeconds`, DEFAULT_EDITOR_AUTO_SAVE_IDLE_S, idleCodec);
   // Lazily write a per-character first-person diary entry for each turn's participants as turns age out.
   // Write-side only for now (entries are stored + inspectable, not yet fed back into the character pass).
@@ -772,6 +792,8 @@ function useProvideSettings() {
   /** One record into the cache, dropping the oldest entry once the cache is over its cap. */
   const storeCapability = useCallback(
     (cache: Record<string, ReasoningCapability>, sig: string, record: ReasoningCapability) => {
+      // A record the cache already holds keeps the cache, so no settings reader renders.
+      if (cache[sig] && sameReasoningCapability(cache[sig], record)) return cache;
       const next = { ...cache, [sig]: record };
       const keys = Object.keys(next);
       if (keys.length > REASONING_CACHE_CAP) delete next[keys[0]];
@@ -799,7 +821,8 @@ function useProvideSettings() {
 
   // What each endpoint-and-model pair's last answering reply showed. A ref, so recording one re-renders nothing.
   const reasoningObservationsRef = useRef<Record<string, ReasoningObservation>>({});
-  const [reasoningObserved, setReasoningObserved] = useState(0);
+  // Re-runs the observation resolve with the latest render's values; set beside that resolve below.
+  const resolveObservationRef = useRef<() => void>(() => {});
 
   /**
    * Records what one reply showed about its model's reasoning, keyed by the endpoint and model that answered.
@@ -824,7 +847,7 @@ function useProvideSettings() {
     // field both read as reasoning, so without this the second kind never wakes the resolve.
     const proved = observation.sawSeparateReasoning && !prior?.sawSeparateReasoning;
     reasoningObservationsRef.current[sig] = observation;
-    if (answer !== before || proved) setReasoningObserved((n) => n + 1);
+    if (answer !== before || proved) resolveObservationRef.current();
   }, []);
 
   /** Records that an endpoint-and-model pair refused a JSON-schema response format, so its stat requests take the text pass. */
@@ -966,9 +989,9 @@ function useProvideSettings() {
   const {
     systemPrompt, narrationUserPrompt, recapUserPrompt, rehydrateUserPrompt, oocDirectivePrompt, actionListPrompt, effectsPrompt, choicesPrompt, statUpdatesPrompt, locationChangePromptText, thinkingPrompt, summaryPrompt,
     diaryPrompt, directorPrompt, directorUserPrompt, characterPrompt, storyboardPrompt,
-    choicesUserPrompt, statUpdatesUserPrompt, locationChangeUserPrompt, narratedMovePrompt, narratedMoveUserPrompt, entityLocationPrompt, entityLocationUserPrompt, summaryUserPrompt, nowLinePrompt, timePassedPrompt, timePassedUserPrompt,
+    choicesUserPrompt, statUpdatesUserPrompt, locationChangeUserPrompt, moveCheckPrompt, moveCheckUserPrompt, narratedMovePrompt, narratedMoveUserPrompt, entityLocationPrompt, entityLocationUserPrompt, summaryUserPrompt, nowLinePrompt, timePassedPrompt, timePassedUserPrompt,
     openingTimePrompt, openingTimeUserPrompt, weatherPrompt, weatherUserPrompt, sceneTagsPrompt, sceneTagsUserPrompt, discoverEntityPrompt, discoverEntityUserPrompt,
-    milestoneSelectPrompt, milestoneSelectUserPrompt, inventoryPrompt, inventoryUserPrompt,
+    inventoryPrompt, inventoryUserPrompt, statPickPrompt, statPickUserPrompt, itemPickPrompt, itemPickUserPrompt,
   } = promptValues;
   const setSystemPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'systemPrompt', v));
   const setNarrationUserPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'narrationUserPrompt', v));
@@ -989,14 +1012,16 @@ function useProvideSettings() {
   const setStoryboardPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'storyboardPrompt', v));
   const setChoicesUserPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'choicesUserPrompt', v));
   const setStatUpdatesUserPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'statUpdatesUserPrompt', v));
+  const setStatPickPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'statPickPrompt', v));
+  const setStatPickUserPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'statPickUserPrompt', v));
   const setLocationChangeUserPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'locationChangeUserPrompt', v));
+  const setMoveCheckPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'moveCheckPrompt', v));
+  const setMoveCheckUserPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'moveCheckUserPrompt', v));
   const setNarratedMovePrompt = (v: string) => editPresetStore((s) => updateValue(s, 'narratedMovePrompt', v));
   const setNarratedMoveUserPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'narratedMoveUserPrompt', v));
   const setEntityLocationPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'entityLocationPrompt', v));
   const setEntityLocationUserPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'entityLocationUserPrompt', v));
   const setSummaryUserPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'summaryUserPrompt', v));
-  const setMilestoneSelectPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'milestoneSelectPrompt', v));
-  const setMilestoneSelectUserPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'milestoneSelectUserPrompt', v));
   const setNowLinePrompt = (v: string) => editPresetStore((s) => updateValue(s, 'nowLinePrompt', v));
   const setTimePassedPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'timePassedPrompt', v));
   const setTimePassedUserPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'timePassedUserPrompt', v));
@@ -1010,6 +1035,8 @@ function useProvideSettings() {
   const setDiscoverEntityUserPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'discoverEntityUserPrompt', v));
   const setInventoryPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'inventoryPrompt', v));
   const setInventoryUserPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'inventoryUserPrompt', v));
+  const setItemPickPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'itemPickPrompt', v));
+  const setItemPickUserPrompt = (v: string) => editPresetStore((s) => updateValue(s, 'itemPickUserPrompt', v));
 
   // Preset-scoped tuning derives from the active preset (built-ins → empty → defaults); setters patch the
   // active preset and no-op under a built-in, mirroring the text setters above.
@@ -1068,9 +1095,11 @@ function useProvideSettings() {
   // A reply that settled the reasons question re-runs the chain with that observation in hand, so the Native
   // Reasoning controls follow what the player can see happening without a reload. Once per signature and
   // answer, and only where a reply is allowed to correct the source that answered.
+  // A reply calls the resolve directly rather than through state, so recording one renders no settings reader.
   const observedSignatures = useRef(new Set<string>());
-  useEffect(() => {
-    if (hostedActive || !reasoningEngaged) return;
+  const stopObservationResolve = useRef<(() => void) | undefined>(undefined);
+  const resolveObservation = (): (() => void) | undefined => {
+    if (hostedActive || !reasoningEngaged) return undefined;
     const sig = reasoningCapabilitySig;
     const observation = reasoningObservationsRef.current[sig];
     const answer = observationAnswer(observation);
@@ -1079,9 +1108,9 @@ function useProvideSettings() {
     // alone. So such a reply gets its resolve even where an advertisement or the catalog already answered
     // reasons, and the key carries the proof so an earlier inline reply has not already spent it.
     const proves = observation?.sawSeparateReasoning === true && reasoningAwaitingProof(reasoningCapability);
-    if (!proves && (answer === null || !observationMayCorrect(reasoningCapability))) return;
+    if (!proves && (answer === null || !observationMayCorrect(reasoningCapability))) return undefined;
     const key = `${sig}|${answer}|${observation?.sawSeparateReasoning ?? false}`;
-    if (observedSignatures.current.has(key)) return;
+    if (observedSignatures.current.has(key)) return undefined;
     observedSignatures.current.add(key);
     const controller = new AbortController();
     void resolveReasoningCapability(
@@ -1092,10 +1121,20 @@ function useProvideSettings() {
       if (record && !controller.signal.aborted) cacheReasoningCapability(sig, record);
     }).catch(() => { /* an unreachable endpoint surfaces as a request failure, not here */ });
     return () => controller.abort();
+  };
+  // A new run, from either path, aborts the one in flight.
+  resolveObservationRef.current = () => {
+    stopObservationResolve.current?.();
+    stopObservationResolve.current = resolveObservation();
+  };
+  useEffect(() => {
+    // The ref runs this render's resolve; these are what it reads.
+    resolveObservationRef.current();
   }, [
-    hostedActive, reasoningObserved, reasoningEngaged, reasoningCapabilitySig, reasoningCapability,
+    hostedActive, reasoningEngaged, reasoningCapabilitySig, reasoningCapability,
     activeEndpointUrl, activeApiToken, activeModelName, activeServed.id, cacheReasoningCapability,
   ]);
+  useEffect(() => () => stopObservationResolve.current?.(), []);
 
   const verbatimMap = useMemo(() => activeVerbatim(effectiveStore), [effectiveStore]);
   const globalForSampler = useCallback(
@@ -1772,6 +1811,8 @@ function useProvideSettings() {
     clearSurfaceRequest,
     bgmEnabled,
     setBgmEnabled,
+    musicVolume,
+    setMusicVolume,
     themeColor,
     setThemeColor,
     fontFamily,
@@ -1851,16 +1892,22 @@ function useProvideSettings() {
     setStreamNarrationAudio,
     memoryDigests,
     setMemoryDigests,
-    semanticMemory,
-    setSemanticMemory,
+    limitMemories,
+    setLimitMemories,
+    memoryLimit,
+    setMemoryLimit,
+    memoryPriority,
+    setMemoryPriority,
     semanticLore,
     setSemanticLore,
-    semanticRehydration,
-    setSemanticRehydration,
-    semanticDiaries,
-    setSemanticDiaries,
-    semanticBandCap,
-    setSemanticBandCap,
+    sceneRecall,
+    setSceneRecall,
+    limitDiaryEntries,
+    setLimitDiaryEntries,
+    diaryEntryLimit,
+    setDiaryEntryLimit,
+    diaryPriority,
+    setDiaryPriority,
     timeContext,
     setTimeContext,
     aiClock,
@@ -1877,6 +1924,8 @@ function useProvideSettings() {
     setAutosaveEnabled,
     autosaveSlots,
     setAutosaveSlots,
+    autoBackupsKept,
+    setAutoBackupsKept,
     editorAutoSave,
     setEditorAutoSave,
     dailySendEnabled,
@@ -2082,8 +2131,16 @@ function useProvideSettings() {
     setChoicesUserPrompt,
     statUpdatesUserPrompt,
     setStatUpdatesUserPrompt,
+    statPickPrompt,
+    setStatPickPrompt,
+    statPickUserPrompt,
+    setStatPickUserPrompt,
     locationChangeUserPrompt,
     setLocationChangeUserPrompt,
+    moveCheckPrompt,
+    setMoveCheckPrompt,
+    moveCheckUserPrompt,
+    setMoveCheckUserPrompt,
     narratedMovePrompt,
     setNarratedMovePrompt,
     narratedMoveUserPrompt,
@@ -2092,10 +2149,6 @@ function useProvideSettings() {
     setEntityLocationPrompt,
     entityLocationUserPrompt,
     setEntityLocationUserPrompt,
-    milestoneSelectPrompt,
-    setMilestoneSelectPrompt,
-    milestoneSelectUserPrompt,
-    setMilestoneSelectUserPrompt,
     summaryUserPrompt,
     nowLinePrompt,
     setNowLinePrompt,
@@ -2123,6 +2176,10 @@ function useProvideSettings() {
     setInventoryPrompt,
     inventoryUserPrompt,
     setInventoryUserPrompt,
+    itemPickPrompt,
+    setItemPickPrompt,
+    itemPickUserPrompt,
+    setItemPickUserPrompt,
     setSummaryUserPrompt,
     promptPresets,
     builtinPresets,

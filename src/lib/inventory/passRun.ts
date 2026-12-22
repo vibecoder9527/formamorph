@@ -4,11 +4,12 @@
  */
 import { i18n } from '@/i18n/instance';
 import { actionItemKey, type ToldAction } from '@/lib/actionList';
-import type { SlotOwner } from '@/lib/bodies';
+import { wearableSlots, type SlotOwner } from '@/lib/bodies';
 import type { MoneyOwners, PaymentStats } from '@/lib/currency/payment';
+import type { TurnStory } from '@/lib/currency/storyPrice';
 import { sameCharacterName } from '@/lib/entityMatch';
 import { isUnidentified, sameState, sameWhere, usesLeft } from '@/lib/items';
-import type { Currency, Entity, InventoryOwner, InventoryPassOpKind, Item, ItemInstance, ItemInstanceWhere, RuntimeItem } from '@/types';
+import type { Currency, Entity, InventoryOwner, InventoryPassOp, InventoryPassOpKind, Item, ItemInstance, ItemInstanceWhere, RuntimeItem, Slot } from '@/types';
 import { applyInventoryOps, type InventoryCall, type InventoryOp, type InventoryResult } from './index';
 
 /** The owner word the pass writes for the player character, and the one for the location. */
@@ -49,6 +50,8 @@ export interface PassScene {
   money?: PassMoney;
   /** The shown Listed Actions the turn was sent with, which the reply must not repeat (Q7, Q21). */
   told?: readonly ToldAction[];
+  /** The turn's words, which a price the reply states must be in. Absent, every price counts as stated. */
+  story?: TurnStory;
 }
 
 type AuthoredName = { item: Item; key: string; face: string };
@@ -56,7 +59,7 @@ type AuthoredName = { item: Item; key: string; face: string };
 /** One reply through the validator. Each step reads and moves these fields in reply order. */
 export interface PassRun {
   scene: PassScene;
-  call: Omit<InventoryCall, 'source'>;
+  call: Omit<InventoryCall, 'source' | 'runtimeItems'>;
   presence: NonNullable<InventoryCall['presence']>;
   authored: readonly AuthoredName[];
   moneyNames: readonly { id: string; name: string }[];
@@ -69,7 +72,7 @@ export interface PassRun {
   diagnostics: string[];
 }
 
-export function startPass(instances: readonly ItemInstance[], scene: PassScene, call: Omit<InventoryCall, 'source'>): PassRun {
+export function startPass(instances: readonly ItemInstance[], scene: PassScene, call: Omit<InventoryCall, 'source' | 'runtimeItems'>): PassRun {
   const resolve = scene.resolve ?? ((s: string) => s);
   return {
     scene,
@@ -182,15 +185,19 @@ function byFace(pass: PassRun, key: string) {
   return faces.length === 1 ? faces[0] : undefined;
 }
 
-/** The item a gain makes: the authored one of that name, else a runtime item, made new when none has it. */
-export function gainId(pass: PassRun, name: string, key: string): string | null {
+/** The slots of `slots` a reply's slot name means. */
+export const slotsNamed = (slots: readonly Slot[], name: string): Slot[] => slots.filter((slot) => itemNameKey(slot.name) === itemNameKey(name));
+
+/** The item a gain makes: the authored one of that name, else a runtime item. A new runtime item takes the world slot it names (Q1, Q13, Q14). */
+export function gainId(pass: PassRun, op: Pick<InventoryPassOp, 'item' | 'fitsSlot'>, key: string): string | null {
   const match = pass.authored.find((a) => a.key === key) ?? byFace(pass, key);
   if (match) return match.item.id;
   // A world with no authored items never gets runtime items (Q55).
   if (!pass.authored.length) return null;
   const reused = runtimeNamed(pass, key);
   if (reused) return reused.id;
-  const made: RuntimeItem = { id: pass.call.newId(), name: name.trim() };
+  const slot = op.fitsSlot ? slotsNamed(wearableSlots(pass.call.world), op.fitsSlot)[0] : undefined;
+  const made: RuntimeItem = { id: pass.call.newId(), name: op.item.trim(), ...(slot && { slotRule: { mode: 'either', slotIds: [slot.id] } }) };
   pass.runtimeItems = [...pass.runtimeItems, made];
   return made.id;
 }

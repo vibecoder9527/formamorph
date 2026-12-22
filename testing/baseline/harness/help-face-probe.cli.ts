@@ -22,8 +22,9 @@ import { bundledDocsIndex } from '@/lib/docs/bundledDocsIndex';
 import { HELP_FACE } from '@/lib/formaquestion/helpFace';
 import { askHelp } from '@/lib/formaquestion/helpSession';
 import { helpSettingsOf } from '@/lib/formaquestion/helpSettings';
-import { DEFAULT_MASCOT_RIG } from '@/lib/formaquestion/mascot';
+import { defaultMascotRig } from '@/lib/formaquestion/mascot';
 import { noUsage, pct, probeSnapshot, sessionFetch } from './help-probe-shared';
+import { LOCAL_CHAT_ENDPOINT } from './localEndpoint.mjs';
 
 const args = process.argv.slice(2);
 const argVal = (flag: string, fallback: string) => {
@@ -32,7 +33,7 @@ const argVal = (flag: string, fallback: string) => {
 };
 const model = argVal('--model', '');
 const runs = Number(argVal('--runs', '3'));
-const endpoint = argVal('--endpoint', 'http://127.0.0.1:1234/v1/chat/completions');
+const endpoint = argVal('--endpoint', LOCAL_CHAT_ENDPOINT);
 if (!model) throw new Error('Pass --model <id>.');
 
 const BARE_DESCRIPTION = 'Sets your face.';
@@ -65,8 +66,8 @@ const CASE_GROUPS: Record<string, readonly string[]> = {
 };
 const CASES = Object.entries(CASE_GROUPS).flatMap(([group, questions]) => questions.map((question) => ({ group, question })));
 
-const FACE_NAMES = DEFAULT_MASCOT_RIG.layers.filter((row) => row.kind === 'expression').map((row) => row.name);
-const NAME_OF = new Map(DEFAULT_MASCOT_RIG.layers.map((row) => [row.id, row.name]));
+const FACE_NAMES = defaultMascotRig().layers.filter((row) => row.kind === 'expression').map((row) => row.name);
+const NAME_OF = new Map(defaultMascotRig().layers.map((row) => [row.id, row.name]));
 
 interface SentBody { tools?: { function: { name: string; description: string } }[]; messages: { role: string; content: string | null; tool_calls?: { function: { name: string } }[] }[] }
 

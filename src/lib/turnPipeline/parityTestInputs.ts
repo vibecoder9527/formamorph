@@ -11,12 +11,15 @@ import {
   defaultDiaryPrompt, defaultDirectorPrompt, defaultDirectorUserPrompt,
   defaultCharacterPrompt, defaultStoryboardPrompt, defaultDiscoverEntityPrompt, defaultDiscoverEntityUserPrompt,
   defaultSceneTagsPrompt, defaultSceneTagsUserPrompt, defaultInventoryPrompt, defaultInventoryUserPrompt,
-  defaultLocationChangePrompt, defaultLocationChangeUserPrompt, defaultNarratedMovePrompt, defaultNarratedMoveUserPrompt, defaultEntityLocationPrompt, defaultEntityLocationUserPrompt,
+  defaultLocationChangePrompt, defaultLocationChangeUserPrompt, defaultMoveCheckPrompt, defaultMoveCheckUserPrompt, defaultNarratedMovePrompt, defaultNarratedMoveUserPrompt, defaultEntityLocationPrompt, defaultEntityLocationUserPrompt,
   defaultNarrationUserPrompt, defaultOocDirectivePrompt, defaultActionListPrompt, defaultEffectsPrompt,
   defaultOpeningTimePrompt, defaultOpeningTimeUserPrompt, OPENING_SCENE_CUE,
+  defaultStatPickPrompt,
+  defaultItemPickPrompt,
+  defaultItemPickUserPrompt,
+  defaultStatPickUserPrompt,
   defaultStatUpdatesPrompt, defaultStatUpdatesUserPrompt, textStatUpdatesPrompt, textStatUpdatesUserPrompt,
   defaultSummaryPrompt, defaultSummaryUserPrompt,
-  defaultMilestoneSelectPrompt, defaultMilestoneSelectUserPrompt,
   defaultThinkingPrompt, defaultTimePassedPrompt, defaultTimePassedUserPrompt, defaultWeatherPrompt, defaultWeatherUserPrompt,
 } from '@/components/game/GamePrompts';
 
@@ -38,6 +41,7 @@ export const PARITY_SETTINGS: TurnSettings = {
   concurrentTurnRequests: true,
   choicesEnabled: true,
   statUpdatesEnabled: true,
+  worldStatPrompt: false,
   statCount: 3,
   locationChangeEnabled: true,
   locationAutoApply: true,
@@ -51,7 +55,7 @@ export const PARITY_SETTINGS: TurnSettings = {
   describeCharacters: false,
   // The recorded world had no items, so no inventory request was dispatched.
   inventoryDue: false,
-  inventoryTextPass: false, entityLocationTextPass: false, clockTextPass: false, weatherTextPass: false,
+  inventoryTextPass: false, inventorySlots: [], entityLocationTextPass: false, clockTextPass: false, weatherTextPass: false,
   imageAttachments: false,
   promptAttachments: {},
   language: 'English',
@@ -62,6 +66,8 @@ export const PARITY_SETTINGS: TurnSettings = {
 export const PARITY_PROMPTS: TurnPrompts = {
   locationChange: defaultLocationChangePrompt,
   locationChangeUser: defaultLocationChangeUserPrompt,
+  moveCheck: defaultMoveCheckPrompt,
+  moveCheckUser: defaultMoveCheckUserPrompt,
   narratedMove: defaultNarratedMovePrompt,
   narratedMoveUser: defaultNarratedMoveUserPrompt,
   entityLocation: defaultEntityLocationPrompt,
@@ -78,13 +84,13 @@ export const PARITY_PROMPTS: TurnPrompts = {
   openingCue: OPENING_SCENE_CUE,
   choices: defaultChoicesPrompt,
   choicesUser: defaultChoicesUserPrompt,
+  statPick: defaultStatPickPrompt,
+  statPickUser: defaultStatPickUserPrompt,
   statUpdates: defaultStatUpdatesPrompt,
   statUpdatesUser: defaultStatUpdatesUserPrompt,
   statText: { system: textStatUpdatesPrompt, user: textStatUpdatesUserPrompt },
   summary: defaultSummaryPrompt,
   summaryUser: defaultSummaryUserPrompt,
-  milestoneSelect: defaultMilestoneSelectPrompt,
-  milestoneSelectUser: defaultMilestoneSelectUserPrompt,
   timePassed: defaultTimePassedPrompt,
   timePassedUser: defaultTimePassedUserPrompt,
   openingTime: defaultOpeningTimePrompt,
@@ -100,6 +106,8 @@ export const PARITY_PROMPTS: TurnPrompts = {
   sceneTagsUser: defaultSceneTagsUserPrompt,
   inventory: defaultInventoryPrompt,
   inventoryUser: defaultInventoryUserPrompt,
+  itemPick: defaultItemPickPrompt,
+  itemPickUser: defaultItemPickUserPrompt,
 };
 
 // Historical replay uses the exact user templates that produced the recorded messages.
@@ -147,9 +155,6 @@ export const PASS_ID_BY_TYPE: Partial<Record<AIRequestType, TurnPassId>> = {
   openingTime: 'openingTime',
   diary: 'diary',
 };
-
-/** Recorded types the parity comparisons deliberately leave out. */
-export const DRAINER_TYPES: AIRequestType[] = ['milestoneSelect'];
 
 /** The dock's destinations, as every recorded router prompt lists them. */
 export const PARITY_DESTINATIONS = ['Far Bank', 'The Common Green'];

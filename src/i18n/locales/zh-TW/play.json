@@ -78,6 +78,11 @@
     "editAvatar": "編輯虛擬形象",
     "noDescription": "沒有提供說明。"
   },
+  "itemEdit": {
+    "slotLocked": "裝備時鎖定",
+    "slotLockedBy": "由 {{names}} 裝備時鎖定",
+    "you": "你"
+  },
   "equipped": {
     "title": "已裝備",
     "nothing": "沒有裝備任何東西。",
@@ -85,6 +90,8 @@
   },
   "entityList": {
     "following": "跟隨你",
+    "hide": "隱藏 {{name}}",
+    "show": "顯示 {{name}}",
     "remove": "移除 {{name}}"
   },
   "item": {
@@ -97,7 +104,8 @@
     "currentLocation": "目前地點：{{name}}",
     "unknown": "未知",
     "description": "說明：",
-    "connected": "相連地點："
+    "connected": "相連地點：",
+    "recenter": "重新置中地圖"
   },
   "locationMap": {
     "unknown_other": "{{count, number}} 未知"
@@ -127,9 +135,7 @@
     },
     "noMatch": "沒有記憶符合。",
     "recentLabel": "最近的記憶",
-    "recent": "最近",
-    "forget": "忘記這則記憶",
-    "pin": "釘選這則記憶"
+    "recent": "最近"
   },
   "mentions": {
     "wrongCharacter": "角色不對嗎？",
@@ -138,6 +144,25 @@
     "current": "目前",
     "notListed": "未列出",
     "notCharacter": "不是角色"
+  },
+  "clockWait": {
+    "trigger": "變更故事時間，{{time}}",
+    "add": "+{{span}}",
+    "subtract": "−{{span}}",
+    "addLabel": "增加 {{span}}",
+    "until": "直到",
+    "untilLabel": "直到 {{daypart}}",
+    "reset": "重設",
+    "cancel": "取消",
+    "confirm": "等待",
+    "waitTab": "等待",
+    "setTab": "設定時間",
+    "setConfirm": "設定時間",
+    "day": "第 {{day}} 天",
+    "previousDay": "上一天",
+    "nextDay": "下一天",
+    "preview": "{{time}} · {{daypart}} · {{change}}",
+    "noChange": "沒有變更"
   },
   "personaRow": {
     "none": "無",
@@ -206,7 +231,6 @@
     "generatingSentence": "正在產生第 {{done, number}} 句，共 {{total, number}} 句…",
     "unloading": "正在卸載…",
     "unload": "卸載模型",
-    "noWebGpu": "這個瀏覽器不支援 WebGPU，文字轉語音無法執行。用支援 WebGPU 的瀏覽器開啟 Formamorph，例如 Chrome 或 Edge。",
     "lowVram": "VRAM 不足：約需 {{needed, number}} MB，可用 {{free, number}} MB。載入可能失敗。",
     "loadFailed": "無法載入文字轉語音模型。再試一次。",
     "load": "載入模型"
@@ -246,6 +270,8 @@
     "pickUpItem": "撿起 {{name}}",
     "drop": "丟棄",
     "pickUp": "拾取",
+    "deleteItem": "刪除 {{name}}",
+    "delete": "刪除",
     "giveItem": "給予 {{name}}",
     "noEntities": "場景中沒有實體。",
     "giveTo": "交給",
@@ -346,6 +372,7 @@
       "movedTo": "已移動至地點：{{location}}",
       "startingIn": "起始於地點：{{location}}",
       "stoppedAi": "你停止了 AI。",
+      "notLandedAgain": "已將「{{action}}」從「自上一回合以來」移除，因為「重新生成數值」之後它無法再次發生。",
       "sceneTagsFailed": "場景標籤失敗",
       "sceneImageFailed": "場景圖片失敗",
       "unequippedNoFit_other": "已卸下 {{count, number}} 個不再合適的物品"
@@ -387,6 +414,7 @@
       "exitToMainMenu": "回到主選單",
       "musicOff": "關閉音樂",
       "musicOn": "開啟音樂",
+      "musicVolume": "音樂音量",
       "showUi": "顯示介面",
       "hideUi": "隱藏介面",
       "railStory": "故事",

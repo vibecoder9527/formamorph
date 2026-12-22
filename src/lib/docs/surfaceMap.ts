@@ -119,6 +119,7 @@ export const SURFACE_MAP: Partial<Record<SurfaceId, Required<DocTarget>>> = {
   // `menu` is the main menu's Load Game dialog.
   menu: { page: 'Saves-and-Backup', anchor: 'the-load-game-dialog' },
   backup: { page: 'Saves-and-Backup', anchor: 'the-backup--restore-dialog' },
+  restoreOffer: { page: 'Saves-and-Backup', anchor: 'the-restore-your-data-dialog' },
   profileMerge: { page: 'Saves-and-Backup', anchor: 'the-merge-your-other-data-dialog' },
   'profileMerge.offer': { page: 'Saves-and-Backup', anchor: 'the-merge-your-other-data-dialog' },
   'profileMerge.run': { page: 'Saves-and-Backup', anchor: 'the-merge-your-other-data-dialog' },
@@ -195,6 +196,7 @@ export const SURFACE_MAP: Partial<Record<SurfaceId, Required<DocTarget>>> = {
   corrections: CORRECT_TEXT,
   ...Object.fromEntries(tabsOf('corrections').map((id) => [id, CORRECT_TEXT])),
   translationNotice: { page: 'Feedback', anchor: 'new-translations' },
+  backupReminder: { page: 'Saves-and-Backup', anchor: 'backup-reminder' },
   correctionPick: CORRECT_TEXT,
 
   'worldEditor.overview': { page: 'World-Editor-Overview', anchor: '-world-editor-overview' },
@@ -268,6 +270,8 @@ export const SURFACE_MAP: Partial<Record<SurfaceId, Required<DocTarget>>> = {
   'dictionaryEditor.overview': { page: 'World-Editor-Dictionary', anchor: 'in-the-library' },
   'dictionaryEditor.dictionary': { page: 'World-Editor-Dictionary', anchor: 'in-the-library' },
   'dictionaryEditor.placeholders': ENTITY_OWNED_PLACEHOLDERS,
+  'dictionaryEditorEntry.details': { page: 'World-Editor-Dictionary', anchor: 'details' },
+  'dictionaryEditorEntry.matching': { page: 'World-Editor-Dictionary', anchor: 'matching' },
 
   'worldEditorBench.issues': { page: 'Test-Bench', anchor: 'issues' },
   'worldEditorBench.triggers': { page: 'Test-Bench', anchor: 'triggers' },

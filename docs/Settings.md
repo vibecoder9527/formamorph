@@ -68,10 +68,39 @@ The line under the control says what the picked mode does. **Native** adds no th
 1. Open **Settings**.
 2. In the mode select next to the title, select **Advanced**.
 3. Open the **Data** tab.
-4. In the **Storage** section, select **Restore Default Worlds**. The button is off when you have deleted none of the bundled worlds.
+4. In the **Reset** section, select **Restore Default Worlds**. The button is off when you have deleted none of the bundled worlds.
 5. Select **Confirm** in **Restore Default Worlds**.
 
 Each deleted bundled world comes back at its latest version. Worlds you still have stay as they are.
+
+## How to Follow a Download
+<!-- keywords: download progress, how long, percent, circle, ring, download button, still downloading, stuck, stop download, cancel, download failed, red dot, warning, retry, where is my download -->
+<!-- route: settings.data#downloads -->
+
+A round download button shows while something downloads. Its ring fills as the files arrive. Two downloads at once share one ring.
+
+| Where you are | Where the button is |
+|---|---|
+| The main menu | Bottom right, left of the links. On mobile, left of the **⋯** button |
+| A game | Top right, left of **Save Game** |
+| A game on mobile | The ring shows on the **More Actions** (`...`) button. Open it and select **Downloads** |
+
+1. Select the button to see each download and how far it is.
+2. Select **Cancel** to stop a download, or **Retry** to start a failed one again.
+3. Select **Manage Downloads** to open the full list in **Settings**.
+
+The button goes away when the last download ends. If a download fails, the button shows a red dot and a warning icon until you open it and close it. In a game on mobile, they stay until you select **Downloads**. The reason stays in the list.
+
+## How to Delete a Download
+<!-- keywords: free up space, remove model, disk full, too big, uninstall model, clear images, offline copies, megabytes, delete files, remove voices, delete text to speech, remove cuda, uninstall cuda, nvidia files, delete semantic model, remove semantic search model, delete embedding model -->
+<!-- route: settings.data#downloads -->
+
+1. Open **Settings**.
+2. Open the **Data** tab.
+3. In the **Downloads** section, select the trash button at the end of the row. The button is off when nothing is on this device.
+4. Select **Delete**. The dialog says how much space you get back.
+
+If a setting uses the download, it turns off too. The dialog for **Semantic Model** names each one. Deleting **Text to Speech** also stops any audio it is making.
 
 ---
 
@@ -192,9 +221,9 @@ Turn on **Show Reasoning** to read what a mode wrote.
 
 ### Memory
 
-**Advanced.** **Memory Summaries**, **Semantic Memory**, **Memory Cap** and **Scene Recall** decide what the AI keeps from older turns. [Memory Settings](Memory#memory-settings) lists each one with its default. To stop memories, see [How to Turn Memory Off](Memory#how-to-turn-memory-off).
+**Advanced.** **Memory Summaries**, **Limit Memories**, **Memory Priority** and **Scene Recall** decide what the AI keeps from older turns. [Memory Settings](Memory#memory-settings) lists each one with its default. To stop memories, see [How to Turn Memory Off](Memory#how-to-turn-memory-off).
 
-**Semantic Memory** downloads a small model of about 23 MB the first time you turn it on. A progress bar shows here while it downloads. **Semantic Lore** and **Diary Recall** use the same model.
+**Memory Priority**, **Scene Recall**, **Semantic Lore** and **Diary Priority** share the **Semantic Model**, downloaded once (about 23 MB). The row you used shows the progress, or **Retry** if it fails. A download that starts by itself shows in [Downloads](#downloads).
 
 ### Time
 
@@ -210,7 +239,7 @@ See [When Each Memory Happened](Memory#when-each-memory-happened).
 
 ### Lore
 
-**Advanced.** **Semantic Lore** activates [dictionary](World-Editor-Dictionary) entries by meaning, not only by keyword. Keyword activation does not change; this only adds entries. It uses the on-device model from **Semantic Memory**.
+**Advanced.** **Semantic Lore** activates [dictionary](World-Editor-Dictionary) entries by meaning, not only by keyword. Keyword activation doesn't change.
 
 ### Characters
 
@@ -220,7 +249,8 @@ See [When Each Memory Happened](Memory#when-each-memory-happened).
 |---|---|
 | **Describe New Characters** | Writes a description for each entity the story invents. One extra request the first time a new entity is named. See [How to Get Descriptions for New Entities](Entities#how-to-get-descriptions-for-new-entities). |
 | **Character Diaries** | **Staged** only. Each entity present writes a diary entry as turns age out. Its recent entries shape its motivation. One extra request per entity. |
-| **Diary Recall** | Adds older diary entries that fit the moment. It costs nothing extra. Shows when **Character Diaries** and **Semantic Memory** are on. |
+| **Limit Diary Entries** | How many diary entries each entity reads. Off sends them all. |
+| **Diary Priority** | Splits the limit between the newest entries and the ones closest to your action. |
 
 ### Choices
 
@@ -235,14 +265,64 @@ See [When Each Memory Happened](Memory#when-each-memory-happened).
 **Advanced.** **Concurrent Requests** sends the choices, the stat updates and the location change at the same time. Requests between turns, like memory summaries, also run together. Turns are faster on endpoints that handle parallel requests. Turn it off if a local model with little memory slows down under the load. Each request then waits for the one before it.
 
 ## Data
-<!-- keywords: clear cache, free up space, tutorial again, show tips again, wipe downloaded pictures, guided tour, auto saving toggle, housekeeping -->
+<!-- keywords: clear cache, free up space, tutorial again, show tips again, wipe downloaded pictures, guided tour, auto saving toggle, housekeeping, delete model, download size, cuda engine, nvidia files -->
 <!-- route: settings.data -->
 
-Backup, saves, the Authoring Tour, and stored data.
+Downloads, backup, saves, the Authoring Tour, and reset buttons.
+
+### Downloads
+
+Each row shows one download and its size.
+
+| Row | What it is |
+|---|---|
+| **Semantic Model** | The model that finds memories, lore and help sections by meaning. **Memory Priority**, **Scene Recall**, **Semantic Lore**, **Diary Priority** and [Semantic Search](Formaquestion-Settings#how-to-turn-on-semantic-search) share it. |
+| **Character Mentions** | The model that links each name and pronoun in the story to its entity. It works only when **AI Language** is English. |
+| **Text to Speech** | The voice model that [reads a turn aloud](How-to-Play#how-to-read-a-turn-aloud), and the voices you've used. It needs a browser with WebGPU. |
+| **CUDA Engine** | The version of [the desktop engine](Connect-Your-Own-AI#the-desktop-engine) for NVIDIA cards. The row shows only in the Windows desktop app, on a PC with an NVIDIA card or with files left from one. |
+| **Linked Images** | Copies of the images your worlds link to, so they show offline. The app saves them as you see them. |
+
+- **Download** gets the files. A setting that uses them turns on. **Semantic Model** is the exception: its download turns nothing on.
+- **Cancel** stops the download and deletes the part that arrived. If nothing was downloaded before, the setting turns off again. If you already had an older version or another model, you keep it.
+- **Retry** shows when a download fails. The row gives the reason. If you already had another model, it stays in use.
+- While a newer version downloads, the row says **Updating to a new version**. **CUDA Engine** shows its own text.
+- If **Character Mentions** downloads but its model can't start, its row here shows no error. The setting in the **Display** tab gives the reason and has its own **Retry**.
+- With **Mentions Model** on **Auto**, **Character Mentions** uses **Small** when **Big** can't run on your device or runs too slowly. You see no error. **Auto** tries **Big** again when a newer version comes out, or when you select **Auto** again.
+- The trash button deletes the files after you confirm. A setting that uses them turns off. Your worlds and saves do not change.
+
+Linked images download again when you are online and see them. The voice model downloads again when you next use **Text to Speech**. The Semantic Model downloads again when you turn on a setting that uses it.
+
+Without WebGPU, the **Text to Speech** row gives the reason and **Download** is off. You can still delete files that are there.
+
+**Semantic Model** has many uses, so its **Cancel** and trash button differ:
+
+- **Cancel** turns off only what waits for the model: the memory and lore settings that use it, **Semantic Search**, or both. If only this list asked for the download, nothing turns off.
+- The trash button turns off every setting that uses the model. You can delete it during a game. The turn in progress finishes.
+
+**CUDA Engine** differs from the other rows:
+
+- **Cancel** keeps the part that arrived. The next **Download** continues from it. The trash button deletes that part too.
+- After the files arrive, the row shows that they are checked and installed. You can't cancel those steps.
+- If the app finds no NVIDIA card, or your card or its driver is too old for CUDA, the row shows only while files are left. It gives the reason, and you can delete them.
+- Deleting the files stops the engine and unloads your model. You can load the model again afterward, and it then runs on Vulkan.
+
+While something downloads, you can see its progress from the main menu and from a game too. See [How to Follow a Download](#how-to-follow-a-download).
 
 ### Backup
 
-**Backup & Restore** saves your worlds, saves, library entities and library dictionaries to a file, or restores them from one. Select **Back Up** or **Restore** to open [the dialog](Saves-and-Backup#the-backup--restore-dialog) over **Settings**. **Restore** asks for the backup file first. The row shows only on the main menu, because a restore reloads the app. See [How to Make a Backup](Saves-and-Backup#how-to-make-a-backup).
+**Backup & Restore** saves your worlds, saves, library entities, library dictionaries and Avatars to a file, or restores them from one. Select **Back Up** or **Restore** to open [the dialog](Saves-and-Backup#the-backup--restore-dialog) over **Settings**. **Restore** asks for the backup first: an auto backup from a list, or a file. The web version asks for a file. The row shows only on the main menu, because a restore reloads the app. See [How to Make a Backup](Saves-and-Backup#how-to-make-a-backup).
+
+**Auto Backups Kept** shows in the desktop app and the Android app, on the main menu and in a game. It sets how many auto backups to keep, from **Off** to 7. The default is 2. A new auto backup replaces the oldest one. See [Auto Backups](Saves-and-Backup#auto-backups).
+
+- When you lower it, a red warning shows how many files you lose. The app deletes the oldest ones when you close Settings.
+- **Off** stops new auto backups and deletes nothing.
+- When you turn it on again, the app makes a backup as Settings closes, if the last one is more than a day old.
+
+Below the slider, you see the backup folder, such as `Documents\Formamorph\Backups`, and the date of your last auto backup. If a backup failed, or an old one couldn't be deleted, you see that too.
+
+On Android 10 and older, **Off** also stops the [backup reminder](Saves-and-Backup#backup-reminder).
+
+**Backup Reminder** takes its place in the web version, which can't make auto backups. It reminds you every 7 days to download a backup. It's on by default. See [Backup Reminder](Saves-and-Backup#backup-reminder).
 
 ### Saves
 
@@ -268,14 +348,13 @@ When you lower it, a red warning shows while Settings is open. Each world delete
 
 **Start Authoring Tour** opens the World Editor on a new world and shows an example for each step. Your other worlds do not change. This button shows only when you open Settings from the main menu. See [The Authoring Tour](WorldEditor#the-authoring-tour).
 
-### Storage
+### Reset
 
 **Advanced.** Each button asks you to confirm, and each is off when it has nothing to do.
 
 | Button | What it does |
 |---|---|
 | **Restore Default Worlds** | Brings back the bundled worlds you deleted. See [How to Restore Default Worlds](#how-to-restore-default-worlds). |
-| **Clear Cached Images** | Deletes the copies of linked images on this device. The app downloads them again when you are online. Your worlds and saves do not change. |
 | **Reset Tutorials** | Shows the one-time tutorial notes again |
 
 ## Related

@@ -563,7 +563,7 @@ When the player plays no entity, `persona` is an empty entry:
 | `pronouns` | The entity's pronouns, or `''` when it has none. Read-only |
 | `inScene` | True when the **Entities** tab lists the entity under **In Scene**. An entity under **Also Here** reads false. Read-only |
 | `met` | True when the player has met the entity. Never turns false. Read-only |
-| `location` | The code name of the location the entity is at. A Unique entity reads its own location, and a follower reads the player's. Empty for a Generic entity, which is in `present` at each place one of its presences is, and for an entity with no position. Read-only |
+| `location` | The code name of the location the entity is at. A Unique entity reads its own location, and a follower reads the player's. Empty for a Generic entity, which is in `present` at each place one of its presences is, for an entity with no position, and for an entity the player hides. Read-only |
 | `following` | True when the entity follows the player. Read-only |
 | `waiting` | True when the entity stopped following and waits where it was left. Read-only |
 | `kind` | `'unique'` or `'generic'`, or `''` for an entity with no kind. An entity the story added reads `'unique'`. `move()` and `follow()` are ignored on a Generic entity. Read-only |
@@ -669,6 +669,7 @@ How the calls apply:
 
 - **The writes apply when the turn ends**, after the player's move, the followers and the AI's entity answers. So a script's write wins over the AI's answer. Which scripts read a write before then depends on the timing. See [Where Each Timing Reads Entities](#where-each-timing-reads-entities).
 - **Calls apply in call order**, across every script of the turn. The last call on an entity wins.
+- **`move()` and `follow()` show an entity the player hid.** The write ends the player's hide, and later scripts of the turn read the entity's location again.
 - **Three targets stop the script with an error:** a location your world does not have, the persona (which moves with the player), and an unknown entity name.
 - **A When a Trait Switches script that runs outside a turn applies none of them.**
 - **In suggest mode, a script's write wins over a waiting "come along".** The AI can ask an entity to come along, and that entity waits for **Go**. A write on the entity ends its wait.
@@ -996,7 +997,7 @@ world.music = "Storm Theme";
 - **The member reads the new name in the same run.**
 - **The change is saved with the game,** and a rewind past its turn undoes it. It holds the entry, not its name, so renaming the entry keeps it. When the entry is deleted from the world, the owner goes back to its rules.
 - **An Item Instance's image is its own.** Two Item Instances of one item can show different images.
-- **`image` and `sound` on a Generic entity set every copy of it.** A Generic entity runs one copy per Start. To set one copy, use its entry in `instances`, which wins over the entity's. Each entry has `id`, its Start's id, and `location`, the code name of the place it stands, or `''`. The panel shows the copy standing where the player is.
+- **`image` and `sound` on a Generic entity set every copy of it.** A Generic entity runs one copy per Start. To set one copy, use its entry in `instances`, which wins over the entity's. Each entry has `id`, its Start's id, and `location`, the code name of the place it stands, or `''`. A copy the player hides reads `''`. The panel shows the copy standing where the player is.
 - **An entity the player plays keeps its own image and sound apart.** While the player plays an entity, `persona` and that entity's entry set the persona's, and the entity's own come back when the player plays someone else.
 
 ```javascript
@@ -1411,7 +1412,7 @@ if (opening?.name === "ambush") stats.Health.value -= 20;
 | `description` | The full AI description, with each placeholder chip filled in |
 | `summary` | The short AI summary, with each placeholder chip filled in |
 | `starting` | True when the game can start at the location |
-| `present` | The [entity entries](#entities) at the location. The persona comes first when the player is there, then the entities in `entities` order. A Unique entity is in `present` at its own location, and a follower at the player's. A Generic entity is in `present` at each place one of its presences is, once. An entity with no position is in `present` at every location it lists |
+| `present` | The [entity entries](#entities) at the location. The persona comes first when the player is there, then the entities in `entities` order. A Unique entity is in `present` at its own location, and a follower at the player's. A Generic entity is in `present` at each place one of its presences is, once. An entity the player hides at a location is not in that location's `present`. An entity with no position is in `present` at every location it lists |
 | `parent` | The code name of the location that holds this one. Empty at the top level |
 | `children` | The code names of the locations inside this one, in the editor's order |
 | `exits` | The direct ways out of here, each with a `name` (a code name), a `hint` (the Connection's travel hint, or empty), a `distance` (`'nearby'`, or `'far'` across a Far Connection) and `oneWay` (true when the Connection runs this way only). A parent, child or sibling with no Connection is `'nearby'` and two-way. A move can carry the player further than these |
@@ -1525,7 +1526,7 @@ Each memory in the list has these fields. All are read-only.
 | `text` | The text as the Memory panel shows it, edits included |
 | `name` | The name a script pinned the memory under, or `""` |
 | `custom` | True for a **Custom** memory |
-| `kept` | True when the story keeps the memory. Recall can still leave it out of a turn |
+| `kept` | True unless the memory is forgotten. A kept memory can still be left out of a turn |
 | `inContext` | True when the memory went to the AI on the last turn |
 | `pinned` | True when the memory is pinned to stay |
 | `forgotten` | True when the memory is pinned to go |
@@ -1534,8 +1535,8 @@ Four calls on a memory write the Memory panel's verdicts. The writes apply when 
 
 | Call | What it does |
 | --- | --- |
-| `pin()` | Pins the memory to stay, as **Pin This Memory** does |
-| `forget()` | Pins the memory to go, as **Forget This Memory** does |
+| `pin()` | Pins the memory to stay, as **Pin** does in the Memory tab |
+| `forget()` | Pins the memory to go, as **Forget** does in the Memory tab |
 | `edit(text)` | Rewrites the memory, as an edit in the Memory Manager does. A summary keeps its original and is pinned to stay |
 | `remove()` | Erases the memory, as **Delete This Memory** does. The player can restore it in the Memory Manager. A named memory keeps its name |
 
@@ -1547,9 +1548,9 @@ Four calls on a memory write the Memory panel's verdicts. The writes apply when 
 // The vault opened, so the story keeps the fact for good.
 if (stats.Keys.value >= 3) memories.pin("The vault under the chapel is open.");
 
-// Pin the newest summary that the story has not kept.
+// Pin the newest summary if it did not go to the AI last turn.
 const last = memories.filter((m) => !m.custom).at(-1);
-if (last && !last.kept) last.pin();
+if (last && !last.inContext) last.pin();
 ```
 
 ### Notes

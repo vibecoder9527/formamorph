@@ -81,6 +81,11 @@
     "editAvatar": "Edit Avatar",
     "noDescription": "No description provided."
   },
+  "itemEdit": {
+    "slotLocked": "Locked while equipped",
+    "slotLockedBy": "Locked while equipped by {{names}}",
+    "you": "you"
+  },
   "equipped": {
     "title": "Equipped",
     "nothing": "Nothing is equipped.",
@@ -88,6 +93,8 @@
   },
   "entityList": {
     "following": "Following you",
+    "hide": "Hide {{name}}",
+    "show": "Show {{name}}",
     "remove": "Remove {{name}}"
   },
   "item": {
@@ -100,7 +107,8 @@
     "currentLocation": "Current Location: {{name}}",
     "unknown": "Unknown",
     "description": "Description:",
-    "connected": "Connected Locations:"
+    "connected": "Connected Locations:",
+    "recenter": "Recenter Map"
   },
   "locationMap": {
     "unknown_one": "{{count, number}} unknown",
@@ -139,9 +147,7 @@
     },
     "noMatch": "No memories match that.",
     "recentLabel": "Recent Memories",
-    "recent": "Recent",
-    "forget": "Forget This Memory",
-    "pin": "Pin This Memory"
+    "recent": "Recent"
   },
   "mentions": {
     "wrongCharacter": "Wrong character?",
@@ -150,6 +156,25 @@
     "current": "Current",
     "notListed": "Not Listed",
     "notCharacter": "Not a Character"
+  },
+  "clockWait": {
+    "trigger": "Change Story Time, {{time}}",
+    "add": "+{{span}}",
+    "subtract": "−{{span}}",
+    "addLabel": "Add {{span}}",
+    "until": "Until",
+    "untilLabel": "Until {{daypart}}",
+    "reset": "Reset",
+    "cancel": "Cancel",
+    "confirm": "Wait",
+    "waitTab": "Wait",
+    "setTab": "Set Time",
+    "setConfirm": "Set Time",
+    "day": "Day {{day}}",
+    "previousDay": "Previous Day",
+    "nextDay": "Next Day",
+    "preview": "{{time}} · {{daypart}} · {{change}}",
+    "noChange": "No change"
   },
   "personaRow": {
     "none": "None",
@@ -218,7 +243,6 @@
     "generatingSentence": "Generating sentence {{done, number}} of {{total, number}}…",
     "unloading": "Unloading…",
     "unload": "Unload Model",
-    "noWebGpu": "This browser doesn't support WebGPU, so Text to Speech can't run. Open Formamorph in a browser with WebGPU, such as Chrome or Edge.",
     "lowVram": "Low VRAM: about {{needed, number}} MB needed, {{free, number}} MB free. Loading may fail.",
     "loadFailed": "Couldn't load the Text to Speech model. Try again.",
     "load": "Load Model"
@@ -262,6 +286,8 @@
     "pickUpItem": "Pick Up {{name}}",
     "drop": "Drop",
     "pickUp": "Pick Up",
+    "deleteItem": "Delete {{name}}",
+    "delete": "Delete",
     "giveItem": "Give {{name}}",
     "noEntities": "No entities are in the scene.",
     "giveTo": "Give to",
@@ -364,6 +390,7 @@
       "movedTo": "Moved to location: {{location}}",
       "startingIn": "Starting in location: {{location}}",
       "stoppedAi": "You stopped the AI.",
+      "notLandedAgain": "Removed “{{action}}” from “Since Last Turn” because it couldn't happen again after “Regenerate Stats”.",
       "sceneTagsFailed": "Scene tags failed",
       "sceneImageFailed": "Scene image failed",
       "unequippedNoFit_one": "Unequipped {{count, number}} item that no longer fits",
@@ -406,6 +433,7 @@
       "exitToMainMenu": "Exit to Main Menu",
       "musicOff": "Turn Music Off",
       "musicOn": "Turn Music On",
+      "musicVolume": "Music Volume",
       "showUi": "Show UI",
       "hideUi": "Hide UI",
       "railStory": "Story",

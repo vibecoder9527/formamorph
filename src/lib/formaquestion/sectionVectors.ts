@@ -5,6 +5,7 @@
  */
 import { contentHash } from '@/lib/contentHash';
 import type { DocSection, DocsIndex } from '@/lib/docs/docsIndex';
+import type { Embedder } from '@/lib/embedder';
 import { EMBEDDING_MODEL_ID } from '@/lib/memoryRelevance';
 import { guideSections } from './guideSections';
 
@@ -17,7 +18,7 @@ export interface SectionVectorsFile {
     id: string;
     /** The hash of the section text the vector was built from. */
     hash: string;
-    /** The vector as base64 of little-endian float32. */
+    /** The vector as base64 of one signed byte per value, scaled so its largest value fills the byte. */
     vector: string;
   }[];
 }
@@ -37,14 +38,29 @@ export function sectionTexts(index: DocsIndex): SectionText[] {
   });
 }
 
+/** The sections one model call embeds. A text's vector moves a little with its batch, so this stays fixed. */
+export const SECTION_BATCH = 16;
+
+/** One vector per section text, in order. */
+export async function embedSections(embed: Embedder['embed'], texts: readonly SectionText[]): Promise<Float32Array[]> {
+  const vectors: Float32Array[] = [];
+  for (let at = 0; at < texts.length; at += SECTION_BATCH) {
+    vectors.push(...await embed(texts.slice(at, at + SECTION_BATCH).map(({ text }) => text), 'document'));
+  }
+  return vectors;
+}
+
 export function encodeVector(vector: Float32Array): string {
-  const bytes = new Uint8Array(vector.buffer, vector.byteOffset, vector.byteLength);
+  const scale = 127 / (Math.max(...vector.map(Math.abs)) || 1);
+  const bytes = Uint8Array.from(vector, (value) => Math.round(value * scale));
   return btoa(String.fromCharCode(...bytes));
 }
 
+/** The vector, normalized again, so its scale needs no place in the file. */
 export function decodeVector(base64: string): Float32Array {
-  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-  return new Float32Array(bytes.buffer);
+  const bytes = Int8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  const length = Math.hypot(...bytes) || 1;
+  return Float32Array.from(bytes, (value) => value / length);
 }
 
 export interface SectionEntry {

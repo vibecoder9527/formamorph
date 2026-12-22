@@ -155,6 +155,23 @@ describe('Inventory tab — Here', () => {
       .toEqual([['location', 2], ['you', 1]]);
   });
 
+  it('deletes a single Item Instance at once, and part of a stack through its count', async () => {
+    const h = renderRightPanel({}, stage([instance('a', 'dagger', { where: at('yard') }), instance('b', 'coin', { where: at('yard'), quantity: 3 }), instance('c', 'coin')]));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete Dagger' }));
+    expect(h.gameplay().itemInstances.some((c) => c.id === 'a')).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Coin' }));
+    await userEvent.clear(screen.getByRole('spinbutton', { name: 'Quantity' }));
+    await userEvent.type(screen.getByRole('spinbutton', { name: 'Quantity' }), '2');
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(h.gameplay().itemInstances.map((c) => [c.id, c.where.kind, c.quantity])).toEqual([['b', 'location', 1], ['c', 'you', 1]]);
+  });
+
+  it('offers no Delete on a carried item', async () => {
+    renderRightPanel({}, stage([instance('c', 'coin')]));
+    await within(region()).findByText('Coin');
+    expect(screen.queryByRole('button', { name: 'Delete Coin' })).not.toBeInTheDocument();
+  });
+
   it('picks up a Bound Item Instance, which then cannot be dropped', async () => {
     const h = renderRightPanel({}, stage([instance('k', 'crown', { where: at('yard') })]));
     await userEvent.click(await screen.findByRole('button', { name: 'Pick Up Old Crown' }));
@@ -171,6 +188,45 @@ describe('Inventory tab — Here', () => {
     renderRightPanel({}, stage([instance('x', 'dagger', { visibility: 'hidden' }), instance('c', 'coin')]));
     await screen.findByText('Coin');
     expect(screen.queryByText('Dagger')).not.toBeInTheDocument();
+  });
+});
+
+describe('Earlier pages', () => {
+  const MONEY: Currency = { id: 'crowns', name: 'Crowns', backing: { kind: 'items', items: [{ itemId: 'copper', worth: 1 }] } };
+  const turns = [
+    { narration: 'One.', turnId: 't1', itemInstances: [instance('d', 'dagger'), instance('c', 'copper', { quantity: 3 }), instance('r', 'coin', { where: at('yard') })] },
+    { narration: 'Two.', turnId: 't2', itemInstances: [instance('c', 'copper', { quantity: 9 })] },
+  ];
+  const world = { items: [...items, item('copper', 'Copper')], slots, entities: [bram], locations: [yard], currencies: [MONEY] };
+  const seed = (g: Gameplay) => {
+    g.setCurrentLocation(yard);
+    g.setItemInstances(turns[1].itemInstances);
+    g.setActiveTab('inventory');
+  };
+
+  it("shows that page's carried items, money and what lies here, not the current ones", async () => {
+    renderRightPanel({}, { world, turns, page: 1, seed });
+    await within(region()).findByRole('button', { name: 'Dagger' });
+    expect(within(screen.getByRole('list', { name: 'Money' })).getAllByRole('listitem').map((row) => row.textContent)).toEqual(['Crowns3 Copper']);
+    expect(within(screen.getByRole('list', { name: 'Lying here' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Coin']);
+  });
+
+  it('shows the current items and money on the current page', async () => {
+    renderRightPanel({}, { world, turns, page: 2, seed });
+    await within(region()).findByText('Copper');
+    expect(within(screen.getByRole('list', { name: 'Money' })).getAllByRole('listitem').map((row) => row.textContent)).toEqual(['Crowns9 Copper']);
+    expect(within(region()).queryByText('Dagger')).not.toBeInTheDocument();
+  });
+
+  it("shows that page's equipped items under Equipped", async () => {
+    const worn = (itemId: string, id: string) => instance(id, itemId, { where: { kind: 'entity', id: 'bram' }, equipped: { slotId: 'hand', order: 1 } });
+    renderInGame(<EntityEquipped entity={bram} />, {
+      world, page: 1,
+      turns: [{ narration: 'One.', turnId: 't1', itemInstances: [worn('dagger', 'a')] }, { narration: 'Two.', turnId: 't2', itemInstances: [worn('charm', 'b')] }],
+      seed: (g) => g.setItemInstances([worn('charm', 'b')]),
+    });
+    const list = await screen.findByRole('region', { name: 'Equipped' });
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['DaggerHand']);
   });
 });
 
@@ -213,6 +269,19 @@ describe('Entity Equipped', () => {
     await userEvent.click(name);
     const header = within(await screen.findByRole('dialog')).getByRole('heading', { name: 'Dagger' }).parentElement!;
     expect(header.querySelector('[data-item-icon]')).toHaveAttribute('data-item-icon', 'dagger');
+  });
+
+  it("shows a worn runtime item with its name, its Slot Rule's slot, and that slot's icon", async () => {
+    renderInGame(<EntityEquipped entity={bram} />, {
+      world: { items, slots, entities: [bram], locations: [yard] },
+      seed: (g) => {
+        g.setRuntimeItems([{ id: 'rt', name: 'Whisper', slotRule: { mode: 'either', slotIds: ['hand'] } }]);
+        g.setItemInstances([instance('a', 'x', { item: { kind: 'runtime', runtimeItemId: 'rt' }, where: { kind: 'entity', id: 'bram' }, equipped: { slotId: 'hand', order: 1 } })]);
+      },
+    });
+    const list = await screen.findByRole('region', { name: 'Equipped' });
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['WhisperHand']);
+    expect(within(list).getByRole('button', { name: 'Whisper' }).closest('li')!.querySelector('[data-item-icon]')).toHaveAttribute('data-item-icon', 'sword');
   });
 
   it('derives an unidentified item’s row icon from its unidentified face', async () => {

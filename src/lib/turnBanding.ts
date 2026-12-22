@@ -5,6 +5,7 @@ import { parseTurnContent, turnMemory } from './turnDigest';
 import { getActivatedDictionary, parseKeywords } from './dictionaryUtils';
 import { estimateTokens } from './memoryUtils';
 import { containsWord } from './locationMatch';
+import { memoryKeepOrder, PROTECTED } from './entrySplit';
 import { stripLinksAndImages } from './stripLinksAndImages';
 
 /**
@@ -13,11 +14,11 @@ import { stripLinksAndImages } from './stripLinksAndImages';
  * The result is full where it matters and condensed where it doesn't:
  *   1. Recent **verbatim floor** — the last K turns, always full (guaranteed), each its own
  *      user/assistant pair.
- *   2. **Rehydration** — older turns the current action lexically touches, restored to full text
- *      (best-effort, from whatever budget is left).
+ *   2. **Rehydration** — older turns the current action returns to, restored to full text. Their space
+ *      is reserved before the digest band is trimmed.
  *   3. **Digest band** — remaining older turns' summaries merged into ONE leading exchange: a recap
- *      question as the user line, the digests joined as the assistant reply (oldest dropped if the
- *      band overflows). Digests must NOT ride as per-turn pairs: a history of many short "own replies"
+ *      question as the user line, the digests joined as the assistant reply (a limit or a full
+ *      context keeps the opening, the newest ones and the most relevant, see `memoryKeepOrder`). Digests must NOT ride as per-turn pairs: a history of many short "own replies"
  *      drags small models into matching that length — measured on a real collapsed turn, paired
  *      digests averaged 40 words/turn vs ~125 for the merged recap exchange (digest-framing-probe.mjs).
  *      Framed as a recap answer, the short style reads as a different task, not a narration exemplar.
@@ -37,8 +38,9 @@ export interface BandTurn {
   gameText: string;
   summary?: string;
   entities?: string[]; // participants recorded on this turn (drives entity-based rehydration)
-  importance?: number; // 1-3, the selector's write-time judgment; model-relative, so ranked not read
+  importance?: number; // 1-3, a stored weight; ranked, not read
   timeDelta?: number; // in-world hours this turn consumed (lib/gameClock); absent = the flat hour
+  clockOffset?: number; // signed clock edits this turn absorbed; absent = none
 }
 
 /** Per-layer token spend and turn tallies for one banding run, for the debug/telemetry view.
@@ -51,10 +53,10 @@ export interface BandCounts {
   turnsVerbatim: number;
   turnsBanded: number;
   turnsTotal: number;
-  /** Old-band digests removed by milestone selection (0 when selection is off or kept everything). */
+  /** Old-band digests the player forgot. */
   turnsSelectedOut: number;
-  /** Digests dropped by relevance ranking instead of oldest-first (0 when semantic memory is off or
-   *  the band fit its budget). */
+  /** Digests that the limit or the space left out while relevance ranked them (0 at all Newest, without
+   *  scores, or when every digest went in). */
   turnsRelevanceDropped: number;
   /** Turns restored to full text as the remembered-scene exchange (semantic rehydration). */
   turnsRehydrated: number;
@@ -90,11 +92,6 @@ export interface BandResult {
   counts: BandCounts;
 }
 
-/** How many of the band's newest digests are immune to ranked (relevance) dropping — the immediate
- *  scene lead-in must survive however low it scores, or a topically-hot old memory can evict the turn
- *  the scene is actually continuing from (probe: semantic-band control case). */
-export const RANKED_RECENT_IMMUNE = 2;
-
 /** Hysteresis for ranked dropping: a memory already in last turn's band scores as if multiplied by
  *  this, so a challenger must be meaningfully better to evict it rather than merely luckier. Without
  *  it the band is re-drawn from scratch every turn against a fresh action vector — measured at 57%
@@ -107,13 +104,13 @@ export const STICKY_BONUS = 1.25;
 /** Spread of the importance multiplier: the least important memory in the band ranks at 1/IMPORTANCE_SPREAD
  *  of the most important, all else equal. Importance is applied as a WITHIN-BAND RANK, never as the raw
  *  1-3 rating, because the rating's scale is model-relative — the same prompt separated must-keeps from
- *  drops by 0.64 on the cloud tier and 0.26 on Cydonia (milestone-select-probe, --prompt weight). Ranking
+ *  drops by 0.64 on the cloud tier and 0.26 on Cydonia (retired selector probe, --prompt weight). Ranking
  *  keeps only the ordering, which was correct on both tiers, and discards the magnitude, which was not.
  *  Chosen above STICKY_BONUS so a genuinely pivotal memory can still displace a merely topical incumbent. */
 export const IMPORTANCE_SPREAD = 1.6;
 
 /** Map raw importance ratings to a multiplier in [1/IMPORTANCE_SPREAD, 1] by rank within the band.
- *  Unrated memories (the model omits ~1 in 5) sit at the neutral midpoint rather than the bottom, so an
+ *  Unrated memories sit at the neutral midpoint rather than the bottom, so an
  *  absent rating never costs a memory its slot. All-equal or all-absent ratings collapse to a flat 1 —
  *  the exact pre-feature ranking. */
 export function importanceFactors(ids: string[], importance: Map<string, number> | null | undefined): Map<string, number> {
@@ -279,6 +276,7 @@ export function parseTurns(history: ChatMessage[]): BandTurn[] {
       entities: parsed.entities,
       importance: parsed.importance,
       timeDelta: parsed.timeDelta,
+      clockOffset: parsed.clockOffset,
     });
   }
   return turns;
@@ -410,9 +408,18 @@ export function selectRehydrations(
   return chosen;
 }
 
-/** Assemble the banded history: verbatim floor (guaranteed) → digest band (guaranteed) → drop. Output is
- *  `[recap exchange?, ...verbatim turns chronological]`; the caller appends the current action. Rehydration
- *  (pulling relevant older turns back to full text) is currently DISABLED — see step 3. */
+/** Reserves one scene's space in the history. False means that the scene does not fit. */
+export type TakeScene = (turnId: string) => boolean;
+/** Offers scenes to the history, best first. */
+export type ScenePicker = (take: TakeScene) => void;
+
+/** The memories that leave last: the opening, the newest two, which lead into the current scene, and the pins. */
+const protectedMemories = (band: BandTurn[], pinned?: ReadonlySet<string> | null): BandTurn[] =>
+  band.filter((t, i) => i < PROTECTED.memories.opening || i >= band.length - PROTECTED.memories.newest || (!!t.turnId && !!pinned?.has(t.turnId)));
+
+/** Assemble the banded history: verbatim floor (guaranteed) → recalled scenes → digest band → drop. Output is
+ *  `[recap exchange?, remembered-scene exchange?, ...verbatim turns chronological]`; the caller appends the
+ *  current action. */
 export function buildBandedHistory(args: {
   turns: BandTurn[];
   contextWindow: number;
@@ -430,31 +437,35 @@ export function buildBandedHistory(args: {
    *  without a stated *now*, models have re-opened a live scene as a fresh arrival and lost standing
    *  frame facts (probed on real failure turns via now-line-probe.mjs). Only rides when a band exists. */
   nowLine?: string;
-  /** Turn ids removed by milestone selection (selection + pins already resolved by the caller — see
-   *  lib/milestoneMemory). Absent/empty = no filtering, the pre-milestone behavior. The caller owns the
-   *  window math so every stage filters the exact same turns regardless of its own floor width. */
+  /** Turn ids the player forgot, resolved by the caller (lib/milestoneMemory). Absent/empty = no filtering.
+   *  The caller owns the window math so every stage filters the exact same turns. */
   milestoneDrop?: Set<string> | null;
-  /** Relevance score per turnId (semantic memory: cosine-to-current-action × recency decay, built by
-   *  lib/memoryRelevance). When present AND covering every band turn, budget trimming drops the
-   *  lowest-scored memory instead of the oldest. Null/absent/incomplete = oldest-first, the exact
-   *  pre-feature path — cold caches and disabled settings fail open, never fail-drop. */
+  /** Turn ids the player pinned. They leave after every unpinned memory, oldest first, then the opening, then the newest
+   *  two; with relevance scores they join the protected memories that never rank out. */
+  pinnedIds?: ReadonlySet<string> | null;
+  /** The most memories the band holds, at least 3 (Limit Memories). A recalled scene and the turns of
+   *  `memoryFloor` do not count. Null/absent = as many as fit. */
+  memoryLimit?: number | null;
+  /** The share of the memories that goes to the most relevant ones, 0 to 1 (Memory Priority). 0/absent = all
+   *  newest, which needs no scores. */
+  memoryPriority?: number;
+  /** Narration's verbatim floor, which Planning passes so that both choose from the same memories. The turns inside
+   *  it are no memories: the summaries that this band holds of them always ride, and leave after every memory. A
+   *  memory that this band's own floor holds word for word keeps its place in the limit, and does not ride again.
+   *  Absent = every summarized turn is a memory. */
+  memoryFloor?: number;
+  /** Relevance score per turnId (cosine-to-current-action × recency decay, built by lib/memoryRelevance). If
+   *  any memory has none, the newest take the relevant part too. */
   relevanceScores?: Map<string, number> | null;
-  /** Always-on top-K band (roadmap step 3): cap the digest band at this many memories every turn,
-   *  keeping the most relevant, even when the band fits the budget — smaller prompts, denser signal.
-   *  Only acts in scored mode (a cap without relevance scores would blind-trim by age, which the
-   *  feature never promises); protected ends (opening + newest RANKED_RECENT_IMMUNE) can't drop, so
-   *  an effective floor of 1 + RANKED_RECENT_IMMUNE applies. 0/null/absent = no cap. */
-  bandCap?: number | null;
   /** Last turn's band membership (`BandResult.bandTurnIds`). Members rank as if scored STICKY_BONUS×
-   *  higher, so the band drifts instead of being re-drawn every turn. Only acts in scored mode, and
-   *  never overrides the protected ends. Null/absent/empty = no hysteresis, the pre-feature path. */
+   *  higher, so the band drifts instead of being re-drawn every turn. Null/absent/empty = no hysteresis. */
   stickyIds?: ReadonlySet<string> | null;
-  /** Semantic rehydration (roadmap step 2): the turnIds worth restoring to full text for this action,
-   *  best-first, already threshold-gated and near-duplicate-filtered by lib/semanticRehydration. The
-   *  band takes as many as fit `rehydrateCap` tokens (up to `maxRehydrations`), removes them from the
-   *  digest band, and rides them as ONE framed remembered-scene exchange after the recap — never as
-   *  live-looking history (the dead-Jim guard). Null/absent/empty = no rehydration. */
-  semanticRehydrate?: string[] | null;
+  /** Semantic rehydration: the scenes to restore to full text for this action, best first
+   *  (lib/semanticRehydration). Any kept memory can be one. Their space is reserved before the band is
+   *  trimmed: at most `rehydrateCap` tokens and `maxRehydrations` scenes, and never the space the protected
+   *  memories need. They leave the digest band and ride as ONE framed remembered-scene exchange after the
+   *  recap — never as live-looking history (the dead-Jim guard). Null/absent/empty = no rehydration. */
+  semanticRehydrate?: readonly string[] | ScenePicker | null;
   /** The framed exchange's user line ("Recall the earlier scene…"); required when semanticRehydrate
    *  is non-empty. */
   rehydratePrompt?: string;
@@ -474,7 +485,7 @@ export function buildBandedHistory(args: {
 } & HistoryLimits): BandResult {
   // `keywords` and `actionEntities` are intentionally not destructured: lexical rehydration stays
   // disabled (see step 3). Kept in the arg type so callers compile unchanged.
-  const { turns: sourceTurns, stripMedia = false, contextWindow, promptTokens, maxTokens, verbatimFloor, milestoneDrop = null, recapPrompt, nowLine, relevanceScores = null, bandCap = null, stickyIds = null, semanticRehydrate = null, rehydratePrompt = '', rehydrateCap, maxRehydrations = Infinity, notes = [], stamp } = args;
+  const { turns: sourceTurns, stripMedia = false, contextWindow, promptTokens, maxTokens, verbatimFloor, milestoneDrop = null, pinnedIds = null, recapPrompt, nowLine, memoryLimit = null, memoryPriority = 0, memoryFloor, relevanceScores = null, stickyIds = null, semanticRehydrate = null, rehydratePrompt = '', rehydrateCap, maxRehydrations = Infinity, notes = [], stamp } = args;
   const turns = stripMedia ? strippedTurns(sourceTurns) : sourceTurns;
   // The notes' share of the band, which a fit's cap leaves beside the turns.
   const notesTokens = bandExchangeCost([], recapPrompt, nowLine, notes, stamp);
@@ -494,13 +505,9 @@ export function buildBandedHistory(args: {
   }
   // Everything not taken verbatim (older than the floor, or a floor turn that didn't fit).
   const candidates = turns.slice(0, turns.length - floorTaken.length);
-  const remaining = budget - floorTokens;
+  const spaceAfterFloor = budget - floorTokens;
 
-  // 2. Digest band (guaranteed) — older turns carrying a summary, oldest turns dropped to fit. Sized as
-  // it actually rides: one recap exchange (question + merged digests), not per-turn pairs.
-  // Milestone selection: the caller hands in the exact turn ids to remove (recent digests past the
-  // floor always survive by construction — they are never in the drop set). No selection yet = empty
-  // set = keep everything: fail-safe, never fail-drop.
+  // 2. Memories: older turns carrying a summary, less the ones the player forgot.
   let bandTurns = candidates.filter((t) => t.summary && t.summary.trim());
   let turnsSelectedOut = 0;
   if (milestoneDrop && milestoneDrop.size > 0) {
@@ -508,85 +515,66 @@ export function buildBandedHistory(args: {
     turnsSelectedOut = bandTurns.length - kept.length;
     bandTurns = kept;
   }
-  let bandTokens = bandExchangeCost(bandTurns, recapPrompt, nowLine, notes, stamp);
-  // Scored trimming engages only when every band turn is covered — a partial map (embedding cache still
-  // warming) must not rank some turns and default others, or stages could disagree on what dropped.
-  const scored = relevanceScores !== null && bandTurns.every((t) => t.turnId && relevanceScores.has(t.turnId));
-  let turnsRelevanceDropped = 0;
-  // Ranked drop protects both ends of the band: index 0 (the story's opening — losing it makes the
-  // recap start mid-scene and models write a fresh establishing scene over the live one, same guard
-  // as resolveMilestoneKeep) and the newest RANKED_RECENT_IMMUNE digests (the immediate scene
-  // lead-in — the probe's control case showed a topical old memory can outscore it, same failure
-  // class). Only the middle competes on relevance; an all-protected band has nothing to rank-drop.
-  // Effective rank score: raw relevance, lifted for last turn's incumbents so eviction needs a real
-  // margin rather than a fresh action vector's noise (see STICKY_BONUS).
-  // Importance ranks are computed once over the band as it stands before trimming, so a memory's
-  // factor doesn't shift as its neighbors are evicted around it.
-  const impFactor = importanceFactors(
-    bandTurns.map((t) => t.turnId).filter((id): id is string => !!id),
-    new Map(bandTurns.flatMap((t) => (t.turnId && t.importance !== undefined ? [[t.turnId, t.importance] as const] : []))),
-  );
-  const rankScore = (t: BandTurn): number => {
-    const raw = relevanceScores!.get(t.turnId!)! * (impFactor.get(t.turnId!) ?? 1);
-    return stickyIds && t.turnId && stickyIds.has(t.turnId) ? raw * STICKY_BONUS : raw;
-  };
-  const tracker = bandCostTracker(bandTurns, recapPrompt, nowLine, notes, stamp);
-  const dropLowestEligible = (): boolean => {
-    if (!scored) return false;
-    const lastEligible = bandTurns.length - 1 - RANKED_RECENT_IMMUNE;
-    if (lastEligible < 1) return false;
-    let lowest = 1;
-    for (let i = 2; i <= lastEligible; i++) {
-      if (rankScore(bandTurns[i]) < rankScore(bandTurns[lowest])) lowest = i;
-    }
-    tracker.remove(bandTurns[lowest]);
-    bandTurns = bandTurns.slice(0, lowest).concat(bandTurns.slice(lowest + 1));
-    turnsRelevanceDropped++;
-    return true;
-  };
-  while (bandTokens > remaining && bandTurns.length > 0) {
-    if (!dropLowestEligible()) { // fall back: drop the oldest
-      tracker.remove(bandTurns[0]);
-      bandTurns = bandTurns.slice(1);
-    }
-    bandTokens = tracker.cost();
-  }
-  // Always-on top-K cap (step 3): even a band that fits gets trimmed to the K most relevant memories.
-  // Scored mode only, and the protected ends set the effective floor.
-  if (bandCap && bandCap > 0) {
-    const floor = Math.max(bandCap, 1 + RANKED_RECENT_IMMUNE);
-    while (bandTurns.length > floor && dropLowestEligible()) { /* trimmed in dropLowestEligible */ }
-    bandTokens = bandExchangeCost(bandTurns, recapPrompt, nowLine, notes, stamp);
-  }
 
-  // 3. Rehydration. Lexical selection stays DISABLED — keyed on the charged action it pulled ~6
-  //    near-identical "poised / about-to" tableaux back verbatim, the confirmed charged-scene-freeze
-  //    driver (real-app A/B on Cydonia-24B). `selectRehydrations` and the scorers are kept for reference.
-  //    SEMANTIC rehydration replaces it: the caller hands in an already-deduped best-first turnId list
-  //    (lib/semanticRehydration — near-duplicate guard against chosen set AND floor); here we only apply
-  //    the token budget, pull the turns out of the digest band, and (below) frame them as memory.
+  // 3. Rehydration. Lexical selection stays DISABLED: on a charged action it brings back near-identical
+  //    tableaux, which freeze the scene. `selectRehydrations` and the scorers are kept for reference.
+  //    The caller offers scenes by meaning, best first (lib/semanticRehydration). A taken scene leaves the
+  //    memories before the limit and the trim, so it is not in context twice and does not count toward the limit.
   const rehydratedTurns: BandTurn[] = [];
   let rehydratedTokens = 0;
-  if (semanticRehydrate && semanticRehydrate.length > 0) {
-    const rehydrateBudget = Math.min(rehydrateCap, Math.max(0, remaining - bandTokens));
-    const byId = new Map(bandTurns.filter((t) => t.turnId).map((t) => [t.turnId!, t]));
-    for (const id of semanticRehydrate) {
-      if (rehydratedTurns.length >= maxRehydrations) break;
-      const t = byId.get(id);
-      if (!t) continue; // not in the band (already floor, milestone-dropped since scoring, or trimmed)
-      const cost = estimateTokens(JSON.stringify([{ role: 'user', content: rehydratePrompt }, { role: 'assistant', content: t.gameText }]).length);
-      if (rehydratedTokens + cost > rehydrateBudget) continue; // try a smaller scene rather than stopping
-      rehydratedTurns.push(t);
-      rehydratedTokens += cost;
-    }
-    if (rehydratedTurns.length > 0) {
-      // Rehydrated turns leave the band so the same event isn't in context twice (once compressed,
-      // once full). Band cost shrinks; no re-trim needed — removal only frees tokens.
-      const chosen = new Set(rehydratedTurns.map((t) => t.turnId));
-      bandTurns = bandTurns.filter((t) => !chosen.has(t.turnId));
-      bandTokens = bandExchangeCost(bandTurns, recapPrompt, nowLine, notes, stamp);
-    }
-  }
+  const takeScene: TakeScene = (id) => {
+    if (rehydratedTurns.length >= maxRehydrations) return false;
+    const t = bandTurns.find((turn) => turn.turnId === id);
+    if (!t) return false; // riding verbatim already, or no longer a memory
+    const cost = estimateTokens(JSON.stringify([{ role: 'user', content: rehydratePrompt }, { role: 'assistant', content: t.gameText }]).length);
+    const left = bandTurns.filter((turn) => turn !== t);
+    const protectedTokens = bandExchangeCost(protectedMemories(left, pinnedIds), recapPrompt, nowLine, notes, stamp);
+    if (rehydratedTokens + cost > Math.min(rehydrateCap, spaceAfterFloor - protectedTokens)) return false;
+    rehydratedTurns.push(t);
+    rehydratedTokens += cost;
+    bandTurns = left;
+    return true;
+  };
+  if (typeof semanticRehydrate === 'function') semanticRehydrate(takeScene);
+  else semanticRehydrate?.forEach(takeScene);
+
+  // 4. Digest band — the memories left, held to the limit and trimmed to fit. Sized as it actually rides: one
+  // recap exchange (question + merged digests), not per-turn pairs.
+  const remaining = spaceAfterFloor - rehydratedTokens;
+  const firstNewer = memoryFloor === undefined ? Infinity : turns[Math.max(0, turns.length - memoryFloor)]?.index ?? Infinity;
+  const older = bandTurns.filter((t) => t.index < firstNewer);
+  const heldVerbatim = new Set(memoryFloor === undefined ? [] : floorTaken.filter((t) =>
+    t.index < firstNewer && t.summary?.trim() && !(t.turnId && milestoneDrop?.has(t.turnId))));
+  const memories = [...older, ...heldVerbatim];
+  // A partial map (embedding cache still warming) must not rank some memories and default others.
+  const scored = relevanceScores !== null && memoryPriority > 0 && memories.every((t) => t.turnId && relevanceScores.has(t.turnId));
+  // Importance ranks over every memory left, so a memory's factor doesn't depend on which ones stay.
+  const impFactor = importanceFactors(
+    memories.map((t) => t.turnId).filter((id): id is string => !!id),
+    new Map(memories.flatMap((t) => (t.turnId && t.importance !== undefined ? [[t.turnId, t.importance] as const] : []))),
+  );
+  // Raw relevance, lifted for last turn's incumbents so eviction needs a real margin rather than a fresh
+  // action vector's noise (see STICKY_BONUS).
+  const rankScore = ({ turnId }: BandTurn): number => {
+    const raw = relevanceScores!.get(turnId!)! * (impFactor.get(turnId!) ?? 1);
+    return stickyIds?.has(turnId!) ? raw * STICKY_BONUS : raw;
+  };
+  const pinnedAt = new Set(memories.flatMap((t, i) => (t.turnId && pinnedIds?.has(t.turnId) ? [i] : [])));
+  const keepOrder = memoryKeepOrder(memories.length, memoryPriority, scored ? (i) => rankScore(memories[i]) : null, pinnedAt)
+    .slice(0, memoryLimit ?? undefined);
+  // The last to leave comes first. Each smaller set is inside the larger one, so dropping from the end finds
+  // the largest set that fits.
+  const kept = [...bandTurns.slice(older.length).reverse(), ...keepOrder.map((i) => memories[i]).filter((t) => !heldVerbatim.has(t))];
+  const tracker = bandCostTracker(kept, recapPrompt, nowLine, notes, stamp);
+  while (kept.length > 0 && tracker.cost() > remaining) tracker.remove(kept.pop()!);
+  const bandTokens = tracker.cost();
+  const keptTurns = new Set(kept);
+  bandTurns = bandTurns.filter((t) => keptTurns.has(t));
+  const keptMemories = older.filter((t) => keptTurns.has(t)).length;
+  // The protected memories leave by age, never by rank.
+  const turnsRelevanceDropped = scored
+    ? older.length - Math.max(keptMemories, protectedMemories(memories, pinnedIds).filter((t) => !heldVerbatim.has(t)).length)
+    : 0;
 
   // Assemble: the recap exchange first (older events condensed), then the remembered-scene exchange
   // (rehydrated turns, chronological, as ONE framed question/answer — explicitly the past, never

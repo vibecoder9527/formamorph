@@ -43,15 +43,23 @@ Your AI writes the answer from the guide sections that match your question. To e
 The AI gets your earlier questions and its answers, so you do not have to say the topic again. To start again on a new topic, select **Clear Conversation** in the **More Actions** menu.
 
 ## How to Ask About Your World
-<!-- keywords: my world, explain my world, why does my tool not fire, my script, my stat code, my entity, lorebook entry, world prompt, unsaved edits, world sources, read the world -->
+<!-- keywords: my world, explain my world, what does this do, open item, selected item, why does my tool not fire, my script, my stat code, my entity, lorebook entry, world prompt, unsaved edits, world sources, read the world, library entity, library dictionary, entity editor, dictionary editor -->
 <!-- route: formaquestion.ask#question-field -->
 
-1. Open a world in the World Editor.
-2. Open Formaquestion and ask about a part of your world, such as "What does my Dawn Bell script do?".
+1. Open a world in the World Editor, or edit an entity or a dictionary in your library.
+2. Open Formaquestion and ask about a part of your world, such as "What does my Dawn Bell script do?". To ask about the item you have open, ask "What does this do?".
 3. To open a part that the answer used, select its name under **Sources**.
 
 In the World Editor, your AI gets the parts of your world that match your question, together with the guide sections. It can explain entities, locations, items, traits, stats and their code, scripts, World Tools, dictionary entries and the world prompts. It reads your edits before you save them. Placeholders show as you wrote them, not as a roll.
 
+- The item you have open always goes, with or without its name in your question. This works for an entity, location, item, trait, stat, dictionary entry, World Option, World Tool or world script. For an entity's own stat or trait, that stat or trait goes. On the **Scripts** tab, the owner of the script goes, unless the owner is an Effect.
+- On the **Overview** tab, your world's details always go. On **Custom Prompts**, the prompt you have selected goes instead, once it has text of its own.
+- On the **Openings** tab, the location or entity you select goes, or your world's details for **This World**.
+- On **Equipment Settings** and **Currencies**, your slots, Bodies, currencies and **Persona Items** always go.
+- With no item open, your AI gets the names on the open tab, so you can ask "What items do I have?". A long list is cut, with a count of the rest. The **Media** tab sends no names.
+- Something very long doesn't fit whole. For an item or a stat, the tab you have open goes first, then each other tab that fits. For anything else, the start goes. The parts left out go when they match your question.
+- When you edit an entity or a dictionary in your library, it goes the same way, with your edits before you save them. An entity's own stat or trait, or the entry you select, goes in its place. Your AI reads only that entity or dictionary. When it names a part that lives in a world, such as a linked trait, your AI knows that part is not there. Its sources show as names and open nothing.
+- To send your open item only when it matches your question, turn off **Use the Open Screen** in Formaquestion Settings → **General**.
 - The world sections have a size limit of their own, so they never push a guide section out of the request.
 - To keep your world out of help requests, turn off **Read the World** in Formaquestion Settings → **General**. A question then sends the guide alone.
 
@@ -72,7 +80,7 @@ Each entity in the answer shows as a card with its name and AI description. **Ad
 - **Add** works in the World Editor only, including the World Editor you open from a game. On any other screen it's unavailable.
 - Your next question tells your AI which entities you added.
 - With **Sort Questions** on, a request to make an entity sends your world's name, description and entity names, and two of your entities as samples, with no guide. On any other screen, your mascot tells you to ask again in the World Editor.
-- A card that has fields other than the name and the AI description, or an AI description longer than four sentences, shows as a code block with **Copy** instead.
+- A card with no name, two names or no AI description has **Add** off, and its tip says which.
 
 ## How to Ask About Your Story
 <!-- keywords: in game, who is, who was, what happened, story so far, recap, lore, characters i met, places i visited, my items, my stats, spoilers, what should i do next, stuck, hint -->
@@ -419,12 +427,12 @@ With the mascot on, these lines say its name. A custom mascot's lines use its ow
 - The empty conversation asks you to **Ask Morphie how to do something in Formamorph**.
 
 - **Sources**, under an answer, lists the guide sections that the AI got. Select one to read it. Select **Sources** to fold the list to **Sources (N)**. Later answers start the same way.
-- A code block in an answer has **Copy**. It also has **Insert**, which adds the code as a new script of the timing you pick, on the stat, trait or world whose **Scripts** tab is open. With no **Scripts** tab open, **Insert** is off.
+- A code block in an answer has **Copy**. A JavaScript block also has **Insert**, which adds the code as a new script of the timing you pick, on the stat, trait or world whose **Scripts** tab is open. With no **Scripts** tab open, **Insert** is off.
 - **Take Me There**, next to **Sources**, opens the screen that the top source describes. See [How to Go to the Screen an Answer Describes](#how-to-go-to-the-screen-an-answer-describes).
 - **Ask the Community**, under a finished answer, opens a new community question with your question as its title. See [How to Ask the Community](#how-to-ask-the-community).
 - **Thinking**, above an answer, shows how the AI reasoned, when your model reasons. It starts closed. Open or close one, and later answers start the same way.
 - When the guide does not cover your question, the AI answers from general knowledge. A note above the answer says that it is not from the guide and can be wrong about Formamorph. **Nearest Sections** then takes the place of **Sources** and lists the guide sections closest to your question.
-- The request holds your question and those guide sections. While **Read the World** is on, it also holds parts of the world you have open: see [How to Ask About Your World](#how-to-ask-about-your-world) and [How to Ask About Your Story](#how-to-ask-about-your-story). **test_script** and your **My Tools** can read that world too. See [Tools](Formaquestion-Settings#tools).
+- The request holds your question and those guide sections. While **Read the World** is on, it also holds your open item and other parts of the world you have open: see [How to Ask About Your World](#how-to-ask-about-your-world) and [How to Ask About Your Story](#how-to-ask-about-your-story). **test_script** and your **My Tools** can read that world too. See [Tools](Formaquestion-Settings#tools).
 - The request also holds your last four questions and the AI's answers to them, as text. It does not hold their guide sections again. **History Length** sets how many.
 - Before the answer, the app sends one more short request, while **AI Search** is on. In it, your AI gets the list of every guide heading and chooses the sections that answer your question. The answer then uses those sections together with the sections that the other searches find. When that request fails or chooses no section, the answer uses the other searches alone.
 - The search for a follow-up also uses your previous question, so a short question such as "and then?" finds the same topic.
@@ -500,7 +508,7 @@ The card offers [Semantic Search](Formaquestion-Settings#how-to-turn-on-semantic
 - Close the window with no choice, and the card shows again the next time you open it.
 - The card does not show when you already set the **Semantic Search** checkbox.
 - The card does not show when the model is already on your device. Semantic Search turns on with no card.
-- After a reload, a failed download shows no card. Use **Retry** on the **Semantic Search** row.
+- After a reload, a failed download shows no card. Select the **Semantic Search** checkbox in **General** to start it again.
 
 ## AI Context
 <!-- keywords: debug a question, see the request, inspect help, sorted as, wrong section, trace, export json, bug report, search block, samplers, request card -->
@@ -519,7 +527,7 @@ The dialog has the layout of the game's [AI Context Inspector](How-to-Play#the-a
 
 | Block | What it shows |
 |---|---|
-| **Search** | The screen you had open, the item you had selected, and whether **Use the Open Screen** was on, the help preset, how **Sort Questions** sorted the question while it was on, and each search the question ran. For each search: the sections each source ranked, then the merged order. A section marked **sent** reached your AI. **Sent** lists those sections in the order of the request. It also names the searches that were on, the lead section, and the **Take Me There** target. |
+| **Search** | The screen and the item you had open, and whether **Use the Open Screen** was on, the help preset, how **Sort Questions** sorted the question while it was on, and each search the question ran. For each search: the sections each source ranked, then the merged order. A section marked **sent** reached your AI. **Sent** lists those sections, the guide's first, with your open item at the head of your world's. It also names the searches that were on, the lead section, and the **Take Me There** target. |
 | **Request N: Sorting** | The sorting request of **Sort Questions**, and the reply your AI wrote |
 | **Request N: AI Search** | The **AI Search** request, and the lines your AI chose |
 | **Request N: AI World Search** | The request in which your AI chose the parts of your world to send, while **Read the World** and **AI Search** are on with a world open |

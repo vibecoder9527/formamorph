@@ -260,3 +260,628 @@ One line per gap, newest last:
 - 2026-12-08 · type-edit-fanout · eslint.type-only-module.js · inline `import { type X }` passes and stays emit-free only while tsconfig lacks verbatimModuleSyntax; turning that on would let a JS-emitting import through.
 - 2026-12-08 · spanish-translation · Ticket 01 rulings (sentence case, feature names included) · some Spanish drafts keep feature names capitalized inside labels (for example «Abrir Banco de pruebas»); about 40 strings need a sentence-case pass.
 - 2026-12-08 · spanish-translation · Ticket 03 rulings (engine screen stub) · the Overflow Check reaches the engine landing by reading the call stack for `builtinTextPresets`; a rename or bundling makes the screen fall back to its web state with no failure.
+- 2026-12-09 · played-persona-ownership · Q4 detail (ticket 02) · a First Obtain row still waits on the old holder having a stats record and keeps its first-obtained flag per old holder.
+- 2026-12-09 · played-persona-ownership · Q4 detail (ticket 02) · an Effect's own stat rows still resolve the player through the first-entity rule; covering them needs a ruling.
+- 2026-12-09 · played-persona-ownership · Q8(a) · starting items seeded on a switch are equipped against the seeded set only, so two equipped sets can meet in one slot when a library persona and a first-played Custom Persona entity join together; untested.
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:47 · a ConditionalExpression mutant survives: false
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:47 · a ConditionalExpression mutant survives: true
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:47 · a EqualityOperator mutant survives: where.kind !== 'you'
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:47 · a StringLiteral mutant survives: ""
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:47 · a BlockStatement mutant survives: {}
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:48 · a ArrowFunction mutant survives: () => undefined
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:48 · a MethodExpression mutant survives: entityStats[id]?.every(s => s.id === statId)
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:48 · a OptionalChaining mutant survives: entityStats[id].some
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:48 · a ArrowFunction mutant survives: () => undefined
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:48 · a ConditionalExpression mutant survives: true
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:48 · a ConditionalExpression mutant survives: false
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:48 · a EqualityOperator mutant survives: s.id !== statId
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:49 · a ConditionalExpression mutant survives: true
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:49 · a ConditionalExpression mutant survives: false
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:65 · a ConditionalExpression mutant survives: true
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:65 · a StringLiteral mutant survives: "Stryker was here!"
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:66 · a StringLiteral mutant survives: ``
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:70 · a ConditionalExpression mutant survives: false
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:72 · a ConditionalExpression mutant survives: true
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/effects.ts:72 · a ArrayDeclaration mutant survives: ["Stryker was here"]
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/settle.ts:177 · a LogicalOperator mutant survives: holderId === null && !item
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/settle.ts:177 · a ConditionalExpression mutant survives: false
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/settle.ts:177 · a ConditionalExpression mutant survives: false
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/settle.ts:196 · a ConditionalExpression mutant survives: true
+- 2026-12-09 · played-persona-ownership · src/lib/inventory/settle.ts:197 · a ArrayDeclaration mutant survives: ["Stryker was here"]
+- 2026-12-09 · played-persona-ownership · src/lib/ownedTraitsInPlay.ts:81 · a ArrowFunction mutant survives: () => undefined
+- 2026-12-09 · played-persona-ownership · src/lib/ownedTraitState.ts:15 · a ArrayDeclaration mutant survives: ["Stryker was here"]
+- 2026-12-09 · played-persona-ownership · src/lib/ownedTraitState.ts:25 · a OptionalChaining mutant survives: tree.traits
+- 2026-12-09 · played-persona-ownership · src/lib/ownedTraitState.ts:40 · a ConditionalExpression mutant survives: false
+- 2026-12-09 · played-persona-ownership · src/lib/ownedTraitState.ts:64 · a ConditionalExpression mutant survives: false
+- 2026-12-09 · played-persona-ownership · src/lib/ownedTraitState.ts:68 · a OptionalChaining mutant survives: state.modifiers
+- 2026-12-09 · played-persona-ownership · src/lib/ownedTraitState.ts:69 · a ConditionalExpression mutant survives: false
+- 2026-12-09 · played-persona-ownership · src/lib/ownedTraitState.ts:69 · a LogicalOperator mutant survives: !state && !records
+- 2026-12-09 · played-persona-ownership · src/lib/ownedTraitState.ts:71 · a BooleanLiteral mutant survives: true
+- 2026-12-09 · played-persona-ownership · src/lib/ownedTraitState.ts:74 · a ConditionalExpression mutant survives: false
+- 2026-12-09 · played-persona-ownership · src/lib/ownedTraitState.ts:78 · a ConditionalExpression mutant survives: false
+- 2026-12-09 · played-persona-ownership · src/lib/ownedTraitState.ts:15 · a ArrowFunction mutant survives: () => undefined
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:35 · a ArrowFunction mutant survives: () => undefined
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:59 · a ConditionalExpression mutant survives: false
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:63 · a MethodExpression mutant survives: after
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:67 · a ConditionalExpression mutant survives: true
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:67 · a LogicalOperator mutant survives: where.kind === 'entity' || joining.includes(where.id)
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:67 · a ConditionalExpression mutant survives: true
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:82 · a MethodExpression mutant survives: fresh
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:84 · a ConditionalExpression mutant survives: true
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:86 · a ConditionalExpression mutant survives: true
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:87 · a MethodExpression mutant survives: [...(world.placements ?? []), ...optionPlacements(world.options, world.optionVal
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:88 · a ConditionalExpression mutant survives: true
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:88 · a LogicalOperator mutant survives: p.where.kind === 'entity' || seedIds.has(p.where.id)
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:88 · a ConditionalExpression mutant survives: true
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:94 · a MethodExpression mutant survives: fresh
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:95 · a ConditionalExpression mutant survives: true
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:102 · a ConditionalExpression mutant survives: true
+- 2026-12-09 · played-persona-ownership · src/lib/personaHandOver.ts:46 · a ArrowFunction mutant survives: () => undefined
+- 2026-12-09 · played-persona-ownership · src/lib/turnPipeline/scriptLanding.ts:399 · a ArrowFunction mutant survives: () => undefined
+- 2026-12-09 · played-persona-ownership · src/lib/turnPipeline/scriptLanding.ts:402 · a ConditionalExpression mutant survives: false
+- 2026-12-09 · played-persona-ownership · src/lib/turnPipeline/scriptLanding.ts:496 · a ConditionalExpression mutant survives: true
+- 2026-12-09 · played-persona-ownership · src/lib/turnPipeline/scriptLanding.ts:496 · a ConditionalExpression mutant survives: false
+- 2026-12-09 · played-persona-ownership · src/lib/useEntityStatMorphs.ts:67 · a OptionalChaining mutant survives: entity.id
+- 2026-12-10 · list-editor-auto-fold · story 18 · No test adds a row while a tree is still fitted and checks the new row shows selected.
+- 2026-12-10 · list-editor-auto-fold · stories 15, 16 · The Entity and Dictionary Editor modals' Placeholders trees have no fit test of their own.
+- 2026-12-10 · list-editor-auto-fold · src/lib/treeFit.ts:14 · a ArrowFunction mutant survives: () => undefined
+- 2026-12-10 · list-editor-auto-fold · src/lib/treeFit.ts:33 · a UnaryOperator mutant survives: +1
+- 2026-12-10 · list-editor-auto-fold · src/lib/treeFit.ts:56 · a EqualityOperator mutant survives: (rows[i + 1]?.depth ?? -1) >= row.depth
+- 2026-12-10 · save-codec · Implementation Decisions, Read: "The module names each step a form skips" · the skipped steps of the nested and raw forms are named only in TSDoc, not in code the way the Turn Landing names a mode's skips.
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:184 · a mutant survives (ArrowFunction), e.g. () => undefined
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:201 · a mutant survives (LogicalOperator), e.g. p.placeholderRolls.world && p.placeholderRolls.unique
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:240 · a mutant survives (ArrayDeclaration), e.g. ["Stryker was here"]
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:252 · a mutant survives (ArrayDeclaration), e.g. ["Stryker was here"]
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:336 · a mutant survives (ArrowFunction), e.g. () => undefined
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:344 · a mutant survives (ArrowFunction), e.g. () => undefined
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:345 · 9 mutants survive (ObjectLiteral, ConditionalExpression, LogicalOperator), e.g. {}
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:346 · 2 mutants survive (ObjectLiteral, ArrowFunction), e.g. {}
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:350 · 5 mutants survive (LogicalOperator, ConditionalExpression, BooleanLiteral), e.g. (!items || !worldEntities) && !entityIds
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:352 · a mutant survives (ArrowFunction), e.g. () => undefined
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:353 · 2 mutants survive (ArrayDeclaration, ArrowFunction), e.g. ["Stryker was here"]
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:357 · 3 mutants survive (BooleanLiteral, ConditionalExpression), e.g. ownerStatTraits
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:360 · a mutant survives (LogicalOperator), e.g. state.gameTime && 0
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:361 · 5 mutants survive (ObjectLiteral, ConditionalExpression, LogicalOperator), e.g. {}
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:375 · a mutant survives (ConditionalExpression), e.g. true
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:377 · 2 mutants survive (LogicalOperator, ArrayDeclaration), e.g. state.playerStartLocationId && pageOneLocationId(state.fullM
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:379 · a mutant survives (MethodExpression), e.g. discovered
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:387 · a mutant survives (ArrayDeclaration), e.g. ["Stryker was here"]
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:394 · a mutant survives (ConditionalExpression), e.g. true
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:397 · 2 mutants survive (ConditionalExpression), e.g. true
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:415 · a mutant survives (MethodExpression), e.g. worldEntities
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:420 · a mutant survives (ArrowFunction), e.g. () => undefined
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:454 · a mutant survives (ConditionalExpression), e.g. true
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:478 · a mutant survives (LogicalOperator), e.g. legacy.supporterCopy && null
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:510 · a mutant survives (ConditionalExpression), e.g. true
+- 2026-12-10 · save-codec · src/lib/saveCodec.ts:512 · a mutant survives (ConditionalExpression), e.g. false
+- 2026-12-10 · discord-help-bot · src/lib/formaquestion/helpPack.ts:62 · ObjectLiteral and BooleanLiteral mutants survive ({} and false in place of the options).
+- 2026-12-10 · discord-help-bot · src/lib/formaquestion/helpPack.ts:65 · an ArrowFunction mutant survives (() => undefined).
+- 2026-12-10 · discord-help-bot · src/lib/formaquestion/helpPack.ts:77 · an ArrayDeclaration mutant survives (["Stryker was here"]).
+- 2026-12-10 · discord-help-bot · src/lib/formaquestion/helpPack.ts:82 · a StringLiteral mutant survives ("").
+- 2026-12-10 · discord-help-bot · src/lib/formaquestion/helpPack.ts:97 · a Regex mutant survives (/\n}/).
+- 2026-12-10 · discord-help-bot · src/lib/docs/changelogSlice.ts:8 · 10 Regex mutants survive the released-version pattern (\d+ to \d, \s+ to \s, \s to \S).
+- 2026-12-10 · discord-help-bot · Q46 · unchecked messages (user-held conversations, paused or over-ceiling time, missed history, edits after a clean check) reach the note writer, and the note later reaches Sonnet; Q45 says explicit text reaches Sonnet by no path.
+- 2026-12-10 · discord-help-bot · Q46 · a bot pair whose question was edited during the answer call stays unchecked, so it is never searchable.
+- 2026-12-10 · discord-help-bot · Q46 · reconcile compares the server clock of logged bot posts with Discord's clock, so a post made during the read-back can be removed if the server clock runs behind.
+- 2026-12-10 · test-bench-containment · src/lib/entityMatch.ts:190,193 · 13 Regex mutants survive the rewritten quoted-speech and spoken-to-you patterns.
+- 2026-12-10 · test-bench-containment · src/lib/entityMatch.ts:390,403-404 · ArrowFunction and EqualityOperator mutants survive the possessive scan's bounds.
+- 2026-12-10 · test-bench-containment · src/lib/testBench/benchPass.ts:106 · a StringLiteral mutant survives ("" in place of the string).
+- 2026-12-10 · test-bench-containment · src/lib/testBench/benchWorker.ts:18-28 · 11 mutants survive the phase progress posts and the skip set read; only the language test covers the worker.
+- 2026-12-10 · test-bench-containment · src/lib/testBench/useBenchPass.ts:30-222 · 28 mutants survive the single-flight, stuck-rerun and retry guards (ConditionalExpression, LogicalOperator, OptionalChaining, StringLiteral, ArrayDeclaration, BooleanLiteral).
+- 2026-12-10 · trait-gate-report-scaling · Ticket 03 ruling (reuse a settle whose active input matches) · the settle-reuse key compares active contents and treats an empty list like a missing owner; no test pins that it stays equal to what settle reads.
+- 2026-12-10 · creation-cards · Q12 with Q16 · an empty `Name:` line followed by `Name: Ash` reads as one Name, not two; the rulings do not settle which is right, and no test pins it.
+- 2026-12-10 · creation-cards · src/lib/formaquestion/entityBlock.ts:26-31 · 16 mutants survive the module-level `ENTITY_BLOCK_SCHEMA` (ObjectLiteral, ArrayDeclaration, StringLiteral, BooleanLiteral); check whether the run reloads module-level constants before writing tests.
+- 2026-12-10 · creation-cards · src/lib/formaquestion/scriptInsert.ts:59 · an ArrowFunction mutant survives `isScriptFence` in its colocated test; only CodeInsert.test covers the rule.
+- 2026-12-10 · probe-viewer · Q13 · the retrieval header records only `reasoning_effort` and the context window as samplers, and the page never shows the request's own temperature and penalties.
+- 2026-12-10 · probe-viewer · Q13 · the retrieval header hashes the default narration and summary prompts, not the prompt text the app actually sent, so a world with its own prompt records the wrong hash.
+- 2026-12-10 · probe-viewer · "Every data point has a hover tooltip" · the home table's Probe, Model and Arms cells and the arm column headings have no tooltip, and the input box has only a generic one.
+- 2026-12-10 · probe-viewer · "token counts per section and per request" · the request total sums the per-section counts, so it leaves out each message's template overhead (the tooltip says so).
+- 2026-12-12 · runtime-item-slots · "A switch clears Redo. Undo of a switch from the tray keeps it." · switching back to the first persona through the picker takes the undo path, so an item edit's Redo stays.
+- 2026-12-12 · runtime-item-slots · src/lib/inventory/edit.ts:49 · a MethodExpression mutant survives: `item.description` (no trim).
+- 2026-12-12 · runtime-item-slots · src/lib/inventory/edit.ts:52 · an ArrayDeclaration mutant survives: `["Stryker was here"]` for `target.slotIds ?? []`.
+- 2026-12-12 · runtime-item-slots · src/lib/inventory/edit.ts:53 · an ArrayDeclaration mutant survives: `["Stryker was here"]` for `item.slotRule?.slotIds ?? []`.
+- 2026-12-12 · runtime-item-slots · src/lib/items.ts:223 · a MethodExpression mutant survives: `listOf<unknown>(raw)` (no `hasId` filter).
+- 2026-12-12 · runtime-item-slots · src/lib/items.ts:225 · two ConditionalExpression mutants survive: `true`.
+- 2026-12-12 · runtime-item-slots · src/lib/items.ts:225 · a LogicalOperator mutant survives: `isRecord(slotRule) || slotRule.mode === 'either'`.
+- 2026-12-12 · runtime-item-slots · src/lib/bodies.ts:90 · an OptionalChaining mutant survives: `world.bodies.length`.
+- 2026-12-12 · runtime-item-slots · src/lib/inventory/edit.ts:23,35, src/lib/items.ts:150, src/lib/bodies.ts:90 · an ArrowFunction mutant survives on each: `() => undefined`. Stryker marks all four static; check whether the run reloads module-level constants before writing tests.
+- 2026-12-13 · embedder-upgrade · "Part B: download and cleanup" · Turning off Semantic Search in the help window lets a running model download finish, also when nobody else waits for it; only Settings stops one.
+- 2026-12-13 · embedder-upgrade · src/lib/embedder.ts:14 · an ObjectLiteral and two StringLiteral mutants survive on the role prefixes: `{}`, `""` for the query prefix, `"Stryker was here!"` for the document one. Stryker may mark them static; the real-model check in the help vector build covers the prefix.
+- 2026-12-13 · embedder-upgrade · src/lib/embedder.ts:69,70 · a BlockStatement (`{}`) and a ConditionalExpression (`true`) mutant survive on the browser's own weights download.
+- 2026-12-13 · embedder-upgrade · src/lib/embeddingWorkerClient.ts:110,121,129,140 · ConditionalExpression mutants survive the stopped-load and ready checks (`false`, `false`, `true`, `false`).
+- 2026-12-13 · embedder-upgrade · src/lib/embeddingWorkerClient.ts:101,112,206,207,210 · ArrowFunction, StringLiteral, ObjectLiteral, OptionalChaining and CallExpression mutants survive the terminated error, the first progress step and the dispose cleanup.
+- 2026-12-13 · embedder-upgrade · src/lib/formaquestion/helpPack.ts:69, src/lib/formaquestion/helpSemantic.ts:28 · an ArrowFunction mutant survives on each (`() => undefined`), and a StringLiteral one (`""`) on the help window's user name.
+- 2026-12-13 · embedder-upgrade · src/lib/formaquestion/sectionVectors.ts:47, src/lib/semanticDiary.ts:60 · an EqualityOperator mutant survives on each: `<=` in the batch loop, `>` at the near-duplicate limit.
+- 2026-12-13 · embedder-upgrade · src/lib/settingsAdvancedData.ts:95 · a BooleanLiteral mutant survives: `limitNewestDiaryEntries: false`.
+- 2026-12-13 · embedder-upgrade · src/lib/testBench/useTriggerSemantics.ts:97,109 · ConditionalExpression (`true`), BooleanLiteral (`true`) and CallExpression (removed) mutants survive the ready check and the unmount cleanup.
+- 2026-12-13 · memory-settings-rework · src/lib/embeddingIndex.ts:16,18,43,46,51,59,60 · EqualityOperator (`<=` in the batch loop), StringLiteral, ObjectLiteral, BooleanLiteral and CallExpression mutants survive the embed roles and the abort cleanup.
+- 2026-12-13 · memory-settings-rework · src/lib/embeddingWorkerClient.ts:72,119,161,189,202,232,236 · ConditionalExpression, ArrayDeclaration, ObjectLiteral and StringLiteral mutants survive the ready checks, the published rows, the aborted cache wait and the dispose call.
+- 2026-12-13 · memory-settings-rework · src/lib/entrySplit.ts:9-11,21,30 · ObjectLiteral (`{}`) and ArrowFunction (`() => undefined`) mutants survive the protected counts and the two rounding helpers.
+- 2026-12-13 · memory-settings-rework · src/lib/turnBanding.ts:415,484,525,528,531,543,545,546 · ArrowFunction, StringLiteral, ArrayDeclaration, BooleanLiteral, EqualityOperator, OptionalChaining and ConditionalExpression mutants survive the scene budget checks and the memories held word for word.
+- 2026-12-13 · memory-settings-rework · src/lib/turnBanding.ts:552,553,565,567,574 · MethodExpression, ConditionalExpression, LogicalOperator and EqualityOperator mutants survive the memory ids, the importance map and the keep order when the band is trimmed.
+- 2026-12-13 · memory-settings-rework · src/lib/tools/useRecallModel.ts:11,14,17-19 · StringLiteral, BlockStatement, ConditionalExpression and ArrayDeclaration mutants survive the effect that holds a model someone else loaded.
+- 2026-12-13 · memory-settings-rework · src/lib/tools/toolOffer.ts:25,26, src/lib/discoveredRegen.ts:82, src/lib/settingsAdvancedData.ts:90,93,99 · ConditionalExpression, MethodExpression and BooleanLiteral mutants survive the recall Tool lookup, two `trim()` calls and three fixture switches.
+- 2026-12-14 · on-device-downloads · "the features run from memory for the session" · when the browser can't store the files, Download in the list ends the Semantic Model that runs from memory. If that download fails, the features have no model until Retry.
+- 2026-12-14 · on-device-downloads · e2e/settings-downloads.spec.ts · "Download, Cancel and the end of a download" failed in 2 of 8 runs on a busy machine and passed 8 of 8 alone. Its sample needs 5 s of a 15 s limit while the default worlds import blocks the page.
+- 2026-12-14 · on-device-downloads · e2e/downloads-circle.spec.ts · "a download shows from the list, from its setting and from the start of a session" failed in 4 of 20 runs on a busy machine, also without the change under test. It needs 17 to 31 s of a 30 s limit.
+- 2026-12-14 · on-device-downloads · src/lib/coref/characterMentions.ts:71,113,114,117,151,153,221,228,239,240,242,244,245,247,251,255,265,266,271,275,276,285,288,290,294,301,306,331,335,336,371,378,388 · 63 mutants survive: ConditionalExpression, StringLiteral, BooleanLiteral, CallExpression, LogicalOperator, ObjectLiteral, EqualityOperator, ArrayDeclaration, BlockStatement, MethodExpression, OptionalChaining, ArrowFunction. The lines are those at 537129585. The run on the present file went over the 5-minute limit.
+- 2026-12-14 · on-device-downloads · src/lib/downloads/downloads.ts:122,137,159,164,165,193,197,205,209,210,211,214,215 · 20 mutants survive: ConditionalExpression, OptionalChaining, BooleanLiteral, ObjectLiteral, StringLiteral, CallExpression, ArrayDeclaration, ArrowFunction, LogicalOperator.
+- 2026-12-14 · on-device-downloads · src/lib/embedder.ts:43,44 · 4 mutants survive: ArithmeticOperator, OptionalChaining, ConditionalExpression.
+- 2026-12-14 · on-device-downloads · src/lib/embeddingModelNeeds.ts:55,56,57,58,59 · 15 mutants survive: ObjectLiteral, ArrowFunction, BooleanLiteral.
+- 2026-12-14 · on-device-downloads · src/lib/embeddingWorkerClient.ts:114,147,172,174,198,202,205,235,237,239,271,288,289 · 20 mutants survive: ConditionalExpression, CallExpression, EqualityOperator, ArrowFunction, StringLiteral, ObjectLiteral, BlockStatement.
+- 2026-12-14 · on-device-downloads · src/lib/tts/kokoroClient.ts:11,13,127 · 4 mutants survive: ConditionalExpression, BooleanLiteral, ObjectLiteral, ArrowFunction.
+- 2026-12-14 · on-device-downloads · src/lib/tts/kokoroModelCache.ts:18,19,26,45 · 6 mutants survive: ConditionalExpression, EqualityOperator.
+- 2026-12-14 · on-device-downloads · src/lib/downloads/nvidiaEngineDownload.ts:17,38,41,47,53,68,78,79,89 · 13 mutants survive: ConditionalExpression, OptionalChaining, StringLiteral, EqualityOperator, ObjectLiteral, BooleanLiteral.
+- 2026-12-14 · on-device-downloads · src/lib/downloads/semanticModelDownload.ts:33,50,54,68,69,71,74,75,77,94,96,97,113,124,135,143 · 25 mutants survive: ConditionalExpression, UpdateOperator, BooleanLiteral, EqualityOperator, LogicalOperator, CallExpression, ArrayDeclaration, StringLiteral, ArithmeticOperator.
+- 2026-12-14 · on-device-downloads · src/lib/tools/useRecallModel.ts:7 · 1 mutants survive: StringLiteral.
+- 2026-12-14 · on-device-downloads · src/lib/tts/voiceModel.ts:105,110,148,149,151,159,173,175,184,189,193,196,200,203,209,212,213,224,226,232,234,245,296,325,333,339,342,343,344,351,359,366,377,383 · 52 mutants survive: ConditionalExpression, ArrowFunction, StringLiteral, EqualityOperator, BlockStatement, BooleanLiteral, LogicalOperator, ObjectLiteral, UpdateOperator, CallExpression, AssignmentOperator, UnaryOperator.
+- 2026-12-14 · on-device-downloads · "the new files go" · with Mentions Model on Big or Small, a newer version that arrives but does not start leaves its files on the device, and each session loads it again before the earlier version returns. The spec settles only Auto.
+- 2026-12-14 · on-device-downloads · Q20 · a graphics card error that comes back as an ordinary failed read does not load the Character Mentions model again.
+- 2026-12-14 · on-device-downloads · Q20 · a load of the Character Mentions model that never ends has no time limit, so nothing reports it.
+- 2026-12-14 · on-device-downloads · Q19 · a model that loads again after a crash and then crashes on the same passage shows "Couldn't start the model", although it did start.
+- 2026-12-14 · hide-entities · src/lib/entityHides.ts:55 · a ConditionalExpression mutant survives: false
+- 2026-12-14 · hide-entities · src/lib/entityHides.ts:57 · an ArrayDeclaration mutant survives: ["Stryker was here"]
+- 2026-12-14 · hide-entities · src/lib/entityHides.ts:13 · 2 mutants survive: ObjectLiteral ({}), BooleanLiteral (true)
+- 2026-12-14 · hide-entities · src/lib/entityHides.ts:46 · a ConditionalExpression mutant survives: false
+- 2026-12-14 · hide-entities · src/lib/positionPlay.ts:159 · a MethodExpression mutant survives: Object.entries(stored.hides)
+- 2026-12-14 · hide-entities · src/lib/entityFollowing.ts:122 · a LogicalOperator mutant survives: !routine && !st
+- 2026-12-14 · hide-entities · src/lib/entityFollowing.ts:300 · a ConditionalExpression mutant survives: true
+- 2026-12-14 · hide-entities · src/lib/entityFollowing.ts:316 · a ConditionalExpression mutant survives: true
+- 2026-12-14 · hide-entities · src/lib/entityFollowing.ts:355 · a ConditionalExpression mutant survives: true
+- 2026-12-14 · hide-entities · src/lib/entityFollowing.ts:357 · an ArrayDeclaration mutant survives: []
+- 2026-12-14 · hide-entities · src/lib/entityFollowing.ts:299 · an ArrowFunction mutant survives: () => undefined
+- 2026-12-14 · hide-entities · src/lib/turnPipeline/scriptBook.ts:35 · a ConditionalExpression mutant survives: true
+- 2026-12-14 · hide-entities · src/lib/turnPipeline/scriptBook.ts:50 · an ArrowFunction mutant survives: () => undefined
+- 2026-12-14 · hide-entities · src/lib/positionEngine.ts:385 · a ConditionalExpression mutant survives: false
+- 2026-12-14 · hide-entities · src/lib/positionEngine.ts:409 · a BooleanLiteral mutant survives: true
+- 2026-12-14 · hide-entities · src/lib/positionEngine.ts:411 · 3 mutants survive: ConditionalExpression (true), ConditionalExpression (false), LogicalOperator (hidden || body.pos !== scene.playerAt)
+- 2026-12-14 · hide-entities · src/lib/positionEngine.ts:412 · a ConditionalExpression mutant survives: true
+- 2026-12-14 · hide-entities · src/lib/positionEngine.ts:433 · a ConditionalExpression mutant survives: true
+- 2026-12-14 · hide-entities · src/lib/positionEngine.ts:434 · a ConditionalExpression mutant survives: false
+- 2026-12-14 · hide-entities · src/lib/positionEngine.ts:437 · a BooleanLiteral mutant survives: true
+- 2026-12-14 · hide-entities · src/lib/positionEngine.ts:436 · a MethodExpression mutant survives: Math.max(body.st.lastRun, now)
+- 2026-12-14 · hide-entities · src/lib/positionEngine.ts:453 · 8 mutants survive: ArrowFunction (() => undefined), MethodExpression (copies.every(copy => !copy.left && copy.state.position === scene.playerAt)), ConditionalExpression (true), ConditionalExpression (false), LogicalOperator (!copy.left || copy.state.position === scene.playerAt), BooleanLiteral (copy.left), ConditionalExpression (true), EqualityOperator (copy.state.position !== scene.playerAt)
+- 2026-12-14 · hide-entities · src/lib/positionEngine.ts:482 · 3 mutants survive: ConditionalExpression (false), ConditionalExpression (true), EqualityOperator (scene.playerAt === undefined)
+- 2026-12-14 · hide-entities · src/lib/positionEngine.ts:488 · 3 mutants survive: ConditionalExpression (true), ConditionalExpression (false), LogicalOperator (hiddenHere || !stillHidden)
+- 2026-12-14 · hide-entities · src/lib/positionEngine.ts:492 · 2 mutants survive: ConditionalExpression (true), ConditionalExpression (false)
+- 2026-12-14 · hide-entities · src/lib/positionEngine.ts:95 · an ObjectLiteral mutant survives: {}
+- 2026-12-14 · hide-entities · src/lib/coref/mentionMemory.ts:66 · 3 mutants survive: ArrowFunction (() => undefined), ArrayDeclaration ([]), MethodExpression (found)
+- 2026-12-14 · hide-entities · src/lib/coref/mentionMemory.ts:56 · 3 mutants survive: BooleanLiteral (discovery), ConditionalExpression (true), ConditionalExpression (false)
+- 2026-12-14 · hide-entities · src/lib/presence.ts:237 · 3 mutants survive: ConditionalExpression (false), BooleanLiteral (!locationId), BooleanLiteral (locationId)
+- 2026-12-14 · hide-entities · src/lib/openingPlacement.ts:9 · an ArrowFunction mutant survives: () => undefined
+- 2026-12-14 · hide-entities · D9 · a choices reroll that reruns scripts has no test that it reads a named entity as here; Regenerate Stats has one.
+- 2026-12-15 · formaquestion-editor-gaps · "Overview and Openings show World details" · on narrow screens the Openings tab with no owner selected sends no focus (`useWorldOpeningsEditor.tsx` `heldFocus`), so Formaquestion gets no World details there.
+- 2026-12-15 · formaquestion-editor-gaps · "Ids, tokens and field names never show" · a World Editor row whose stat, trait, effect, location or body was deleted prints the raw id (`pageContext.ts` `absent()`), while Preset rows say "a deleted trait".
+- 2026-12-15 · formaquestion-editor-gaps · ticket 17 and 22 · `option-cabin` (World Options) scored 9/15 in ticket 22's batch after 5/5 in both of ticket 17's; the cause is not known, and a head-to-head A/B ruled out ticket 22's change.
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/docsIndex.ts:132 · 1 mutant survives: ConditionalExpression (true)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/docsIndex.ts:337 · 2 mutants survive: StringLiteral ("Stryker was here!"), BooleanLiteral (false)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:16 · 1 mutant survives: StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:23 · 3 mutants survive: Regex (/\s*(```|~~~)/), Regex (/^\s(```|~~~)/), Regex (/^\S*(```|~~~)/)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:24 · 6 mutants survive: Regex (/\s{0,3}#{1,6}(?:\s|$)/), Regex (/^\s#{1,6}(?:\s|$)/), Regex (/^\S{0,3}#{1,6}(?:\s|$)/), …
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:25 · 10 mutants survive: Regex (/\s*(?:[-*+]|\d+[.)])\s*$/), Regex (/^\s*(?:[-*+]|\d+[.)])\s*/), Regex (/^\s(?:[-*+]|\d+[.)])\s*$/), …
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:26 · 8 mutants survive: Regex (/[^.!?…]["'”’»)\]*_]*(?=\s)|[。！？]["'”’」』), Regex (/[.!?…]["'”’»)\]*_](?=\s)|[。！？]["'”’」』)\), Regex (/[.!?…][^"'”’»)\]*_]*(?=\s)|[。！？]["'”’」』), …
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:93 · 1 mutant survives: ArrowFunction (() => undefined)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:108 · 3 mutants survive: ConditionalExpression (true), EqualityOperator (render(header.map(({ text }) => text)).l), ArithmeticOperator (limit + minPiece(limit))
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:121 · 1 mutant survives: MethodExpression (lines)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:124 · 1 mutant survives: EqualityOperator (i <= lines.length)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:131 · 1 mutant survives: ConditionalExpression (true)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:132 · 3 mutants survive: ConditionalExpression (true), EqualityOperator (end <= lines.length)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:134 · 1 mutant survives: BlockStatement ({})
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:135 · 5 mutants survive: ConditionalExpression (false), LogicalOperator (end < lines.length || TABLE_ROW.test(lin), ConditionalExpression (true), …
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:137 · 1 mutant survives: ConditionalExpression (false)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:138 · 2 mutants survive: ConditionalExpression (true), EqualityOperator (render(lines.slice(start, i)).length < s)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:150 · 1 mutant survives: ArrowFunction (() => undefined)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:155 · 2 mutants survive: MethodExpression (text), ArithmeticOperator (room - 1)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:156 · 3 mutants survive: MethodExpression (sentenceEnds), ConditionalExpression (true), EqualityOperator (end < room)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:158 · 1 mutant survives: EqualityOperator (at >= 0)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:161 · 2 mutants survive: MethodExpression (text), ArithmeticOperator (room + 1)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:168 · 7 mutants survive: MethodExpression (text.slice(0, at).trimStart()), Regex (/\n+/), MethodExpression (rest.endsWith('\n')), …
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:192 · 7 mutants survive: ConditionalExpression (false), ConditionalExpression (true), EqualityOperator (breakAt >= lead), …
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:193 · 1 mutant survives: MethodExpression (text.slice(0, keepsSome ? breakAt : room)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:219 · 1 mutant survives: ArrayDeclaration (["Stryker was here"])
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:221 · 2 mutants survive: ConditionalExpression (true), EqualityOperator (leadOf(block) + render(block.lines).leng)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:225 · 1 mutant survives: ArrayDeclaration (["Stryker was here"])
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:228 · 2 mutants survive: ConditionalExpression (false), EqualityOperator (render(withBlock(current, block, openHea)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:229 · 1 mutant survives: ConditionalExpression (true)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:238 · 1 mutant survives: EqualityOperator (leadOf(block) >= limit - minPiece(limit))
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:244 · 1 mutant survives: StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:245 · 1 mutant survives: EqualityOperator (leadOf(block) + text.length >= limit)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:247 · 2 mutants survive: ConditionalExpression (false), EqualityOperator (room <= minPiece(limit))
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:253 · 1 mutant survives: CallExpression (;)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/docs/sectionParts.ts:261 · 1 mutant survives: EqualityOperator (text.length >= limit)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/entryDraft.ts:92 · 1 mutant survives: BlockStatement ({})
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/entryDraft.ts:96 · 1 mutant survives: CallExpression (;)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/entryDraft.ts:99 · 1 mutant survives: ConditionalExpression (false)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/entryDraft.ts:101 · 4 mutants survive: ConditionalExpression (true), ConditionalExpression (false), EqualityOperator (kept.size > KEPT_SETUPS), …
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/entryDraft.ts:102 · 3 mutants survive: ConditionalExpression (false), ConditionalExpression (true), EqualityOperator (oldest === undefined)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/entryDraft.ts:103 · 1 mutant survives: CallExpression (;)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/entryDraft.ts:109 · 1 mutant survives: ArrowFunction (() => undefined)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/docsLookup.ts:45 · 1 mutant survives: BlockStatement ({})
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/helpFocus.ts:26 · 1 mutant survives: ArrayDeclaration (["Stryker was here"])
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/helpFocus.ts:60 · 1 mutant survives: StringLiteral ("Stryker was here!")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/helpFocus.ts:62 · 7 mutants survive: ConditionalExpression (true), LogicalOperator (kind || id !== undefined), ConditionalExpression (false), …
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/helpWorld.ts:109 · 3 mutants survive: ConditionalExpression (false), ConditionalExpression (true), LogicalOperator (library || { library })
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/helpWorld.ts:118 · 1 mutant survives: ArrayDeclaration ([])
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/libraryWorld.ts:17 · 1 mutant survives: ArrowFunction (() => undefined)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/libraryWorld.ts:18 · 1 mutant survives: ArrayDeclaration ([])
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/libraryWorld.ts:23 · 6 mutants survive: ObjectLiteral ({}), StringLiteral ("Stryker was here!"), ArrayDeclaration (["Stryker was here"]), …
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/libraryWorld.ts:26 · 1 mutant survives: OptionalChaining (item.kind)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/libraryWorld.ts:28 · 1 mutant survives: ArrayDeclaration (["Stryker was here"])
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/libraryWorld.ts:29 · 1 mutant survives: OptionalChaining (item.kind)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:34 · 1 mutant survives: ArrowFunction (() => undefined)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:37 · 1 mutant survives: ArrowFunction (() => undefined)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:38 · 1 mutant survives: MethodExpression (name)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:41 · 2 mutants survive: ArrowFunction (() => undefined)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:43 · 1 mutant survives: MethodExpression (source.page.text(name))
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:46 · 1 mutant survives: ArrayDeclaration (["Stryker was here"])
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:51 · 1 mutant survives: ArrayDeclaration (["Stryker was here"])
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:56 · 2 mutants survive: ArrowFunction (() => undefined)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:67 · 1 mutant survives: ArrowFunction (() => undefined)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:73 · 3 mutants survive: LogicalOperator (world.statGroups && []), ArrayDeclaration (["Stryker was here"])
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:74 · 3 mutants survive: LogicalOperator (world.placeholders && []), LogicalOperator (world.itemGroups && []), ArrayDeclaration (["Stryker was here"])
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:75 · 3 mutants survive: LogicalOperator (world.effects && []), LogicalOperator (world.effectGroups && []), ArrayDeclaration (["Stryker was here"])
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:80 · 2 mutants survive: ConditionalExpression (false), StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:81 · 1 mutant survives: ConditionalExpression (false)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:85 · 1 mutant survives: ObjectLiteral ({})
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:86 · 1 mutant survives: StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:87 · 1 mutant survives: StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:88 · 1 mutant survives: StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:89 · 3 mutants survive: ObjectLiteral ({}), StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:90 · 3 mutants survive: ObjectLiteral ({}), StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:91 · 3 mutants survive: ObjectLiteral ({}), StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:92 · 3 mutants survive: ObjectLiteral ({}), StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:93 · 3 mutants survive: ObjectLiteral ({}), StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:94 · 3 mutants survive: ObjectLiteral ({}), StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:95 · 2 mutants survive: ObjectLiteral ({}), StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:96 · 2 mutants survive: ObjectLiteral ({}), StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:97 · 2 mutants survive: ObjectLiteral ({}), StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:98 · 3 mutants survive: ObjectLiteral ({}), StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:99 · 3 mutants survive: ObjectLiteral ({}), StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:111 · 3 mutants survive: ConditionalExpression (true), EqualityOperator (count >= 0), EqualityOperator (written(count).length >= HELP_TAB_LIST_C)
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:117 · 2 mutants survive: OptionalChaining (surface.tabs.find(tab => tab.startsWith(), StringLiteral ("")
+- 2026-12-15 · formaquestion-editor-gaps · src/lib/formaquestion/tabList.ts:118 · 3 mutants survive: ConditionalExpression (true), LogicalOperator (open !== undefined || open in TAB_LISTS)
+- 2026-12-15 · clock-edit · Q16 and the choice re-roll's page rule · A choice re-roll arms the page from before the first live clock entry, so a manual stat edit after that entry drops out of the stored page; the live state and Undo are right.
+- 2026-12-15 · clock-edit · "A same-minute result stays on the list and lands nothing" · Such an entry tells the narrator "0 minutes passed" and the list shows "Waited" with an empty span.
+- 2026-12-15 · clock-edit · src/lib/actionList.ts:149 · 3 mutants survive: ConditionalExpression (true), LogicalOperator (newest.kind === 'clock' || next.kind === 'clock'), ConditionalExpression (true)
+- 2026-12-15 · clock-edit · src/lib/actionList.ts:243 · 1 mutant survives: ConditionalExpression (true)
+- 2026-12-15 · clock-edit · src/lib/actionList.ts:246 · 4 mutants survive: ConditionalExpression (true), LogicalOperator (facts.kind === 'clock' || scene !== undefined), ConditionalExpression (true), …
+- 2026-12-15 · clock-edit · src/lib/actionList.ts:250 · 1 mutant survives: ArrowFunction (() => undefined)
+- 2026-12-15 · clock-edit · src/lib/actionList.ts:298 · 14 mutants survive: BooleanLiteral (false), BooleanLiteral (false), BooleanLiteral (false), …
+- 2026-12-15 · clock-edit · src/lib/actionList.ts:406 · 1 mutant survives: EqualityOperator (facts.to > facts.from)
+- 2026-12-15 · clock-edit · src/lib/actionList.ts:422 · 1 mutant survives: EqualityOperator (minutes <= 0)
+- 2026-12-15 · clock-edit · src/lib/actionList.ts:442 · 1 mutant survives: ArrowFunction (() => undefined)
+- 2026-12-15 · clock-edit · src/lib/actionList.ts:483 · 2 mutants survive: ConditionalExpression (false), StringLiteral ("")
+- 2026-12-15 · clock-edit · src/lib/actionList.ts:538 · 1 mutant survives: EqualityOperator (facts.to > facts.from)
+- 2026-12-15 · clock-edit · src/lib/gameClock.ts:280 · 1 mutant survives: ArrowFunction (() => undefined)
+- 2026-12-15 · clock-edit · src/lib/gameClock.ts:284 · 1 mutant survives: ArrowFunction (() => undefined)
+- 2026-12-15 · clock-edit · src/lib/gameClock.ts:296 · 1 mutant survives: ArrowFunction (() => undefined)
+- 2026-12-15 · clock-edit · src/lib/gameClock.ts:300 · 1 mutant survives: ArrowFunction (() => undefined)
+- 2026-12-15 · clock-edit · src/lib/gameClock.ts:303 · 1 mutant survives: ArrowFunction (() => undefined)
+- 2026-12-15 · clock-edit · src/lib/gameClock.ts:306 · 1 mutant survives: ArrowFunction (() => undefined)
+- 2026-12-15 · clock-edit · src/lib/turnPipeline/turnLanding.ts:246 · 1 mutant survives: ArrowFunction (() => undefined)
+- 2026-12-15 · clock-edit · src/lib/turnPipeline/turnLanding.ts:266 · 5 mutants survive: ArrayDeclaration (["Stryker was here"]), ArrayDeclaration (["Stryker was here"]), StringLiteral ("Stryker was here!"), …
+- 2026-12-15 · clock-edit · src/lib/turnPipeline/turnLanding.ts:326 · 1 mutant survives: EqualityOperator (hours >= 0)
+- 2026-12-15 · clock-edit · src/lib/turnPipeline/turnLanding.ts:332 · 2 mutants survive: BooleanLiteral (true), BooleanLiteral (false)
+- 2026-12-15 · clock-edit · src/lib/turnPipeline/turnLanding.ts:334 · 1 mutant survives: OptionalChaining (location.id)
+- 2026-12-15 · clock-edit · src/lib/turnPipeline/turnLanding.ts:335 · 1 mutant survives: OptionalChaining (location.id)
+- 2026-12-15 · clock-edit · src/lib/turnPipeline/turnLanding.ts:336 · 1 mutant survives: EqualityOperator (hours >= 0)
+- 2026-12-15 · clock-edit · src/lib/useDeferredSnapshot.ts:34 · 2 mutants survive: ArithmeticOperator (n - 1), ArrowFunction (() => undefined)
+- 2026-12-15 · gate-server-lane · Q19 tile probe · fmctl's tile probe takes the claim lock briefly, so a self-run that claims at that moment can read the lane as busy.
+- 2026-12-15 · gate-server-lane · Q14 · untracked `.env*` files never reach the server, so a gate that reads one passes locally and fails or differs on the server.
+- 2026-12-15 · gate-server-lane · Q6 kill on disconnect · a killed gate reports exit -9 on one path and 137 on the other, so the log shows two codes for one cause.
+- 2026-12-15 · gate-server-lane · ticket 05 · the runner sends nothing while it builds the bundle, so a build over 30 s drops a healthy claim and re-queues the run locally (measured build: 9 s).
+- 2026-12-16 · quote-color-palette · Testing: arrow keys move focus · no test covers the Auto button's focus, its sample line, or its place outside the grid's single tab stop.
+- 2026-12-16 · quote-color-palette · Q11, Q15 · a solver rerun that adds a swatch writes placeholder keys (`new1`…) that a person must rename and catalog by hand.
+- 2026-12-16 · quote-color-palette · Q18 · the pin-only palette test reads the swatch name by splitting its failure text on `/`, and checks only that pin-only swatches fail Q7.
+- 2026-12-16 · turn-replay · Q15 · No test fails when the stat re-roll's put-back restores turn notes before memory rows.
+- 2026-12-16 · turn-replay · Q16 · No test makes a land-replay On Call run throw, so the re-roll's failure put-back on that path rests on reading the code.
+- 2026-12-16 · turn-replay · running-turn R4 · The Turn Replay port types discard as void, so a put-back the discard returns during a stat re-roll is dropped; today the re-roll's own capture puts the same fields back.
+- 2026-12-16 · turn-replay · src/lib/turnPipeline/turnReplay.ts:925-960 · 37 mutants survive landStatReroll (ObjectLiteral, ConditionalExpression, LogicalOperator and others); 20 more have no module-test coverage.
+- 2026-12-16 · turn-replay · src/lib/turnPipeline/turnReplay.ts:557-648 · 52 mutants survive replayQuietlyToAfter (ObjectLiteral, ConditionalExpression, LogicalOperator, AssignmentOperator and others).
+- 2026-12-16 · turn-replay · src/lib/turnPipeline/turnReplay.ts:412-425 · 51 mutants survive replayViewOf (BlockStatement, ObjectLiteral, ConditionalExpression, LogicalOperator and others).
+- 2026-12-16 · turn-replay · src/lib/turnPipeline/turnReplay.ts:755-829 · 45 mutants survive replayLandedToAfter (ArrayDeclaration, ObjectLiteral, ConditionalExpression and others).
+- 2026-12-16 · turn-replay · src/lib/turnPipeline/turnReplay.ts:669-713 · 33 mutants survive rerunChoiceScripts (ArrayDeclaration, BlockStatement, ConditionalExpression and others).
+- 2026-12-16 · turn-replay · src/lib/turnPipeline/turnReplay.ts:842-901 · 29 mutants survive statReroll (BooleanLiteral, OptionalChaining, CallExpression and others).
+- 2026-12-16 · turn-replay · src/lib/turnPipeline/turnReplay.ts:397-404 · 22 mutants survive setReplayFrame (LogicalOperator, ConditionalExpression, StringLiteral).
+- 2026-12-16 · turn-replay · src/lib/turnPipeline/turnReplay.ts:342-514 · 53 mutants survive withStatReroll, turnScriptView, turnMemoryStart, thresholdStatsOf and replayStartGates.
+- 2026-12-16 · turn-replay · src/lib/turnPipeline/turnReplay.ts:295-718 · 10 mutants survive captureTurn, restoreTurn, underChoicesSetting, turnOptionValues, turnCast, startRun and landReplayRun.
+- 2026-12-16 · running-turn · R10 · A thrown derivation failure ends the Running Turn as dropped, not discarded, so stats the before box moved stay; the same as before the record.
+- 2026-12-16 · running-turn · src/lib/turnPipeline/runningTurn.ts:78,91,92,105,120,123,126 · Three ObjectLiteral mutants ({} in place of the record's groups), three ArrowFunction mutants and one AssignmentOperator mutant (-= on the item put-back count) survive.
+- 2026-12-16 · running-turn · src/lib/turnPipeline/scriptLandingBetweenTurns.ts:222,253 · ConditionalExpression and LogicalOperator mutants survive the item-run and Each Turn discard checks.
+- 2026-12-16 · action-list-runner · Implementation Decisions, act's answer · `act` answers "landed" when the list drops the entry (equal ends, or a merge back to the start), so a caller cannot tell a listed action from a dropped one.
+- 2026-12-16 · action-list-runner · Q3 · The stat-edit lister and the item edit form keep a direct land with a stubbed port for mounts with no Runner (tests and dev mounts only).
+- 2026-12-16 · action-list-runner · src/lib/actionListRunner.ts:110,114,124,129,174,177,181,195,207,217,219,220,223,264,282 · 16 ConditionalExpression, StringLiteral, OptionalChaining, UnaryOperator, LogicalOperator, CallExpression, BlockStatement and ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-16 · action-list-runner · src/lib/actionListHandlers.ts:24,32,35,37,51,53,55,56,82,86,90,109,113 · 14 ConditionalExpression, OptionalChaining, StringLiteral and ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-16 · action-list-runner · src/lib/inventory/panelOp.ts:8,15,18,19,24,49,52 · 17 LogicalOperator, ConditionalExpression, StringLiteral and ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-16 · action-list-runner · src/lib/inventory/edit.ts:29 · 1 ArrowFunction mutant survives in lines the effort changed.
+- 2026-12-16 · stat-pick · Q5 (fails open) · When an endpoint takes the pick's schema but refuses the stat schema and the pick names only entity stats, the narrowed stat request carries no text fallback, so that turn's stat pass is lost.
+- 2026-12-16 · stat-pick · Pick readings (ticket 01 ruling) · The item-effects line on the pick's system prompt while Inventory is due was never probed.
+- 2026-12-16 · stat-pick · src/lib/statRequest.ts:127-188 · ArrayDeclaration, ConditionalExpression, LogicalOperator, EqualityOperator, MethodExpression and ArrowFunction mutants survive the per-owner keep narrowing under its colocated tests.
+- 2026-12-16 · stat-pick · src/lib/turnPipeline/pendingRequests.ts:6 · StringLiteral mutants survive the label order list ("" in place of each kind).
+- 2026-12-16 · stat-pick · src/lib/promptEndpoints.ts:74,77 · ObjectLiteral, StringLiteral and ArrowFunction mutants survive the Stat Pick endpoint-follows row.
+- 2026-12-16 · stat-pick · src/lib/turnPipeline/turnRunner.ts:139,251,256 · OptionalChaining and BooleanLiteral mutants survive the `after` wait.
+- 2026-12-16 · playthrough-store · Q13, Q23 · The Turn Replay port still reads the cast, location, met and discovered ids, clock, position, prior history and page states from the render, so a re-roll's script view does not see its draft's writes; no player-visible case found.
+- 2026-12-16 · playthrough-store · ticket 08 Landed · `StatRerollPort.land` still reads `diaryNames` from the render; `liveCode` and `liveItems` are on the port too.
+- 2026-12-16 · playthrough-store · ADR-0023 · The Action List Runner's port still holds `readList`, `writeList` and `stateOf`, so it is not effects only.
+- 2026-12-16 · playthrough-store · src/contexts/usePlaythroughSlice.ts:22,38 · 2 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/contexts/usePlaythroughSlice.ts:22 · 1 ArithmeticOperator mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/contexts/usePlaythroughSlice.ts:24 · 1 ObjectLiteral mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/contexts/usePlaythroughSlice.ts:33 · 1 ArrayDeclaration mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/contexts/usePlaythroughSlice.ts:31 · 1 CallExpression mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListHandlers.ts:32,37,86 · 3 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListHandlers.ts:82 · 1 ArrowFunction mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListLanding.ts:92,140,147,163,233,241,248,258,260,269,290,314 · 12 LogicalOperator mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListLanding.ts:104,163,184,190,220,222,223,228,251,298,300,304,309,311 · 14 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListLanding.ts:116,163,239,241,243,258,260,269,290,311,313 · 11 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListLanding.ts:119,120,163,164 · 4 ArrayDeclaration mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListLanding.ts:122,131,164,190,204,260,268 · 7 ObjectLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListLanding.ts:122,131,157,163,164,201,251,290,313,314 · 10 StringLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListLanding.ts:137,163,172,290 · 4 BooleanLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListLanding.ts:163,269 · 2 EqualityOperator mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListLanding.ts:207,258 · 2 OptionalChaining mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListLanding.ts:310,312 · 2 BlockStatement mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListLanding.ts:315 · 1 CallExpression mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListRunner.ts:108 · 1 ArrowFunction mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListRunner.ts:112,169,172 · 3 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListRunner.ts:176 · 1 StringLiteral mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/actionListRunner.ts:218 · 1 OptionalChaining mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/followerBook.ts:16,49,50,62,63,67,68 · 7 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/followerBook.ts:29 · 1 CallExpression mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/followerBook.ts:39,40,41,61,62,63 · 6 StringLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/followerBook.ts:50,62,63 · 3 EqualityOperator mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/followerBook.ts:52 · 1 MethodExpression mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/followerBook.ts:11,34,37,52,72 · 5 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/playReads.ts:98,141,384 · 3 BooleanLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/playReads.ts:106,165,238,283,324,346,547,564,579 · 9 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/playReads.ts:116,134,528,562,566,600,619 · 7 ObjectLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/playReads.ts:117,196,239,346,364,425,466,500,521,529,540,564,579,599 · 14 LogicalOperator mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/playReads.ts:118,141,145,231,534 · 5 ArrayDeclaration mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/playReads.ts:106,109,113,118,130,140,141,144,156,164,173,203,243,247,278,299,312,315,330,334,341,362,364,366,372,384,389,398,415,487,502,543,544,579 · 34 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/playReads.ts:141,238,384 · 3 MethodExpression mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/playReads.ts:196,364,419,500,521,574,579,599,638 · 9 OptionalChaining mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/playReads.ts:207 · 1 BlockStatement mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/playReads.ts:283,324 · 2 EqualityOperator mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/playReads.ts:564 · 1 StringLiteral mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/playerMove.ts:28 · 1 StringLiteral mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/playthroughWrites.ts:34 · 1 ConditionalExpression mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/playthroughWrites.ts:34 · 1 LogicalOperator mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/playthroughWrites.ts:14 · 1 ArrowFunction mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/saveCodec.ts:65,69,98,109,111,112,116,118,122,124,128,130,131,135,137,141,143,155,161,172,173,178,179,184,185,206,214,218,227,228,237,246,248,252,253,258 · 36 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/saveCodec.ts:109,116,122,128,135,141,149,158,170,176,182,198,215,225,230,249,309 · 17 ObjectLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/saveCodec.ts:110,129,141,145,150,160,171,177,183,201,217,226,232,251 · 14 ArrayDeclaration mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/saveCodec.ts:146,147,148,150,157,160,167,168,169,171,175,177,181,183,191,192,193,194,195,196,197,201,209,210,211,212,213,217,224,226,232,239,240,241,242,244,245,247,251 · 39 StringLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/sliceStore.ts:57,109,118,127,169 · 5 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/sliceStore.ts:75 · 1 ObjectLiteral mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/sliceStore.ts:94,98 · 2 StringLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/sliceStore.ts:103 · 1 CallExpression mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/sliceStore.ts:53,56,113 · 3 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/sliceStore.ts:117 · 1 MethodExpression mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/sliceStore.ts:177 · 1 ArrayDeclaration mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnHistory.ts:41 · 1 ArrowFunction mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/landTarget.ts:36,37 · 2 BooleanLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/landTarget.ts:44,125 · 2 BlockStatement mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/landTarget.ts:51,54,110,123,132 · 5 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/landTarget.ts:98,111 · 2 AssignmentOperator mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/landTarget.ts:28,153 · 2 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/landTarget.ts:167 · 1 CallExpression mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/latestTurnLanding.ts:33,34,36,45,66,71,77,84,86,88 · 10 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/latestTurnLanding.ts:34,71,77 · 3 EqualityOperator mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/latestTurnLanding.ts:36 · 1 LogicalOperator mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/latestTurnLanding.ts:37,82 · 2 ArrayDeclaration mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/latestTurnLanding.ts:38 · 1 StringLiteral mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/latestTurnLanding.ts:44 · 1 BlockStatement mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/latestTurnLanding.ts:61 · 1 OptionalChaining mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/latestTurnLanding.ts:70 · 1 BooleanLiteral mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/runningTurn.ts:72,77,80,96 · 4 ObjectLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/runningTurn.ts:119 · 1 LogicalOperator mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/runningTurn.ts:153 · 1 AssignmentOperator mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/runningTurn.ts:164 · 1 OptionalChaining mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/runningTurn.ts:72,77,80 · 3 BooleanLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/runningTurn.ts:112,125,185 · 3 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLanding.ts:400,756,828 · 3 ObjectLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLanding.ts:688 · 1 OptionalChaining mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLanding.ts:688,767,794 · 3 LogicalOperator mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLanding.ts:743,744,745,746,795 · 5 StringLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLanding.ts:774,782,795,798,807 · 5 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLanding.ts:783,799 · 2 CallExpression mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLanding.ts:795 · 1 BooleanLiteral mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLanding.ts:737,738,795 · 3 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingBetweenTurns.ts:85,86,133,146,171,260 · 6 LogicalOperator mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingBetweenTurns.ts:90,94,162,225,271 · 5 ObjectLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingBetweenTurns.ts:94,136,137,138,139,162,271 · 7 StringLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingBetweenTurns.ts:105,135,146,171,209,211,238,260,266,281,299 · 11 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingBetweenTurns.ts:82,90,93,136,137,138,139,144,245 · 9 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingBetweenTurns.ts:146 · 1 EqualityOperator mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingBetweenTurns.ts:146 · 1 CallExpression mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingBetweenTurns.ts:213 · 1 ArrayDeclaration mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingBetweenTurns.ts:221 · 1 MethodExpression mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingBetweenTurns.ts:238 · 1 ArithmeticOperator mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingBetweenTurns.ts:266 · 1 OptionalChaining mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingBetweenTurns.ts:311 · 1 BlockStatement mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingTurn.ts:157,166,185,198 · 4 LogicalOperator mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingTurn.ts:160,169 · 2 ObjectLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingTurn.ts:160,201 · 2 StringLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingTurn.ts:166,196,198 · 3 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingTurn.ts:198 · 1 MethodExpression mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/scriptLandingTurn.ts:210,211,212 · 3 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/storeSettle.ts:29,30,32,33,34,35,102,103,104 · 9 StringLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/storeSettle.ts:33,34,35,39,80,84,85,87,111,112 · 10 LogicalOperator mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/storeSettle.ts:80,84,85,86,87,100,101,109 · 8 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/storeSettle.ts:111,112,122 · 3 OptionalChaining mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/storeSettle.ts:39 · 1 ArrowFunction mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/turnLanding.ts:148,170,447,704,710 · 5 BooleanLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/turnLanding.ts:318,373,404,501,560,564,636,707 · 8 LogicalOperator mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/turnLanding.ts:337,346,415,451,452,475,478,501,617,622,687,691 · 12 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/turnLanding.ts:340 · 1 StringLiteral mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/turnLanding.ts:340,348 · 2 ObjectLiteral mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/turnLanding.ts:348 · 1 UnaryOperator mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/turnLanding.ts:404,449,450,475,673 · 5 OptionalChaining mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/turnLanding.ts:442,451,616,617,691 · 5 EqualityOperator mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/turnLanding.ts:515 · 1 ArithmeticOperator mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/turnLanding.ts:539,676 · 2 ArrayDeclaration mutants survive in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/turnLanding.ts:694 · 1 MethodExpression mutant survives in lines the effort changed.
+- 2026-12-16 · playthrough-store · src/lib/turnPipeline/turnLanding.ts:322,410,694 · 3 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · Seam 1 ("re-add … one whole-state read and watch it fail") · No ticket ran the whole-state bite proof on the render guard; only the inline-arrow bite ran.
+- 2026-12-18 · game-view-renders · Q13 ("a port that holds effects only") · The send's port still hands over five reads from the view (start settings, opening weather flag, Tool script source, saved game state, opening redraw).
+- 2026-12-18 · game-view-renders · Q46 ("0 game view renders, in all three layouts") · Ticket 19's turn-landing guard runs in the desktop docked layout only.
+- 2026-12-18 · game-view-renders · src/lib/useStatDeltas.ts:109 · 1 ArrayDeclaration mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/sliceStore.ts:53 · 1 ArrowFunction mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · Q43 ("One guarded store subscription in the Game Actions provider") · The between-turns cleanup watch is a GameViewer effect, not a subscription in the Game Actions provider.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/betweenTurnsCleanup.ts:33 · 1 ConditionalExpression mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/betweenTurnsCleanup.ts:39 · 1 BooleanLiteral mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/betweenTurnsCleanup.ts:39 · 1 CallExpression mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/clockPanelActions.ts:58,95,105,123 · 5 StringLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/clockPanelActions.ts:76,84,92,105 · 4 OptionalChaining mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/clockPanelActions.ts:83,95,122 · 3 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/clockPanelActions.ts:35,109 · 2 ObjectLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/clockPanelActions.ts:36,37,109 · 10 BooleanLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/clockPanelActions.ts:111 · 1 ArrowFunction mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/clockPanelActions.ts:113,128 · 2 CallExpression mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/loadSettle.ts:39 · 1 ConditionalExpression mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/loadSettle.ts:44,45,58 · 3 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/narrationToolActions.ts:120,133,139,161,190,232,… · 32 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/narrationToolActions.ts:132,136,153,300,361 · 6 OptionalChaining mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/narrationToolActions.ts:132,238,270,271,298,301,… · 11 LogicalOperator mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/narrationToolActions.ts:133,193,201 · 4 MethodExpression mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/narrationToolActions.ts:133,271 · 3 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/narrationToolActions.ts:133,139,192,238,270,271,… · 8 EqualityOperator mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/narrationToolActions.ts:133,150,166,168,180,232,… · 11 StringLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/narrationToolActions.ts:48,139,150,226,301,351 · 6 ObjectLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/narrationToolActions.ts:162,222,223,281 · 4 CallExpression mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/narrationToolActions.ts:177,268,270 · 3 BlockStatement mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/narrationToolActions.ts:192,201 · 2 ArithmeticOperator mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/narrationToolActions.ts:49,50,207,213,270,271,… · 15 BooleanLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/pageHistoryActions.ts:11 · 1 ObjectLiteral mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/pageHistoryActions.ts:11 · 1 BooleanLiteral mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/pageHistoryActions.ts:14 · 1 ArrowFunction mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/sceneImageActions.ts:101,145,160,176,177,180,… · 16 StringLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/sceneImageActions.ts:103,104,105 · 3 BlockStatement mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/sceneImageActions.ts:32,104,122,151,319 · 8 BooleanLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/sceneImageActions.ts:104,129,131,175,177,186,… · 25 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/sceneImageActions.ts:106,175,183,212,213 · 5 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/sceneImageActions.ts:106,125,130,173,203,211 · 6 MethodExpression mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/sceneImageActions.ts:31,137,180,185,220 · 5 ObjectLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/sceneImageActions.ts:155,175,211,246,250,283,… · 7 LogicalOperator mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/sceneImageActions.ts:175,212,213 · 3 EqualityOperator mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/sceneImageActions.ts:180 · 1 ArrayDeclaration mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/sceneImageActions.ts:211 · 1 ArithmeticOperator mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/sceneImageActions.ts:213,220,246 · 3 OptionalChaining mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/sceneImageActions.ts:324 · 1 CallExpression mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnLandingActions.ts:165,169,172,173,174,196,… · 46 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnLandingActions.ts:169,196,210,225,251,267,… · 22 LogicalOperator mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnLandingActions.ts:169,196,197,425,440,495,… · 12 StringLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnLandingActions.ts:178,180,196,275,379,439,… · 28 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnLandingActions.ts:179 · 1 CallExpression mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnLandingActions.ts:191,200,215,290,291,433,… · 9 BlockStatement mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnLandingActions.ts:196,271,352,384,385,386,… · 14 OptionalChaining mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnLandingActions.ts:196,532 · 2 EqualityOperator mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnLandingActions.ts:197,224,274,399,401,418,… · 17 ObjectLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnLandingActions.ts:226,227,228,251,382,385,… · 11 ArrayDeclaration mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnLandingActions.ts:514,551 · 2 BooleanLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnReads.ts:106,107,108,109,110,111,… · 13 ObjectLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnReads.ts:44,127,128,254,324,376 · 6 StringLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnReads.ts:129,168,189,196,217,228,… · 17 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnReads.ts:129,268 · 2 BooleanLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnReads.ts:161 · 1 ArrayDeclaration mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnReads.ts:194 · 1 CallExpression mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnReads.ts:105,134,142,145,217,223,… · 11 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnReads.ts:240 · 1 BlockStatement mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnReads.ts:242,369 · 2 EqualityOperator mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnReads.ts:266,271,289,376 · 4 LogicalOperator mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnReads.ts:269 · 3 ArithmeticOperator mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnReads.ts:269 · 1 MethodExpression mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnRerollActions.ts:55,116,123,171,174,176,… · 45 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnRerollActions.ts:55,78,98,138,245,254,… · 32 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnRerollActions.ts:90,134,253,401,502 · 6 OptionalChaining mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnRerollActions.ts:53,99,101,115,128,135,… · 18 StringLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnRerollActions.ts:101,136,245,246,253,259,… · 16 ObjectLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnRerollActions.ts:101,227,260,268,276,447,… · 7 BooleanLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnRerollActions.ts:123,235,316,481 · 4 EqualityOperator mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnRerollActions.ts:128,180,246,373,378,395,… · 11 ArrayDeclaration mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnRerollActions.ts:134,135,174,176,181,213,… · 22 LogicalOperator mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnRerollActions.ts:144,163,348,453,483 · 5 CallExpression mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnRerollActions.ts:251,303,352,393,417,479,… · 8 BlockStatement mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnRerollActions.ts:316,464 · 2 MethodExpression mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnRerollActions.ts:463 · 1 ArithmeticOperator mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnTransport.ts:99,100,101,102,103,111,… · 32 StringLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnTransport.ts:115,116,117,127,129,132,… · 76 ConditionalExpression mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnTransport.ts:117,298 · 3 UnaryOperator mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnTransport.ts:118,238,256,265,290,298 · 10 MethodExpression mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnTransport.ts:139,142,143,276,277,278,… · 10 OptionalChaining mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnTransport.ts:141,255 · 2 ArithmeticOperator mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnTransport.ts:142,193,287,299,307,318,… · 9 LogicalOperator mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnTransport.ts:142,155,168,174,243,250,… · 15 EqualityOperator mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnTransport.ts:142 · 1 UpdateOperator mutant survives in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnTransport.ts:161,167,206,236,242,243,… · 11 BlockStatement mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnTransport.ts:163,189,193,207,245,251,… · 9 BooleanLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnTransport.ts:201,244,245,267,268,290 · 6 ObjectLiteral mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnTransport.ts:238,265,298,311 · 4 ArrayDeclaration mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnTransport.ts:255,370 · 2 CallExpression mutants survive in lines the effort changed.
+- 2026-12-18 · game-view-renders · src/lib/gameActions/turnTransport.ts:290,291,348 · 3 ArrowFunction mutants survive in lines the effort changed.
+- 2026-12-18 · item-pick · src/lib/turnPipeline/turnPasses.ts · The mutant run timed out at 5 minutes, so the Item Pick pass has no mutant result.
+- 2026-12-18 · item-pick · src/lib/aiRequest/responseSchema.ts:38 · ConditionalExpression and StringLiteral mutants survive the new maxItems check.
+- 2026-12-18 · item-pick · src/lib/hostedAi/breakdownRollup.ts:31 · BlockStatement, ObjectLiteral, StringLiteral and ArrayDeclaration mutants survive the Inventory group row.
+- 2026-12-18 · item-pick · src/lib/turnPipeline/pendingRequests.ts:6 · 9 StringLiteral mutants survive the request-kind list that gained itemPick.
+- 2026-12-18 · item-pick · src/lib/promptEndpoints.ts:75 · StringLiteral and ObjectLiteral mutants survive the ENDPOINT_FOLLOWS map.
+- 2026-12-18 · item-pick · src/lib/promptGroups.ts:22,49,102,103 · StringLiteral, ObjectLiteral and ArrayDeclaration mutants survive the trackers tab list and the Item Pick labels.
+- 2026-12-18 · item-pick · src/lib/promptSamplers.ts:18 · An ObjectLiteral mutant survives the itemPick sampler row.
+- 2026-12-18 · item-pick · src/lib/promptTabAvailability.ts:49 · A BooleanLiteral mutant survives the Item Pick tab row.
+- 2026-12-18 · item-pick · src/lib/promptVariables.ts:410,437 · 2 ArrayDeclaration mutants survive in lines the effort changed.
+- 2026-12-18 · item-pick · src/lib/anatomyPreview.ts:301 · A StringLiteral mutant survives in a line the effort changed.
+- 2026-12-19 · script-landing-freeze · src/lib/actionListRunner.ts:129,136,194,195,196,197,199,205 and 12 more · 25 mutants survive in lines the effort changed (OptionalChaining, ConditionalExpression, UnaryOperator, LogicalOperator, BooleanLiteral, CallExpression, BlockStatement).
+- 2026-12-19 · script-landing-freeze · src/lib/chainFailure.ts:7,11,12,13,17,20 · 7 mutants survive in lines the effort changed (CallExpression, ConditionalExpression, ObjectLiteral, StringLiteral, ArrowFunction).
+- 2026-12-19 · script-landing-freeze · src/lib/createWorkerClient.ts:41,46 · 2 mutants survive in lines the effort changed (StringLiteral).
+- 2026-12-19 · script-landing-freeze · src/lib/devScriptPrompts.ts:11,35,40,53 · 4 mutants survive in lines the effort changed (ConditionalExpression, CallExpression, ArrowFunction).
+- 2026-12-19 · script-landing-freeze · src/lib/devScriptSlices.ts:68,74,83,88,91,112,130,142 and 15 more · 35 mutants survive in lines the effort changed (BooleanLiteral, ConditionalExpression, LogicalOperator, StringLiteral, CallExpression, ArithmeticOperator, EqualityOperator, BlockStatement, OptionalChaining, ArrowFunction, ArrayDeclaration, ObjectLiteral).
+- 2026-12-19 · script-landing-freeze · src/lib/gateMemo.ts:28 · 2 mutants survive in lines the effort changed (ConditionalExpression, ArrowFunction).
+- 2026-12-19 · script-landing-freeze · src/lib/outputRun.ts:97,100,102,105,115 · 7 mutants survive in lines the effort changed (ConditionalExpression, LogicalOperator, StringLiteral).
+- 2026-12-19 · script-landing-freeze · src/lib/gameActions/outsideActions.ts:38,52,60,64,70,71,75,78 · 9 mutants survive in lines the effort changed (StringLiteral, ArrayDeclaration, ObjectLiteral, BooleanLiteral, CallExpression).
+- 2026-12-19 · script-landing-freeze · src/lib/playReads.ts:217,226,233 · 3 mutants survive in lines the effort changed (ArrowFunction).
+- 2026-12-19 · script-landing-freeze · src/lib/preludeDiet.ts:8,10,13,40,45,46,47,48 and 55 more · 163 mutants survive its colocated tests in lines the effort changed; `statCodeExecutor.preludeDiet.test.ts` was not in the run (StringLiteral, ArrayDeclaration, EqualityOperator, ConditionalExpression, LogicalOperator, CallExpression, ArithmeticOperator, Regex, MethodExpression, UnaryOperator, BooleanLiteral, BlockStatement, AssignmentOperator, ObjectLiteral, ArrowFunction).
+- 2026-12-19 · script-landing-freeze · src/lib/sandboxPreload.ts:22,23,25,26,31 · 11 mutants survive in lines the effort changed (ObjectLiteral, ArrayDeclaration, OptionalChaining, ConditionalExpression).
+- 2026-12-19 · script-landing-freeze · src/lib/scriptChainPace.ts:56 · 1 mutant survives in lines the effort changed (ArrowFunction).
+- 2026-12-19 · script-landing-freeze · src/lib/turnPipeline/scriptLanding.ts:683,831,837,838,839,841,843,844 · 10 mutants survive in lines the effort changed (StringLiteral, LogicalOperator, ConditionalExpression, ObjectLiteral, BlockStatement, OptionalChaining).
+- 2026-12-19 · remove-milestone-selector · Testing, Agreement · The agreement test passes one precomputed eligibility to the three builders, not through each consumer's call site; Scene Recall and the ledger are not in it.
+- 2026-12-19 · remove-milestone-selector · Testing, Layout · No automated test proves the memory row controls stay in place after a click; only a live DOM read in ticket 09 checked it.
+- 2026-12-19 · remove-milestone-selector · src/lib/entrySplit.ts:52,68 · 5 mutants survive in lines the effort changed (ArithmeticOperator, ConditionalExpression, EqualityOperator).
+- 2026-12-19 · remove-milestone-selector · src/lib/milestoneMemory.ts:20 · 1 mutant survives in lines the effort changed (MethodExpression).
+- 2026-12-19 · remove-milestone-selector · src/lib/promptPresets.ts:160,161,166,167,174,175 · 13 mutants survive in lines the effort changed (ConditionalExpression, LogicalOperator, ArrayDeclaration, StringLiteral, ArrowFunction).
+- 2026-12-19 · remove-milestone-selector · src/lib/formaquestion/storySoFar.ts:80,85 · 2 mutants survive in lines the effort changed (StringLiteral, ConditionalExpression).
+- 2026-12-19 · remove-milestone-selector · src/lib/turnBanding.ts:417,418,488,562,576 · 8 mutants survive in lines the effort changed (ConditionalExpression, BooleanLiteral, StringLiteral, ArrayDeclaration, MethodExpression, ArrowFunction).
+- 2026-12-19 · remove-milestone-selector · src/lib/gameActions/turnReads.ts:240,245,246,247,248 · 5 mutants survive in lines the effort changed (LogicalOperator, BlockStatement, ArrowFunction).
+- 2026-12-20 · prelude-cost · Testing Decisions, roll tests · the suite pins one random value for roll(); the distribution rests on a one-off 24-run probe, not a test.
+- 2026-12-20 · prelude-cost · User story 9 · a future owner member that reaches outside the owner could compare equal on the large world, whose owner has no body, media or effects; only a fixed off-list walk guards it.
+- 2026-12-20 · prelude-cost · src/lib/preludeDiet.ts:8,9,12,138,190-193,199,204,205,216,222,224,242 · 57 mutants survive the colocated preludeDiet tests in lines the effort changed, among them the verbs' world need (['world'] to []) and the member-name regex; the executor tests that may kill them were not in the run.
+- 2026-12-20 · prelude-cost · src/lib/statCodeExecutor.ts · the mutant run hit the 5-minute cap (36 colocated test files); the effort's lines there are unmeasured.
+- 2026-12-20 · local-map · Recenter's state · after a resize while panned, the framed view is not recomputed, so Recenter and the pan limits compare against the old size's frame.
+- 2026-12-20 · local-map · Q14–Q18, pan feel · a pan pushed past its limit does not move on the way back until the pointer makes up the overshoot; the clamp works on the offset from the grab point.
+- 2026-12-20 · local-map · src/lib/localMapFrame.ts:100,102 · 4 ArithmeticOperator mutants survive in the pan limits (`box.x / zoom`, `+ box.x * zoom`, and the same for y); the tests use boxes at the origin.
+- 2026-12-20 · local-map · e2e/local-map-pan.spec.ts, pan-limit test · failed once in a full 42-test run (7.0 min, machine under load) and passed alone (34.7 s); likely a timing wait.
+- 2026-12-20 · local-map · src/lib/localMapFrame.ts:18,29,30,37,38,41,42,44,45,64,67,70-72,77 · 30 mutants survive and 1 has no coverage in the framing function, mostly ArithmeticOperator in the zoom and clamp math and ConditionalExpression in the framed-set choice.
+- 2026-12-20 · local-map · src/lib/gameActions/turnActions.ts · the mutant run hit the 5-minute cap; the effort's landedTurns lines there are unmeasured.
+- 2026-12-20 · save-actions · Q6, load order step 6 · The world swap runs after the store replace and the end of play, so a swap that threw would leave the loaded save in the old world; no path is known to throw.
+- 2026-12-20 · save-actions · Ticket 04, harness ruling · 32 of the 33 moved save actions suites mount the provider stack through the save actions host, where the ruling kept a mount only for cases that need a rendered hook.
+- 2026-12-20 · save-actions · Ticket 04, cases keep their assertions · The reshaped supporter-copy case "stamps a save written before the world's marker read answers" is not proven to still catch its bug, and the game view suite's three call-identity checks left with the calls.
+- 2026-12-20 · save-actions · src/lib/gameActions/loadRenderWait.ts:14 · an ObjectLiteral mutant survives: {}
+- 2026-12-20 · save-actions · src/lib/settleOnLoad.ts:18 · a MethodExpression mutant survives: next.some((stat, i) => stat === stats[i])
+- 2026-12-20 · save-actions · src/lib/settleOnLoad.ts:22 · an ArrayDeclaration mutant survives: ["Stryker was here"]
+- 2026-12-20 · auto-backup · ticket 06 · Leaving the main menu during a restore can cut it off, because the Load Game dialog ends the worker they share; older than this effort.
+- 2026-12-20 · auto-backup · ticket 12 · A whole store that fails to list still shows "Nothing to back up yet" in a manual backup.
+- 2026-12-20 · auto-backup · ticket 11 · The desktop profile merge keeps the newer stamp, so a freshly seeded default world can beat an older edited or downloaded copy.
+- 2026-12-20 · auto-backup · ticket 11 · World details show "Downloaded" with no date for a default world that a downloaded copy replaced.
+- 2026-12-20 · auto-backup · ticket 09 · If a partial backup's mark can't be stored and the app closes, the next launch reads that backup as full.
+- 2026-12-20 · auto-backup · ticket 09 · A full backup dated in the future by a wrong clock can take the hold before the newest real one.
+- 2026-12-20 · auto-backup · ticket 09 · Android writes the marks file in place, so a crash during the write can lose the hold and the list of partial backups; desktop uses a temp file and a rename.
+- 2026-12-20 · auto-backup · ticket 10 · A failed startup check can be tried again up to 60 minutes later, and closing the app before then leaves no hold.
+- 2026-12-21 · auto-backup · src/lib/autoBackup/autoBackup.ts:29,101,109,113,131,136,193,196,208,219,220,227,239,246,256,267,287,310,328,348,354,361,389,397,409,455,456,464,465 · 49 mutants survive the module's own tests: mostly timer re-arming, early exits and boundary checks (ConditionalExpression, EqualityOperator, LogicalOperator, ArrayDeclaration and others).
+- 2026-12-21 · auto-backup · src/lib/autoBackup/appAutoBackup.ts:15,17,18,20,67,68,69,85,92,93 · 19 mutants survive the stored failure read and the platform choice.
+- 2026-12-21 · auto-backup · src/lib/backupWrite.ts:35,38,43,66,91,101,117,123,190,198,200,224,225,246,271,273 · 23 mutants survive, the supporter-copy action and the probe's empty-piece check among them.
+- 2026-12-21 · auto-backup · src/lib/backup.ts:78,79,88,98,99,166,198 · 7 BlockStatement, CallExpression, ArrowFunction and ConditionalExpression mutants survive.
+- 2026-12-21 · auto-backup · src/lib/backupScan.ts:104,134 · 3 ConditionalExpression mutants survive (true in place of each check).
+- 2026-12-21 · auto-backup · src/lib/downloadBlob.ts:28,68 · an EqualityOperator and a BooleanLiteral mutant survive the chunked file write.
+- 2026-12-21 · auto-backup · src/lib/profileMerge/engine.ts:143,145 · 10 mutants survive the library-write signal after a profile merge; no engine test covers it.
+- 2026-12-21 · auto-backup · src/lib/jsonFileOps.ts:42,44,46 · 3 StringLiteral mutants survive the backup op names.
+- 2026-12-21 · auto-backup · src/lib/libraryWriteSignal.ts:13,18,19,32,36,37,38 · 15 mutants survive the cross-tab channel's open and close.
+- 2026-12-21 · auto-backup · src/lib/supporterCopy.ts:43,44,45,49,127,128 · 6 mutants survive the backup and restore rows.
+- 2026-12-21 · auto-backup · src/contexts/useStartupSequence.ts:61,65,73,101,122,125 · 45 mutants survive the hook's own tests, which leave the startup order's combined holds to the App-shell tests.
+- 2026-12-21 · auto-backup · src/lib/autoBackup/androidTarget.ts · Not mutated: the mutant tool counts its test file as a scanner and leaves it out.

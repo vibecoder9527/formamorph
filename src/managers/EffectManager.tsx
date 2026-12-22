@@ -8,6 +8,7 @@ import { InfoLabel } from '@/components/editor/InfoLabel';
 import { PanelTabContent, PanelTabs } from '@/components/ui/panel-tabs';
 import { Hint } from '@/components/ui/typography';
 import { WorldInput, WorldTextarea } from '@/components/editor/WorldField';
+import { focusOn } from '@/lib/formaquestion/helpFocus';
 import { useCodeUseReveal } from '@/lib/codeUseReveal';
 import { KeywordChips } from '@/components/KeywordChips';
 import { HintInfo, OptionSwitcher } from '@/components/SettingsRows';
@@ -113,6 +114,7 @@ const EffectManager = ({ effect, tab, onTabChange, focusField }: {
       onValueChange={onTabChange}
       stripLabel={t(($) => $.editor.effectManager.fieldsStrip)}
       surfaceTabs="worldEditorEffect"
+      focus={focusOn('effect', effect, placeholders)}
     >
       <PanelTabContent value="profile">
         <div className="grid gap-5">

@@ -7,6 +7,7 @@ import type { GameState, ItemRef, PersonaRef } from '@/types';
 import { i18n } from '@/i18n/instance';
 import { fixedEnglish } from '@/lib/fixedEnglish';
 import { booleanValueLabel } from '@/lib/worldOptions';
+import { clampClockEdit, daypartAt, formatSpan, sameStoryMinute, type WorldCalendar } from '@/lib/gameClock';
 
 /** The item an action acted on: `key` is the authored or runtime item, `name` its display name when it ran (Q30). */
 export interface ActionItem {
@@ -20,6 +21,8 @@ export const actionItemKey = (ref: ItemRef): string => (ref.kind === 'item' ? `i
 
 type InventoryKind = 'use' | 'equip' | 'unequip' | 'give' | 'drop' | 'pickup';
 const inventoryKinds: readonly InventoryKind[] = ['use', 'equip', 'unequip', 'give', 'drop', 'pickup'];
+/** The kinds an inventory op lists as. */
+export type PanelOpKind = InventoryKind | 'delete';
 /** The facts of a panel action that moved or acted on items. */
 export type InventoryActionFacts = Extract<ListedActionFacts, { kind: InventoryKind }>;
 export type ToldInventoryAction = ToldAction & { facts: InventoryActionFacts };
@@ -34,6 +37,18 @@ export interface ActionRef {
   name: string;
 }
 
+/** A field an edit changed, before and after. */
+export interface FieldEdit<T> {
+  from: T;
+  to: T;
+}
+
+/** The fields an edit of a runtime item changed. `slotIds` is its Slot Rule's list, empty for no slot. */
+export interface ItemEditFields {
+  description?: FieldEdit<string>;
+  slotIds?: FieldEdit<string[]>;
+}
+
 /** What one panel action did, in facts. */
 export type ListedActionFacts =
   /** `instanceId` is the Item Instance acted on; `resultId` the row it ended in. */
@@ -41,6 +56,10 @@ export type ListedActionFacts =
   | { kind: 'give'; item: ActionItem; quantity: number; to: ActionRef }
   /** `place` is the location the instance went to (drop) or came from (pick up). */
   | { kind: 'drop' | 'pickup'; item: ActionItem; quantity: number; place: string }
+  /** An Item Instance removed from the ground at `place`. Never told. */
+  | { kind: 'delete'; item: ActionItem; quantity: number; place: string }
+  /** An edit of a runtime item, which every instance shows. Never told. */
+  | ({ kind: 'edit'; item: ActionItem } & ItemEditFields)
   /** A manual stat edit: `owner` is absent for a global stat; `from` and `to` are the values before and after (Q20). */
   | { kind: 'stat'; stat: { id: string; name: string }; owner?: { id: string; name: string }; from: number; to: number }
   /** `owner` is null for a global trait. */
@@ -49,7 +68,9 @@ export type ListedActionFacts =
   | { kind: 'travel'; from: ActionRef | null; to: ActionRef }
   | { kind: 'persona'; from: PersonaFact; to: PersonaFact }
   /** A mid-game World Option change. `from` and `to` name the values by id and display name. */
-  | { kind: 'option'; option: ActionRef; from: ActionRef; to: ActionRef };
+  | { kind: 'option'; option: ActionRef; from: ActionRef; to: ActionRef }
+  /** A story clock edit: `from` and `to` are the clock before and after, in elapsed story hours. */
+  | { kind: 'clock'; from: number; to: number };
 
 /** A persona: `id` matches exactly when the persona does; `name` is null for None without a name. */
 export interface PersonaFact {
@@ -58,6 +79,9 @@ export interface PersonaFact {
 }
 
 export type ListedActionKind = ListedActionFacts['kind'];
+
+/** Kinds the AI is never told, shown or not: an Option change (Q13), a delete and an item edit. */
+export const neverTold = (kind: ListedActionKind): boolean => kind === 'option' || kind === 'delete' || kind === 'edit';
 
 /** The state an entry restores: the runtime state and the persona reference, which lives in the save envelope (Q40). */
 export interface ActionSnapshot {
@@ -77,7 +101,7 @@ export interface ListedAction<S> {
 export type ActionList<S> = readonly ListedAction<S>[];
 
 const reverseKind: Partial<Record<ListedActionKind, ListedActionKind>> = { equip: 'unequip', unequip: 'equip', drop: 'pickup', pickup: 'drop' };
-const collapses: readonly ListedActionKind[] = ['use', 'give', 'drop', 'pickup'];
+const collapses: readonly ListedActionKind[] = ['use', 'give', 'drop', 'pickup', 'delete'];
 
 const quantityOf = (facts: ListedActionFacts): number => ('quantity' in facts ? facts.quantity : 1);
 const itemKeyOf = (facts: ListedActionFacts): string => ('item' in facts ? facts.item.key : '');
@@ -85,7 +109,8 @@ const targetOf = (facts: ListedActionFacts): string => {
   switch (facts.kind) {
     case 'give': return facts.to.id;
     case 'drop':
-    case 'pickup': return facts.place;
+    case 'pickup':
+    case 'delete': return facts.place;
     default: return '';
   }
 };
@@ -94,6 +119,27 @@ export type StatFacts = Extract<ListedActionFacts, { kind: 'stat' }>;
 const sameStat = (a: ListedActionFacts, b: StatFacts): a is StatFacts =>
   a.kind === 'stat' && a.stat.id === b.stat.id && a.owner?.id === b.owner?.id;
 
+export type ItemEditFacts = Extract<ListedActionFacts, { kind: 'edit' }>;
+
+/** Whether two Slot Rule lists match. */
+export const sameSlots = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
+
+/** `next` after `newest` as one field edit: the first `from` and the newest `to`. Undefined once the two match. */
+function mergeField<T>(newest: FieldEdit<T> | undefined, next: FieldEdit<T> | undefined, same: (a: T, b: T) => boolean): FieldEdit<T> | undefined {
+  const last = next ?? newest;
+  if (!last) return undefined;
+  const from = (newest ?? last).from;
+  return same(from, last.to) ? undefined : { from, to: last.to };
+}
+
+/** `next` folded into `newest`, one item's edit over another. Null when no field differs from where it began. */
+function mergeEdits(newest: ItemEditFields | null, next: ItemEditFacts): ItemEditFacts | null {
+  const description = mergeField(newest?.description, next.description, (a, b) => a === b);
+  const slotIds = mergeField(newest?.slotIds, next.slotIds, sameSlots);
+  if (!description && !slotIds) return null;
+  return { kind: 'edit', item: next.item, ...(description && { description }), ...(slotIds && { slotIds }) };
+}
+
 /** Whether `next` exactly reverses `newest` (Q17, Q28). Equip and unequip match on the instance `newest` left. */
 function reverses(newest: ListedActionFacts, next: ListedActionFacts): boolean {
   if (newest.kind === 'trait' && next.kind === 'trait') {
@@ -101,6 +147,8 @@ function reverses(newest: ListedActionFacts, next: ListedActionFacts): boolean {
   }
   if (newest.kind === 'travel' && next.kind === 'travel') return newest.from !== null && newest.from.id === next.to.id;
   if (newest.kind === 'persona' && next.kind === 'persona') return newest.from.id === next.to.id;
+  // A clock edit back to the merged entry's starting minute is a round trip (Q13). Start hours are whole, so any calendar compares alike.
+  if (newest.kind === 'clock' && next.kind === 'clock') return sameStoryMinute(newest.from, next.to);
   if (reverseKind[newest.kind] !== next.kind) return false;
   if ((newest.kind === 'equip' || newest.kind === 'unequip') && (next.kind === 'equip' || next.kind === 'unequip')) {
     return newest.resultId !== undefined && newest.resultId === next.instanceId;
@@ -136,7 +184,8 @@ export function reversalOf<S>(list: ActionList<S>, facts: ListedActionFacts): { 
 /**
  * `list` with the action `facts` added after it ran, `snapshot` being the state just before it.
  * A stat edit of the newest entry's stat merges into it (Q37): the entry keeps its first old value, first snapshot and
- * hidden flag, and goes when the stat is back at the old value. A new stat entry arrives hidden (Q1).
+ * hidden flag, and goes when the stat is back at the old value. A new stat entry arrives hidden (Q1). An edit of the
+ * newest entry's item merges field by field the same way.
  */
 export function addAction<S>(list: ActionList<S>, facts: ListedActionFacts, snapshot: S, id: string): ListedAction<S>[] {
   const newest = list.at(-1);
@@ -149,6 +198,11 @@ export function addAction<S>(list: ActionList<S>, facts: ListedActionFacts, snap
     }
     return facts.from.id === facts.to.id ? [...list] : [...list, { id, facts, count: 1, hidden: true, snapshots: [snapshot] }];
   }
+  // A clock edit merges into the newest clock entry, which keeps its first `from`, snapshot and hidden flag.
+  if (facts.kind === 'clock') {
+    if (newest?.facts.kind === 'clock') return [...list.slice(0, -1), { ...newest, facts: { ...newest.facts, to: facts.to } }];
+    return [...list, { id, facts, count: 1, hidden: false, snapshots: [snapshot] }];
+  }
   if (facts.kind === 'stat') {
     if (newest && sameStat(newest.facts, facts)) {
       const rest = list.slice(0, -1);
@@ -156,6 +210,12 @@ export function addAction<S>(list: ActionList<S>, facts: ListedActionFacts, snap
       return [...rest, { ...newest, facts: { ...newest.facts, to: facts.to } }];
     }
     return facts.from === facts.to ? [...list] : [...list, { id, facts, count: 1, hidden: true, snapshots: [snapshot] }];
+  }
+  if (facts.kind === 'edit') {
+    const onto = newest?.facts.kind === 'edit' && newest.facts.item.key === facts.item.key ? newest.facts : null;
+    const merged = mergeEdits(onto, facts);
+    if (newest && onto) return merged ? [...list.slice(0, -1), { ...newest, facts: merged }] : list.slice(0, -1);
+    return merged ? [...list, { id, facts: merged, count: 1, hidden: false, snapshots: [snapshot] }] : [...list];
   }
   if (newest && repeats(newest.facts, facts)) {
     return [...list.slice(0, -1), { ...newest, count: newest.count + 1, snapshots: [...newest.snapshots, snapshot] }];
@@ -176,15 +236,21 @@ export function closeList<S>(list: ActionList<S>): { sent: ListedAction<S>[]; li
 export interface ToldAction {
   facts: ListedActionFacts;
   count: number;
+  /** A clock entry's last-scene time in elapsed hours: the first clock entry's `from`, hidden ones included (Q17). */
+  scene?: number;
 }
 
-/** The entries a send tells the AI: the shown ones, in list order. An Option change is never told, shown or not (Q13). */
-export const toldActions = <S>(list: ActionList<S>): ToldAction[] =>
-  list.filter((entry) => !entry.hidden && entry.facts.kind !== 'option').map(({ facts, count }) => ({ facts, count }));
+/** The entries a send tells the AI: the shown ones of a told kind, in list order. */
+export function toldActions<S>(list: ActionList<S>): ToldAction[] {
+  const first = list.find((entry) => entry.facts.kind === 'clock')?.facts;
+  const scene = first?.kind === 'clock' ? first.from : undefined;
+  return list.filter((entry) => !entry.hidden && !neverTold(entry.facts.kind))
+    .map(({ facts, count }) => (facts.kind === 'clock' && scene !== undefined ? { facts, count, scene } : { facts, count }));
+}
 
 /** The told entries' lines, one per entry, as the narration request carries them under the wrapper (Q19). */
-export const toldLines = (told: readonly ToldAction[]): string =>
-  told.map((entry) => `- ${toldLine(entry)}`).join('\n');
+export const toldLines = (told: readonly ToldAction[], calendar?: WorldCalendar): string =>
+  told.map((entry) => `- ${toldLine(entry, calendar)}`).join('\n');
 
 /** A sent entry. Only the newest turn's record keeps its snapshots (Q34). */
 export type SentAction<S> = Omit<ListedAction<S>, 'snapshots'> & { snapshots?: S[] };
@@ -231,8 +297,13 @@ export function reopenSent<S>(sent: SentActionList<S> | undefined): { list: List
 
 /** Every kind a saved entry may carry; a new kind fails to compile until it is added here. */
 const KINDS: Record<ListedActionKind, true> = {
-  use: true, equip: true, unequip: true, give: true, drop: true, pickup: true, stat: true, trait: true, travel: true, persona: true, option: true,
+  use: true, equip: true, unequip: true, give: true, drop: true, pickup: true, delete: true, edit: true, stat: true, trait: true, travel: true, persona: true, option: true, clock: true,
 };
+
+const isText = (value: unknown): value is string => typeof value === 'string';
+const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
+const isFieldEdit = <T>(value: FieldEdit<T> | undefined, is: (v: unknown) => v is T): boolean =>
+  value === undefined || (!!value && typeof value === 'object' && is(value.from) && is(value.to));
 
 /** The facts name the subject their line reads. */
 const namesSubject = (facts: ListedActionFacts): boolean => {
@@ -242,6 +313,9 @@ const namesSubject = (facts: ListedActionFacts): boolean => {
     case 'travel': return typeof facts.to?.name === 'string';
     case 'persona': return typeof facts.to?.id === 'string';
     case 'option': return typeof facts.option?.name === 'string' && typeof facts.to?.id === 'string' && typeof facts.from?.id === 'string';
+    // A later edit merges into the fields.
+    case 'edit': return typeof facts.item?.name === 'string' && isFieldEdit(facts.description, isText) && isFieldEdit(facts.slotIds, isTextList);
+    case 'clock': return Number.isFinite(facts.from) && Number.isFinite(facts.to);
     default: return typeof facts.item?.name === 'string';
   }
 };
@@ -306,14 +380,14 @@ export function mapSentSnapshots<S, T>(sent: SentActionMap<S>, map: (snapshot: S
 
 /** How many rows the AI is told and how many are hidden. */
 export function listCounts<S>(list: ActionList<S>): { shown: number; hidden: number } {
-  const hidden = list.filter((entry) => entry.hidden || entry.facts.kind === 'option').length;
+  const hidden = list.filter((entry) => entry.hidden || neverTold(entry.facts.kind)).length;
   return { shown: list.length - hidden, hidden };
 }
 
 const counted = (quantity: number, name: string) => (quantity > 1 ? fixedEnglish(`${quantity}× ${name}`) : name);
 
 /** The entry's line as the narration request tells it (Q7). A repeat adds ×N. */
-function toldLine(entry: Pick<ListedAction<unknown>, 'facts' | 'count'>): string {
+function toldLine(entry: ToldAction, calendar?: WorldCalendar): string {
   const { facts } = entry;
   const ownerPrefix = facts.kind === 'stat' || facts.kind === 'trait' ? (facts.owner ? fixedEnglish(`${facts.owner.name}’s `) : '') : '';
   const text = (() => {
@@ -324,14 +398,99 @@ function toldLine(entry: Pick<ListedAction<unknown>, 'facts' | 'count'>): string
       case 'give': return fixedEnglish(`Gave ${counted(facts.quantity, facts.item.name)} to ${facts.to.name}`);
       case 'drop': return fixedEnglish(`Dropped ${counted(facts.quantity, facts.item.name)}`);
       case 'pickup': return fixedEnglish(`Picked up ${counted(facts.quantity, facts.item.name)}`);
+      case 'delete': return fixedEnglish(`Deleted ${counted(facts.quantity, facts.item.name)}`);
+      case 'edit': return fixedEnglish(`Edited ${facts.item.name}`);
       case 'stat': return `${ownerPrefix}${facts.stat.name} ${Math.round(facts.from)} → ${Math.round(facts.to)}`;
       case 'trait': return fixedEnglish(`Turned ${facts.enabled ? fixedEnglish('on') : fixedEnglish('off')} ${ownerPrefix}${facts.trait.name}`);
       case 'travel': return fixedEnglish(`Traveled to ${facts.to.name}`);
       case 'persona': return fixedEnglish(`Switched persona to ${facts.to.name ?? fixedEnglish('None')}`);
       case 'option': return `${facts.option.name} ${facts.from.name} → ${facts.to.name}`;
+      case 'clock': return facts.to >= facts.from
+        ? fixedEnglish(`${spanWords(facts.to - facts.from)} passed`)
+        : correctionLine(facts.to, facts.to - (entry.scene ?? facts.from), calendar);
     }
   })();
   return entry.count > 1 ? `${text} ×${entry.count}` : text;
+}
+
+/**
+ * A backward edit's line (Q6): the new daypart, and `net`, the signed distance from the last scene (Q17). The daypart word
+ * names the new time without a clock numeral.
+ */
+function correctionLine(to: number, net: number, calendar?: WorldCalendar): string {
+  const now = daypartAt(to, calendar);
+  const minutes = Math.round(net * 60);
+  if (minutes === 0) return fixedEnglish(`Time correction: it is ${now}, the same time as the last scene`);
+  return fixedEnglish(`Time correction: it is ${now}, ${spanWords(net)} ${minutes < 0 ? fixedEnglish('earlier') : fixedEnglish('later')} than the last scene`);
+}
+
+/** A span of story hours in words, to the minute: `1 day and 4 hours`, `15 minutes`. */
+function spanWords(hours: number): string {
+  const total = Math.round(Math.abs(hours) * 60);
+  const parts: [number, string][] = [
+    [Math.floor(total / 1440), fixedEnglish('day')], [Math.floor((total % 1440) / 60), fixedEnglish('hour')], [total % 60, fixedEnglish('minute')],
+  ];
+  const named = parts.filter(([n]) => n > 0).map(([n, unit]) => fixedEnglish(`${n} ${unit}${n === 1 ? '' : 's'}`));
+  return named.length > 1 ? fixedEnglish(`${named.slice(0, -1).join(', ')} and ${named.at(-1)}`) : named[0] ?? fixedEnglish('0 minutes');
+}
+
+/** The `from` of the newest entry when it is a clock edit, which the next clock edit merges into. */
+export function mergingClockFrom<S>(list: ActionList<S>): number | undefined {
+  const facts = list.at(-1)?.facts;
+  return facts?.kind === 'clock' ? facts.from : undefined;
+}
+
+/** The net clock change a turn's sent list carries: every clock entry's span, hidden ones included. */
+export const clockOffsetOf = <S>(list: readonly Pick<ListedAction<S>, 'facts'>[]): number =>
+  list.reduce((sum, { facts }) => (facts.kind === 'clock' ? sum + facts.to - facts.from : sum), 0);
+
+/** How a stat re-roll lands the list's entries again. */
+export interface ListRelanding<S> {
+  /** The state before `entry`'s next landing. */
+  snapshot(entry: ListedAction<S>): S;
+  /** Lands one clock edit for `entry`. False when the player left. */
+  landClock(from: number, to: number, entry: ListedAction<S>): Promise<boolean>;
+  /** Lands one repeat of any other entry: its facts as it landed now. */
+  land(entry: ListedAction<S>): Promise<ListedActionFacts | 'unlanded' | 'left'>;
+  /** An entry with one or more repeats that could not land again. */
+  dropped(entry: ListedAction<S>): void;
+}
+
+/**
+ * `list` after every entry lands again in order on top of the re-rolled turn (Q16). Each keeps its place and hidden
+ * flag, and its snapshots become the states before its new landings. Clock entries chain their spans from `end`, the
+ * re-rolled turn's end, clamped at the opening (Q14); one that comes out at the same minute lands nothing. A repeat
+ * that cannot land leaves the count, and an entry with none left leaves the list. Null when the player left.
+ */
+export async function relandEntries<S>(
+  list: ActionList<S>, end: number, steps: ListRelanding<S>, calendar?: WorldCalendar,
+): Promise<ListedAction<S>[] | null> {
+  const next: ListedAction<S>[] = [];
+  let now = end;
+  for (const entry of list) {
+    if (entry.facts.kind === 'clock') {
+      const from = now;
+      const to = clampClockEdit(from + entry.facts.to - entry.facts.from, from);
+      const snapshot = steps.snapshot(entry);
+      if (!sameStoryMinute(from, to, calendar) && !await steps.landClock(from, to, entry)) return null;
+      next.push({ ...entry, facts: { kind: 'clock', from, to }, snapshots: [snapshot] });
+      now = to;
+      continue;
+    }
+    let facts: ListedActionFacts | null = null;
+    const snapshots: S[] = [];
+    for (let repeat = 0; repeat < entry.count; repeat++) {
+      const snapshot = steps.snapshot(entry);
+      const landed = await steps.land(entry);
+      if (landed === 'left') return null;
+      if (landed === 'unlanded') continue;
+      facts = landed;
+      snapshots.push(snapshot);
+    }
+    if (snapshots.length < entry.count) steps.dropped(entry);
+    if (facts) next.push({ ...entry, facts, count: snapshots.length, snapshots });
+  }
+  return next;
 }
 
 /** An item with its quantity, as a line shows it. */
@@ -349,6 +508,8 @@ export function entryLine(entry: Pick<ListedAction<unknown>, 'facts' | 'count'>)
       case 'give': return i18n.t(($) => $.game.actionList.gave, { item: countedLabel(facts.quantity, facts.item.name), to: facts.to.name });
       case 'drop': return i18n.t(($) => $.game.actionList.dropped, { item: countedLabel(facts.quantity, facts.item.name) });
       case 'pickup': return i18n.t(($) => $.game.actionList.pickedUp, { item: countedLabel(facts.quantity, facts.item.name) });
+      case 'delete': return i18n.t(($) => $.game.actionList.deleted, { item: countedLabel(facts.quantity, facts.item.name) });
+      case 'edit': return i18n.t(($) => $.game.actionList.edited, { item: facts.item.name });
       case 'stat': {
         const values = { stat: facts.stat.name, from: Math.round(facts.from), to: Math.round(facts.to) };
         return facts.owner
@@ -374,6 +535,10 @@ export function entryLine(entry: Pick<ListedAction<unknown>, 'facts' | 'count'>)
         from: booleanValueLabel(facts.from.id) ?? facts.from.name,
         to: booleanValueLabel(facts.to.id) ?? facts.to.name,
       });
+      case 'clock': {
+        const span = formatSpan(facts.to - facts.from);
+        return facts.to >= facts.from ? i18n.t(($) => $.game.actionList.waited, { span }) : i18n.t(($) => $.game.actionList.setBack, { span });
+      }
     }
   })();
   return entry.count > 1 ? i18n.t(($) => $.game.actionList.repeated, { line: text, times: entry.count }) : text;

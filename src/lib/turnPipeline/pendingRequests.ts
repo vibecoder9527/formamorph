@@ -2,9 +2,9 @@ import type { AIRequestType } from '@/types';
 
 /** Which in-flight request the status label names first: what the player waits on before background work. */
 const labelOrder: readonly AIRequestType[] = [
-  'narration', 'thinking', 'director', 'character', 'storyboard', 'locationChange', 'narratedMove', 'entityLocation',
-  'choices', 'statUpdates', 'inventory', 'discoverEntity', 'timePassed', 'openingTime', 'weather',
-  'summary', 'milestoneSelect', 'diary', 'sceneTags',
+  'narration', 'thinking', 'director', 'character', 'storyboard', 'locationChange', 'moveCheck', 'narratedMove', 'entityLocation',
+  'choices', 'statPick', 'statUpdates', 'itemPick', 'inventory', 'discoverEntity', 'timePassed', 'openingTime', 'weather',
+  'summary', 'diary', 'sceneTags',
 ];
 
 const rank = (type: AIRequestType): number => {

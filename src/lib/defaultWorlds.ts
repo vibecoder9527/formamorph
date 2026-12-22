@@ -8,6 +8,7 @@ import { i18n } from '@/i18n/instance';
 import { fixedEnglish } from '@/lib/fixedEnglish';
 import type { World } from '@/types';
 import { migrateWorld } from '@/lib/version';
+import { holdsPlayerContent } from '@/lib/worldLibrary';
 
 /** A built-in world to seed on first run; `bundledWorlds` reads its JSON by `id`. */
 export interface DefaultWorldSeed {
@@ -37,6 +38,11 @@ export const DEFAULT_WORLDS: DefaultWorldSeed[] = [
 ];
 
 export const isDefaultWorldId = (id: string): boolean => DEFAULT_WORLDS.some((w) => w.id === id);
+
+/** Whether a library list row is a bundled default still holding the bundled content. Rows carry no bundle hash,
+ *  which the stored-record check (`isUneditedDefault`) reads. */
+export const isUnchangedDefaultWorld = (world: { id?: string; dirty?: boolean; downloadedAt?: string }): boolean =>
+  isDefaultWorldId(world.id ?? '') && !holdsPlayerContent(world);
 
 /**
  * The world data the seeder stores for a bundled file. `migrateWorld` spreads the parsed world, so every
@@ -78,7 +84,7 @@ export function readDeletedDefaultWorlds(): Set<string> {
 
 /**
  * Record that the player deleted a default world, so the seeder leaves it alone from now on — including when
- * the bundled copy later changes. Undone only by `clearDeletedDefaultWorlds` (Settings → Data → Storage).
+ * the bundled copy later changes. Undone only by `clearDeletedDefaultWorlds` (Settings → Data → Reset).
  */
 export function tombstoneDefaultWorld(id: string): void {
   if (!isDefaultWorldId(id)) return;
@@ -104,7 +110,7 @@ export function forgetDeletedDefaultWorld(id: string): void {
 }
 
 /** Forget every deletion, so the next seed pass re-creates the missing defaults. The escape hatch behind
- *  Settings → Data → Storage → Restore Default Worlds. */
+ *  Settings → Data → Reset → Restore Default Worlds. */
 export function clearDeletedDefaultWorlds(): void {
   try {
     localStorage.removeItem(DELETED_DEFAULTS_KEY);

@@ -89,6 +89,7 @@ const ENTRIES: [string, string][] = [
   ['location', 'Change Location'],
   ['menu', 'Load Game'],
   ['backup', 'Backup & Restore'],
+  ['restoreOffer', 'Restore Your Data?'],
   ['unreadableWorlds', "Worlds That Can't Be Read"],
   ['updateRequired', 'Update Formamorph'],
   ['whatsNew', "What's New"],
@@ -103,6 +104,7 @@ const ENTRIES: [string, string][] = [
   ['credits', 'Credits'],
   ['profileMerge', 'Merge Your Other Data'],
   ['translationNotice', 'New Translation'],
+  ['backupReminder', 'Backup Reminder'],
   ['usernameRename', 'Choose a New Username'],
   ['profile', 'User Profile'],
   ['deleteAccount', 'Delete Account'],
@@ -148,6 +150,7 @@ const ENTRIES: [string, string][] = [
   ...tabsOf('entityEditor', ENTITY_EDITOR_TABS),
   ...tabsOf('entityEditorEntity', ENTITY_EDITOR_SUBTABS),
   ...tabsOf('dictionaryEditor', DICTIONARY_EDITOR_TABS),
+  ...tabsOf('dictionaryEditorEntry', DICTIONARY_PANEL_TABS),
   ...tabsOf('formaquestion', FORMAQUESTION_TABS),
   ...tabsOf('formaquestionSettings', FORMAQUESTION_SETTINGS_TABS),
   ...tabsOf('mainMenu', [

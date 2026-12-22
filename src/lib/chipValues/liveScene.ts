@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import type {
-  Effect, ModifierLedger, Connection, Currency, Entity, EntityPositions, GameLocation, GenericStates, InventoryOwner, UniqueStates, Item, ItemInstance, Placement, RuntimeItem, OwnedTraitStates, Placeholder, PlayerStat, Trait, TraitGroup,
+  Effect, ModifierLedger, Connection, Currency, Entity, EntityHides, EntityPositions, GameLocation, GenericStates, InventoryOwner, UniqueStates, Item, ItemInstance, Placement, RuntimeItem, OwnedTraitStates, Placeholder, PlayerStat, Trait, TraitGroup,
   WeatherKind,
 } from '@/types';
 import { movementStates } from '../movementTag';
@@ -15,7 +15,7 @@ import { enabledOwnerStats, type OwnerStats } from '../statOwners';
 import { statsOffFor, type StatGatesOff } from '../traitEffects';
 import { resolveEntityTexts, resolveOwnedTraitTexts, type ResolveEntityText } from '../resolveWorldNames';
 import { ownerStatParts, type StatPlacement } from '../statContext';
-import type { ChipScene, ChipSceneTime, SceneEquipment } from './chipScene';
+import type { ChipScene, ChipSceneTime, SceneMention, SceneEquipment } from './chipScene';
 import { sceneEntityChipValues } from './chipValues';
 import type { ValueLookup } from '../promptValues';
 
@@ -114,6 +114,8 @@ export interface SceneWrites {
   uniques?: Readonly<UniqueStates>;
   /** Where the turn's moves left each Generic entity's Generic Entity Instances, over the live ones. */
   generics?: Readonly<GenericStates>;
+  /** Whom the turn's moves left hidden, over the live ones. */
+  hides?: Readonly<EntityHides>;
   /** The authored cast with names and Stranger Names under the box's pins, over the live entries by id. */
   entities?: readonly Entity[];
   /** The stranger labels read from `entities`. */
@@ -139,6 +141,7 @@ export function liveChipScene(
   const placesOf = positionsIn({
     positions: box?.positions ? { ...sources.standings.positions, ...box.positions } : sources.standings.positions,
     generics: box?.generics ?? sources.standings.generics,
+    hides: box?.hides ?? sources.standings.hides,
   });
   // The box's cast replaces the live entries by id; a runtime character keeps its own.
   const boxCastById = box?.entities && new Map(box.entities.map((e) => [e.id, e]));
@@ -214,9 +217,12 @@ export function liveChipScene(
   };
 }
 
-/** The entity chips of `scene` with only `sceneEntities` on the roster at `location`, where the scene places them. */
-export const sceneRosterValues = (scene: ChipScene, location: GameLocation | null, sceneEntities: readonly Entity[]): ValueLookup =>
-  sceneEntityChipValues(scene, idsAt(location?.id, sceneEntities, scene.placesOf));
+/** The entity chips of `scene` with only `sceneEntities` on the roster at `location`, where the scene places them.
+ *  `mention` is the turn's text the `involved` scope scans for names. */
+export const sceneRosterValues = (
+  scene: ChipScene, location: GameLocation | null, sceneEntities: readonly Entity[], mention?: SceneMention,
+): ValueLookup =>
+  sceneEntityChipValues(mention ? { ...scene, mention } : scene, idsAt(location?.id, sceneEntities, scene.placesOf));
 
 /** The owners at `location` in the Inventory pass (Q62): the scene's entities there, at their Position in `standings`
  *  when given, without the played ones, then `discovered`. */

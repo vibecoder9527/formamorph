@@ -6,7 +6,7 @@ import { ENTITY_RIDER, entityAddNote } from './entityBlock';
 import { askHelp, type HelpEvent, type HelpQuestion } from './helpSession';
 import { helpSettingsOf, type HelpSettingsChange } from './helpSettings';
 import type { OpenWorld } from './helpWorld';
-import type { WorldIndexInput } from './worldIndex';
+import type { WorldIndexInput } from './worldKinds/worldLists';
 
 /** The entity rider and the add note: what an entity block's request side puts in the answer request. */
 
@@ -18,7 +18,8 @@ const sedge = (): WorldIndexInput => ({
   entities: [{ id: 'mara', name: 'Mara', playerDescription: '', aiDescription: 'She keeps the gate.' }],
 });
 
-const editorWorld = (): OpenWorld => ({ ...openWorld(), lean: 'editor', world: sedge });
+// A World Editor registers its Add, which makes it a home for a new entity.
+const editorWorld = (): OpenWorld => ({ ...openWorld(), lean: 'editor', world: sedge, addEntity: () => {} });
 
 type FetchSpy = ReturnType<typeof vi.fn<(url: string, init: RequestInit) => Promise<Response>>>;
 

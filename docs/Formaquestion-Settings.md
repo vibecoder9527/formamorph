@@ -72,7 +72,7 @@ The sorting request goes out at the same time as the **AI Search** request. It r
 - **Sorting Endpoint** on the **Endpoint** tab sets where the sorting request goes. See [Endpoint](#endpoint).
 
 ## How to Turn On Semantic Search
-<!-- keywords: search by meaning, meaning search, embedding, download search model, better matches, similar words, find sections by idea, small model download, smarter search, retry download, recommended, offer, card, turn on, no thanks, dismiss -->
+<!-- keywords: search by meaning, meaning search, embedding, download search model, better matches, similar words, find sections by idea, small model download, smarter search, retry download, download failed, downloads again, downloads by itself, model missing, recommended, offer, card, turn on, no thanks, dismiss, delete search model, remove model -->
 <!-- route: formaquestionSettings.general#semantic-search -->
 
 1. Select **Turn On** on the **Semantic Search** card at the top of the window. See [The Semantic Search Card](Formaquestion#the-semantic-search-card).
@@ -84,7 +84,16 @@ If no card shows, use the setting instead:
 1. Select **More Actions**, then **Settings**. The **General** tab opens first.
 2. Select the **Semantic Search** checkbox. A progress bar shows on the row.
 
-If the download fails, the checkbox clears and **Retry** shows. The card has **Retry** too. Until the model is ready, questions use the other sources.
+With **Semantic Search** on, the model can be missing from your device. For example, your browser cleared its stored files. The download then starts by itself when you open Formaquestion. No card shows. The **Semantic Search** row shows the progress.
+
+| When this download fails | What happens |
+|---|---|
+| The first download, which you start | The checkbox clears. Select **Retry** on the row or on the card. |
+| A download that starts by itself | The checkbox stays selected, and the row shows the error. Select **Retry**, or open Formaquestion again later. It tries once each time you open Formaquestion. |
+
+Until the model is ready, questions use the other sources.
+
+The game uses the same model. To delete it, use the **Semantic Model** row in [Downloads](Settings#how-to-delete-a-download). **Semantic Search** then turns off.
 
 ## How to Write Your Own Help Prompt
 <!-- keywords: change how answers read, custom prompt, edit the help prompt, answer style, shorter answers, tone of help, duplicate default, rewrite instructions, reset prompt, compare to default, prompt chips -->
@@ -178,14 +187,14 @@ The **General** tab sets how the window looks and how your AI answers. It also s
 | **Answer Reveal** | Fade | Sets how each answer appears as it streams. **Choose reveal animation…** opens the same dialog as **Narration Reveal**, with its own values: a change to one never changes the other. With every effect off, answers show with no animation. |
 | **Keyword Search** | On | Finds the guide sections that have the words of your question |
 | **AI Search** | On | Sends one more request for each question, in which your AI chooses guide sections from the list of headings |
-| **Semantic Search** | Off | Finds guide sections by meaning, with a small model on your device. The first time you turn it on, the app downloads the model and shows the progress. If the download fails, the checkbox clears and **Retry** starts it again. Until the model is ready, questions use the other sources. A card at the top of the window offers it first. See [The Semantic Search Card](Formaquestion#the-semantic-search-card). |
+| **Semantic Search** | Off | Finds guide sections by meaning, with a small model on your device. The first time you turn it on, the app downloads the model and shows the progress. If that download fails, the checkbox clears and **Retry** starts it again. If the model is missing later, the download starts by itself when you open Formaquestion. If that one fails, the checkbox stays selected and the row shows **Retry**. Until the model is ready, questions use the other sources. A card at the top of the window offers it first. See [The Semantic Search Card](Formaquestion#the-semantic-search-card). |
 | **Sort Questions** | Off | Sends one short request first, in which your AI sorts your question: small talk, a how-to, code, your world, or a request to make something. Each kind then sends only what it needs. See [How to Turn On Sort Questions](#how-to-turn-on-sort-questions). |
-| **Use the Open Screen** | On | Sends the open screen, your selected item, and its guide section |
-| **Read the World** | On | Sends the parts of the open world that match your question. See [How to Ask About Your World](Formaquestion#how-to-ask-about-your-world). |
+| **Use the Open Screen** | On | Sends the open screen, your open item, and the screen's guide section |
+| **Read the World** | On | Sends your open item and the world parts that match your question. See [How to Ask About Your World](Formaquestion#how-to-ask-about-your-world). |
 | **Creation** | Off | Lets you ask for entities in the World Editor and add them. See [How to Add an Entity From an Answer](Formaquestion#how-to-add-an-entity-from-an-answer). |
 | **History Length** | 4 | Sets how many earlier questions and answers each request holds, from 0 to 20. 0 sends each question alone. |
 
-- **The selected item.** A stat, trait, entity, location or dictionary entry open in the World Editor, or the entity open in the Entity Editor. Its name goes with the screen, such as "Scripts tab of the stat Courage".
+- **The open item.** A stat, trait, entity, location, dictionary entry, item, World Option, World Tool or world script open in the World Editor. Its name goes with the screen, such as "Scripts tab of the stat Courage". With **Read the World** on, what it holds goes too, with every search off as well. In the Entity Editor and the Dictionary Editor, the entity or dictionary you edit is the open item, or the stat, trait or entry you open in it.
 - **Questions about code.** A question about code always sends the **Quick Reference** of the Scripts Guide. On the **Scripts** tab of a stat, a trait or the world, it comes second, after the tab's own section. From any other screen, it comes first, and the answer request does not name the screen.
 - **No search.** With **Keyword Search**, **AI Search** and **Use the Open Screen** all off, no other guide section can reach your AI. A question that is not about code then goes alone. The answer shows no notice that it is not from the guide.
 - **No match.** When a search runs and finds no section, the answer still shows that notice.
@@ -230,7 +239,7 @@ The **Prompts** tab holds the help prompts: the text that tells your AI how to a
 | **Creating** | Tells your AI how to make entities in the World Editor, for a request to make an entity while **Sort Questions** and **Creation** are on |
 | **Lookup** | Tells your AI how to answer when it can read more sections through the lookup function |
 | **Code** | Tells your AI how to write scripts. It goes after a question about code, and after any question from the **Scripts** tab of a stat, a trait or the world while **Use the Open Screen** is on |
-| **Editor World** | Tells your AI how to explain your world. It goes after a question that sends parts of your world in the World Editor |
+| **Editor World** | Tells your AI how to explain your world. It goes after a question that sends parts of your world in the World Editor, or the entity or dictionary you edit in your library. There, a line from the app says that the AI reads one library item |
 | **Game World** | Tells your AI how to answer about your story without spoilers. It goes after a question that sends parts of the world in a game |
 
 - **Default** is read-only. Its text comes from the app, so each release updates it.
@@ -337,13 +346,14 @@ The controls of **My Tools**:
 - **Sorted As** sets which kinds of question get the Tool: **Small talk**, **How-to**, **Code**, **Your world** and **Make something**. A new Tool goes to **How-to**, **Code** and **Your world**.
 - **Sorted As** matters only with **Sort Questions** on. With it off, or when the sorting reply is unclear, every Tool that is on goes with every question. See [How to Turn On Sort Questions](#how-to-turn-on-sort-questions).
 - **Edit** and **Delete** act on the selected Tool. **Delete** can't be undone.
-- **Try It** runs the Tool on the world you have open in the game or the World Editor, else on a sample world.
+- **Try It** runs the Tool on the world you have open in the game or the World Editor, or on the entity or dictionary you edit in your library, else on a sample world.
 
 A Tool that's on reads the world you have open, so text from that world can go to your **Answer Endpoint**. The tab says so under the list.
 
 - In the game, a Tool reads the playthrough as a game Tool does.
 - In the World Editor, it reads the world as you have it, unsaved edits included.
 - With the World Editor open from the game, a Tool reads the editor's world until you close it.
+- In the Entity Editor or the Dictionary Editor, a Tool reads only the entity or dictionary you edit, until you close it.
 - On the Main Menu, a Tool reads no world and returns its empty result.
 
 ### How to Share Tools With the Game's List

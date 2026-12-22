@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next';
 // All build on the same two-column `grid grid-cols-[minmax(0,1fr)_minmax(0,3fr)]` (a fixed 1:3 with a 0
 // floor so a wide control can't squeeze the label column; stacked to one column below `sm`) with a
 // right-aligned label on wider screens.
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { FlaskConical, Info, Sparkles } from 'lucide-react';
 import { Streamdown } from 'streamdown';
 import remarkGfm from 'remark-gfm';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
 import { Slider } from '@/components/ui/slider';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -76,6 +77,35 @@ export function SectionHeading({ id, title, action }: { id: string; title: strin
       <h3 id={id} className="text-meta font-semibold uppercase tracking-wider text-muted-foreground">{title}</h3>
       <div className="h-hairline flex-1 bg-border" />
       {action}
+    </div>
+  );
+}
+
+/** Retry beside an error in a setting's held line. */
+export function RetryLink({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="relative shrink-0 rounded-sm text-helper text-primary underline underline-offset-2 outline-none before:absolute before:-inset-y-2 before:inset-x-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
+      {label}
+    </button>
+  );
+}
+
+/**
+ * A description line whose content can change to other text, a progress bar or an error while the rows below
+ * stay in place. It is always as tall as the tallest text in `reserve`, so content that is not in `reserve`
+ * must fit one line. The reserved text is drawn by CSS, so a search or a screen reader never finds it.
+ */
+export function HeldLine({ reserve, children }: { reserve: readonly string[]; children: ReactNode }) {
+  return (
+    <div className="grid min-w-0 items-start [&>*]:col-start-1 [&>*]:row-start-1 [&>*]:min-w-0">
+      {reserve.map((text) => (
+        <span key={text} aria-hidden data-text={text} className="invisible text-helper before:content-[attr(data-text)]" />
+      ))}
+      {children}
     </div>
   );
 }
@@ -237,9 +267,10 @@ export function OptionSwitcher<T extends string>({ value, onChange, options, ari
  * (a status line that comes and goes) takes `top` too, and marks that wrapper `data-row-stacked` so the
  * alignment guard can tell it apart from a plain one-line control. Omitting `label` leaves the label cell
  * empty, which is how a row that is only a button or a status line still renders in the control column.
+ * `hint` is the description's text, or a `HeldLine` in its place.
  */
 export function Row({ label, htmlFor, children, hint, top, info, muted, experimental, target }: {
-  label?: string; htmlFor?: string; children: ReactNode; hint?: string;
+  label?: string; htmlFor?: string; children: ReactNode; hint?: ReactNode;
   top?: boolean; info?: ReactNode; muted?: boolean; experimental?: boolean;
   /** Marks the row as a Take Me There target. */
   target?: TargetAttribute;
@@ -261,7 +292,9 @@ export function Row({ label, htmlFor, children, hint, top, info, muted, experime
             experimental={experimental}
           >{label}</RowLabel>}
       <div className="min-w-0">{children}</div>
-      {hint && <Hint className="mt-1 sm:col-start-2">{hint}</Hint>}
+      {typeof hint === 'string'
+        ? hint && <Hint className="mt-1 sm:col-start-2">{hint}</Hint>
+        : hint && <div className="mt-1 min-w-0 sm:col-start-2">{hint}</div>}
     </div>
   );
 }
@@ -276,7 +309,7 @@ export function ValueSlider({ id, value, onChange, onCommit, min, max, step, for
   valueClassName?: string;
 }) {
   return (
-    <div className="flex items-center gap-3">
+    <div className={cn('flex items-center gap-3', disabled && 'cursor-not-allowed opacity-50')}>
       <Slider
         id={id} aria-label={ariaLabel} className="flex-grow" value={[value]} min={min} max={max} step={step} disabled={disabled}
         onValueChange={(v) => onChange(v[0])} onValueCommit={onCommit && ((v) => onCommit(v[0]))}
@@ -286,13 +319,63 @@ export function ValueSlider({ id, value, onChange, onCommit, min, max, step, for
   );
 }
 
+/**
+ * An optional limit: a checkbox that turns it on, and its number. The number keeps its value while the limit is
+ * off. For a setting with no maximum; one with both limits uses `ValueSlider`. `disabled` is for a setting with
+ * no effect now, and the hint then gives the reason.
+ */
+export function LimitRow({ id, label, hint, info, limited, onLimitedChange, value, onValueChange, onValueCommit, min, disabled }: {
+  id: string; label: string; hint: ReactNode; info?: ReactNode;
+  limited: boolean; onLimitedChange: (limited: boolean) => void;
+  value: number; onValueChange: (value: number) => void; min: number;
+  /** The player left the number field, or closed the row while typing. Until then, the value can be one on the way to a longer number. */
+  onValueCommit?: () => void;
+  disabled?: boolean;
+}) {
+  // The text as typed, which may be blank or under `min` on the way to a longer number. Leaving the field drops it.
+  const [draft, setDraft] = useState<string | null>(null);
+  const typing = useRef(false);
+  const commit = useRef(() => {});
+  useEffect(() => {
+    commit.current = () => {
+      if (typing.current) onValueCommit?.();
+      typing.current = false;
+    };
+  });
+  // A field that unmounts with the focus gets no blur.
+  useEffect(() => () => commit.current(), []);
+  return (
+    <Row htmlFor={id} label={label} hint={hint} info={info} muted={disabled}>
+      <div className="flex items-center gap-3">
+        <Checkbox id={id} checked={limited} disabled={disabled} onCheckedChange={(v) => onLimitedChange(v === true)} />
+        <Input
+          type="number"
+          aria-label={label}
+          min={min}
+          value={draft ?? value}
+          disabled={disabled || !limited}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            typing.current = true;
+            const typed = parseInt(e.target.value);
+            if (!Number.isNaN(typed)) onValueChange(Math.max(min, typed));
+          }}
+          onBlur={() => { setDraft(null); commit.current(); }}
+          className="w-20"
+        />
+      </div>
+    </Row>
+  );
+}
+
 /** A checkbox row matching the settings tabs: right-anchored label + checkbox + secondary text beside it.
  *  `info` takes an affordance (e.g. `HintInfo`) rendered at the label boundary, so a row wanting the long
  *  explanation on demand doesn't have to be hand-built to get it.
  *  `disabled` is for a row whose value is not the reader's to set yet — one still being read from a
- *  server, or one a write is in flight for. The hint keeps its normal weight; the box alone dims. */
+ *  server, or one a write is in flight for. The hint keeps its normal weight; the box alone dims.
+ *  `hint` is the description's text, or a `HeldLine` in its place. */
 export function CheckRow({ label, htmlFor, checked, onChange, hint, info, experimental, disabled, target, below }: {
-  label: string; htmlFor: string; checked: boolean; onChange: (v: boolean) => void; hint: string;
+  label: string; htmlFor: string; checked: boolean; onChange: (v: boolean) => void; hint: ReactNode;
   info?: ReactNode; experimental?: boolean; disabled?: boolean;
   /** Marks the row as a Take Me There target. */
   target?: TargetAttribute;
@@ -315,7 +398,7 @@ export function CheckRow({ label, htmlFor, checked, onChange, hint, info, experi
               className="shrink-0"
             />
           </span>
-          <Hint as="span">{hint}</Hint>
+          {typeof hint === 'string' ? <Hint as="span">{hint}</Hint> : <div className="min-w-0 flex-1">{hint}</div>}
         </div>
         {below && <div className="pl-6">{below}</div>}
       </div>

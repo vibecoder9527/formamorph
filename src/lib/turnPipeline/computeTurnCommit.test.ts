@@ -398,6 +398,18 @@ describe('computeTurnCommit — the clock', () => {
     expect(commit?.clock).toEqual({ deltaHours: 0.5, elapsedHours: 10.5, calendar: undefined });
   });
 
+  it('stores the clock edits since the last turn beside the narrated duration, which they leave alone', () => {
+    const { plan, result } = runOf([
+      { id: 'narration', raw: NARRATION },
+      { id: 'timePassed', raw: '30m' },
+    ]);
+    const commit = computeTurnCommit({ result, plan, context: context({ gameTime: 18, clockOffset: 8 }) });
+    expect(commit?.turn).toMatchObject({ timeDelta: 0.5, clockOffset: 8 });
+    expect(commit?.clock).toEqual({ deltaHours: 0.5, elapsedHours: 18.5, calendar: undefined });
+    const unedited = computeTurnCommit({ result, plan, context: context({ gameTime: 18, clockOffset: 0 }) });
+    expect(unedited?.turn && 'clockOffset' in unedited.turn).toBe(false);
+  });
+
   it('falls back to the flat hour when the pass answers with nothing readable, and stores no delta', () => {
     const { plan, result } = runOf([
       { id: 'narration', raw: NARRATION },
@@ -618,7 +630,7 @@ describe('computeTurnCommit — entity movement', () => {
       ...((id === 'blackwell' || id === 'hale') && { rowId: 'w', idleEnd: NOON + 600 }),
       ...(followers.includes(id) && { follow: { mode: 'following' as const } }),
     }])),
-    generics: {},
+    generics: {}, hides: {},
   });
   /** The world with only the characters `state` holds, so the engine places no one else. */
   const holding = (state: FollowerState) => ({
@@ -683,7 +695,7 @@ describe('computeTurnCommit — entity movement', () => {
     };
     const applying = (routine: string | null) => positionWorld(castCourses([rook], [], () => routine), NOON, 'inn', PLACES, [], () => 0);
     const state = (follow: UniqueState['follow'], at = 'inn'): FollowerState => ({
-      positions: { rook: at }, generics: {},
+      positions: { rook: at }, generics: {}, hides: {},
       uniques: { rook: { startId: 's-inn', routineId: 'inn', rolls: { pier: 's-pier' }, lastRun: NOON, ...(follow && { follow }) } },
     });
     const following = state({ mode: 'following' });

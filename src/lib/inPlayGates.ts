@@ -3,6 +3,7 @@ import { ancestors, parentLookup } from './ancestors';
 import { applyingRoutine, type RoutinePick } from './entityKind';
 import { presenceOf } from './entityPlaces';
 import { locationRuleStates } from './imageVisibility';
+import { unnamedLocation } from './locationCanvas';
 import { parentIndex } from './locationGraph';
 import { conditionsOf } from './requirementRows';
 import type { OwnerId } from './scope';
@@ -77,6 +78,14 @@ export function gatedLocationAbove(
     if (location && hasGate(location)) return location;
   }
   return undefined;
+}
+
+/** What to call the location above `id` whose `hasGate` gate also holds it, or undefined. `label` reads its authored name. */
+export function followedLocationName(
+  locations: readonly GameLocation[], id: string, hasGate: (location: GameLocation) => boolean, label: (name: string) => string,
+): string | undefined {
+  const above = gatedLocationAbove(locations, id, hasGate);
+  return above && (label(above.name).trim() || unnamedLocation());
 }
 
 /** Whether any of the entity's Routines carries a Requires row. */
@@ -220,8 +229,11 @@ export function evaluateGates(source: InPlaySource, state: InPlayState): GateVer
   if (!gate) return ALL_OPEN;
   const off = new Set<string>();
   const all = [...source.entities, ...source.others ?? []];
+  // The Custom Persona entity is played too unless a world entity is (blueprints Q40), and the played never turn off.
+  const playsWorldEntity = source.entities.some((e) => e.id === state.playedEntityId && !e.customPersona);
+  const played = (entity: Entity) => entity.id === state.playedEntityId || (!playsWorldEntity && !!entity.customPersona);
   for (const entity of all) {
-    if (!hasEnabledGate(entity) || entity.id === state.playedEntityId) continue;
+    if (!hasEnabledGate(entity) || played(entity)) continue;
     if (!entityGateHolds(gate, entity.id, entity.enabledWhen)) off.add(entity.id);
   }
   const offPlaces = offLocations(source, gate, state.playerAt);

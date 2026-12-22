@@ -1,6 +1,6 @@
 import type { MentionReadingMap } from '@/lib/coref/mentionReadings';
 import type { MentionCorrectionMap } from '@/lib/coref/mentionCorrections';
-import type { Stat, Trait, Entity, Dictionary, CommunityLink, PlacementWhere, BodyPick, AllowedWeatherKind, WorldOptionValueOf, SupporterCopyMarker, LibrarySupporterCopyMarker } from './world';
+import type { Stat, Trait, TraitRow, Entity, Dictionary, CommunityLink, PlacementWhere, BodyPick, AllowedWeatherKind, SlotRule, WorldOptionValueOf, SupporterCopyMarker, LibrarySupporterCopyMarker } from './world';
 import type { ChatMessage } from './ai';
 import type { ActionSnapshot, ListedAction, SentActionList } from '@/lib/actionList';
 import type { ScriptTell } from '@/lib/scriptTells';
@@ -56,6 +56,9 @@ export interface OwnedTraitState {
   granted?: string[];
   /** The granted traits whose gate fails, waiting for it to hold (Q119). Absent ⇒ none. */
   grantedOff?: string[];
+  /** Chosen or granted trait id → the rows it applied, kept while it stays in either list. Play reads them in place
+   *  of the world's. Absent ⇒ none recorded. */
+  modifiers?: Record<string, TraitRow[]>;
 }
 
 /** Entity id → its owned trait state. Absent entity ⇒ nothing chosen. */
@@ -66,6 +69,9 @@ export type EntityStatValues = Record<string, PlayerStat[]>;
 
 /** Unique entity id → the location id it stands at during the game. A Generic entity's places come from `GenericStates`. */
 export type EntityPositions = Record<string, string>;
+
+/** Entity id → the location id where the player hides it. A Generic entity's entry covers every body there. */
+export type EntityHides = Record<string, string>;
 
 /** Where the cast stood when the game opened: each Unique entity's place, and the places each Generic entity's
  *  Generic Entity Instances stood at. */
@@ -302,12 +308,13 @@ export interface AvatarListingContent {
 /** What an Item Instance is an instance of: an authored item, or a runtime item the Inventory pass made. */
 export type ItemRef = { kind: 'item'; itemId: string } | { kind: 'runtime'; runtimeItemId: string };
 
-/** An item the Inventory pass named that the world does not define: Stackable and Consumable, no slot, no
- *  effects (Q56). */
+/** An item the Inventory pass named that the world does not define: Stackable and Consumable, no effects (Q56).
+ *  Absent `slotRule` = it can't be equipped; present, it is Either of. */
 export interface RuntimeItem {
   id: string;
   name: string;
   description?: string;
+  slotRule?: SlotRule;
 }
 
 export type InventoryPassOpKind = 'gain' | 'lose' | 'transfer' | 'equip' | 'unequip' | 'use' | 'change' | 'reveal' | 'pay' | 'buy';
@@ -318,7 +325,8 @@ export type InventoryUseAfter = 'kept' | 'used up';
 /** One operation as the Inventory pass names it. `owner` holds the item now; `to` receives it (gain, transfer).
  *  `state` is the new State (change), absent when the reply named none; `after` is what a use leaves, absent when
  *  the reply named neither word. `target` is the other item a use acts on, absent when it named none. `slot` is the
- *  slot name an equip goes in, absent when it named none. `price` and `currency` are the money a pay or buy moves, as
+ *  slot name an equip goes in, absent when it named none. `fitsSlot` is the slot name a new item is worn or wielded in,
+ *  absent when it named none. `price` and `currency` are the money a pay or buy moves, as
  *  the reply stated them; a pay names no item. On a buy, `owner` is the seller and `to` the buyer. */
 export interface InventoryPassOp {
   op: InventoryPassOpKind;
@@ -330,6 +338,7 @@ export interface InventoryPassOp {
   after?: InventoryUseAfter;
   target?: string;
   slot?: string;
+  fitsSlot?: string;
   price?: string;
   currency?: string;
 }
@@ -556,8 +565,16 @@ export interface GameState {
   uniqueStates?: UniqueStates;
   /** The position engine's state per Generic entity, one record per Start. Absent ⇒ none. */
   genericStates?: GenericStates;
+  /** The entities the player hides, each with where. Absent ⇒ none. */
+  entityHides?: EntityHides;
   /** The ids of the entities the player has met, in the order they met. Absent ⇒ none. */
   metEntities?: string[];
+  /** The owners whose start has been given: played or in the cast at New Game, or played since. Absent ⇒ a save from
+   *  before the record, read as the owners the persona on load and the saved picks account for. */
+  seededOwnerIds?: string[];
+  /** The library personas this playthrough has played, so a load keeps a departed one's items, stats and picks.
+   *  Absent ⇒ only the persona on load. */
+  playedLibraryPersonaIds?: string[];
   /** The latest alias each stranger was seen under, by entity id. Absent ⇒ none. */
   strangerAliases?: Record<string, string>;
   /** What this turn moved each entity stat, AI, regen and code together. Absent ⇒ none. */
@@ -667,20 +684,14 @@ export interface SaveObject {
    *  (one shared value across every World chip); `unique` keys by placement id (a per-spot value). Written
    *  lazily on first resolution; absent ⇒ nothing rolled yet. Variables need no roll. */
   placeholderRolls?: PlaceholderRolls;
-  /** v2.x milestone memory: the player's memory pins, keyed by turn id — 'keep' force-holds that turn's
-   *  digest in long-term memory, 'drop' force-removes it. Absent (or empty) on older saves ⇒ no pins;
-   *  the AI selection itself is derived state and is never persisted. */
+  /** The player's memory pins, keyed by turn id: 'keep' protects that turn's memory from trimming, 'drop'
+   *  forgets it. Absent (or empty) ⇒ no pins. */
   memoryPins?: Record<string, 'keep' | 'drop'>;
   /** Which of an entity's two pictures the player would rather look at, keyed by entity id. Only set for
    *  entities carrying both an image and a 3D model, and only where the player asked; an entity with no
    *  entry falls back to the image. A viewing preference rather than story state, so it sits on the
    *  envelope beside the memory maps and does not rewind with an undo. */
   entityVisualPreference?: EntityVisualPreference;
-  /** v2.x incremental milestone memory: the selector's accumulated verdicts — which candidate turn
-   *  ids it has judged (`seen`) and which of those it kept (`selected`; null = a legacy malformed
-   *  full-vote, treated as keep-everything-seen). Absent on older saves ⇒ the loaded history is
-   *  judged fresh in one incremental batch. */
-  milestoneSelection?: { seen: string[]; selected: string[] | null };
   /** The player's changes to AI-written turn text (lib/turnTextEdits), keyed by turn id or written memory id.
    *  The turn's own text is never overwritten, so clearing a change restores the original. Absent ⇒ none. */
   turnTextEdits?: TurnTextEdits;

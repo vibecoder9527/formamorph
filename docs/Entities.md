@@ -28,6 +28,25 @@ A stranger shows under the name you know. Its entry opens [The Stranger Dialog](
 5. To start future games in this world with the same picks, select **Remember Additions**.
 6. Select **Start Game**. When the persona you play has an Avatar, the button reads **Continue to Avatar**.
 
+## How to Hide an Entity for Now
+<!-- keywords: eye icon, eye button, grayed out entry, gray name, keep out of the scene, ignore a character, npc butting in, not now, unhide, show again, mute a character, temporarily remove, hidden entity -->
+<!-- route: gameViewer.entities -->
+
+1. During the game, open the side panel's **Entities** tab.
+2. Under **Also Here**, find the entry and select **Hide**. This is the eye icon button beside the entry. Its tooltip reads **Hide** followed by the entity's name.
+3. To show the entity again, select the same button. Its tooltip now reads **Show** followed by the name.
+
+A hidden entry stays in the list with its name dimmed. The AI no longer reads the entity as being at your location, and the map leaves it out. The entity keeps its stats, its traits and its memories.
+
+- 🚪 **It ends when you leave.** When you come back on a later turn, the entity shows as usual. If you go back before you send an action, the entity stays hidden.
+- 🚶 **It ends when the entity leaves.** A hidden entity keeps to its routine, so it can walk off while you stay. It then shows as usual where it goes.
+- 📜 **A script can end it.** A script that moves the entity, or makes it follow you, shows it again.
+- 🗣️ **It ends when you name the entity.** An action that names it shows it again before the AI replies. For an entity you haven't met, the label on the entry works too.
+- 📖 **The story can't end it.** The AI may still mention a hidden entity that the story showed before. The entry stays hidden, and the turn doesn't count it as part of the scene.
+- 👥 **It covers every copy here.** When several copies of an entity are at your location, the button hides them all. Copies at other locations stay.
+- 🎬 **Some entries have no button.** You can't hide an entity under **In Scene**, an entity that follows you, or your persona.
+- ⏳ **Wait for the turn.** The button is off while a turn runs, and earlier pages don't show it.
+
 ## How to Remove an Entity from Your Game
 <!-- keywords: delete, character, npc, get rid of, kick out, drop, wrong name listed, not a real person, clean up list, false positive, dismiss, bogus entry, trash button missing, cast member -->
 <!-- route: gameViewer.entities -->

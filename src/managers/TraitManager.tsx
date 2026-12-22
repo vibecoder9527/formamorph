@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } f
 import { Trans, useTranslation } from 'react-i18next';
 import { i18n } from '@/i18n/instance';
 import { formatListParts } from '@/i18n/formatLocale';
+import { focusOn } from '@/lib/formaquestion/helpFocus';
 import { ownerPreview } from '@/lib/ownedTraitsInPlay';
 import { useTraitStore } from '@/contexts/TraitStoreContext';
 import { useEditingDraft } from '@/lib/useEditingDraft';
@@ -10,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { EntityIcon } from '@/lib/elementIcons';
 import { PanelTabContent, PanelTabs } from "@/components/ui/panel-tabs";
 import { globalStatsOf, resolvedEntityStats } from '@/lib/statLinks';
-import type { SurfaceLedgerName } from "@/components/ui/surface";
 import PlaceholderField, { PlaceholderNameField } from '@/components/prompt/PlaceholderField';
 import PlaceholderText from '@/components/prompt/PlaceholderText';
 import { PlaceholderPinRows } from '@/components/editor/PlaceholderPinRows';
@@ -21,7 +21,7 @@ import { statCodeName } from '@/lib/statCodeNames';
 import { labelPlaceholders } from '@/lib/placementLetters';
 import { colorPinOverlaps, morphPinOverlaps, type TraitName } from '@/lib/traitEffects';
 import { updateOwnedTrait } from '@/lib/ownedTraits';
-import { statRowSide, type StatRow } from '@/lib/traitTree';
+import { isBlueprintItem, statRowSide, type StatRow } from '@/lib/traitTree';
 import { useEditorMode } from '@/lib/editorMode';
 import { HintInfo } from '@/components/SettingsRows';
 import { HelpButton } from '@/components/HelpButton';
@@ -110,12 +110,10 @@ const ownerRowSide = (world: { stats: Stat[]; statGroups: StatGroup[] }, owner: 
  */
 const TraitManager = ({
   trait, owner, link, ownerLine = true, detailsHeader, availabilityFooter, onOpenTrait, onOpenEntity, requirementOpens, tab, onTabChange,
-  focusField, surfaceTabs, rowId, onOpenEffects,
+  focusField, rowId, onOpenEffects,
 }: {
   /** The row the trait's list selects to show this panel: a Link's row for a linked trait. Absent = the trait's id. */
   rowId?: string;
-  /** The tab ledger this panel reports under, for a host that has one. */
-  surfaceTabs?: SurfaceLedgerName;
   trait: Trait;
   owner?: Entity;
   link?: TraitLinkEdit;
@@ -243,9 +241,11 @@ const TraitManager = ({
   const tabs = traitPanelTabsFor(advanced).filter((t) => t.value !== 'appearance' || showSliders || showColors);
   // An owner's trait changes the owner's own stats, and the global stats whoever is played (Q18).
   const statLabel = (name: string) => labelPlaceholders(name, placeholders, { letters: placementLetters, owners: placeholderOwners });
-  // An owner's own stats include its links; the global stats leave the Blueprints out.
-  const globalStats = traitOwner ? globalStatsOf(stats, statWorld.statGroups) : [];
-  const statChoices: StatChoices[] = !traitOwner ? [{ stats }] : [
+  // An owner's own stats include its links; the global stats leave the Blueprints out. A Blueprint trait moves its
+  // linker's stats, so it offers the Blueprint stats too.
+  const globalStats = globalStatsOf(stats, statWorld.statGroups);
+  const unowned = isBlueprintItem({ traits, traitGroups }, trait.id) ? stats : globalStats;
+  const statChoices: StatChoices[] = !traitOwner ? [{ stats: unowned }] : [
     { label: statLabel(traitOwner.name), stats: resolvedEntityStats(statWorld, traitOwner) },
     ...(globalStats.length ? [{ label: t(($) => $.editor.traitManager.global), stats: globalStats, global: true }] : []),
   ];
@@ -481,7 +481,7 @@ const TraitManager = ({
   };
 
   return (
-    <PanelTabs tabs={tabs} value={shownTab} onValueChange={onTabChange} stripLabel={t(($) => $.editor.traitManager.traitFields)} surfaceTabs={surfaceTabs} focus={{ kind: 'trait', id: trait.id, name: trait.name }}>
+    <PanelTabs tabs={tabs} value={shownTab} onValueChange={onTabChange} stripLabel={t(($) => $.editor.traitManager.traitFields)} surfaceTabs="worldEditorTrait" focus={focusOn('trait', trait, placeholders)}>
       {tabs.map((t) => (
         <PanelTabContent key={t.value} value={t.value}>{panels[t.value]}</PanelTabContent>
       ))}

@@ -76,6 +76,10 @@ export const settingsCopy = () => ({
     get label() { return i18n.t(($) => $.settings.copy.backgroundMusic.label); },
     get description() { return i18n.t(($) => $.settings.copy.backgroundMusic.description); },
   },
+  musicVolume: {
+    get label() { return i18n.t(($) => $.settings.copy.musicVolume.label); },
+    get description() { return i18n.t(($) => $.settings.copy.musicVolume.description); },
+  },
   locationBackground: {
     get label() { return i18n.t(($) => $.settings.copy.locationBackground.label); },
     get description() { return i18n.t(($) => $.settings.copy.locationBackground.description); },
@@ -236,18 +240,18 @@ export const settingsCopy = () => ({
     get description() { return i18n.t(($) => $.settings.copy.memorySummaries.description); },
     get info() { return i18n.t(($) => $.settings.copy.memorySummaries.info); },
   },
-  semanticMemory: {
-    get label() { return i18n.t(($) => $.settings.copy.semanticMemory.label); },
-    get description() { return i18n.t(($) => $.settings.copy.semanticMemory.description); },
-    get info() { return i18n.t(($) => $.settings.copy.semanticMemory.info); },
+  limitMemories: {
+    get label() { return i18n.t(($) => $.settings.copy.limitMemories.label); },
+    get description() { return i18n.t(($) => $.settings.copy.limitMemories.description); },
+    get info() { return i18n.t(($) => $.settings.copy.limitMemories.info); },
   },
-  memoryCap: {
-    get label() { return i18n.t(($) => $.settings.copy.memoryCap.label); },
-    get description() { return i18n.t(($) => $.settings.copy.memoryCap.description); },
-    get info() { return i18n.t(($) => $.settings.copy.memoryCap.info); },
+  memoryPriority: {
+    get label() { return i18n.t(($) => $.game.settingsCopy.copy.memoryPriority.label); },
+    get description() { return i18n.t(($) => $.settings.copy.memoryPriority.description); },
+    get info() { return i18n.t(($) => $.settings.copy.memoryPriority.info); },
   },
   sceneRecall: {
-    get label() { return i18n.t(($) => $.settings.copy.sceneRecall.label); },
+    get label() { return i18n.t(($) => $.game.settingsCopy.copy.sceneRecall.label); },
     get description() { return i18n.t(($) => $.settings.copy.sceneRecall.description); },
     get info() { return i18n.t(($) => $.settings.copy.sceneRecall.info); },
   },
@@ -269,7 +273,7 @@ export const settingsCopy = () => ({
     get info() { return i18n.t(($) => $.settings.copy.timePerTurn.info); },
   },
   semanticLore: {
-    get label() { return i18n.t(($) => $.settings.copy.semanticLore.label); },
+    get label() { return i18n.t(($) => $.game.settingsCopy.copy.semanticLore.label); },
     get description() { return i18n.t(($) => $.settings.copy.semanticLore.description); },
     get info() { return i18n.t(($) => $.settings.copy.semanticLore.info); },
   },
@@ -285,10 +289,15 @@ export const settingsCopy = () => ({
     get description() { return i18n.t(($) => $.settings.copy.characterDiaries.description); },
     get info() { return i18n.t(($) => $.settings.copy.characterDiaries.info); },
   },
-  diaryRecall: {
-    get label() { return i18n.t(($) => $.settings.copy.diaryRecall.label); },
-    get description() { return i18n.t(($) => $.settings.copy.diaryRecall.description); },
-    get info() { return i18n.t(($) => $.settings.copy.diaryRecall.info); },
+  limitDiaryEntries: {
+    get label() { return i18n.t(($) => $.settings.copy.limitDiaryEntries.label); },
+    get description() { return i18n.t(($) => $.settings.copy.limitDiaryEntries.description); },
+    get info() { return i18n.t(($) => $.settings.copy.limitDiaryEntries.info); },
+  },
+  diaryPriority: {
+    get label() { return i18n.t(($) => $.game.settingsCopy.copy.diaryPriority.label); },
+    get description() { return i18n.t(($) => $.settings.copy.diaryPriority.description); },
+    get info() { return i18n.t(($) => $.settings.copy.diaryPriority.info); },
   },
 
   // ── Output · Choices ────────────────────────────────────────────────────────
@@ -666,6 +675,23 @@ export const settingsCopy = () => ({
     get description() { return i18n.t(($) => $.settings.copy.backupRestore.description); },
     get info() { return i18n.t(($) => $.settings.copy.backupRestore.info); },
   },
+  autoBackupsKept: {
+    get label() { return i18n.t(($) => $.settings.copy.autoBackupsKept.label); },
+    get description() { return i18n.t(($) => $.settings.copy.autoBackupsKept.description); },
+    get info() { return i18n.t(($) => $.settings.copy.autoBackupsKept.info); },
+  },
+  /** Android 10 and older, where the reminder runs beside the auto backups. */
+  autoBackupsKeptWithReminder: {
+    get label() { return i18n.t(($) => $.settings.copy.autoBackupsKept.label); },
+    get description() { return i18n.t(($) => $.settings.copy.autoBackupsKept.description); },
+    get info() { return i18n.t(($) => $.settings.copy.autoBackupsKeptWithReminder.info); },
+  },
+  /** The web's form of the same setting, where no auto backups run. */
+  backupReminder: {
+    get label() { return i18n.t(($) => $.settings.copy.backupReminder.label); },
+    get description() { return i18n.t(($) => $.settings.copy.backupReminder.description); },
+    get info() { return i18n.t(($) => $.settings.copy.backupReminder.info); },
+  },
   authoringTour: {
     get label() { return i18n.t(($) => $.settings.copy.authoringTour.label); },
     get description() { return i18n.t(($) => $.settings.copy.authoringTour.description); },
@@ -685,7 +711,6 @@ export const settingsButtons = () => ({
   get resetSizeSpacing() { return i18n.t(($) => $.settings.buttons.resetSizeSpacing); },
   get resetToTheme() { return i18n.t(($) => $.settings.buttons.resetToTheme); },
   get restoreDefaultWorlds() { return i18n.t(($) => $.settings.buttons.restoreDefaultWorlds); },
-  get clearCachedImages() { return i18n.t(($) => $.settings.buttons.clearCachedImages); },
   get resetTutorials() { return i18n.t(($) => $.settings.buttons.resetTutorials); },
   get startAuthoringTour() { return i18n.t(($) => $.settings.buttons.startAuthoringTour); },
   get backUp() { return i18n.t(($) => $.settings.buttons.backUp); },
@@ -718,10 +743,6 @@ export const settingsConfirms = () => ({
   restoreDefaultWorlds: {
     get title() { return i18n.t(($) => $.settings.confirms.restoreDefaultWorlds.title); },
     get description() { return i18n.t(($) => $.settings.confirms.restoreDefaultWorlds.description); },
-  },
-  clearCachedImages: {
-    get title() { return i18n.t(($) => $.settings.confirms.clearCachedImages.title); },
-    get description() { return i18n.t(($) => $.settings.confirms.clearCachedImages.description); },
   },
   resetTutorials: {
     get title() { return i18n.t(($) => $.settings.confirms.resetTutorials.title); },

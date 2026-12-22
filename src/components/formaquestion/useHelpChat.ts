@@ -7,7 +7,7 @@ import { helpFocus } from '@/lib/formaquestion/helpFocus';
 import { askHelp, type HelpStage } from '@/lib/formaquestion/helpSession';
 import type { HelpSettings } from '@/lib/formaquestion/helpSettings';
 import type { HelpTrace } from '@/lib/formaquestion/helpTrace';
-import type { AnswerSource } from '@/lib/formaquestion/helpWorldSource';
+import type { AnswerSource, WorldSource } from '@/lib/formaquestion/helpWorldSource';
 import { aiContextExportBlock, helpWorld, type WorldLean } from '@/lib/formaquestion/helpWorld';
 import { surfaceRegistry } from '@/lib/surface/surfaceRegistry';
 import { turnActivity, useTurnGenerating } from '@/lib/turnActivity';
@@ -41,12 +41,16 @@ export interface HelpExchange {
   status: HelpStatus;
   /** The screen's world lean when the question was sent; absent when no world was open. Its world sources follow it. */
   lean?: WorldLean;
+  /** Asked in a library editor: its world sources stay names that open nothing. */
+  library?: true;
   /** Why the trace can't be exported: set when the question was asked while a Supporter Copy was open. */
   exportBlock?: string;
   /** The docs sections that reached the model. */
   sources: readonly AnswerSource[];
   /** The open screen's section among the sources. */
   lead?: DocSection;
+  /** The item that was open in the editor, among the sources. */
+  pin?: WorldSource;
   /** The answer did not come from the guide. */
   flagged: boolean;
   /** The search's sections for the question, shown under a flagged answer. */
@@ -118,7 +122,7 @@ export function useHelpChat(index: DocsIndex | null, ai: HelpAi, settings: HelpS
     const change = (fields: Partial<HelpExchange>) => {
       if (mountedRef.current) setExchanges((all) => all.map((entry) => (entry.id === id ? { ...entry, ...fields } : entry)));
     };
-    setExchanges((all) => [...all, { id, question, images, answer: '', reasoning: '', status: 'writing', lean: world?.lean, ...(exportBlock && { exportBlock }), sources: [], flagged: false, nearest: [] }]);
+    setExchanges((all) => [...all, { id, question, images, answer: '', reasoning: '', status: 'writing', lean: world?.lean, ...(world?.library && { library: true }), ...(exportBlock && { exportBlock }), sources: [], flagged: false, nearest: [] }]);
 
     void (async () => {
       try {
@@ -150,7 +154,7 @@ export function useHelpChat(index: DocsIndex | null, ai: HelpAi, settings: HelpS
           else if (event.type === 'stage') change({ stage: event.stage });
           else if (event.type === 'face') change({ face: event.face });
           else if (event.type === 'answer') change({ answer: event.text, reasoning: event.reasoning, reasoningMs: timeReasoning(event.reasoning, event.text !== ''), flagged: event.flagged, ...(event.text !== '' && { answerStarted: true }) });
-          else change({ answer: event.text, reasoning: event.reasoning, reasoningMs: timeReasoning(event.reasoning, true), sources: event.sources, lead: event.lead, flagged: event.flagged, nearest: event.nearest, status: event.stopped ? 'stopped' : 'answered', stage: undefined });
+          else change({ answer: event.text, reasoning: event.reasoning, reasoningMs: timeReasoning(event.reasoning, true), sources: event.sources, lead: event.lead, pin: event.pin, flagged: event.flagged, nearest: event.nearest, status: event.stopped ? 'stopped' : 'answered', stage: undefined });
         }
       } catch (error) {
         restoreEntityAdds(added);

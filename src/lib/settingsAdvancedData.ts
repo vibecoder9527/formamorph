@@ -13,7 +13,11 @@
  * modules — the ComfyUI workflow graph and the active prompt preset.
  */
 import {
+  DEFAULT_DIARY_ENTRY_LIMIT,
+  DEFAULT_DIARY_PRIORITY,
   DEFAULT_MAX_TOKENS,
+  DEFAULT_MEMORY_LIMIT,
+  DEFAULT_MEMORY_PRIORITY,
   DEFAULT_TOOLS_ENABLED,
   DEFAULT_IMAGE_PORTRAIT_WIDTH, DEFAULT_IMAGE_PORTRAIT_HEIGHT,
   DEFAULT_IMAGE_LANDSCAPE_WIDTH, DEFAULT_IMAGE_LANDSCAPE_HEIGHT,
@@ -35,16 +39,19 @@ export interface SettingsAdvancedInput {
   toolsEnabled: boolean;
   // Output → Memory
   memoryDigests: boolean;
-  semanticMemory: boolean;
-  semanticBandCap: number;
-  semanticRehydration: boolean;
+  limitMemories: boolean;
+  memoryLimit: number;
+  memoryPriority: number;
+  sceneRecall: boolean;
   timeContext: boolean;
   aiClock: boolean;
   fixedTurnHours: number;
   semanticLore: boolean;
   // Output → Characters
   characterDiaries: boolean;
-  semanticDiaries: boolean;
+  limitDiaryEntries: boolean;
+  diaryEntryLimit: number;
+  diaryPriority: number;
   /** Its shipped default is seeded from `characterDiaries`, so it is compared against that, not a constant. */
   describeCharacters: boolean;
   // Output → Performance
@@ -80,15 +87,18 @@ export const HIDDEN_SETTING_DEFAULTS = {
   activeCharacterLimit: 5,
   toolsEnabled: DEFAULT_TOOLS_ENABLED,
   memoryDigests: true,
-  semanticMemory: false,
-  semanticBandCap: 12,
-  semanticRehydration: false,
+  limitMemories: false,
+  memoryLimit: DEFAULT_MEMORY_LIMIT,
+  memoryPriority: DEFAULT_MEMORY_PRIORITY,
+  sceneRecall: false,
   timeContext: false,
   aiClock: false,
   fixedTurnHours: FLAT_HOURS_PER_TURN,
   semanticLore: false,
   characterDiaries: false,
-  semanticDiaries: false,
+  limitDiaryEntries: true,
+  diaryEntryLimit: DEFAULT_DIARY_ENTRY_LIMIT,
+  diaryPriority: DEFAULT_DIARY_PRIORITY,
   describeCharacters: false,
   concurrentTurnRequests: true,
   showReasoning: true,
@@ -116,9 +126,10 @@ export function settingsUseAdvancedValues(s: Partial<SettingsAdvancedInput>): bo
 
 type SectionField =
   | 'paragraphLimit' | 'markdownOutput' | 'stripLinksAndImages' | 'showReasoning' | 'showSilentRequests'
-  | 'limitActiveCharacters' | 'activeCharacterLimit' | 'toolsEnabled'
-  | 'memoryDigests' | 'semanticMemory' | 'semanticBandCap' | 'semanticRehydration' | 'timeContext' | 'aiClock' | 'fixedTurnHours'
-  | 'semanticLore' | 'describeCharacters' | 'characterDiaries' | 'semanticDiaries' | 'concurrentTurnRequests';
+  | 'reasoningEffort' | 'limitActiveCharacters' | 'activeCharacterLimit' | 'toolsEnabled'
+  | 'memoryDigests' | 'limitMemories' | 'memoryLimit' | 'memoryPriority' | 'sceneRecall' | 'timeContext' | 'aiClock' | 'fixedTurnHours'
+  | 'semanticLore' | 'describeCharacters' | 'characterDiaries'
+  | 'limitDiaryEntries' | 'diaryEntryLimit' | 'diaryPriority' | 'concurrentTurnRequests';
 
 /**
  * The Display and Output fields the marker compares. Native Reasoning has a row in both modes, so a
@@ -132,12 +143,13 @@ export function sectionHiddenFields(
     showReasoning: s.showReasoning, showSilentRequests: s.showSilentRequests,
     limitActiveCharacters: s.limitActiveCharacters, activeCharacterLimit: s.activeCharacterLimit,
     ...(toolsSupported(s.reasoningCapability) ? { toolsEnabled: s.toolsEnabled } : {}),
-    memoryDigests: s.memoryDigests, semanticMemory: s.semanticMemory, semanticBandCap: s.semanticBandCap,
-    semanticRehydration: s.semanticRehydration, timeContext: s.timeContext, aiClock: s.aiClock,
+    memoryDigests: s.memoryDigests, limitMemories: s.limitMemories, memoryLimit: s.memoryLimit,
+    memoryPriority: s.memoryPriority, sceneRecall: s.sceneRecall, timeContext: s.timeContext, aiClock: s.aiClock,
     // Time Per Turn has a row only while Measured Clock is off.
     ...(s.aiClock ? {} : { fixedTurnHours: s.fixedTurnHours }),
     semanticLore: s.semanticLore, describeCharacters: s.describeCharacters,
-    characterDiaries: s.characterDiaries, semanticDiaries: s.semanticDiaries,
+    characterDiaries: s.characterDiaries, limitDiaryEntries: s.limitDiaryEntries,
+    diaryEntryLimit: s.diaryEntryLimit, diaryPriority: s.diaryPriority,
     concurrentTurnRequests: s.concurrentTurnRequests,
   };
 }

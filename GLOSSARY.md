@@ -29,7 +29,7 @@ The module between the **Request Transport** and the screen that turns streamed 
 _Avoid_: sentence splitter, narration sink, reveal feed
 
 **Background Pass Queue**:
-The module that runs the silent passes a turn leaves behind — discover, digest, diary, milestone — while no turn and no scene render is running. It keeps two dependencies: a milestone waits for every due digest, and a new character's diary waits for that character's discover; a name that will never become an **entity** gets no diary. Independent passes run together when Concurrent Requests is on, and one at a time, in that order, when it is off. A pass that fails is set aside for the rest of the idle window. A running pass finishes when a new turn starts; leaving the game or loading a save cancels it. A memory or character regenerate waits behind it and holds it while it runs.
+The module that runs the silent passes a turn leaves behind — discover, digest, diary — while no turn and no scene render is running. It keeps one dependency: a new character's diary waits for that character's discover; a name that will never become an **entity** gets no diary. Independent passes run together when Concurrent Requests is on, and one at a time, in that order, when it is off. A pass that fails is set aside for the rest of the idle window. A running pass finishes when a new turn starts; leaving the game or loading a save cancels it. A memory or character regenerate waits behind it and holds it while it runs.
 _Avoid_: drainer, idle loop, background worker (the embedding batch is not one of these)
 
 **Tool**:
@@ -53,7 +53,7 @@ Starter code with slots that a script box's **Templates** menu fills in and inse
 _Avoid_: snippet, preset, recipe, example
 
 **Formaquestion**:
-The help window that a player can open on every screen. It holds the player docs, a search over them, and a field to ask a question that the connected AI answers from the docs. It never edits a save or a setting. It changes the open world or the screen only through an action the player clicks on an answer, and writes only in a World Editor: Insert writes a code block into the open script home, an entity card's Add puts a drafted **entity** at the root of the open world, and Take Me There opens a screen (ADR-0015). A request carries the docs, the current **Surface**, and world text from the open world while Read the World is on: in the World Editor, the sections of the **World Index** that match the question, unsaved edits included, in a world block with a budget of its own; in game, the matching rows of the **Player View**, the dictionary entries that fire, and the story so far in a block of its own. A **Formaquestion Tool** the player turns on and the code test, a fixed function offered on code turns that checks and test-runs the AI's scripts, read the open world too: the full world in the editor, the Player View in game (ADR-0011, ADR-0014).
+The help window that a player can open on every screen. It holds the player docs, a search over them, and a field to ask a question that the connected AI answers from the docs. It never edits a save or a setting. It changes the open world or the screen only through an action the player clicks on an answer, and writes only in a World Editor: Insert writes a code block into the open script home, an entity card's Add puts a drafted **entity** at the root of the open world, and Take Me There opens a screen (ADR-0015). A request carries the docs, the current **Surface**, and world text from the open world while Read the World is on: in the World Editor, the page of the item open in the editor and the sections of the **World Index** that match the question, unsaved edits included, in a world block with a budget of its own; in the library's entity and dictionary editors, the same from the open item alone, which replaces the World Editor's world while they show; in game, the matching rows of the **Player View**, the dictionary entries that fire, and the story so far in a block of its own. A **Formaquestion Tool** the player turns on and the code test, a fixed function offered on code turns that checks and test-runs the AI's scripts, read the open world too: the full world in the editor, the Player View in game (ADR-0011, ADR-0014).
 _Avoid_: help chat, assistant, help bot, wiki (the web copy of the docs)
 
 **Intent**:
@@ -65,7 +65,7 @@ The **Formaquestion** request that gives a question its **Intent** before the an
 _Avoid_: router, sorter
 
 **World Index**:
-The open world's authored parts as sections in the **Docs Index** shape, one page per item: **entities**, locations, **items**, traits, stats with their code, world scripts, **World Tools**, dictionary entries and the world prompts. **Placeholders** read as their authored chips. **Formaquestion** ranks it with the same sources as the guide, as a second pool. Built from the World Editor's live world, and rebuilt when a slice changes.
+The open world's authored parts as sections in the **Docs Index** shape, one page per item: **entities**, locations, **items**, **Effects**, **Placeholders**, traits, stats with their code, world scripts, **World Tools**, dictionaries, dictionary entries and the world prompts, plus two shared pages: World details, and Equipment (slots, Bodies, Currencies and the player's starting items). While no item is open in the editor, a help request also carries one line with the names on the open tab; it is no page and no source. In text, a Placeholder reads as its authored chip, and its own page gives its values and what pins it. An **entity** or **item** page also lists its own, with their values and weights, and so does a dictionary page, which names its entries. **Formaquestion** ranks it with the same sources as the guide, as a second pool. Built from the World Editor's live world, and rebuilt when a slice changes. A library editor builds one from its live draft alone: the draft's own pages and the placeholders it carries, and a part the draft names but does not hold reads as not in this library item.
 _Avoid_: world search index, lore index
 
 **Player View**:
@@ -190,8 +190,12 @@ _Avoid_: locked, busy
 The places a **Unique** entity may go beyond its **Schedule**, or Anywhere, set per **Routine**. Pulls and follows reach only the places its **Start**'s Schedule uses, in any row, plus the applying Routine's list. An empty list means Schedule places only.
 _Avoid_: range, Can Follow
 
+**Hide**:
+The player's temporary choice to treat an entity at one location as **Away**. It covers every copy of a **Generic** entity there. The entity keeps its true place, which only the position engine, the save and the Hide itself read; every other reader finds no **Position** there. A **Generic** entity's picture still follows the copy that stands there. The entity's **Routine** runs on. It ends when the player shows the entity or names it in an action, when the player leaves, when no body of the entity is left there, or when a **script** moves it or makes it follow. **Away** is authored in a **Schedule**; a Hide is the player's, and it is saved with the turn.
+_Avoid_: Away (authored in a **Schedule**), Remove (deletes a runtime character), hidden entity (a stranger)
+
 **Look Around**:
-Everyone here the player would see if they looked around: **In Scene** first, then the quiet ones, each under their label. It feeds the Entities tab.
+Everyone here the player would see if they looked around: **In Scene** first, then the quiet ones and the ones the player hides, in cast order, each under their label. It feeds the Entities tab.
 _Avoid_: scene list, roster
 
 **Item**:
@@ -223,8 +227,12 @@ The player's panel actions since the last turn, newest last, shown in a tray abo
 _Avoid_: action queue, pending actions, history
 
 **Listed Action**:
-One entry in the **Action List**: a panel action's facts, a hidden flag, a count of back-to-back repeats, and the game state from just before each repeat. Undo restores that state. An action that exactly reverses the newest entry undoes it instead of adding one.
+One entry in the **Action List**: a panel action's facts, a hidden flag, a count of back-to-back repeats, and the game state from just before each repeat. Undo restores that state. An action that exactly reverses the newest entry undoes it instead of adding one. The clock kind records a story clock edit by its `from` and `to`; back-to-back clock edits merge into one entry, and a merge back to the entry's starting minute undoes it.
 _Avoid_: action log entry, pending action
+
+**Action List Runner**:
+The module every listed panel action enters through. It refuses an action while the AI runs, a past page is open, or an earlier action's runs go on. It undoes the newest entry when the action reverses it, lands the action through its kind's handler, and adds the **Listed Action**. After a stat re-roll it lands the live list again through the same handlers.
+_Avoid_: action list manager, panel action handler
 
 **Use**:
 The one action on an **Item Instance**: drink, read, blow, spend. It runs the **item**'s After Use effects and When Used scripts, then spends one of the instance's **Uses** when the item has them. An item can be used when it has Uses, After Use effects, an After Use Effect or a When Used script. A runtime item's use removes one.
@@ -463,6 +471,10 @@ _Avoid_: node graph, map view
 The player-facing readonly twin of the **Locations Canvas**, shown during the game — same layout and arrows, no editing. Clicking a location travels there.
 _Avoid_: canvas (authoring term), world map
 
+**Local Map**:
+The small **Map** in the Location tab. It frames the player's place and the places its **Connections** lead to, or the parent and siblings when it has none. A click travels, and the camera holds until a sent turn lands; a re-roll of its choices or stats, or a stopped turn, does not end the hold.
+_Avoid_: minimap (the Locations Canvas's full-screen overview), mini map
+
 **List Editor**:
 The one editor shell every authoring list runs on: a filter box with the **+** control (a search box in the Entity Editor and Dictionary Editor modals), the tree (or a flat list of matches while a search is typed), and the selected item's detail. Each list plugs in what it shows and how it adds. A panel or modal shows the detail beside the list or pushed over it.
 _Avoid_: list-detail (that is only the layout), master-detail, list manager
@@ -548,8 +560,32 @@ The computed state delta a finished turn applies — history, clock, stats, disc
 _Avoid_: turn state, commit object
 
 **Turn Landing**:
-The ordered application of a **Turn Commit** to the game: output-script writes, the Inventory pass, stat changes and stat code, time, follower placement, the stored turn, script memory, the Effect step, settle, item events, the snapshot. One module with two modes, the live turn and the stat re-roll.
+The ordered application of a **Turn Commit** to the game: output-script writes, the Inventory pass, stat changes and stat code, time, follower placement, the stored turn, script memory, the Effect step, settle, item events, the snapshot. One module with three modes: the live turn, the stat re-roll, and the clock edit, which lands a change to the story clock without a turn.
 _Avoid_: apply step, turn apply, commit handler
+
+**Running Turn**:
+The record of one turn in flight, from send until its **Turn Landing** ends or it is discarded: where its scripts read the place, cast, clock and memories, the slices its runs wrote, which a discard puts back, and the run state it carries from one run to the next. None exists between turns or during a choices re-roll, where runs read the live game. A stat re-roll runs as one; a clock edit does not. A run whose Running Turn was discarded writes nothing. So does a run with no Running Turn, or a landed one, once a later discard puts an item slice back (Item Instances, item effects, Modifiers or Bodies). The Effect time, the held writes and the choices hold are not part of it.
+_Avoid_: turn refs, current turn state
+
+**Turn Replay**:
+The re-making of the latest turn's runs up to its After the AI batch, from its pre-turn state: the start scripts on a fresh game's first page, the before box, then each On Call write. It owns the stat re-roll, which replays, then calls the **Turn Landing** to land the During AI Output writes and the rest, all in one draft that a Stop drops. The choices re-roll uses its quiet replay, which also runs the During AI Output writes and writes nothing to the game.
+_Avoid_: re-roll module, regen replay
+
+**Playthrough Store**:
+The module outside React that holds one playthrough's runtime state: every field a save records, the **Action List** included, plus the unsaved state the landings touch. One exists for each mounted game; tests and the **Test Bench** make their own. Landings write it directly. The stat re-roll works on a draft of it and commits once; a Stop drops the draft. Panels read it through per-value hooks. UI state, such as the open tab or the input box, is not part of it: that is in the **Game View Store**.
+_Avoid_: game state store, gameplay state (for this module)
+
+**Game View Store**:
+The module outside React that holds one mounted game's UI state: the open tab, the input box and its attachments, the reveal flags, the page the player paged back to, and the read-aloud position and sentences. Nothing in it is saved. One exists for each mounted game; tests and the **Test Bench** make their own. Panels read it through per-value hooks, as they read the **Playthrough Store**.
+_Avoid_: UI context, view state
+
+**Game Actions**:
+The action modules of one mounted game, in six families: turn actions, scene image actions, page and history actions, clock and panel actions, narration tools, and save actions. Each action reads the **Playthrough Store** and the **Game View Store** when it runs, never a render value. One context hands the panels the bound actions object, built once for the mounted game and stable for its life. The mutable handles of a run (abort controllers, the running turn, the re-roll handles, the held choices) live in a run-control holder that Game Actions own; the inputs that are in no store (the authored world, the library persona, the placeholder session) live in a play context that an action reads when it runs.
+_Avoid_: handlers, game controller
+
+**Save Actions**:
+The **Game Actions** family that loads a save, saves from the menu and autosaves after a turn. A load takes a save id and an optional world id, decodes the save before it changes anything, then replaces the playthrough and ends the old play with no wait between them. A failed load leaves the open game as it was. See ADR-0025.
+_Avoid_: load handler, save manager
 
 **Save Codec**:
 The module that turns playthrough state into a save record, and turns any stored save form back into playthrough state fitted to the open world. It reads and writes no storage, and it reports what a load did as notices.
@@ -586,6 +622,18 @@ _Avoid_: context values, value map
 **Chip Options**:
 The centered dialog a placed chip opens, for prompt chips and placeholder chips alike. A prompt chip gets two panes: its rows on the left and **What the AI Reads**, the chip's value as the prompt sends it, on the right. A placeholder chip and a **Tool** argument chip get one column of rows. The Entities and Persona chips add three rows: **Only With** (keep only entities that own stats, traits or either), **Include** (each entity's traits and stats, on or off) and **Stat Detail** (Range, Descriptor and Description of each stat).
 _Avoid_: pop-out, popover, chip menu (that is the editor's palette)
+
+**Context Selection**:
+The step that decides, in code and before narration, which world records the narration gets and at which **Tier**. Its keys read the player's action and the previous turn: Names (a record's name, aliases or keys), Pronoun (the entities the previous turn named), Carryover (the entities and lore the previous turn named, when the action names no record; off by default), Meaning (an entity or location close in meaning to the action), Semantic Lore, and Recall (earlier turns' digests). It calls no model. Each selected record keeps the keys that found it.
+_Avoid_: focus, Focus Classifier, retrieval (for the app step)
+
+**Tier**:
+How much of a selected record the narration gets: **Full** (the whole block), **Summary** (the short form), or **Name Only** (the name alone). Names or Pronoun give an entity Full; Meaning or Carryover alone gives Summary; an entity here that no key found gets Name Only. The current location is always Full; another location a key found gets Summary.
+_Avoid_: Focus, Mentionable, Unused, detail level
+
+**Here mark**:
+The line that marks a listed location as elsewhere: "Not here". Only locations carry it. An entity's entry says where it is in its Presence line, whatever its **Tier**.
+_Avoid_: presence (that is **Presence**), in scene, on map
 
 ### Placeholders
 
@@ -690,7 +738,7 @@ The **Scripts** of one **Timing** run one after another, each over the state the
 _Avoid_: script stack, pipeline
 
 **Script Landing**:
-One **Timing**'s run from start to finish: the state its **Script Chain** reads is built from the playthrough, the chain runs, and its writes land in one order, nested switch and item runs included. One module with three modes: the live turn, the replay, and the runs between turns. The **Turn Landing** calls it, and the **Test Bench** runs it with nothing landed.
+One **Timing**'s run from start to finish: the state its **Script Chain** reads is built from the playthrough, the chain runs, and its writes land in one order, nested switch and item runs included. One module with three modes: the live turn, the replay, and the runs between turns. The **Turn Landing** calls it. The **Test Bench** does not: its script check takes the chain's **Sandbox Snapshot** and walks the Scripts in its own loop.
 _Avoid_: stat code run, script apply, finish step
 
 **Sandbox Snapshot**:

@@ -1,28 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import type { AIRequestType } from '@/types';
+import type { AIRequestType, LiveRequestType } from '@/types';
 import { BACKGROUND_PASS_STATUS, TOOL_GLYPH, requestLabel, requestStatus } from './glyphMap';
 
 // The spec's glyph map, and each request under its prompt's visible name, written out by hand.
-const SPEC: Record<AIRequestType, [label: string, glyph: string]> = {
+const SPEC: Record<LiveRequestType, [label: string, glyph: string]> = {
   thinking: ['Generating Planning…', 'compass'],
   director: ['Generating Director…', 'masks'],
   character: ['Generating Character…', 'masks'],
   discoverEntity: ['Generating Discover Entity…', 'masks'],
   narration: ['Generating Narration…', 'quill'],
   choices: ['Generating Choices…', 'split'],
+  statPick: ['Generating Stat Pick…', 'chartColumnIncreasing'],
   statUpdates: ['Generating Stat Updates…', 'chartColumnIncreasing'],
   summary: ['Generating Summaries…', 'bookOpen'],
-  milestoneSelect: ['Generating Milestone Select…', 'bookOpen'],
   diary: ['Generating Diary…', 'bookOpen'],
   storyboard: ['Generating Storyboard…', 'scroll'],
-  locationChange: ['Generating Location Change…', 'mapPin'],
-  narratedMove: ['Generating Narrated Move…', 'mapPin'],
-  entityLocation: ['Generating Entity Location…', 'mapPin'],
+  locationChange: ['Generating Player Move: Action…', 'mapPin'],
+  moveCheck: ['Generating Player Move: Check…', 'mapPin'],
+  narratedMove: ['Generating Player Move: Narration…', 'mapPin'],
+  entityLocation: ['Generating Entity Move…', 'mapPin'],
   timePassed: ['Generating Clock…', 'hourglass'],
   openingTime: ['Generating Opening…', 'hourglass'],
   weather: ['Generating Weather…', 'sparkles'],
   sceneTags: ['Generating Scene Tags…', 'sparkles'],
-  inventory: ['Generating Inventory…', 'sparkles'],
+  itemPick: ['Generating Item Pick…', 'sparkles'],
+  inventory: ['Generating Inventory Updates…', 'sparkles'],
   descriptionSummary: ['Generating Response…', 'sparkles'],
   descriptionBridge: ['Generating Response…', 'sparkles'],
   imageTags: ['Generating Response…', 'sparkles'],
@@ -33,6 +35,11 @@ describe('requestStatus', () => {
   it.each(Object.entries(SPEC))('shows %s as %j', (type, [label, glyph]) => {
     const status = requestStatus(type as AIRequestType);
     expect([requestLabel(status), status.glyph]).toEqual([label, glyph]);
+  });
+
+  it('shows the retired Milestone request as a plain response', () => {
+    const status = requestStatus('milestoneSelect');
+    expect([requestLabel(status), status.glyph]).toEqual(['Generating Response…', 'sparkles']);
   });
 
   it('shows "Generating Response…" with sparkles for a request with no type', () => {
@@ -48,7 +55,6 @@ describe('requestStatus', () => {
 describe('BACKGROUND_PASS_STATUS', () => {
   it.each([
     ['digest', 'Summarizing turn…', 'bookOpen'],
-    ['milestone', 'Selecting memories…', 'bookOpen'],
     ['diary', 'Writing diary…', 'bookOpen'],
     ['discover', 'Describing character…', 'masks'],
   ] as const)('shows %s as %s with %s', (kind, label, glyph) => {

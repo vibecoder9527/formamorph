@@ -32,7 +32,26 @@ const isEntryMarker = (marker: SupporterCopyMarker): marker is LibrarySupporterC
 
 type NamedAction = Exclude<SupporterCopyAction, object>;
 
-function worldReason(action: NamedAction): string | null {
+/** The actions a Supporter world leaves open. */
+type WorldOpen = 'saveToLibrary';
+const openOnWorld = (action: NamedAction): action is WorldOpen => action === 'saveToLibrary';
+
+/** The actions a Supporter library entry leaves open. */
+type EntryOpen = 'exportWorld' | 'exportSave' | 'crashExport' | 'optimizeImages' | 'saveToLibrary';
+const openOnEntry = (action: NamedAction): action is EntryOpen => {
+  switch (action) {
+    case 'exportWorld':
+    case 'exportSave':
+    case 'crashExport':
+    case 'optimizeImages':
+    case 'saveToLibrary':
+      return true;
+    default:
+      return false;
+  }
+};
+
+function worldReason(action: Exclude<NamedAction, WorldOpen>): string {
   switch (action) {
     case 'exportWorld':
     case 'crashExport':
@@ -46,26 +65,20 @@ function worldReason(action: NamedAction): string | null {
     case 'downloadMedia': return i18n.t(($) => $.shared.supporterCopy.world.downloadMedia);
     case 'backup': return i18n.t(($) => $.shared.supporterCopy.world.backup);
     case 'optimizeImages': return i18n.t(($) => $.shared.supporterCopy.world.optimizeImages);
-    case 'saveToLibrary': return null;
   }
 }
 
-function entryReason(action: NamedAction): string | null {
+function entryReason(action: Exclude<NamedAction, EntryOpen>): string {
   switch (action) {
+    // A library editor's AI Context trace holds the item's whole page.
     case 'exportEntity':
     case 'exportDictionary':
+    case 'exportAiContext':
       return i18n.t(($) => $.shared.supporterCopy.entry.exportContent);
     case 'duplicate': return i18n.t(($) => $.shared.supporterCopy.entry.duplicate);
     case 'publish': return i18n.t(($) => $.shared.supporterCopy.entry.publish);
     case 'downloadMedia': return i18n.t(($) => $.shared.supporterCopy.entry.downloadMedia);
     case 'backup': return i18n.t(($) => $.shared.supporterCopy.entry.backup);
-    case 'exportWorld':
-    case 'exportSave':
-    case 'exportAiContext':
-    case 'crashExport':
-    case 'optimizeImages':
-    case 'saveToLibrary':
-      return null;
   }
 }
 
@@ -78,11 +91,9 @@ function entryReason(action: NamedAction): string | null {
 export function supporterCopyBlock(target: SupporterCopyTarget, action: SupporterCopyAction): string | null {
   const marker = target?.supporterCopy;
   if (!marker) return null;
-  const entry = isEntryMarker(marker);
-  if (typeof action === 'object') {
-    return entry && action.addToWorld !== marker.sourceWorldId ? i18n.t(($) => $.shared.supporterCopy.addElsewhere) : null;
-  }
-  return entry ? entryReason(action) : worldReason(action);
+  if (typeof action === 'object') return supporterCopyAllows(target, action) ? null : i18n.t(($) => $.shared.supporterCopy.addElsewhere);
+  if (isEntryMarker(marker)) return openOnEntry(action) ? null : entryReason(action);
+  return openOnWorld(action) ? null : worldReason(action);
 }
 
 /** The Patreon Mark's tooltip on a Supporter Copy's card. */
@@ -111,6 +122,10 @@ export function playBlock(open: SupporterCopyMarker | null | undefined, carried:
   return openWorldBlock(open, action) ?? supporterCopyBlock({ supporterCopy: carried }, action);
 }
 
-/** Whether `action` is allowed on `target`. */
-export const supporterCopyAllows = (target: SupporterCopyTarget, action: SupporterCopyAction): boolean =>
-  supporterCopyBlock(target, action) === null;
+/** Whether `action` is allowed on `target`. Reads no catalog, so the JSON file worker can ask. */
+export function supporterCopyAllows(target: SupporterCopyTarget, action: SupporterCopyAction): boolean {
+  const marker = target?.supporterCopy;
+  if (!marker) return true;
+  if (typeof action === 'object') return !isEntryMarker(marker) || action.addToWorld === marker.sourceWorldId;
+  return isEntryMarker(marker) ? openOnEntry(action) : openOnWorld(action);
+}

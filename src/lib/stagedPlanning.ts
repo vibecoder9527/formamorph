@@ -3,7 +3,7 @@ import { renderPromptTemplate } from "./promptTemplate";
 import { layerValues, type TokenValues } from "./promptValues";
 import { collectCharacterDiary } from "./turnDigest";
 import type { TurnTextEdits } from "./turnTextEdits";
-import { selectRelevantDiary } from "./semanticDiary";
+import { selectDiary, type DiarySelection } from "./semanticDiary";
 import { sameCharacterName, matchNames, findEntityNames, stripQuotedSpeech, distinctiveWords } from "./entityMatch";
 import { escapeRegExp } from "./utils";
 import { NONE_PLACEHOLDER } from "./promptFallbacks";
@@ -265,7 +265,7 @@ export function buildSceneList(args: {
 
 // What the narrator is shown in place of a not-yet-revealed name the planner gave no alias for — keeps a
 // bare real name (the model ignoring the parenthetical alias rule) out of the narration's input.
-const REVEAL_FALLBACK = "someone the player has not yet identified";
+export const REVEAL_FALLBACK = "someone the player has not yet identified";
 
 /**
  * Keep not-yet-revealed character names out of the plan the narrator reads. For each cast bullet naming a
@@ -468,11 +468,8 @@ export async function runStagedPlanning(ctx: {
   fullMessageHistory: ChatMessage[];
   /** The player's changes to diary entries, applied as each character reads its diary. */
   turnTextEdits: TurnTextEdits | undefined;
-  diaryMemoryEntries: number;
-  /** Diary retrieval (semantic-memory step 4): when set, each character's diary block becomes the
-   *  recent tail plus the relevant older entries (lib/semanticDiary) instead of pure recency. Null =
-   *  the pre-feature last-N path, byte-identical. */
-  diaryRetrieval?: { queryVec: Float32Array; vectorsByKey: Map<string, Float32Array> } | null;
+  /** How much of its diary each character reads. */
+  diarySelection: DiarySelection;
   caps: { director: number; character: number; storyboard: number };
   /** Max characters sent to the per-character pass (overflow goes to the storyboard). Infinity = unbounded. */
   activeCharacterCap: number;
@@ -486,9 +483,9 @@ export async function runStagedPlanning(ctx: {
 }): Promise<StagedPlanningResult> {
   const {
     action, stageValues, lastStory, entities, presentEntityIds, playerNames, characterDiaries,
-    concurrentCharacters, fullMessageHistory, diaryMemoryEntries, caps, activeCharacterCap,
+    concurrentCharacters, fullMessageHistory, diarySelection, caps, activeCharacterCap,
     directorPrompt, directorUserPrompt, characterPrompt, storyboardPrompt, request, signal,
-    diaryRetrieval = null, turnTextEdits,
+    turnTextEdits,
   } = ctx;
 
   // 1) Director: who is in the scene and what carries over.
@@ -513,13 +510,10 @@ export async function runStagedPlanning(ctx: {
   // debug capture correlates each request to its response by id, so parallel same-type "character" calls
   // stay correctly paired). Intents keep cast order either way, which the storyboard message relies on.
   const runCharacter = (member: (typeof chosen)[number]) => {
-    // Feed the character its own diary as private memory (Slice B) — only when enabled. With
-    // retrieval, the whole diary is collected and lib/semanticDiary keeps the recent tail plus the
-    // relevant older entries (chronological either way, so the block's "oldest first" stays true).
-    const all = characterDiaries
-      ? collectCharacterDiary(fullMessageHistory, member.name, diaryRetrieval ? Number.MAX_SAFE_INTEGER : diaryMemoryEntries, turnTextEdits)
+    // Feed the character its own diary as private memory (Slice B) — only when enabled.
+    const diary = characterDiaries
+      ? selectDiary(collectCharacterDiary(fullMessageHistory, member.name, -1, turnTextEdits), diarySelection)
       : [];
-    const diary = diaryRetrieval ? selectRelevantDiary(all, diaryRetrieval.queryVec, diaryRetrieval.vectorsByKey) : all;
     return request(
       renderPromptTemplate(characterPrompt, layerValues(stageValues, { "<CHARACTER NAME>": member.name })),
       [{ role: "user", content: buildCharacterUserMessage({ character: member, scene, action, diary, recap: lastStory }) }],

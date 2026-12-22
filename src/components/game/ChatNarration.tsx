@@ -2,7 +2,8 @@ import { useTranslation } from 'react-i18next';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { ArrowDown } from 'lucide-react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useGameplay } from '@/contexts/GameplayContext';
+import { useGameView, useGameViewSetter } from '@/contexts/useGameViewSlice';
+import { usePlaythroughSlice } from '@/contexts/usePlaythroughSlice';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useGameplayText } from '@/lib/gameplayTextStore';
 import type { SpeakerColors } from '@/lib/quoteSegments';
@@ -31,6 +32,7 @@ import { TurnNarration } from './InlineNarration';
 import { ScriptImagesAbove, ScriptTellLines } from './ScriptPromptLine';
 import type { BubbleAction } from '@/lib/bubbleActions';
 import type { ChatMessage } from '@/types';
+import { useCorrectedReadings, usePlayPage } from '@/contexts/usePlayView';
 
 // A first guess at a turn's height, until it mounts and measures.
 const ESTIMATED_TURN_PX = 400;
@@ -107,7 +109,16 @@ export function ChatNarration({ parseAssistantMessage, liveTurnId, liveShows = N
   fadeUnderStrip?: boolean;
 }) {
   const { t } = useTranslation('play');
-  const { fullMessageHistory, isRevealingNarration, narrationSettled, isWaitingForAI, sceneImages, actionAttachments, scriptTells, correctedReadings, currentPage, totalPages, setUserPage } = useGameplay();
+  const isRevealingNarration = useGameView('isRevealingNarration');
+  const narrationSettled = useGameView('narrationSettled');
+  const setUserPage = useGameViewSetter('userPage');
+  const { currentPage, totalPages } = usePlayPage();
+  const correctedReadings = useCorrectedReadings();
+  const fullMessageHistory = usePlaythroughSlice('fullMessageHistory');
+  const isWaitingForAI = usePlaythroughSlice('isWaitingForAI');
+  const sceneImages = usePlaythroughSlice('sceneImages');
+  const actionAttachments = usePlaythroughSlice('actionAttachments');
+  const scriptTells = usePlaythroughSlice('scriptTells');
   const { revealSpec, showReasoning, characterMentions } = useSettings();
   const gameplayText = useGameplayText();
   const liveReasoning = useLiveReasoning();

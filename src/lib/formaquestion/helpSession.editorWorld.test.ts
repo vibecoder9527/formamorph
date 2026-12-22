@@ -13,7 +13,7 @@ import { askHelp, HELP_SECTION_LIMIT, HELP_WORLD_CHAR_BUDGET, type HelpEvent, ty
 import { helpSettingsOf, type HelpSettingsChange } from './helpSettings';
 import type { OpenWorld } from './helpWorld';
 import type { HelpTrace } from './helpTrace';
-import type { WorldIndexInput } from './worldIndex';
+import type { WorldIndexInput } from './worldKinds/worldLists';
 
 const index = createDocsIndex({
   pages: {
@@ -74,6 +74,14 @@ describe('a question in the World Editor', () => {
     expect(worldBlock(answers)).toContain('She hides the key under the shrine.');
     expect(userMessage(answers)).toContain('Answer the question from the guide and world sections above.');
     expect(userMessage(answers).endsWith(DEFAULT_WORLD_EDITOR_RULES)).toBe(true);
+  });
+
+  it('sends an edited preset\'s own rules in place of the built-in ones', async () => {
+    const copy = duplicateHelpPreset(EMPTY_HELP_PRESET_STORE, DEFAULT_HELP_PRESET_ID, 'p-1', 'Mine');
+    const { fetchImpl, answers } = endpoint();
+    await ask(fetchImpl, { world: editorWorld(() => sedge()) }, { presets: editHelpPrompt(copy, 'p-1', 'worldEditor', 'Keep it short.') });
+    expect(userMessage(answers).endsWith('\n\nKeep it short.')).toBe(true);
+    expect(userMessage(answers)).not.toContain(DEFAULT_WORLD_EDITOR_RULES);
   });
 
   it('lists the item among the sources and in the trace', async () => {
@@ -203,7 +211,7 @@ describe('the world pool sources', () => {
     const worldPick = pickBodies(picks).find((body) => body.startsWith('The sections are the parts of the world open in the World Editor, one on each line.\n\n'));
     expect(worldPick).toBe([
       'The sections are the parts of the world open in the World Editor, one on each line.',
-      '<sections>\nEntity › Mara\nDictionary Entry › Lore › Ashen Pact\n</sections>',
+      '<sections>\nEntity › Mara\nDictionary › Lore\nDictionary Entry › Lore › Ashen Pact\nWorld › World Details\nItems › Equipment\n</sections>',
       `Question: ${question}`,
       'Reply with the lines of the sections that answer the question, the best one first.',
     ].join('\n\n'));

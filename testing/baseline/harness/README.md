@@ -61,14 +61,14 @@ network requests. After the request is approved, `npm run probe:narration-tools 
 cloud batch. Set `FORMAMORPH_PROBE_TOKEN` only when the endpoint requires a bearer token; credentials are never
 written to the evidence file.
 
-Run the same bounded batch against a loaded LM Studio model with a fixed seed:
+Run the same bounded batch against the local GPU server's loaded model with a fixed seed:
 
 ```bash
-npm run probe:narration-tools -- --lm-studio <model-id>
+npm run probe:narration-tools -- --local <model-id>
 ```
 
-This targets `http://127.0.0.1:1234/v1/chat/completions`, records the selected model and seed in every request,
-and writes a separate `lm-studio-batch-*.json` evidence file.
+This targets the local probe endpoint (`localEndpoint.mjs`; set `PROBE_LOCAL_BASE` to point it elsewhere), records the
+selected model and seed in every request, and writes a separate `local-batch-*.json` evidence file.
 
 ## World probe
 
@@ -156,6 +156,172 @@ npx vite-node testing/baseline/harness/tool-spill-probe.cli.ts -- --world emberw
 - ✅ **Accepted** counts calls whose arguments the app's World Tool turn accepts, so the handler would run. A
   rejected call gets the app's own error back and writes nothing.
 - Arms alternate run by run, so each batch carries its own control.
+
+## Planning probe
+
+Measures what the planner does to a scene: the [Story Planning spec](../../../docs-internal/specs/story-planning/spec.md)
+compares six arms on one fixed set of turns. The probe holds the turns, the records each story has used, the
+**Thinking off** request of every turn, and the blind scoring.
+
+```bash
+npm run probe:planning                  # lists the modes
+npm run probe:planning -- sample        # the count per tag, and the used and unused records per turn
+npm run probe:planning -- requests      # writes every Off request as a run for the Probe Viewer, no network
+npm run probe:planning -- smoke         # plans and narrates five turns under every arm, on the cloud default model
+npm run probe:planning -- arms          # the scored run: every arm three times on every main turn
+```
+
+The modes read the narration captures under `testing/baseline/runs/`, which git ignores. Pass
+`--runs-root <dir>` when they sit in another checkout. New runs go to the same folder.
+
+### The sample
+
+[`planning-sample.json`](../planning-sample.json) holds 40 main turns and 10 held-out turns.
+
+| Tag | Meaning |
+|---|---|
+| `slow` / `tense` | Tense: the latest narration leaves danger, conflict or something urgent unresolved. Slow: it does not. |
+| `named` | The player's action names a world record. |
+| `captured` / `scripted` | Where the story came from. Every tense turn is scripted, so split a score by this before you compare moods. |
+
+- 🔒 **The sample is written once.** `sample --make` stops when the file exists. Every run rebuilds the turns and
+  stops when one differs from the file, so a changed world or story cannot pass unseen.
+- ✍️ **The scripted stories** are in [`planning-stories.json`](../planning-stories.json). A narration there names
+  every record it touches and never hints at one it does not name.
+
+### Used and unused records
+
+A record is **used** when an earlier narration names it by name, alias or lore key. The match is the app's own.
+
+- The digest counts only where the capture did not keep the narration. The player's own actions never count.
+- Lore the author turned off is listed as `off`. The played persona is not listed, and neither is Vane Hollow's
+  *The Surveyor*, which describes the player.
+- The **unused** metric leaves out the records the current action names. Every turn has at least one.
+- ⚠️ A common word that is a lore key counts too. In Emberwatch, "Cinder and Crown" marks *The Broken Crown* as used.
+
+### The Off request
+
+Captured turns keep their recorded prompt, with today's roster, window and reply limit. Scripted turns come from the
+app's own prompt code, with the traits and stats a new game starts with. Both use the shipped 10750-token window and 1024-token reply limit, whatever `.env.local` says.
+The `requests` mode stops when a request carries a plan directive, has an entity block the shipped chip does not
+render, or leaves out the latest narration.
+
+A run folder also holds `planned.jsonl`: every planned turn whole, with its past, place, cast and records. The scorer
+reads it with `readPlanned` from [`planning/run.ts`](planning/run.ts).
+
+### The six arms
+
+[`planning/arms.ts`](planning/arms.ts) builds each arm's requests and reads the planner's reply.
+
+| Arm | Planner call | What narration gets |
+|---|---|---|
+| `off` | none | What the app sends with Thinking off |
+| `planning-today` | What the app sends in Planning mode | The plan, as the app sends it |
+| `code-picked` | none | The `off` request, with up to two unused records offered after the action |
+| `planning-index` | Today's, with the index of the world's records | The plan, as the app sends it |
+| `planner-new` | Its own prompt, over today's context blocks and the index | The action, the planned records in full, then the plan |
+| `planner-two` | Two: the **direction** call, then the **scene** call | The same as `planner-new` |
+
+- 📚 **The index, the record reader, the picker and the name filter** are app code, in
+  [`src/lib/storyPlanning/`](../../../src/lib/storyPlanning/). The app does not call them yet.
+- ✍️ **The new prompt** is in [`planning/prompts.ts`](planning/prompts.ts). The app's prompts do not change.
+- 🔀 **The two calls of `planner-two`**: the direction call reads the recent story, the action and the index. It returns
+  what happens next and the records that uses. The scene call reads the direction, those records in full, and the
+  blocks `planner-new` reads. It returns the cast and the beats.
+- 🙈 **Narration never gets the direction.** It gets the records of both calls and the scene's plan.
+- 🚪 **A failed call, or a reply with nothing to go on**, sends the `off` request. It counts as a **failure** of that
+  step. A reply that only lacks a part counts as a **fault**, and the turn keeps its plan.
+- ✂️ **A reply cut at the cap** is a fault. The direction keeps its last complete sentence, the scene its last complete line.
+- 📝 **A `planner-new` reply with no record line** sends its plan and no records. When the line names nothing the world
+  holds, or says "none", the records of the action and the cast still go in full.
+- ➖ **The picker offers nothing** when no unused record links to the place or the people present. The turn then
+  equals `off`.
+
+### The smoke run
+
+`smoke` runs five main turns once per arm: slow, tense and named ones. Read every plan and scene before a scored run.
+
+- `--turns a,b` and `--arms a,b` narrow it. Held-out turns are refused, because prompts are changed on what it shows.
+- The mode stops when a turn's `off` request or record list differs from the sample's.
+- The run folder holds `report.json`: the mean cost per arm and per call, every reply with a missing part or a cut end
+  and its cause, the record names that match nothing, and the longest reply of each call.
+- **Extra prompt** is what the second call of `planner-two` adds: the prompt of its direction call, and the full records
+  its scene call reads.
+- 🏷️ **Labels**: the report counts the plans that show a label in place of a name the player has not heard, and how many
+  of those labels stand for a creature or a group. It lists every name, because a name the plan made up counts as
+  neither.
+- **Repeated tokens** are the prompt tokens of planned records that the system prompt already holds in full.
+
+### The scored run
+
+`arms` runs all 40 main turns under every arm, three times. The arms of one turn go out together.
+
+- `--stop-after 5` stops after five turns, so that you can read them. `--run <run folder>` then goes on in the same
+  folder. It stops when a prompt, the arms, the part, `--runs` or the served model changed in between.
+- `--part heldout --arms off,planning-today,<best arm>` runs the held-out turns, in a folder of their own. Change no
+  prompt after that run starts.
+- `--runs` sets the runs per arm. The folder holds the same `report.json` as a smoke run.
+
+### Score a run
+
+A run with narration is scored blind: nobody who labels a text can see which arm wrote it.
+
+```bash
+npm run probe:planning -- noise                        # Thinking off twice per main turn, to score against itself
+npm run probe:planning -- blind --run <run folder>     # writes the blind batches, no network
+npm run probe:planning -- score --run <run folder>     # joins the labels and prints the report, no network
+npm run probe:planning -- page --run <run folder>      # the blind sample page for a person, until Ctrl+C
+```
+
+`<run folder>` is a path, or the folder's name under `runs/planning/`.
+
+1. 🗂️ **Write the batches.** They go to `blind/` in the run folder, beside a `HOW-TO` sheet per kind. `blind-key.json`
+   says what each id stands for and stays outside that folder.
+2. 🏷️ **Label them.** Give each batch to one blind labeler with its `HOW-TO` sheet and nothing else. Copy `blind/` away
+   from the key first. Labels go to `labels/<judge>/<batch>.json`, one folder per judge model. Name several with
+   `--judges opus,sonnet`.
+3. 📊 **Score.** The report prints once per judge, then says how far two judges agree. `score.json` holds all of it.
+
+| Batch | The labeler answers |
+|---|---|
+| `pairs` | Which of two scenes is the better next scene. Every pair comes in both orders, in different batches. |
+| `scenes` | Which unused records the scene takes a fact from, and what it gets wrong. |
+| `plans` | Whether the direction follows the action, the beats follow it and are concrete, and which facts they break. |
+| `directions` | Whether a direction of `planner-two` follows the action. Its batches are apart, because a direction shows the arm. |
+
+How the report counts:
+
+- **The turn is the unit.** Runs of one turn are averaged first. `±` is half the 95% range over turns.
+- **A pair** is a win when both orders agree, and half a win each when they do not.
+- **Similar length** means that the shorter scene has at least 85% of the longer one's words.
+- **A record is used** when its label quotes the scene and the record, both quotes are really there, and they say more
+  than the name.
+- **One sentence counts as one used record**, also when it fits several: a person's own record and the lore about them,
+  for example. Records the action names are a count of their own, so a sentence that fits both kinds counts in each.
+- **Records the action names** and records that a scene **only names** are counted apart.
+- Scores are split by slow and tense, and slow turns again by source.
+- **Listed records**: how many unused records each new planner lists that its beats do not name, and whether the scene uses
+  them anyway.
+- **Good and weak plans**: each new planner's preference against Thinking off, split by what the labels say of its plan.
+- **Where a record error starts**: in the plan, or in narration, and whether narration had that record in full.
+- **Turns with nothing on offer**: the turns where `code-picked` equals `off`, and its win rate with and without them.
+
+Useful options:
+
+- `blind --pairs code-picked:planner-new` adds a comparison to a run that is already labeled. It reads the stored scenes.
+  The default sets every arm against Thinking off and against today's
+  Planning, and `planner-two` against `planner-new`.
+- `page --pairs a:b --count 20` picks what the page shows. It saves each choice in `page-choices.json`, and the next
+  `score` sets the choices beside the judges'. "No Difference" is counted and leaves the agreement rate.
+- `noise --turns 2` is a smoke run, and `--runs` sets the narrations per side. `blind --pairs-per-batch` and
+  `--scenes-per-batch` set the batch sizes, both 20 by default. `--seed` changes the order of `blind` and `page`.
+- ⚠️ A noise run shows chance for Thinking off only. A planner arm also varies by its plan, so read its runs per arm as
+  a minimum.
+
+### Add a mode
+
+Put a file in [`planning/modes/`](planning/modes/) that exports `summary` and `run`. Its file name is the mode's name.
+The turn, arm and run-record shapes are in [`planning/shapes.ts`](planning/shapes.ts).
 
 ## Notes
 
